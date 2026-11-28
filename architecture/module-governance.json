@@ -14455,6 +14455,48 @@
         "src/workbenches/canvas/panels/AgentPanel/ResearchResultsPreview.test.ts"
       ],
       "budget": 110
+    },
+    {
+      "module": "src/features/shared/assets/relocateAsset.ts",
+      "owner": "shared-assets",
+      "responsibility": "缺失素材一键重定位写回、目录镜像与订阅广播。",
+      "owns": [
+        "缺失素材重定位流程与重定位事件广播"
+      ],
+      "doesNotOwn": [
+        "素材库界面渲染",
+        "文件格式编解码"
+      ],
+      "publicApi": [
+        "relocateMissingAsset",
+        "acceptForAssetMime",
+        "subscribeAssetRelocated",
+        "notifyAssetRelocated",
+        "RelocateAssetResult"
+      ],
+      "test": [
+        "src/features/shared/assets/relocateAsset.test.ts"
+      ],
+      "budget": 120
+    },
+    {
+      "module": "src/pages/AssetsPage/AssetsMissing.module.css",
+      "owner": "assets-page",
+      "responsibility": "素材卡片与详情灯箱的缺失提示与重定位按钮局部样式。",
+      "owns": [
+        "CSS_MODULE:AssetsMissing 的缺失占位与重定位样式域"
+      ],
+      "doesNotOwn": [
+        "主题令牌",
+        "重定位业务逻辑"
+      ],
+      "publicApi": [
+        "CSS_MODULE:AssetsMissing 的缺失占位与重定位样式域"
+      ],
+      "test": [
+        "src/features/shared/assets/relocateAsset.test.ts"
+      ],
+      "budget": 160
     }
   ]
 }

@@ -19,6 +19,7 @@ import {
 } from '../../domain/shared/colorPalette'
 import { useAssetMeta } from '../../features/shared/assets/index'
 import { Check, Icon, type IconSize } from '../../ui/icon'
+import missingStyles from './AssetsMissing.module.css'
 import styles from './AssetsPage.module.css'
 
 /**
@@ -31,6 +32,7 @@ export function AssetPreview({
   asset,
   onClose,
   onDownload,
+  onRelocate,
   onTagsChange,
   canSendToCanvas = false,
   onSendToCanvas,
@@ -41,6 +43,7 @@ export function AssetPreview({
   asset: LibraryAsset
   onClose: () => void
   onDownload: () => void
+  onRelocate?: () => void
   onTagsChange?: (tags: string[]) => void
   canSendToCanvas?: boolean
   onSendToCanvas?: () => void
@@ -48,7 +51,7 @@ export function AssetPreview({
   onNext?: () => void
   positionLabel?: string
 }) {
-  const { url, mime } = useAssetMeta(asset.hash)
+  const { url, mime, missing, expectedPath } = useAssetMeta(asset.hash)
   const channelStore = useChannels()
   const channels = channelStore.getState().channels
   const kind = assetKindOf(mime ?? asset.mime)
@@ -199,7 +202,30 @@ export function AssetPreview({
           >
             ‹
           </button>
-          {isVideo ? (
+          {missing && !url ? (
+            <div className={missingStyles.previewMissing} data-asset-preview-missing>
+              <strong className={missingStyles.previewMissingTitle}>素材原文件缺失</strong>
+              {expectedPath ? (
+                <code className={missingStyles.previewMissingPath} title={expectedPath}>
+                  {expectedPath}
+                </code>
+              ) : (
+                <p className={missingStyles.previewMissingHint}>
+                  本地库和素材目录中都未找到该文件，可重新选择原文件恢复。
+                </p>
+              )}
+              {onRelocate && (
+                <button
+                  type="button"
+                  className={missingStyles.previewRelocateBtn}
+                  data-asset-preview-relocate
+                  onClick={onRelocate}
+                >
+                  重定位文件
+                </button>
+              )}
+            </div>
+          ) : isVideo ? (
             <video
               className={styles.previewMedia}
               data-asset-preview-media

@@ -15,6 +15,7 @@ import { toLogicalName } from '../../domain/project/modelCatalog'
 import type { LibraryAsset } from '../../domain/shared/assetLibrary'
 import type { GroupMode, HistoryOutput, QuickFilter } from '../../domain/shared/assetHistory'
 import { downloadAsset } from '../../features/shared/assets/downloadAsset'
+import { relocateMissingAsset } from '../../features/shared/assets/index'
 import { sendAssetToActiveCanvas } from '../../features/assets/sendToActiveCanvas'
 import { noticeA11y, type NoticeTone } from '../../domain/ui/notice'
 import { createAssetLibraryRepository } from '../../state/project/assetLibraryRepository'
@@ -505,16 +506,15 @@ export function AssetsPage() {
     }
   }
 
+  const handleRelocate = async (asset: LibraryAsset) => {
+    setMenuHash(null)
+    const r = await relocateMissingAsset(platform, { hash: asset.hash, mimeHint: asset.mime })
+    if (r.status === 'relocated') setStatus(`素材已重新定位：${r.fileName}`)
+    else if (r.status === 'failed') setStatus(`重定位失败：${r.reason}`, 'error')
+  }
+
   return (
     <div className={styles.page} data-assets-page>
-      {/*
-        ── 三排结构（用户 2026-10-06 第 11 条 + 参考图十二，对账 #291）──
-        ① 标题区；② **整行**筛选规则（横跨全宽、下面一条分隔线）；③ 左侧筛选 + 右侧内容。
-
-        改之前是"标题与左栏并排"（左栏从标题那一行就开始），所以看着不像三排。
-        现在标题与工具行都搬到 `.page` 这一层（不再是 `.main` 的子元素），
-        左栏与内容一起下移到 `.body` 那一排里。
-      */}
       <header className={styles.head}>
         {/* 标题与侧栏统一为「生成历史」 */}
         <h1 className={styles.title} data-assets-heading>
@@ -844,6 +844,7 @@ export function AssetsPage() {
                           onConfirmRemove={() => void handleRemoveRecords([item.hash])}
                           onCancelRemove={() => setConfirmHash(null)}
                           onDownload={() => void handleDownload(item.hash)}
+                          onRelocate={() => void handleRelocate(cardAssetOf(item))}
                           canSendToCanvas={canSendToCanvas}
                           onSendToCanvas={() => void handleSendToCanvas(cardAssetOf(item))}
                         />
@@ -887,6 +888,7 @@ export function AssetsPage() {
                   onConfirmRemove={() => void handleRemoveRecords([asset.hash])}
                   onCancelRemove={() => setConfirmHash(null)}
                   onDownload={() => void handleDownload(asset.hash)}
+                  onRelocate={() => void handleRelocate(asset)}
                   canSendToCanvas={canSendToCanvas}
                   onSendToCanvas={() => void handleSendToCanvas(asset)}
                 />
@@ -960,6 +962,7 @@ export function AssetsPage() {
           asset={preview}
           onClose={() => setPreview(null)}
           onDownload={() => void handleDownload(preview.hash)}
+          onRelocate={() => void handleRelocate(preview)}
           onTagsChange={(next) => void handleTagsChange(preview.hash, next)}
           canSendToCanvas={canSendToCanvas}
           onSendToCanvas={() => void handleSendToCanvas(preview)}

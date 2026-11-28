@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { expectedAssetPath } from '../../../domain/shared/assetLocation'
 import { useAssetPlatform } from './AssetPlatformContext'
 import { loadAssetUrl, type AssetMeta } from './assetReader'
+import { subscribeAssetRelocated } from './relocateAsset'
 
 export { loadAssetUrl, type AssetMeta } from './assetReader'
 
@@ -20,6 +21,14 @@ export function useAssetMeta(
   const preferPreview = opts.preferPreview === true
   const preferSource = opts.preferSource === true
   const [meta, setMeta] = useState<AssetMeta>({ url: null, mime: null })
+  const [reloadTick, setReloadTick] = useState(0)
+
+  useEffect(() => {
+    if (!hash) return
+    return subscribeAssetRelocated(hash, () => {
+      setReloadTick((tick) => tick + 1)
+    })
+  }, [hash])
 
   useEffect(() => {
     if (!hash) {
@@ -94,11 +103,11 @@ export function useAssetMeta(
       if (timer) clearTimeout(timer)
       if (created) URL.revokeObjectURL(created)
     }
-    // 只依赖 hash：拖动 / 缩放每帧都会换图快照引用，把 graph 放进依赖会让
+    // 只依赖 hash 与重定位通知：拖动 / 缩放每帧都会换图快照引用，把 graph 放进依赖会让
     // effect 每帧重跑 —— 旧 URL 被 revoke、重查库建新 URL，<img> 每帧换 src
     // 触发重新解码，用户看到的就是「拖动时图片一闪一闪」。
     // 素材落库的时差由上面的退避重试兜住，不需要借 graph 变更来触发。
-  }, [hash, platform, preferThumb, preferPreview, preferSource])
+  }, [hash, platform, preferThumb, preferPreview, preferSource, reloadTick])
 
   return meta
 }

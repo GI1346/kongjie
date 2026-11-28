@@ -179,7 +179,19 @@ export function GenerationNodeView(props: NodeViewProps) {
                     {expectedPath}
                   </span>
                 ) : null}
-                <span className={styles.missingHint}>把文件放回这个位置，或重新拖入素材</span>
+                <span className={styles.missingHint}>把文件放回原路径，或一键重新定位</span>
+                <button
+                  type="button"
+                  className={styles.missingAction}
+                  data-node-asset-relocate
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    props.emit({ type: 'requestUpload' })
+                  }}
+                >
+                  重新定位
+                </button>
               </div>
             ) : (
               <div className={styles.assetLoading} data-node-asset-loading />

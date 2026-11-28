@@ -8,6 +8,7 @@ import type { LibraryAsset } from '../../domain/shared/assetLibrary'
 import type { AssetsView } from '../../state/project/assetLibraryStore'
 import { useAssetMeta } from '../../features/shared/assets/index'
 import { Check, Heart, Icon, Send } from '../../ui/icon'
+import missingStyles from './AssetsMissing.module.css'
 import styles from './AssetsPage.module.css'
 
 /**
@@ -43,6 +44,7 @@ export function AssetCard({
   onConfirmRemove,
   onCancelRemove,
   onDownload,
+  onRelocate,
   canSendToCanvas = false,
   onSendToCanvas,
 }: {
@@ -68,11 +70,13 @@ export function AssetCard({
   onConfirmRemove: () => void
   onCancelRemove: () => void
   onDownload: () => void
+  /** 素材原文件缺失时的一键重定位回调（对账 #196 / #211） */
+  onRelocate?: () => void
   /** 当前应用会话里是否已经有打开过的画布 */
   canSendToCanvas?: boolean
   onSendToCanvas?: () => void
 }) {
-  const { url, mime } = useAssetMeta(asset.hash, { preferThumb: true })
+  const { url, mime, missing, expectedPath } = useAssetMeta(asset.hash, { preferThumb: true })
   const isVideo = (mime ?? asset.mime).startsWith('video/')
   const videoRef = useRef<HTMLVideoElement | null>(null)
 
@@ -138,7 +142,18 @@ export function AssetCard({
           data-asset-aspect={aspect.toFixed(3)}
           style={layout === 'masonry' ? { aspectRatio: `${aspect}` } : undefined}
         >
-          {isVideo ? (
+          {missing && !url ? (
+            <span className={missingStyles.missingBody} data-asset-missing={asset.hash}>
+              <span className={missingStyles.missingTitle}>素材缺失</span>
+              {expectedPath ? (
+                <span className={missingStyles.missingPath} data-asset-missing-path title={expectedPath}>
+                  {expectedPath}
+                </span>
+              ) : (
+                <span className={missingStyles.missingHint}>原文件未找到</span>
+              )}
+            </span>
+          ) : isVideo ? (
             <video
               ref={videoRef}
               className={styles.media}
@@ -159,6 +174,24 @@ export function AssetCard({
           )}
         </span>
       </button>
+
+      {missing && !url && onRelocate && (
+        <button
+          type="button"
+          className={
+            layout === 'list'
+              ? `${missingStyles.relocateBtn} ${missingStyles.relocateBtnList}`
+              : missingStyles.relocateBtn
+          }
+          data-asset-relocate={asset.hash}
+          onClick={(event) => {
+            event.stopPropagation()
+            onRelocate()
+          }}
+        >
+          重定位文件
+        </button>
+      )}
 
       {layout === 'list' && (
         <div className={styles.listInfo} data-asset-list-info>

@@ -197,6 +197,32 @@
   color: var(--text-3);
 }
 
+.missingAction {
+  margin-top: 2px;
+  height: 26px;
+  padding: 0 var(--space-3);
+  border: none;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--accent-text);
+  font-family: var(--font-sans);
+  font-size: var(--fs-chip);
+  font-weight: var(--fw-chip);
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: opacity var(--dur-hover) var(--ease-out);
+}
+
+.missingAction:hover {
+  opacity: 0.88;
+}
+
+.missingAction:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
 @keyframes shimmer {
   to {
     background-position: -200% 0;
