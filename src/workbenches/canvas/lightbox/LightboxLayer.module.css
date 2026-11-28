@@ -204,6 +204,7 @@
 .media {
   position: absolute;
   transform-origin: 0 0;
+  object-fit: contain;
   background: var(--bg-surface);
   border: var(--border);
   user-select: none;

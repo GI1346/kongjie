@@ -28,27 +28,31 @@ export function fitMediaViewport(natural: { w: number; h: number }, stage: Rect)
   return fitViewport([{ x: 0, y: 0, w: natural.w, h: natural.h }], stage, FIT_PADDING)
 }
 
+function isUntouchedFit(previous: { w: number; h: number }, viewport: Viewport, stage: Rect): boolean {
+  const f = fitMediaViewport(previous, stage)
+  return Math.abs(viewport.x - f.x) <= 0.001 && Math.abs(viewport.y - f.y) <= 0.001 && Math.abs(viewport.zoom - f.zoom) <= 0.001
+}
+
 /** Untouched frames fit independently; manually adjusted frames keep zoom and center. */
 export function gallerySwitchViewport(
-  previous: { w: number; h: number } | null,
-  next: { w: number; h: number },
-  viewport: Viewport | null,
-  stage: Rect | null,
+  previous: { w: number; h: number } | null, next: { w: number; h: number }, viewport: Viewport | null, stage: Rect | null,
 ): Viewport | null {
   if (!viewport) return stage ? fitMediaViewport(next, stage) : null
   if (!previous) return null
-  if (stage) {
-    const previousFit = fitMediaViewport(previous, stage)
-    const untouched =
-      Math.abs(viewport.x - previousFit.x) <= 0.001 &&
-      Math.abs(viewport.y - previousFit.y) <= 0.001 &&
-      Math.abs(viewport.zoom - previousFit.zoom) <= 0.001
-    if (untouched) return fitMediaViewport(next, stage)
-  }
+  if (stage && isUntouchedFit(previous, viewport, stage)) return fitMediaViewport(next, stage)
   const dx = (next.w - previous.w) / 2
   const dy = (next.h - previous.h) / 2
-  if (Math.abs(dx) <= 0.001 && Math.abs(dy) <= 0.001) return null
-  return { x: viewport.x + dx, y: viewport.y + dy, zoom: viewport.zoom }
+  return Math.abs(dx) <= 0.001 && Math.abs(dy) <= 0.001 ? null : { x: viewport.x + dx, y: viewport.y + dy, zoom: viewport.zoom }
+}
+
+/** 同资源从预览图升级为原图时保持屏幕显示矩形不变（#1232）。 */
+export function resolutionUpgradeViewport(
+  previous: { w: number; h: number } | null, next: { w: number; h: number }, viewport: Viewport | null, stage: Rect | null,
+): Viewport | null {
+  if (!previous || !viewport || (previous.w === next.w && previous.h === next.h)) return null
+  if (stage && isUntouchedFit(previous, viewport, stage)) return fitMediaViewport(next, stage)
+  const ratio = previous.w / next.w
+  return { x: viewport.x / ratio, y: viewport.y / ratio, zoom: viewport.zoom * ratio }
 }
 
 export function mediaBoxOf(natural: { w: number; h: number }, viewport: Viewport): MediaBox {

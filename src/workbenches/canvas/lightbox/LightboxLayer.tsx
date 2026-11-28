@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type {
   PointerEvent as ReactPointerEvent,
   WheelEvent as ReactWheelEvent,
@@ -115,7 +115,7 @@ export function LightboxLayer() {
   const sourceNodeId = lightbox?.sourceNodeId
   const { gallery, galleryIndex, galleryItem, hasGalleryNavigation } = galleryViewOf(lightbox)
   const [mode, setMode] = useState<LightboxEditorMode>('view')
-  const { url, pixelUrl, mime, primary: primarySource } = useLightboxSources(assetHash, mode !== 'view' && mode !== 'compare', lightbox?.sourceRect)
+  const { pixelUrl, mime, primary: primarySource } = useLightboxSources(assetHash, mode !== 'view' && mode !== 'compare', lightbox?.sourceRect)
   const isVideo = (mime ?? '').startsWith('video/')
   const stageRef = useRef<HTMLDivElement>(null)
   const {
@@ -135,6 +135,8 @@ export function LightboxLayer() {
   const [vp, setVp] = useState<Viewport | null>(null)
   const previousAssetHashRef = useRef<string | undefined>(undefined)
   const preserveViewportAfterMediaLoadRef = useRef(false)
+  const pendingCrossfadeRef = useRef(false)
+  const [gallerySwitching, setGallerySwitching] = useState(false)
   const beginGalleryCrossfadeRef = useRef(beginGalleryCrossfade)
   beginGalleryCrossfadeRef.current = beginGalleryCrossfade
 
@@ -167,7 +169,7 @@ export function LightboxLayer() {
     assetHash, url: primarySource, isVideo, compareHash: compareSource.compareHash, compareUrl: compareAsset.url,
     compareIsVideo, compareKind: compareSource.compareKind, compareView, splitRatio, mode,
     rotating: editorProjection.rotating, cropping: editorProjection.cropping,
-    angle, mirrorH, mirrorV, cropRect, natural: layoutNatural, viewport: vp,
+    angle, mirrorH, mirrorV, cropRect, natural: gallerySwitching ? null : layoutNatural, viewport: vp,
   })
   const {
     cropFor, faceFor, cropPlainRequested: cropPlain, ownerNode, ownerNodeId, rotateNodeId,
@@ -233,15 +235,22 @@ export function LightboxLayer() {
     void redrawAnn()
   }, [redrawAnn, natural, annotating])
 
-  /** 下载反馈、键盘导航和旋转 / 标注保存由命令生命周期编排。 */
   const navigateGallery = useCallback((delta: number) => {
-    beginGalleryCrossfadeRef.current()
+    if (hasGalleryNavigation && mode === 'view') {
+      beginGalleryCrossfadeRef.current()
+      setGallerySwitching(true)
+      pendingCrossfadeRef.current = true
+    }
     store.navigateLightbox(delta)
-  }, [store])
+  }, [hasGalleryNavigation, mode, store])
   const selectGalleryIndex = useCallback((index: number) => {
-    beginGalleryCrossfadeRef.current()
+    if (hasGalleryNavigation && mode === 'view' && index !== galleryIndex) {
+      beginGalleryCrossfadeRef.current()
+      setGallerySwitching(true)
+      pendingCrossfadeRef.current = true
+    }
     store.selectLightboxIndex(index)
-  }, [store])
+  }, [galleryIndex, hasGalleryNavigation, mode, store])
   const [downloaded, setDownloaded] = useState(false)
   const [commands] = useState(() => createLightboxCommandLifecycle({
     close: requestClose,
@@ -318,6 +327,19 @@ export function LightboxLayer() {
   useEffect(() => viewportGestures.watchStage(assetHash), [assetHash, viewportGestures])
   useEffect(() => viewportGestures.fitInitialViewport(layoutNatural, stage, vp), [layoutNatural, stage, vp, viewportGestures])
   useEffect(() => () => viewportGestures.dispose(), [viewportGestures])
+  useEffect(() => {
+    if (!lightbox || mode !== 'view') {
+      setGallerySwitching(false)
+      pendingCrossfadeRef.current = false
+    }
+  }, [lightbox, mode])
+  useLayoutEffect(() => {
+    if (!lightbox || !hasGalleryNavigation || gallerySwitching || !pendingCrossfadeRef.current || !box) return
+    const el = stageRef.current?.querySelector<HTMLElement>('[data-lightbox-media]')
+    if (!el) return
+    pendingCrossfadeRef.current = false
+    settleGalleryCrossfade(el)
+  }, [box, gallerySwitching, hasGalleryNavigation, lightbox, settleGalleryCrossfade])
 
   const onAnnDown = (e: ReactPointerEvent<HTMLCanvasElement>) => annActions.pointerDown(e, annotationCanvasBox(e.currentTarget), redrawAnn)
   const onAnnMove = (e: ReactPointerEvent<HTMLCanvasElement>) => annActions.pointerMove(e, annotationCanvasBox(e.currentTarget), redrawAnn)
@@ -331,11 +353,9 @@ export function LightboxLayer() {
 
   if (!lightbox) return null
 
-  const placed = layoutNatural !== null && vp !== null
+  const placed = !gallerySwitching && layoutNatural !== null && vp !== null
   const settleNaturalSize = (w: number, h: number) => viewportGestures.settleMediaSize(w, h, vp)
-  const settleGallerySwitch = (element: HTMLElement) => {
-    settleGalleryCrossfade(element)
-  }
+  const mediaKey = hasGalleryNavigation ? `${galleryIndex}:${assetHash ?? ''}` : (assetHash ?? '')
 
   const saveRotation = () => commands.saveRotation({ nodeId: rotateNodeId, url: pixelUrl ?? primaryUrl ?? undefined, busy: rotating2, angle, mirrorH, mirrorV })
   const saveAnnotation = () => commands.saveAnnotation(annotateNodeId, pixelUrl ?? undefined)
@@ -389,7 +409,7 @@ export function LightboxLayer() {
         {primaryUrl &&
           (primaryIsVideo ? (
             <video
-              key={assetHash}
+              key={mediaKey}
               className={placed ? styles.media : styles.mediaPlain}
               data-lightbox-media
               src={primaryUrl}
@@ -399,25 +419,23 @@ export function LightboxLayer() {
               autoPlay
               style={mediaStyle}
               onLoadedMetadata={(e) => {
-                settleNaturalSize(e.currentTarget.videoWidth, e.currentTarget.videoHeight)
+                if (e.currentTarget.videoWidth > 0 && e.currentTarget.videoHeight > 0) {
+                  settleNaturalSize(e.currentTarget.videoWidth, e.currentTarget.videoHeight)
+                }
               }}
               onLoadedData={(e) => {
-                settleGallerySwitch(e.currentTarget)
+                if (e.currentTarget.videoWidth > 0 && e.currentTarget.videoHeight > 0) {
+                  settleNaturalSize(e.currentTarget.videoWidth, e.currentTarget.videoHeight)
+                }
+                setGallerySwitching(false)
               }}
-              /**
-               * ⚠️ **`pointerdown` 一律放行给舞台**（用户 2026-10-16：「拖动无法进行拖动图片」）。
-               *
-               * 平移是舞台那一层起手的；这里原先在非框选模式下 `stopPropagation()`，
-               * 于是**按在图上**（最自然的位置）拖——拖不动，只有按在图片外的留白上才行。
-               * 单击关闭仍然由下面那个 `onClick` 拦住（点图不该关灯箱），两件事分开。
-               */
               onClick={(e) => {
                 if (!cropping) e.stopPropagation()
               }}
             />
           ) : (
             <img
-              key={assetHash}
+              key={mediaKey}
               className={placed ? styles.media : styles.mediaPlain}
               data-lightbox-media
               src={primaryUrl}
@@ -425,19 +443,11 @@ export function LightboxLayer() {
               draggable={false}
               style={mediaStyle}
               onLoad={(e) => {
-                /**
-                 * 每次画廊切图都按新媒体尺寸结算：未手动操作时重新 fit；
-                 * 用户已缩放 / 平移时保留 zoom 并保持媒体中心。
-                 */
-                if (!showSecondOnly && url) {
-                  settleNaturalSize(
-                    e.currentTarget.naturalWidth,
-                    e.currentTarget.naturalHeight,
-                  )
+                if (!showSecondOnly && primaryUrl && e.currentTarget.naturalWidth > 0 && e.currentTarget.naturalHeight > 0) {
+                  settleNaturalSize(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)
                 }
-                settleGallerySwitch(e.currentTarget)
+                setGallerySwitching(false)
               }}
-              /** 同上：`pointerdown` 让给舞台起手平移（框选模式下本来就是让的） */
               onClick={(e) => {
                 if (!cropping) e.stopPropagation()
               }}

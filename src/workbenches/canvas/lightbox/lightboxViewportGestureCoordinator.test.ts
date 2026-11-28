@@ -5,6 +5,7 @@ import {
   DRAG_SLOP,
   dragPan,
   fitMediaViewport,
+  mediaBoxOf,
   wheelZoom,
   type MediaBox,
 } from './lightboxViewportMath'
@@ -240,6 +241,40 @@ describe('lightboxViewportGestureCoordinator', () => {
     expect(test.ports.setViewport).toHaveBeenLastCalledWith(
       fitMediaViewport(next, stage),
     )
+  })
+
+  it('refits exact landscape aspect ratio when switching back from a portrait gallery item (#1232)', () => {
+    const portrait = { w: 1086, h: 1448 }
+    const landscape = { w: 1920, h: 1080 }
+    const portraitFit = fitMediaViewport(portrait, stage)
+    const test = harness()
+
+    test.actions.prepareAssetSwitch('portrait-item', true)
+    test.actions.settleMediaSize(portrait.w, portrait.h, null)
+    test.actions.prepareAssetSwitch('landscape-item', true)
+    test.actions.settleMediaSize(landscape.w, landscape.h, portraitFit)
+
+    const expected = fitMediaViewport(landscape, stage)
+    expect(test.ports.setViewport).toHaveBeenLastCalledWith(expected)
+    const box = mediaBoxOf(landscape, expected)
+    expect(box.width / box.height).toBeCloseTo(landscape.w / landscape.h, 4)
+  })
+
+  it('preserves rendered screen dimensions when the same asset upgrades from preview to full resolution (#1232)', () => {
+    const preview = { w: 1600, h: 900 }
+    const full = { w: 3200, h: 1800 }
+    const test = harness()
+
+    test.actions.prepareAssetSwitch('asset-a', true)
+    test.actions.settleMediaSize(preview.w, preview.h, null)
+
+    const customVp = { x: 100, y: 50, zoom: 0.8 }
+    const beforeBox = mediaBoxOf(preview, customVp)
+    test.actions.settleMediaSize(full.w, full.h, customVp)
+
+    const updatedVp = (test.ports.setViewport as ReturnType<typeof vi.fn>).mock.calls.at(-1)?.[0]
+    expect(updatedVp).toEqual({ x: 200, y: 100, zoom: 0.4 })
+    expect(mediaBoxOf(full, updatedVp)).toEqual(beforeBox)
   })
 
   it('drags the compare divider from a captured box and releases listeners once', () => {
