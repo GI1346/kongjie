@@ -308,6 +308,8 @@ export function ParamPicker(props: ParamPickerProps) {
   const currentIcon = props.options?.find((o) => o.value === props.value)?.icon
   const wrapRef = useRef<HTMLSpanElement>(null)
   const popRef = useRef<HTMLDivElement>(null)
+  const [rendered, setRendered] = useState(open)
+  const [closing, setClosing] = useState(false)
   const [below, setBelow] = useState(false)
   /**
    * 浮层的**高度上限**（面板内部单位，`null` = 不限）。
@@ -340,8 +342,29 @@ export function ParamPicker(props: ParamPickerProps) {
   const singleThumb = grouped ? undefined : thumbs[sections[0]!.name]
 
   useEffect(() => {
-    if (!open) setExpanded({})
-  }, [open])
+    if (open) {
+      setRendered(true)
+      setClosing(false)
+      return
+    }
+    setExpanded({})
+    if (!rendered) return
+    const reduced =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (reduced) {
+      setRendered(false)
+      setClosing(false)
+      return
+    }
+    setClosing(true)
+    const timer = window.setTimeout(() => {
+      setRendered(false)
+      setClosing(false)
+    }, 140)
+    return () => window.clearTimeout(timer)
+  }, [open, rendered])
 
   /**
    * 量出每个分段控件里「当前选中那一块」的位置。
@@ -497,7 +520,7 @@ export function ParamPicker(props: ParamPickerProps) {
         {props.triggerIcon ?? currentIcon}
         {label !== '' && <span className={styles.chipLabel}>{label}</span>}
       </button>
-      {open && (
+      {rendered && (
         <div
           ref={popRef}
           className={[
@@ -506,10 +529,12 @@ export function ParamPicker(props: ParamPickerProps) {
             /** 滑块接管之后，选中的那一块自己不再画底（避免「旧的先灭、新的先亮」破坏滑动） */
             singleThumb ? styles.pillThumbReady : '',
             below ? styles.below : styles.above,
+            closing ? styles.popupClosing : '',
           ]
             .filter(Boolean)
             .join(' ')}
           data-param-popup={name}
+          data-param-closing={closing ? 'true' : undefined}
           data-param-variant={grouped ? 'grouped' : sections[0]!.variant}
           data-param-placement={below ? 'below' : 'above'}
           /* 高度上限按锚点剩余空间算（见上面的 layout effect）：装得下就完整显示 */
@@ -568,6 +593,10 @@ export function ParamPicker(props: ParamPickerProps) {
                   ))}
                 </div>
               )}
+              <div
+                key={jumpMode === 'filter' ? activeJump || 'all' : 'all'}
+                className={jumpMode === 'filter' && props.jumps?.length ? styles.jumpPane : styles.jumpPaneStatic}
+              >
               {renderedSections.map((s) => {
                 /** 折叠态只画前 `collapsedCount` 条，剩下的靠「加载更多」放出来 */
                 const showAll = !s.collapsedCount || expanded[s.name]
@@ -684,6 +713,7 @@ export function ParamPicker(props: ParamPickerProps) {
                   </div>
                 )
               })}
+              </div>
             </>
           ) : (
             <>

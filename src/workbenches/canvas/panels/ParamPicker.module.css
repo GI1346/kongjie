@@ -428,10 +428,33 @@
 
 .above {
   bottom: calc(100% + 6px);
+  transform-origin: bottom center;
 }
 
 .below {
   top: calc(100% + 6px);
+  transform-origin: top center;
+  animation-name: menuInkInBelow;
+}
+
+.popupClosing {
+  pointer-events: none;
+  animation: menuInkOutCentered 140ms var(--ease-out) forwards;
+}
+
+.popupClosing.below {
+  animation-name: menuInkOutBelow;
+}
+
+.jumpPane {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  animation: jumpPaneIn var(--dur-panel) var(--ease-panel);
+}
+
+.jumpPaneStatic {
+  display: contents;
 }
 
 @keyframes pickerIn {
@@ -881,22 +904,65 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .popup {
+  .popup,
+  .popupClosing,
+  .jumpPane {
     animation: none;
   }
-
 }
 
-/* 居中浮层版（保留 translateX(-50%)，否则动画结束会跳位）。 */
+/* 居中浮层统一入场 / 出场 / 切段动画（保留 translateX(-50%)，对账 #1226）。 */
 @keyframes menuInkInCentered {
   from {
     opacity: 0;
-    filter: blur(3px);
-    transform: translateX(-50%) translateY(4px) scale(0.985);
+    transform: translateX(-50%) translateY(6px) scale(0.975);
   }
   to {
     opacity: 1;
-    filter: blur(0);
     transform: translateX(-50%) translateY(0) scale(1);
+  }
+}
+
+@keyframes menuInkInBelow {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-6px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
+}
+
+@keyframes menuInkOutCentered {
+  from {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(-50%) translateY(5px) scale(0.975);
+  }
+}
+
+@keyframes menuInkOutBelow {
+  from {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-5px) scale(0.975);
+  }
+}
+
+@keyframes jumpPaneIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
