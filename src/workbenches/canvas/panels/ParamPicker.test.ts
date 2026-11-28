@@ -218,3 +218,68 @@ describe('popupShiftIntoBounds（@ 浮层不越出 Agent 面板，2026-11-12）'
     expect(popupShiftIntoBounds({ left: 600, right: 1100 }, { left: 629, right: 1009 })).toBe(37)
   })
 })
+
+describe('resolvePopupPlacement（弹层上下方向与剩余高度，#1238）', async () => {
+  const { resolvePopupPlacement } = await import('./ParamPicker')
+
+  it('顶部锚点默认翻转向下并受视口剩余高度约束', () => {
+    const res = resolvePopupPlacement({
+      anchorTop: 48,
+      anchorBottom: 74,
+      viewportHeight: 900,
+      popupHeight: 240,
+    })
+    expect(res.below).toBe(true)
+    expect(res.maxHeight).toBe(900 - 74 - 6 - 12)
+  })
+
+  it('顶部锚点传 preferredPlacement=below 时即使单条短菜单也向下展开', () => {
+    const res = resolvePopupPlacement({
+      anchorTop: 120,
+      anchorBottom: 146,
+      viewportHeight: 900,
+      popupHeight: 60,
+      preferredPlacement: 'below',
+    })
+    expect(res.below).toBe(true)
+  })
+
+  it('贴底锚点传 preferredPlacement=below 且下方不足时自动翻回向上', () => {
+    const res = resolvePopupPlacement({
+      anchorTop: 820,
+      anchorBottom: 846,
+      viewportHeight: 900,
+      popupHeight: 240,
+      preferredPlacement: 'below',
+    })
+    expect(res.below).toBe(false)
+  })
+
+  it('底部工具条默认优先向上展开', () => {
+    const res = resolvePopupPlacement({
+      anchorTop: 820,
+      anchorBottom: 846,
+      viewportHeight: 900,
+      popupHeight: 240,
+    })
+    expect(res.below).toBe(false)
+  })
+
+  it('支持 scale 与 capHeight 对 maxHeight 的换算', () => {
+    const res = resolvePopupPlacement({
+      anchorTop: 820,
+      anchorBottom: 846,
+      viewportHeight: 800,
+      popupHeight: 240,
+      scale: 0.75,
+      capHeight: 0.5,
+    })
+    expect(res.below).toBe(false)
+    expect(res.maxHeight).toBe(Math.round((800 * 0.5) / 0.75))
+  })
+
+  it('preferredPlacement=below 在首帧渲染即标记 data-param-placement="below"', () => {
+    const html = render({ open: true, preferredPlacement: 'below' })
+    expect(html).toContain('data-param-placement="below"')
+  })
+})

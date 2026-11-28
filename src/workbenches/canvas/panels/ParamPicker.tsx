@@ -183,6 +183,8 @@ export interface ParamPickerProps {
    */
   body?: ReactNode
   bodyKey?: string
+  /** 首选展开方向：默认 `'above'`（工具条上弹），面板顶栏锚点传 `'below'` 优先向下展开。 */
+  preferredPlacement?: 'above' | 'below'
 }
 
 /**
@@ -222,6 +224,28 @@ export function popupShiftIntoBounds(
   if (pop.left < minLeft) return minLeft - pop.left
   if (pop.right > maxRight) return Math.max(minLeft - pop.left, maxRight - pop.right)
   return 0
+}
+
+/** 计算浮层上下展开方向与视口剩余高度上限（屏幕像素输入，面板内单位输出）。 */
+export function resolvePopupPlacement(input: {
+  anchorTop: number
+  anchorBottom: number
+  viewportHeight: number
+  popupHeight: number
+  scale?: number
+  capHeight?: number
+  preferredPlacement?: 'above' | 'below'
+}): { below: boolean; maxHeight: number } {
+  const roomAbove = input.anchorTop - POPUP_OFFSET
+  const roomBelow = input.viewportHeight - input.anchorBottom - POPUP_OFFSET
+  const below =
+    input.preferredPlacement === 'below'
+      ? !(roomBelow < input.popupHeight + POPUP_EDGE && roomAbove > roomBelow)
+      : roomAbove < input.popupHeight + POPUP_EDGE && roomBelow > roomAbove
+  const room = Math.max(0, (below ? roomBelow : roomAbove) - POPUP_EDGE)
+  const capped = input.capHeight ? Math.min(room, input.viewportHeight * input.capHeight) : room
+  const scale = input.scale || 1
+  return { below, maxHeight: Math.max(MIN_POPUP_H, Math.round(capped / scale)) }
 }
 
 /**
@@ -308,9 +332,12 @@ export function ParamPicker(props: ParamPickerProps) {
   const currentIcon = props.options?.find((o) => o.value === props.value)?.icon
   const wrapRef = useRef<HTMLSpanElement>(null)
   const popRef = useRef<HTMLDivElement>(null)
+  const preferredBelow = props.preferredPlacement === 'below'
   const [rendered, setRendered] = useState(open)
   const [closing, setClosing] = useState(false)
-  const [below, setBelow] = useState(false)
+  const [below, setBelow] = useState(preferredBelow)
+  const showPopup = open || rendered
+  const isClosing = !open && closing
   /**
    * 浮层的**高度上限**（面板内部单位，`null` = 不限）。
    *
@@ -375,7 +402,7 @@ export function ParamPicker(props: ParamPickerProps) {
    * 之后每次换值才带过渡，于是只有**真正的切换**才会滑动。
    */
   useIsoLayoutEffect(() => {
-    if (!open) return
+    if (!open || !showPopup) return
     setThumbs((prev) => {
       const next: Record<string, PillThumbBox> = {}
       let changed = false
@@ -407,7 +434,7 @@ export function ParamPicker(props: ParamPickerProps) {
       if (!changed && Object.keys(prev).length === Object.keys(next).length) return prev
       return next
     })
-  }, [open, pillKey, grouped, renderedSections])
+  }, [open, showPopup, pillKey, grouped, renderedSections])
 
   /**
    * 跳到某一段（顶部那排「图片 / 视频」）。
@@ -444,26 +471,31 @@ export function ParamPicker(props: ParamPickerProps) {
    * 不去猜那个 0.75（猜了就会在别处复制一份常量）。
    */
   useIsoLayoutEffect(() => {
-    if (!open) {
-      setBelow(false)
+    if (!showPopup) {
+      setBelow(preferredBelow)
       setMaxHeight(null)
       shiftXRef.current = 0
       setShiftX(0)
       return
     }
+    if (!open) return
     const wrap = wrapRef.current
     const pop = popRef.current
     if (!wrap || !pop) return
     const anchor = wrap.getBoundingClientRect()
     const scale = wrap.offsetHeight > 0 ? anchor.height / wrap.offsetHeight : 1
     const height = (pop.offsetHeight > 0 ? pop.offsetHeight * (scale || 1) : pop.getBoundingClientRect().height)
-    const roomAbove = anchor.top - POPUP_OFFSET
-    const roomBelow = window.innerHeight - anchor.bottom - POPUP_OFFSET
-    const flipDown = roomAbove < height + POPUP_EDGE && roomBelow > roomAbove
-    setBelow(flipDown)
-    const room = Math.max(0, (flipDown ? roomBelow : roomAbove) - POPUP_EDGE)
-    const capped = props.capHeight ? Math.min(room, window.innerHeight * props.capHeight) : room
-    setMaxHeight(Math.max(MIN_POPUP_H, Math.round(capped / (scale || 1))))
+    const placement = resolvePopupPlacement({
+      anchorTop: anchor.top,
+      anchorBottom: anchor.bottom,
+      viewportHeight: window.innerHeight,
+      popupHeight: height,
+      scale,
+      capHeight: props.capHeight,
+      preferredPlacement: props.preferredPlacement,
+    })
+    setBelow(placement.below)
+    setMaxHeight(placement.maxHeight)
     const bounds = wrap.closest('[data-agent-panel]')?.getBoundingClientRect()
     if (bounds) {
       const rect = pop.getBoundingClientRect()
@@ -476,7 +508,7 @@ export function ParamPicker(props: ParamPickerProps) {
       shiftXRef.current = next
       setShiftX(next)
     }
-  }, [open, totalOptions, props.capHeight, props.bodyKey])
+  }, [open, showPopup, totalOptions, props.capHeight, props.bodyKey, props.preferredPlacement, preferredBelow])
 
   /**
    * 点击浮层外关闭。
@@ -520,7 +552,7 @@ export function ParamPicker(props: ParamPickerProps) {
         {props.triggerIcon ?? currentIcon}
         {label !== '' && <span className={styles.chipLabel}>{label}</span>}
       </button>
-      {rendered && (
+      {showPopup && (
         <div
           ref={popRef}
           className={[
@@ -529,12 +561,12 @@ export function ParamPicker(props: ParamPickerProps) {
             /** 滑块接管之后，选中的那一块自己不再画底（避免「旧的先灭、新的先亮」破坏滑动） */
             singleThumb ? styles.pillThumbReady : '',
             below ? styles.below : styles.above,
-            closing ? styles.popupClosing : '',
+            isClosing ? styles.popupClosing : '',
           ]
             .filter(Boolean)
             .join(' ')}
           data-param-popup={name}
-          data-param-closing={closing ? 'true' : undefined}
+          data-param-closing={isClosing ? 'true' : undefined}
           data-param-variant={grouped ? 'grouped' : sections[0]!.variant}
           data-param-placement={below ? 'below' : 'above'}
           /* 高度上限按锚点剩余空间算（见上面的 layout effect）：装得下就完整显示 */

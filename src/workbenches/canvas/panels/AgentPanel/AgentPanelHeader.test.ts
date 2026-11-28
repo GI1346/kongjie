@@ -86,4 +86,17 @@ describe('AgentPanelHeader', () => {
     expect(html).toContain('确认删除')
     expect(html).toContain('再点一次就删掉')
   })
+
+  it('展开对话切换下拉时优先向下弹出并渲染全部会话标题', () => {
+    const second: AgentSession = { ...session, id: 'session-2', title: '会话二' }
+    const html = renderHeader({
+      sessions: [session, second],
+      pickerOpen: true,
+    })
+
+    expect(html).toContain('data-param-popup="agent-session"')
+    expect(html).toContain('data-param-placement="below"')
+    expect(html).toContain('会话一')
+    expect(html).toContain('会话二')
+  })
 })

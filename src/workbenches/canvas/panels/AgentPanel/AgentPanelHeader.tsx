@@ -100,6 +100,7 @@ export function AgentPanelHeader({
               ariaLabel={`切换对话（共 ${sessions.length} 条）`}
               label={current?.title ?? '新对话'}
               size="compact"
+              preferredPlacement="below"
               closeOnSelect
               sections={[
                 {
