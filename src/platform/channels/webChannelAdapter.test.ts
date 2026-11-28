@@ -80,6 +80,7 @@ describe('webChannelAdapter', () => {
     expect(script).toContain('hasVisibleCaptchaChallenge')
     expect(script).toContain('naturalWidth < 512')
     expect(script).toContain('arrow_forward')
+    expect(script).toContain('pathOnly')
   })
 
   it('拒绝把 SVG 占位图误当成最终生图产物落库', async () => {

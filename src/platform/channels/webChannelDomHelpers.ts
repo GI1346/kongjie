@@ -87,9 +87,13 @@ export const WEB_CHANNEL_DOM_HELPERS = `
   const isFinishedResultImage = (img, seenImgs) => {
     if (!img || img.closest('nav, header, aside, footer, [role="dialog"], [role="tooltip"], [class*="modal"], [class*="popover"], [class*="banner"], [class*="guide"], [class*="drag"]')) return false;
     const u = img.currentSrc || img.src || '';
-    if (!u || seenImgs.has(u) || /avatar|favicon|placeholder|skeleton|loading|icon|logo|banner|guide|empty|onboarding|download|upload|web-cdn|[/]static[/]/i.test(u)) return false;
+    if (!u || seenImgs.has(u)) return false;
     if (/^data:image[/]svg|[.]svg([?]|#|$)/i.test(u)) return false;
     if (u.startsWith('data:image/') && u.length < 4096) return false;
+    if (!u.startsWith('data:') && !u.startsWith('blob:')) {
+      const pathOnly = u.split('?')[0] || u;
+      if (/(?:^|[/._-])(avatar|favicon|placeholder|skeleton|loading|icon|logo|banner|guide|empty|onboarding|download|upload)(?:[/._-]|$)|web-cdn|[/]static[/]/i.test(pathOnly)) return false;
+    }
     if (!img.complete || img.naturalWidth < 512 || img.naturalHeight < 512) return false;
     const r = img.getBoundingClientRect();
     if (r.width < 120 || r.height < 120) return false;
@@ -379,12 +383,15 @@ export const WEB_CHANNEL_DOM_HELPERS = `
     const rowBtns = [...document.querySelectorAll('button, [role="button"], input[type="submit"]')].filter((b) => {
       if (!visible(b)) return false;
       const r = b.getBoundingClientRect();
-      return r.left >= edRect.left - 40 && r.top >= edRect.top - 70 && r.bottom <= edRect.bottom + 90;
+      return r.left >= edRect.left - 40 && r.right <= edRect.right + 460 && r.top >= edRect.top - 70 && r.bottom <= edRect.bottom + 90;
     });
+    const pickSubmit = (list) => {
+      const ok = list.filter((b) => isClickableBtn(b) && !isIgnoredBtn(b));
+      const labeled = ok.filter((b) => /send|submit|generate|create|arrow_forward|arrow_upward|east|north|发送|生成|创作|创建|提交/i.test(metaOf(b))).sort(byRightDesc);
+      return labeled[0] || ok.sort(byRightDesc)[0] || null;
+    };
     const allNear = [...new Set([...scopeBtns, ...rowBtns])];
-    const enabled = allNear.filter((b) => isClickableBtn(b) && !isIgnoredBtn(b));
-    const labeled = enabled.filter((b) => /send|submit|generate|create|arrow_forward|arrow_upward|east|north|发送|生成|创作|创建|提交/i.test(metaOf(b))).sort(byRightDesc);
-    let sendBtn = labeled[0] || enabled.sort(byRightDesc)[0] || null;
+    let sendBtn = pickSubmit(scopeBtns) || pickSubmit(rowBtns);
     if (!sendBtn) {
       const form = editor.closest('form');
       if (form && typeof form.requestSubmit === 'function') { form.requestSubmit(); return; }
