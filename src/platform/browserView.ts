@@ -34,6 +34,8 @@ export interface BrowserViewOpenOptions {
   bounds: BrowserViewBounds
   /** 打开时是否可见；Agent 的后台视图传 false */
   visible?: boolean
+  /** 网页内容缩放倍率（0.5–2.0） */
+  zoom?: number
 }
 
 export interface BrowserViewPort {
@@ -44,6 +46,7 @@ export interface BrowserViewPort {
   reload(id: string): Promise<void>
   stop(id: string): Promise<void>
   setBounds(id: string, bounds: BrowserViewBounds): Promise<void>
+  setZoom?(id: string, zoom: number): Promise<void>
   show(id: string): Promise<void>
   hide(id: string): Promise<void>
   close(id: string): Promise<void>

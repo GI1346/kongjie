@@ -85,3 +85,21 @@
   outline: 1px solid var(--stroke-focus);
   outline-offset: -1px;
 }
+
+.resizeEdgeE {
+  position: absolute;
+  top: 44px;
+  right: 0;
+  bottom: 18px;
+  width: 8px;
+  cursor: ew-resize;
+}
+
+.resizeEdgeS {
+  position: absolute;
+  right: 18px;
+  bottom: 0;
+  left: 0;
+  height: 8px;
+  cursor: ns-resize;
+}

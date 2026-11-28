@@ -56,11 +56,13 @@ export function MyAssetsDock({
   projectId,
   store,
   onOpenKitEditor,
+  onOpenBrowser,
 }: {
   dock: MyAssetsDockStore
   projectId: string
   store: CanvasStore
   onOpenKitEditor: () => void
+  onOpenBrowser?: (url: string) => void
 }) {
   const open = useSyncExternalStore(dock.subscribe, dock.getSnapshot, dock.getSnapshot)
   const [mounted, setMounted] = useState(open)
@@ -72,6 +74,10 @@ export function MyAssetsDock({
     dock.setOpen(false)
     onOpenKitEditor()
   }, [dock, onOpenKitEditor])
+  const openBrowser = useCallback((url: string) => {
+    dock.setOpen(false)
+    onOpenBrowser?.(url)
+  }, [dock, onOpenBrowser])
 
   useEffect(() => {
     void loadMyAssetsDrawer()
@@ -154,6 +160,7 @@ export function MyAssetsDock({
           active={open}
           onClose={close}
           onOpenKitEditor={openKitEditor}
+          onOpenBrowser={onOpenBrowser ? openBrowser : undefined}
         />
       </Suspense>
     </div>,

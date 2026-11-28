@@ -8,9 +8,15 @@ import {
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { usePlatform } from '../../../app/providers/PlatformProvider'
 import {
+  BROWSER_ZOOM_STEP,
+  clampBrowserWindow,
+  clampBrowserZoom,
+  DEFAULT_BROWSER_ZOOM,
   fitBrowserWindow,
+  maximizeBrowserWindow,
   moveBrowserWindow,
   resizeBrowserWindow,
+  resizeBrowserWindowEdge,
   type BrowserWindowRect,
   type BrowserWindowStage,
 } from '../../../domain/canvas/browserWindow'
@@ -26,7 +32,7 @@ import { useCanvasBrowserNav } from './useCanvasBrowserNav'
 import { useNativeBrowserView } from './useNativeBrowserView'
 import styles from './CanvasBrowserLayer.module.css'
 
-type GestureMode = 'move' | 'resize'
+type GestureMode = 'move' | 'resize-se' | 'resize-e' | 'resize-s'
 
 interface Gesture {
   mode: GestureMode
@@ -59,6 +65,9 @@ export function CanvasBrowserLayer({
   const controllerRef = useRef<AbortController | null>(null)
   const [stage, setStage] = useState<BrowserWindowStage>({ width: 0, height: 0 })
   const [rect, setRect] = useState<BrowserWindowRect | null>(null)
+  const [zoom, setZoom] = useState(DEFAULT_BROWSER_ZOOM)
+  const [maximized, setMaximized] = useState(false)
+  const restoreRectRef = useRef<BrowserWindowRect | null>(null)
   const nav = useCanvasBrowserNav(url)
   const currentUrl = nav.url
   const contentRef = useRef<HTMLDivElement | null>(null)
@@ -67,6 +76,7 @@ export function CanvasBrowserLayer({
     port: platform.browserView,
     state: nav.state,
     url: currentUrl,
+    zoom,
     dispatch: nav.dispatch,
     contentRef,
     rootRef,
@@ -90,8 +100,11 @@ export function CanvasBrowserLayer({
 
   useEffect(() => {
     if (stage.width <= 0 || stage.height <= 0) return
-    setRect(fitBrowserWindow(stage))
-  }, [stage.height, stage.width])
+    setRect((prev) => {
+      if (!prev) return fitBrowserWindow(stage)
+      return maximized ? maximizeBrowserWindow(stage) : clampBrowserWindow(prev, stage)
+    })
+  }, [maximized, stage])
 
   useEffect(() => {
     if (!status) return
@@ -108,7 +121,13 @@ export function CanvasBrowserLayer({
       setRect(
         gesture.mode === 'move'
           ? moveBrowserWindow(gesture.start, dx, dy, stage)
-          : resizeBrowserWindow(gesture.start, dx, dy, stage),
+          : resizeBrowserWindowEdge(
+              gesture.start,
+              dx,
+              dy,
+              gesture.mode === 'resize-e' ? 'e' : gesture.mode === 'resize-s' ? 's' : 'se',
+              stage,
+            ),
       )
     }
     const end = () => {
@@ -146,6 +165,7 @@ export function CanvasBrowserLayer({
       return
     }
     event.preventDefault()
+    if (maximized) setMaximized(false)
     gestureRef.current = {
       mode,
       startX: event.clientX,
@@ -175,6 +195,17 @@ export function CanvasBrowserLayer({
   const go = (target: string) => {
     nav.dispatch({ type: 'go', url: target })
     setStatus('')
+  }
+  const toggleMaximize = () => {
+    if (stage.width <= 0 || stage.height <= 0) return
+    if (maximized) {
+      setMaximized(false)
+      setRect(clampBrowserWindow(restoreRectRef.current ?? fitBrowserWindow(stage), stage))
+      return
+    }
+    if (rect) restoreRectRef.current = rect
+    setMaximized(true)
+    setRect(maximizeBrowserWindow(stage))
   }
   const openExternal = () => {
     if (currentUrl) void openUrl(currentUrl)
@@ -257,6 +288,8 @@ export function CanvasBrowserLayer({
             canBack={canGoBack(nav.state)}
             canForward={canGoForward(nav.state)}
             saving={busy}
+            zoom={zoom}
+            maximized={maximized}
             onNavigate={go}
             onBack={() => {
               native.markAction('back')
@@ -276,6 +309,10 @@ export function CanvasBrowserLayer({
               nav.dispatch({ type: 'reload' })
             }}
             onSave={() => void savePage()}
+            onZoomOut={() => setZoom((z) => clampBrowserZoom(z - BROWSER_ZOOM_STEP))}
+            onZoomIn={() => setZoom((z) => clampBrowserZoom(z + BROWSER_ZOOM_STEP))}
+            onZoomReset={() => setZoom(DEFAULT_BROWSER_ZOOM)}
+            onToggleMaximize={toggleMaximize}
             agentAction={
               <CanvasBrowserAgentButton
                 disabled={!currentUrl || nav.state.phase === 'blank'}
@@ -284,7 +321,10 @@ export function CanvasBrowserLayer({
               />
             }
             onOpenExternal={openExternal}
-            onResetWindow={() => setRect(fitBrowserWindow(stage))}
+            onResetWindow={() => {
+              setMaximized(false)
+              setRect(fitBrowserWindow(stage))
+            }}
             onClose={onClose}
             onAddressError={setStatus}
             onDragStart={(event) => beginGesture(event, 'move')}
@@ -297,7 +337,7 @@ export function CanvasBrowserLayer({
             data-backend={native.native ? 'native' : 'iframe'}
           >
             {nav.state.phase === 'blank' ? (
-              <CanvasBrowserStartPage onOpen={go} />
+              <CanvasBrowserStartPage onOpen={go} zoom={zoom} />
             ) : nav.state.phase === 'error' ? (
               <CanvasBrowserError
                 message={nav.state.error}
@@ -317,17 +357,20 @@ export function CanvasBrowserLayer({
                 title={nav.state.title || '轻画画布浏览器'}
                 referrerPolicy="no-referrer"
                 sandbox="allow-forms allow-popups allow-scripts"
+                style={zoom !== 1 ? { zoom } : undefined}
                 onLoad={() => nav.dispatch({ type: 'loaded' })}
               />
             )}
           </div>
+          <div className={styles.resizeEdgeE} onPointerDown={(event) => beginGesture(event, 'resize-e')} />
+          <div className={styles.resizeEdgeS} onPointerDown={(event) => beginGesture(event, 'resize-s')} />
           <button
             type="button"
             className={styles.resizeHandle}
             data-canvas-browser-resize
             aria-label="调整浏览器窗口大小，可用方向键缩放"
             title="拖动调整窗口大小"
-            onPointerDown={(event) => beginGesture(event, 'resize')}
+            onPointerDown={(event) => beginGesture(event, 'resize-se')}
             onKeyDown={resizeWithKeyboard}
           />
         </section>

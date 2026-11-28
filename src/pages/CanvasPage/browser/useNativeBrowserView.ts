@@ -24,6 +24,7 @@ export function useNativeBrowserView({
   port,
   state,
   url,
+  zoom,
   dispatch,
   contentRef,
   rootRef,
@@ -31,6 +32,7 @@ export function useNativeBrowserView({
   port: BrowserViewPort | undefined
   state: BrowserNavState
   url: string
+  zoom: number
   dispatch: (action: BrowserNavAction) => void
   contentRef: RefObject<HTMLElement | null>
   rootRef: RefObject<HTMLElement | null>
@@ -40,6 +42,8 @@ export function useNativeBrowserView({
   const loadedUrlRef = useRef('')
   const boundsRef = useRef<BrowserViewBounds | null>(null)
   const shownRef = useRef<boolean | null>(null)
+  const zoomRef = useRef(zoom)
+  zoomRef.current = zoom
   const [covered, setCovered] = useState(false)
   const wantsVisible = state.phase === 'loading' || state.phase === 'loaded'
 
@@ -48,8 +52,10 @@ export function useNativeBrowserView({
     if (!port) return
     return port.subscribe(id, (event) => {
       if (event.kind === 'title') dispatch({ type: 'title', title: event.title })
-      else if (event.kind === 'loadFinished') dispatch({ type: 'loaded', url: event.url })
-      else dispatch({ type: 'committed', url: event.url })
+      else if (event.kind === 'loadFinished') {
+        dispatch({ type: 'loaded', url: event.url })
+        if (port.setZoom) void port.setZoom(id, zoomRef.current).catch(() => undefined)
+      } else dispatch({ type: 'committed', url: event.url })
       if (event.kind !== 'title') loadedUrlRef.current = event.url
     })
   }, [dispatch, id, port])
@@ -78,7 +84,7 @@ export function useNativeBrowserView({
       openedRef.current = true
       boundsRef.current = bounds
       shownRef.current = true
-      void port.open(id, { url, bounds }).catch((error: unknown) => {
+      void port.open(id, { url, bounds, zoom: zoomRef.current }).catch((error: unknown) => {
         openedRef.current = false
         dispatch({ type: 'failed', message: `打开网页失败：${messageOf(error)}` })
       })
@@ -138,6 +144,11 @@ export function useNativeBrowserView({
       window.clearInterval(poll)
     }
   }, [contentRef, id, port, rootRef, wantsVisible])
+
+  useEffect(() => {
+    if (!port?.setZoom || !openedRef.current || !wantsVisible) return
+    void port.setZoom(id, zoom).catch(() => undefined)
+  }, [id, port, wantsVisible, zoom])
 
   return {
     native: Boolean(port),

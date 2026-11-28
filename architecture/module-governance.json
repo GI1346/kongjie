@@ -1880,14 +1880,22 @@
       "publicApi": [
         "BrowserWindowRect",
         "BrowserWindowStage",
+        "DEFAULT_BROWSER_ZOOM",
+        "MIN_BROWSER_ZOOM",
+        "MAX_BROWSER_ZOOM",
+        "BROWSER_ZOOM_STEP",
+        "clampBrowserZoom",
         "fitBrowserWindow",
+        "maximizeBrowserWindow",
+        "clampBrowserWindow",
         "moveBrowserWindow",
+        "resizeBrowserWindowEdge",
         "resizeBrowserWindow"
       ],
       "test": [
         "src/domain/canvas/browserWindow.test.ts"
       ],
-      "budget": 90
+      "budget": 155
     },
     {
       "module": "src/pages/CanvasPage/browser/CanvasBrowserLayer.tsx",
@@ -1915,7 +1923,7 @@
         "src/app/uiSevenPoints.test.ts",
         "src/pages/CanvasPage/browser/browserAgentHandoff.test.ts"
       ],
-      "budget": 390
+      "budget": 435
     },
     {
       "module": "src/pages/CanvasPage/browser/CanvasBrowserLayer.module.css",
@@ -2286,12 +2294,13 @@
       ],
       "publicApi": [
         "PinterestSetupViewProps",
-        "PinterestSetupView"
+        "PinterestSetupView",
+        "PinterestAccountBar"
       ],
       "test": [
         "scripts/smoke.mjs"
       ],
-      "budget": 111
+      "budget": 185
     },
     {
       "module": "src/features/shared/pinterest/PinterestSetupView.module.css",
@@ -14580,6 +14589,37 @@
         "src/workbenches/canvas/panels/AgentPanel/AgentWelcome.test.ts"
       ],
       "budget": 100
+    },
+    {
+      "module": "src/features/shared/pinterest/pinterestBrowserSession.ts",
+      "owner": "pinterest-browser-session",
+      "responsibility": "通过共享浏览档案从项目浏览器读取已登录 Pinterest 账号的收藏板与收藏图片，并提供页面脚本及返回解析。",
+      "owns": [
+        "Pinterest 收藏页与收藏板页 DOM 提取脚本",
+        "已保存账号与收藏板/Pin 解析规则",
+        "通过 AgentBrowserPort 读取收藏编排"
+      ],
+      "doesNotOwn": [
+        "Pinterest OAuth 开发者授权",
+        "素材持久化入库与上画布"
+      ],
+      "publicApi": [
+        "PINTEREST_LOGIN_URL",
+        "PINTEREST_SAVED_URL",
+        "PINTEREST_BROWSER_ID",
+        "PinterestBrowserSavedOverview",
+        "PINTEREST_SAVED_EXTRACT_SCRIPT",
+        "PINTEREST_BOARD_PINS_SCRIPT",
+        "parsePinterestBrowserSaved",
+        "parsePinterestBrowserPins",
+        "loadPinterestBrowserOverview",
+        "loadPinterestBrowserBoardPins",
+        "loadSelectedPinterestBrowserPins"
+      ],
+      "test": [
+        "src/features/shared/pinterest/pinterestBrowserSession.test.ts"
+      ],
+      "budget": 280
     }
   ]
 }

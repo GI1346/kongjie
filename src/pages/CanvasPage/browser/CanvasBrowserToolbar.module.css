@@ -35,6 +35,35 @@
   gap: 2px;
 }
 
+.zoomGroup {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  margin-right: 2px;
+  padding: 0 2px;
+  border: 1px solid var(--stroke);
+  border-radius: var(--radius-control);
+  background: var(--bg-subtle);
+}
+
+.zoomReadout {
+  min-width: 40px;
+  height: 26px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: calc(var(--radius-control) - 2px);
+  background: transparent;
+  color: var(--text-1);
+  font: inherit;
+  font-size: var(--fs-chip);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.zoomReadout:hover {
+  background: var(--bg-hover);
+}
+
 .toolButton {
   display: inline-flex;
   align-items: center;

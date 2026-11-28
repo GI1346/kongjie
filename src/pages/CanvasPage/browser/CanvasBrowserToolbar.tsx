@@ -9,6 +9,10 @@ import {
   Icon,
   ImageDown,
   Lock,
+  Maximize2,
+  Minimize2,
+  Minus,
+  Plus,
   RotateCw,
   Sparkles,
   X,
@@ -19,6 +23,10 @@ import {
   describeBrowserAddress,
   normalizeBrowserAddress,
 } from '../../../domain/canvas/browserAddress'
+import {
+  MAX_BROWSER_ZOOM,
+  MIN_BROWSER_ZOOM,
+} from '../../../domain/canvas/browserWindow'
 import styles from './CanvasBrowserToolbar.module.css'
 
 export interface CanvasBrowserToolbarProps {
@@ -27,11 +35,17 @@ export interface CanvasBrowserToolbarProps {
   canBack: boolean
   canForward: boolean
   saving: boolean
+  zoom: number
+  maximized: boolean
   onNavigate: (url: string) => void
   onBack: () => void
   onForward: () => void
   onReloadOrStop: () => void
   onSave: () => void
+  onZoomOut: () => void
+  onZoomIn: () => void
+  onZoomReset: () => void
+  onToggleMaximize: () => void
   onOpenExternal: () => void
   onResetWindow: () => void
   onClose: () => void
@@ -149,9 +163,29 @@ export function CanvasBrowserToolbar(props: CanvasBrowserToolbarProps) {
         ) : null}
       </form>
       <div className={styles.group}>
+        <div className={styles.zoomGroup} data-canvas-browser-zoom>
+          <ToolButton icon={Minus} label="缩小网页内容" disabled={props.zoom <= MIN_BROWSER_ZOOM} onClick={props.onZoomOut} data="zoom-out" />
+          <button
+            type="button"
+            className={styles.zoomReadout}
+            title="点击恢复 100% 网页缩放"
+            aria-label={`当前网页缩放 ${Math.round(props.zoom * 100)}%，点击恢复 100%`}
+            onClick={props.onZoomReset}
+            data-canvas-browser-zoom-reset
+          >
+            {Math.round(props.zoom * 100)}%
+          </button>
+          <ToolButton icon={Plus} label="放大网页内容" disabled={props.zoom >= MAX_BROWSER_ZOOM} onClick={props.onZoomIn} data="zoom-in" />
+        </div>
         <ToolButton icon={ImageDown} label="收藏当前网页的图片" disabled={!url || props.saving} onClick={props.onSave} data="save" />
         {props.agentAction ? <span className={styles.agentSlot} data-canvas-browser-agent-slot>{props.agentAction}</span> : null}
         <ToolButton icon={ExternalLink} label="在系统浏览器打开" disabled={!url} onClick={props.onOpenExternal} data="external" />
+        <ToolButton
+          icon={props.maximized ? Minimize2 : Maximize2}
+          label={props.maximized ? '还原窗口大小' : '最大化窗口'}
+          onClick={props.onToggleMaximize}
+          data="maximize"
+        />
         <ToolButton icon={Expand} label="重置窗口大小" onClick={props.onResetWindow} data="reset" />
         <ToolButton icon={X} label="关闭画布浏览器" onClick={props.onClose} data="close" />
       </div>

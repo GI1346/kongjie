@@ -144,6 +144,11 @@ function CanvasProject({ projectId }: { projectId: string }) {
   myAssetsDockRef.current ??= createMyAssetsDockStore()
   const myAssetsDock = myAssetsDockRef.current
   const [canvasBrowserOpen, setCanvasBrowserOpen] = useState(false)
+  const [canvasBrowserUrl, setCanvasBrowserUrl] = useState('')
+  const openCanvasBrowser = useCallback((targetUrl = '') => {
+    setCanvasBrowserUrl(targetUrl)
+    setCanvasBrowserOpen(true)
+  }, [])
   /**
    * 水合完成的计数（只用来**触发重跑**，值本身没意义）。
    *
@@ -489,6 +494,7 @@ function CanvasProject({ projectId }: { projectId: string }) {
             projectId={projectId}
             store={store}
             onOpenKitEditor={openContextKitsDialog}
+            onOpenBrowser={openCanvasBrowser}
           />
           <div className={styles.canvasStage} data-canvas-stage>
           {/*
@@ -531,7 +537,7 @@ function CanvasProject({ projectId }: { projectId: string }) {
               data-canvas-browser-open
               aria-label="打开画布浏览器"
               title="打开画布浏览器"
-              onClick={() => setCanvasBrowserOpen(true)}
+              onClick={() => openCanvasBrowser('')}
             >
               浏览器
             </button>
@@ -579,8 +585,11 @@ function CanvasProject({ projectId }: { projectId: string }) {
             <Suspense fallback={null}>
               <CanvasBrowserLayer
                 projectId={projectId}
-                url=""
-                onClose={() => setCanvasBrowserOpen(false)}
+                url={canvasBrowserUrl}
+                onClose={() => {
+                  setCanvasBrowserOpen(false)
+                  setCanvasBrowserUrl('')
+                }}
               />
             </Suspense>
           ) : null}

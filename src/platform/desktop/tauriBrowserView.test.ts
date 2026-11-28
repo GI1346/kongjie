@@ -36,10 +36,11 @@ describe('桌面原生网页视图端口', () => {
       url: 'https://dribbble.com/',
       bounds: { x: 10, y: 21, width: 301, height: 199 },
       visible: true,
+      zoom: null,
     })
   })
 
-  it('导航类命令名与参数名和 Rust 侧一致', async () => {
+  it('导航与缩放命令名与参数名和 Rust 侧一致', async () => {
     const port = createTauriBrowserView()
     await port.navigate('canvas', 'https://huaban.com/')
     await port.back('canvas')
@@ -47,6 +48,7 @@ describe('桌面原生网页视图端口', () => {
     await port.reload('canvas')
     await port.stop('canvas')
     await port.setBounds('canvas', { x: 0, y: 0, width: 10, height: 10 })
+    await port.setZoom?.('canvas', 1.4)
     await port.show('canvas')
     await port.hide('canvas')
     await port.close('canvas')
@@ -57,11 +59,13 @@ describe('桌面原生网页视图端口', () => {
       'browser_view_reload',
       'browser_view_stop',
       'browser_view_set_bounds',
+      'browser_view_set_zoom',
       'browser_view_show',
       'browser_view_hide',
       'browser_view_close',
     ])
     expect(mocks.invoke.mock.calls[0]![1]).toEqual({ id: 'canvas', url: 'https://huaban.com/' })
+    expect(mocks.invoke.mock.calls[6]![1]).toEqual({ id: 'canvas', zoom: 1.4 })
   })
 
   it('非法视图 id 在前端就拒绝，不发命令', async () => {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer } from 'react'
+import { useCallback, useEffect, useReducer, useRef } from 'react'
 import {
   browserNavReducer,
   currentBrowserUrl,
@@ -29,6 +29,13 @@ export function useCanvasBrowserNav(initialUrl: string): CanvasBrowserNav {
       : INITIAL_BROWSER_NAV),
   )
   const dispatch = useCallback((action: BrowserNavAction) => rawDispatch(action), [])
+  const lastExternalUrlRef = useRef(initialUrl)
+
+  useEffect(() => {
+    if (!initialUrl || initialUrl === lastExternalUrlRef.current) return
+    lastExternalUrlRef.current = initialUrl
+    rawDispatch({ type: 'go', url: initialUrl })
+  }, [initialUrl])
 
   useEffect(() => {
     if (state.phase !== 'loading') return

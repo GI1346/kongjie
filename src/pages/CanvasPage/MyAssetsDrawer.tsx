@@ -33,12 +33,14 @@ export function MyAssetsDrawer({
   active,
   onClose,
   onOpenKitEditor,
+  onOpenBrowser,
 }: {
   projectId: string
   store: CanvasStore
   active: boolean
   onClose: () => void
   onOpenKitEditor: () => void
+  onOpenBrowser?: (url: string) => void
 }) {
   const platform = usePlatform()
   const contextRepo = useMemo(
@@ -114,7 +116,7 @@ export function MyAssetsDrawer({
           {source === 'pinterest' ? (
             <div className={styles.embeddedPinterest} data-my-assets-pinterest>
               <Suspense fallback={<p className={styles.notice}>正在打开 Pinterest 收藏…</p>}>
-                <PinterestPanel onClose={onClose} />
+                <PinterestPanel onClose={onClose} onOpenBrowser={onOpenBrowser} />
               </Suspense>
             </div>
           ) : null}

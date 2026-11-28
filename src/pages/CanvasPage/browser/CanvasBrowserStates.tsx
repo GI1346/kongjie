@@ -3,10 +3,16 @@ import { BROWSER_QUICK_SITES } from './browserQuickSites'
 import styles from './CanvasBrowserStates.module.css'
 
 /** 起始页：没有打开任何网页时显示设计站点快捷入口 */
-export function CanvasBrowserStartPage({ onOpen }: { onOpen: (url: string) => void }) {
+export function CanvasBrowserStartPage({
+  onOpen,
+  zoom = 1,
+}: {
+  onOpen: (url: string) => void
+  zoom?: number
+}) {
   return (
     <div className={styles.start} data-canvas-browser-start>
-      <div className={styles.startInner}>
+      <div className={styles.startInner} style={zoom !== 1 ? { zoom } : undefined}>
         <h2 className={styles.title}>找参考</h2>
         <p className={styles.hint}>在地址栏输入网址，或从常用设计站点开始。</p>
         <ul className={styles.quickGrid}>

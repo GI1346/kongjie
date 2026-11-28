@@ -298,6 +298,7 @@ pub fn run() {
             browser_view::browser_view_reload,
             browser_view::browser_view_stop,
             browser_view::browser_view_set_bounds,
+            browser_view::browser_view_set_zoom,
             browser_view::browser_view_show,
             browser_view::browser_view_hide,
             browser_view::browser_view_close,

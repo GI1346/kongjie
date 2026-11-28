@@ -139,6 +139,18 @@ fn builder(
         }))
 }
 
+const MIN_BROWSER_ZOOM: f64 = 0.5;
+const MAX_BROWSER_ZOOM: f64 = 2.0;
+
+fn apply_zoom(webview: &Webview, zoom: Option<f64>) -> Result<(), String> {
+    let Some(scale) = zoom.filter(|value| value.is_finite()) else {
+        return Ok(());
+    };
+    webview
+        .set_zoom(scale.clamp(MIN_BROWSER_ZOOM, MAX_BROWSER_ZOOM))
+        .map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub async fn browser_view_open(
     app: AppHandle,
@@ -146,12 +158,14 @@ pub async fn browser_view_open(
     url: String,
     bounds: ViewBounds,
     visible: Option<bool>,
+    zoom: Option<f64>,
 ) -> Result<(), String> {
     let label = view_label(&id)?;
     let target = parse_target(&url)?;
     if let Some(existing) = app.get_webview(&label) {
         existing.set_bounds(bounds.rect()).map_err(|e| e.to_string())?;
         existing.navigate(target).map_err(|e| e.to_string())?;
+        apply_zoom(&existing, zoom)?;
         if visible.unwrap_or(true) {
             existing.show().map_err(|e| e.to_string())?;
         }
@@ -164,10 +178,25 @@ pub async fn browser_view_open(
     let webview = window
         .add_child(builder(&app, &label, target)?, rect.position, rect.size)
         .map_err(|e| format!("打开浏览器视图失败：{e}"))?;
+    apply_zoom(&webview, zoom)?;
     if !visible.unwrap_or(true) {
         webview.hide().map_err(|e| e.to_string())?;
     }
     Ok(())
+}
+
+#[tauri::command]
+pub async fn browser_view_set_zoom(
+    app: AppHandle,
+    id: String,
+    zoom: f64,
+) -> Result<(), String> {
+    if !zoom.is_finite() {
+        return Err("网页缩放比例无效".into());
+    }
+    find(&app, &id)?
+        .set_zoom(zoom.clamp(MIN_BROWSER_ZOOM, MAX_BROWSER_ZOOM))
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]

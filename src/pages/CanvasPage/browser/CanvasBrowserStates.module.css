@@ -11,28 +11,29 @@
 }
 
 .startInner {
-  width: min(560px, 100%);
+  width: min(1040px, 100%);
 }
 
 .title {
   margin: 0;
   color: var(--text-1);
-  font-size: var(--fs-panel-title);
+  font-size: 32px;
   font-weight: 600;
+  line-height: 1.25;
 }
 
 .hint {
-  margin: var(--space-1) 0 0;
+  margin: var(--space-2) 0 0;
   color: var(--text-2);
-  font-size: var(--fs-label);
+  font-size: 18px;
   line-height: 1.5;
 }
 
 .quickGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: var(--space-2);
-  margin: var(--space-4) 0 0;
+  grid-template-columns: repeat(auto-fill, minmax(276px, 1fr));
+  gap: var(--space-4);
+  margin: var(--space-6) 0 0;
   padding: 0;
   list-style: none;
 }
@@ -40,12 +41,13 @@
 .quick {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-4);
   width: 100%;
   min-width: 0;
-  padding: var(--space-2);
+  min-height: 92px;
+  padding: var(--space-4);
   border: 1px solid var(--stroke);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-node);
   background: var(--bg-surface);
   color: var(--text-1);
   font: inherit;
@@ -63,18 +65,19 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
+  width: 60px;
+  height: 60px;
+  border-radius: 14px;
   background: var(--bg-subtle);
   color: var(--text-1);
-  font-size: var(--fs-chip);
+  font-size: 22px;
   font-weight: 600;
 }
 
 .quickText {
   display: flex;
   flex-direction: column;
+  gap: 3px;
   min-width: 0;
 }
 
@@ -86,13 +89,13 @@
 }
 
 .quickLabel {
-  font-size: var(--fs-label);
+  font-size: 19px;
   font-weight: 500;
 }
 
 .quickDomain {
   color: var(--text-3);
-  font-size: var(--fs-chip);
+  font-size: 14px;
 }
 
 .error {
