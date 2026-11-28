@@ -6,7 +6,7 @@ import {
   isPrimaryPointer,
   type CompareView,
 } from './lightboxKeyboard'
-import { DRAG_SLOP, dragPan, fitMediaViewport, gallerySwitchViewport, resolutionUpgradeViewport, wheelZoom, type MediaBox } from './lightboxViewportMath'
+import { DRAG_SLOP, dragPan, fitMediaViewport, gallerySwitchViewport, wheelZoom, type MediaBox } from './lightboxViewportMath'
 
 export interface LightboxViewportPointer {
   button: number
@@ -167,15 +167,10 @@ export function createLightboxViewportGestureCoordinator(
     const previous = ports.natural()
     const natural = { w: width, h: height }
     ports.setNatural(natural)
-    const stage = ports.stageRect()
-    if (ports.preserveViewportAfterMediaLoad()) {
-      ports.clearPreserveViewportAfterMediaLoad()
-      const next = gallerySwitchViewport(previous, natural, viewport, stage)
-      if (next) ports.setViewport(next)
-      return
-    }
-    const upgraded = resolutionUpgradeViewport(previous, natural, viewport, stage)
-    if (upgraded) ports.setViewport(upgraded)
+    if (!ports.preserveViewportAfterMediaLoad()) return
+    ports.clearPreserveViewportAfterMediaLoad()
+    const next = gallerySwitchViewport(previous, natural, viewport, ports.stageRect())
+    if (next) ports.setViewport(next)
   }
 
   const startSplitDrag = (

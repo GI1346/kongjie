@@ -115,7 +115,7 @@ export function LightboxLayer() {
   const sourceNodeId = lightbox?.sourceNodeId
   const { gallery, galleryIndex, galleryItem, hasGalleryNavigation } = galleryViewOf(lightbox)
   const [mode, setMode] = useState<LightboxEditorMode>('view')
-  const { pixelUrl, mime, primary: primarySource } = useLightboxSources(assetHash, mode !== 'view' && mode !== 'compare', lightbox?.sourceRect)
+  const { url, pixelUrl, mime, primary: primarySource } = useLightboxSources(assetHash, mode !== 'view' && mode !== 'compare', lightbox?.sourceRect)
   const isVideo = (mime ?? '').startsWith('video/')
   const stageRef = useRef<HTMLDivElement>(null)
   const {
@@ -235,22 +235,25 @@ export function LightboxLayer() {
     void redrawAnn()
   }, [redrawAnn, natural, annotating])
 
+  const galleryNavRef = useRef({ enabled: false, index: 0 })
+  galleryNavRef.current = { enabled: hasGalleryNavigation && mode === 'view', index: galleryIndex }
   const navigateGallery = useCallback((delta: number) => {
-    if (hasGalleryNavigation && mode === 'view') {
-      beginGalleryCrossfadeRef.current()
+    beginGalleryCrossfadeRef.current()
+    if (galleryNavRef.current.enabled) {
       setGallerySwitching(true)
       pendingCrossfadeRef.current = true
     }
     store.navigateLightbox(delta)
-  }, [hasGalleryNavigation, mode, store])
+  }, [store])
   const selectGalleryIndex = useCallback((index: number) => {
-    if (hasGalleryNavigation && mode === 'view' && index !== galleryIndex) {
-      beginGalleryCrossfadeRef.current()
+    if (index === galleryNavRef.current.index) return
+    beginGalleryCrossfadeRef.current()
+    if (galleryNavRef.current.enabled) {
       setGallerySwitching(true)
       pendingCrossfadeRef.current = true
     }
     store.selectLightboxIndex(index)
-  }, [galleryIndex, hasGalleryNavigation, mode, store])
+  }, [store])
   const [downloaded, setDownloaded] = useState(false)
   const [commands] = useState(() => createLightboxCommandLifecycle({
     close: requestClose,
@@ -443,11 +446,13 @@ export function LightboxLayer() {
               draggable={false}
               style={mediaStyle}
               onLoad={(e) => {
-                if (!showSecondOnly && primaryUrl && e.currentTarget.naturalWidth > 0 && e.currentTarget.naturalHeight > 0) {
+                /* 只按原图结算尺寸：预览图像素更小，拿它当 natural 会让画面缩小并偏离中心（#1232 回归） */
+                if (!showSecondOnly && url && e.currentTarget.naturalWidth > 0 && e.currentTarget.naturalHeight > 0) {
                   settleNaturalSize(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)
                 }
-                setGallerySwitching(false)
+                if (url || showSecondOnly) setGallerySwitching(false)
               }}
+              onError={() => setGallerySwitching(false)}
               onClick={(e) => {
                 if (!cropping) e.stopPropagation()
               }}

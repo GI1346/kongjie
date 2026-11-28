@@ -140,8 +140,9 @@
   min-width: 0;
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-1);
+  /* 窄面板也保持一行：联网收成图标（见 AgentWebResearchToggle.module.css 的容器查询），发送钮不再被挤到第二行（#1235） */
+  flex-wrap: nowrap;
+  gap: 2px;
 }
 
 .smallBtn {

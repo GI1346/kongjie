@@ -12,6 +12,9 @@
   border: 1px solid var(--stroke);
   border-radius: var(--radius-node);
   background: var(--bg-surface);
+  /* 供工具条按输入框宽度收缩（联网按钮窄宽度只留图标，#1235） */
+  container-type: inline-size;
+  container-name: agent-composer;
 }
 
 /*

@@ -45,16 +45,6 @@ export function gallerySwitchViewport(
   return Math.abs(dx) <= 0.001 && Math.abs(dy) <= 0.001 ? null : { x: viewport.x + dx, y: viewport.y + dy, zoom: viewport.zoom }
 }
 
-/** 同资源从预览图升级为原图时保持屏幕显示矩形不变（#1232）。 */
-export function resolutionUpgradeViewport(
-  previous: { w: number; h: number } | null, next: { w: number; h: number }, viewport: Viewport | null, stage: Rect | null,
-): Viewport | null {
-  if (!previous || !viewport || (previous.w === next.w && previous.h === next.h)) return null
-  if (stage && isUntouchedFit(previous, viewport, stage)) return fitMediaViewport(next, stage)
-  const ratio = previous.w / next.w
-  return { x: viewport.x / ratio, y: viewport.y / ratio, zoom: viewport.zoom * ratio }
-}
-
 export function mediaBoxOf(natural: { w: number; h: number }, viewport: Viewport): MediaBox {
   return {
     left: -viewport.x * viewport.zoom,

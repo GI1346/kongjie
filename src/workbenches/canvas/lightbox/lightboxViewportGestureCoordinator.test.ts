@@ -260,21 +260,13 @@ describe('lightboxViewportGestureCoordinator', () => {
     expect(box.width / box.height).toBeCloseTo(landscape.w / landscape.h, 4)
   })
 
-  it('preserves rendered screen dimensions when the same asset upgrades from preview to full resolution (#1232)', () => {
-    const preview = { w: 1600, h: 900 }
-    const full = { w: 3200, h: 1800 }
+  it('keeps the existing viewport when the same asset reports a new size outside a gallery switch (#1232 回归)', () => {
     const test = harness()
-
     test.actions.prepareAssetSwitch('asset-a', true)
-    test.actions.settleMediaSize(preview.w, preview.h, null)
-
-    const customVp = { x: 100, y: 50, zoom: 0.8 }
-    const beforeBox = mediaBoxOf(preview, customVp)
-    test.actions.settleMediaSize(full.w, full.h, customVp)
-
-    const updatedVp = (test.ports.setViewport as ReturnType<typeof vi.fn>).mock.calls.at(-1)?.[0]
-    expect(updatedVp).toEqual({ x: 200, y: 100, zoom: 0.4 })
-    expect(mediaBoxOf(full, updatedVp)).toEqual(beforeBox)
+    ;(test.ports.setViewport as ReturnType<typeof vi.fn>).mockClear()
+    test.actions.settleMediaSize(4096, 4096, null)
+    test.actions.settleMediaSize(4096, 4096, { x: 0, y: 0, zoom: 0.1 })
+    expect(test.ports.setViewport).not.toHaveBeenCalled()
   })
 
   it('drags the compare divider from a captured box and releases listeners once', () => {

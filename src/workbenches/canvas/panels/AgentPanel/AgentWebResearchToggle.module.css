@@ -34,3 +34,15 @@
 .on:hover {
   background: color-mix(in srgb, var(--accent) 18%, transparent);
 }
+
+/* 输入框较窄时只留地球图标，保证工具条与发送钮同一行（#1235） */
+@container agent-composer (max-width: 420px) {
+  .toggle {
+    width: 30px;
+    justify-content: center;
+    padding: 0;
+  }
+  .toggle span {
+    display: none;
+  }
+}
