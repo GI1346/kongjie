@@ -41,4 +41,13 @@ describe('canvas detail virtualization', () => {
       /\.surface\[data-viewport-moving='true'\] \.flow :global\(\.react-flow__node:not\(:has\(\[data-loop-node\]\)\)\)\s*\{[^}]*contain:\s*layout style;/s,
     )
   })
+
+  it('keeps node follow bar and creation panel visible during wheel zoom (#1223)', () => {
+    expect(flowCss).toMatch(
+      /\.surface\[data-viewport-moving='true'\]\[data-viewport-mode='pan'\] \[data-panel-anchor\]/,
+    )
+    expect(flowCss).toMatch(
+      /\.surface\[data-viewport-moving='true'\]\[data-viewport-mode='pan'\] \[data-node-follow-bar\]/,
+    )
+  })
 })

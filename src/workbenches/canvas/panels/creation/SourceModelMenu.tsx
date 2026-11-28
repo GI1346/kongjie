@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { GenerationSource } from '../../../../domain/canvas/model/generationSource'
 import { ChannelIcon } from '../../../../features/shared/channelIcon/ChannelIcon'
 import { Icon, Lock, Search, Settings } from '../../../../ui/icon'
@@ -13,7 +13,15 @@ import {
   type SourceMenuTab,
 } from './sourceMenuModel'
 
-/** 创作面板模型菜单（方案 A · 双栏侧边源切换 + 右栏搜索 + 左栏底部独立设置，对账 #1133 / #1222）。 */
+const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect
+
+interface TabThumbBox {
+  top: number
+  height: number
+  animate: boolean
+}
+
+/** 创作面板模型菜单（方案 A · 固定高度双栏 + 动效 1 滑块 + 右栏搜索，对账 #1133 / #1222）。 */
 export interface SourceModelMenuProps {
   tabs: SourceMenuTab[]
   ariaLabel?: string
@@ -34,12 +42,21 @@ export function SourceModelMenu(props: SourceModelMenuProps) {
   const { tabs, source, open } = props
   const [active, setActive] = useState<GenerationSource>(source)
   const [query, setQuery] = useState('')
+  const tabListRef = useRef<HTMLDivElement>(null)
+  const [thumb, setThumb] = useState<TabThumbBox | null>(null)
+
   useEffect(() => {
-    if (open) {
-      setActive(source)
-      setQuery('')
-    }
+    if (open) { setActive(source); setQuery('') } else { setThumb(null) }
   }, [open, source])
+
+  useIsoLayoutEffect(() => {
+    if (!open) return
+    const list = tabListRef.current
+    const el = list?.querySelector<HTMLElement>(`button[data-source-tab="${active}"]`)
+    if (!list || !el || el.offsetHeight <= 0) return
+    setThumb((prev) => ({ top: el.offsetTop, height: el.offsetHeight, animate: prev !== null }))
+  }, [open, active, tabs.length])
+
   const tab = tabs.find((item) => item.source === active) ?? tabs[0]!
   const trimmed = query.trim().toLowerCase()
   const groups = useMemo(() => {
@@ -54,23 +71,28 @@ export function SourceModelMenu(props: SourceModelMenuProps) {
       .filter((group) => group.rows.length > 0)
   }, [tab.groups, trimmed])
 
-  const selectTab = (next: GenerationSource) => {
-    setActive(next)
-    setQuery('')
-  }
-  const pick = (row: SourceMenuRow) => {
-    props.onPick(row)
-    props.onClose()
-  }
-  const openSettings = (action: SourceSettingsAction) => {
-    props.onClose()
-    props.onSettings(action)
-  }
+  const selectTab = (next: GenerationSource) => { setActive(next); setQuery('') }
+  const pick = (row: SourceMenuRow) => { props.onPick(row); props.onClose() }
+  const openSettings = (action: SourceSettingsAction) => { props.onClose(); props.onSettings(action) }
 
   const body = (
     <div className={styles.menu} data-source-menu={active}>
       <div className={styles.tabs}>
-        <div className={styles.tabList} role="tablist" aria-label="生成来源" aria-orientation="vertical">
+        <div
+          ref={tabListRef}
+          className={thumb ? `${styles.tabList} ${styles.tabListThumbReady}` : styles.tabList}
+          role="tablist"
+          aria-label="生成来源"
+          aria-orientation="vertical"
+        >
+          {thumb && (
+            <span
+              className={thumb.animate ? `${styles.tabThumb} ${styles.tabThumbAnimated}` : styles.tabThumb}
+              data-source-tab-thumb
+              aria-hidden="true"
+              style={{ transform: `translateY(${thumb.top}px)`, height: `${thumb.height}px` }}
+            />
+          )}
           {tabs.map((item) => (
             <button
               key={item.source}
@@ -89,99 +111,88 @@ export function SourceModelMenu(props: SourceModelMenuProps) {
             </button>
           ))}
         </div>
-        <button
-          type="button"
-          className={`${styles.tab} ${styles.settings}`}
-          data-source-settings={tab.settings.action}
-          aria-label={tab.settings.label}
-          title={tab.settings.label}
-          onClick={() => openSettings(tab.settings.action)}
-        >
-          <Icon icon={Settings} px={14} />
-          <span className={styles.settingsText}>{tab.settings.label}</span>
-        </button>
+        <div className={styles.railFooter}>
+          <button
+            type="button"
+            className={`${styles.tab} ${styles.settings}`}
+            data-source-settings={tab.settings.action}
+            aria-label={tab.settings.label}
+            title={tab.settings.label}
+            onClick={() => openSettings(tab.settings.action)}
+          >
+            <Icon icon={Settings} px={14} />
+            <span className={styles.settingsText}>{tab.settings.label}</span>
+          </button>
+        </div>
       </div>
 
       <div className={styles.content}>
         {tab.count > 0 && (
           <div className={styles.searchWrap}>
-            <span className={styles.searchIcon} aria-hidden="true">
-              <Icon icon={Search} px={14} />
-            </span>
+            <span className={styles.searchIcon} aria-hidden="true"><Icon icon={Search} px={14} /></span>
             <input
               type="text"
               className={styles.searchInput}
               data-source-search
               value={query}
-              placeholder={`搜索${tab.label}…`}
-              aria-label={`搜索${tab.label}`}
+              placeholder={`搜索 ${tab.label}…`}
+              aria-label={`搜索 ${tab.label}`}
               onChange={(event) => setQuery(event.target.value)}
             />
-            {query && (
-              <button type="button" className={styles.searchClear} aria-label="清空搜索" onClick={() => setQuery('')}>
-                ×
-              </button>
-            )}
+            {query && <button type="button" className={styles.searchClear} aria-label="清空搜索" onClick={() => setQuery('')}>×</button>}
           </div>
         )}
-
-        {tab.count === 0 ? (
-          <div className={styles.empty} data-source-empty={tab.source}>
-            <span>{tab.empty}</span>
-            <button type="button" className={styles.emptyGo} data-source-empty-go={tab.settings.action} onClick={() => openSettings(tab.settings.action)}>
-              去设置
-            </button>
-          </div>
-        ) : groups.length === 0 ? (
-          <div className={styles.empty} data-source-search-empty>
-            <span>没有匹配的{tab.label}项</span>
-            <button type="button" className={styles.emptyGo} onClick={() => setQuery('')}>
-              清空搜索
-            </button>
-          </div>
-        ) : (
-          <div className={styles.groups}>
-            {groups.map((group) => (
-              <div key={group.label || 'all'} className={styles.group} data-source-group={group.label}>
-                {group.label ? <span className={picker.sectionTitle}>{group.label}</span> : null}
-                {group.rows.map((row) => {
-                  const on = props.selected[tab.source] === row.value
-                  return (
-                    <button
-                      key={row.value}
-                      type="button"
-                      role="option"
-                      aria-selected={on}
-                      className={[picker.row, on ? picker.rowOn : '', row.status === 'missing' ? styles.rowMissing : ''].filter(Boolean).join(' ')}
-                      data-source-option={row.value}
-                      disabled={row.disabled}
-                      title={row.title}
-                      onClick={() => pick(row)}
-                    >
-                      <span className={picker.rowIcon}>{props.iconFor(row.icon)}</span>
-                      {row.hint ? (
-                        <span className={picker.rowBody}>
-                          <span className={picker.rowText}>{row.label}</span>
-                          <span className={picker.rowHint}>{row.hint}</span>
-                        </span>
-                      ) : (
-                        <span className={picker.rowText}>{row.label}</span>
-                      )}
-                      {row.status ? (
-                        <span className={styles.status} data-cli-status={row.status}>
-                          <span className={styles.dot} aria-hidden="true" />
-                          {cliStatusText(row.status)}
-                        </span>
-                      ) : on ? (
-                        <span className={picker.check} aria-hidden="true">✓</span>
-                      ) : null}
-                    </button>
-                  )
-                })}
-              </div>
-            ))}
-          </div>
-        )}
+        <div key={active} className={styles.contentBody}>
+          {tab.count === 0 ? (
+            <div className={styles.empty} data-source-empty={tab.source}>
+              <span>{tab.empty}</span>
+              <button type="button" className={styles.emptyGo} data-source-empty-go={tab.settings.action} onClick={() => openSettings(tab.settings.action)}>去设置</button>
+            </div>
+          ) : groups.length === 0 ? (
+            <div className={styles.empty} data-source-search-empty>
+              <span>没有匹配的 {tab.label} 项</span>
+              <button type="button" className={styles.emptyGo} onClick={() => setQuery('')}>清空搜索</button>
+            </div>
+          ) : (
+            <div className={styles.groups}>
+              {groups.map((group) => (
+                <div key={group.label || 'all'} className={styles.group} data-source-group={group.label}>
+                  {group.label ? <span className={picker.sectionTitle}>{group.label}</span> : null}
+                  {group.rows.map((row) => {
+                    const on = props.selected[tab.source] === row.value
+                    return (
+                      <button
+                        key={row.value}
+                        type="button"
+                        role="option"
+                        aria-selected={on}
+                        className={[picker.row, on ? picker.rowOn : '', row.status === 'missing' ? styles.rowMissing : ''].filter(Boolean).join(' ')}
+                        data-source-option={row.value}
+                        disabled={row.disabled}
+                        title={row.title}
+                        onClick={() => pick(row)}
+                      >
+                        <span className={picker.rowIcon}>{props.iconFor(row.icon)}</span>
+                        {row.hint ? (
+                          <span className={picker.rowBody}>
+                            <span className={picker.rowText}>{row.label}</span>
+                            <span className={picker.rowHint}>{row.hint}</span>
+                          </span>
+                        ) : <span className={picker.rowText}>{row.label}</span>}
+                        {row.status ? (
+                          <span className={styles.status} data-cli-status={row.status}>
+                            <span className={styles.dot} aria-hidden="true" />
+                            {cliStatusText(row.status)}
+                          </span>
+                        ) : on ? <span className={picker.check} aria-hidden="true">✓</span> : null}
+                      </button>
+                    )
+                  })}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   )
@@ -193,7 +204,6 @@ export function SourceModelMenu(props: SourceModelMenuProps) {
       label={props.label}
       triggerIcon={props.icon}
       body={body}
-      bodyKey={`${active}:${trimmed ? 'f' : 'a'}`}
       open={open}
       onToggle={props.onToggle}
       onClose={props.onClose}
@@ -202,7 +212,6 @@ export function SourceModelMenu(props: SourceModelMenuProps) {
   )
 }
 
-/** 行图标：API 用厂商 logo（由面板给），工作流 / CLI 用渠道品牌图标 */
 export function channelIconFor(protocol: string): ReactNode {
   return <ChannelIcon protocol={protocol} size={18} />
 }

@@ -59,7 +59,8 @@
   align-items: center;
   justify-content: center;
   padding: var(--space-5);
-  background: var(--overlay-scrim);
+  background: var(--scrim);
+  backdrop-filter: blur(6px);
 }
 
 /* 画布技能浮层里的详情：遮罩只盖住外层浮层（外层自带 position: relative） */
