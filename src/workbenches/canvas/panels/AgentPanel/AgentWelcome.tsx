@@ -15,7 +15,7 @@ function cardPos(index: number, active: number, total: number) {
   return diff === 0 ? 'active' : diff === 1 ? 'next' : diff === total - 1 ? 'prev' : 'far'
 }
 
-export function AgentWelcome({ skillCount, onUseSuggestion }: { skillCount: number; onUseSuggestion: (text: string) => void }) {
+export function AgentWelcome({ onUseSuggestion }: { skillCount: number; onUseSuggestion: (text: string) => void }) {
   const [active, setActive] = useState(0)
   const dragX = useRef<number | null>(null)
   const step = (delta: number) => setActive((cur) => (cur + delta + CARDS.length) % CARDS.length)
@@ -23,7 +23,7 @@ export function AgentWelcome({ skillCount, onUseSuggestion }: { skillCount: numb
   return (
     <section className={styles.welcome} data-agent-welcome>
       <div className={styles.welcomeLogoWrap}>
-        <CatLogo size={72} className={styles.welcomeLogo} />
+        <CatLogo size={104} className={styles.welcomeLogo} />
       </div>
       <h2 className={styles.welcomeTitle} data-agent-welcome-title>“今天想画点什么？”</h2>
       <div
@@ -57,7 +57,7 @@ export function AgentWelcome({ skillCount, onUseSuggestion }: { skillCount: numb
                 data-agent-welcome-suggestion={card.id}
                 onClick={(e) => { e.stopPropagation(); onUseSuggestion(card.prompt) }}
               >
-                <IconChat size={13} />
+                <IconChat size={14} />
                 <span>试试</span>
               </button>
             </div>
@@ -66,7 +66,7 @@ export function AgentWelcome({ skillCount, onUseSuggestion }: { skillCount: numb
       </div>
       <div className={styles.welcomeDeckControls}>
         <button type="button" className={styles.welcomeNavArrow} aria-label="上一张推荐卡片" onClick={() => step(-1)}>
-          <IconChevronLeft size={13} />
+          <IconChevronLeft size={14} />
         </button>
         <div className={styles.welcomeDots} role="tablist" aria-label="切换推荐场景">
           {CARDS.map((card, i) => (
@@ -78,11 +78,8 @@ export function AgentWelcome({ skillCount, onUseSuggestion }: { skillCount: numb
           ))}
         </div>
         <button type="button" className={styles.welcomeNavArrow} aria-label="下一张推荐卡片" onClick={() => step(1)}>
-          <IconChevronRight size={13} />
+          <IconChevronRight size={14} />
         </button>
-      </div>
-      <div className={styles.welcomeMeta} data-agent-welcome-capabilities>
-        <span>Skill {skillCount}</span><span>画布节点</span><span>参考素材</span><span>自动执行</span>
       </div>
     </section>
   )

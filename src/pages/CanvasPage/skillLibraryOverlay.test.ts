@@ -158,4 +158,23 @@ describe('CanvasSkillLibraryHost', () => {
     expect(renderer.root.findAll((node) => node.props['data-skill-library-overlay'] !== undefined)).toHaveLength(0)
     act(() => renderer.unmount())
   })
+
+  it('再次点击同一个 Skill 按钮时关闭技能库浮层（#1236）', async () => {
+    const { CanvasSkillLibraryHost } = await import('./CanvasSkillLibraryHost')
+    const { requestAgentSkillLibrary } = await import('../../features/canvas/agentSkillHandoff')
+    let renderer!: ReactTestRenderer
+    act(() => {
+      renderer = TestRenderer.create(createElement(CanvasSkillLibraryHost, { projectId: 'toggle-p' }))
+    })
+    await act(async () => {
+      expect(requestAgentSkillLibrary('toggle-p')).toBe(true)
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    })
+    expect(renderer.root.findAll((node) => node.props['data-skill-library-overlay'] !== undefined)).toHaveLength(1)
+    await act(async () => {
+      expect(requestAgentSkillLibrary('toggle-p')).toBe(true)
+    })
+    expect(renderer.root.findAll((node) => node.props['data-skill-library-overlay'] !== undefined)).toHaveLength(0)
+    act(() => renderer.unmount())
+  })
 })

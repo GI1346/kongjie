@@ -18,7 +18,19 @@ export function CanvasSkillLibraryHost({ projectId }: { projectId: string }) {
   const [target, setTarget] = useState<SkillLibraryTarget | null>(null)
   const navigate = useNavigate()
   useEffect(
-    () => subscribeAgentSkillLibraryRequest(projectId, (next) => setTarget(next)),
+    () =>
+      subscribeAgentSkillLibraryRequest(projectId, (next) =>
+        setTarget((current) => {
+          if (!current) return next
+          if (
+            current.kind === next.kind &&
+            (current.kind === 'agent' || (next.kind === 'prompt' && current.nodeId === next.nodeId))
+          ) {
+            return null
+          }
+          return next
+        }),
+      ),
     [projectId],
   )
   useEffect(() => {
