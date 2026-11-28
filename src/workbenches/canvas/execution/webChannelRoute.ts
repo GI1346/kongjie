@@ -1,6 +1,7 @@
 import type { Channel } from '../../../domain/project/channel'
 import type { RunRequest } from '../../../domain/shared/execution/types'
 import {
+  findWebChannelModel,
   parseWebModelId,
   webChannelProtocol,
   type WebChannelCapability,
@@ -98,8 +99,8 @@ export async function routeWebChannelTasks(
       continue
     }
     const wanted = categoryOfKind(task.request.kind)
-    const model = site.models.find((m) => m.id === parsed.modelId && m.category === wanted)
-    if (!model) {
+    const model = findWebChannelModel(site, parsed.modelId)
+    if (!model || model.category !== wanted) {
       fail(task, `网页渠道「${site.name}」选中的模型不支持当前任务类型，请重新选择模型`)
       continue
     }

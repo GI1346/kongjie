@@ -13139,7 +13139,8 @@
         "sourceSlotOf",
         "cliModelId",
         "toolIdOfCliModel",
-        "NON_API_MODEL"
+        "NON_API_MODEL",
+        "WEB_PARAM_KEYS"
       ],
       "test": [
         "src/domain/canvas/model/generationSource.test.ts"
@@ -14643,8 +14644,10 @@
       "publicApi": [
         "WebChannelId",
         "WebChannelCapability",
+        "WebChannelOption",
         "WebChannelModel",
         "WebChannelSite",
+        "WebModelDefaultParams",
         "WEB_MODEL_PREFIX",
         "WEB_CHANNEL_PROTOCOL_PREFIX",
         "webModelId",
@@ -14652,13 +14655,15 @@
         "webChannelProtocol",
         "siteIdOfWebProtocol",
         "webCapabilityLabel",
+        "findWebChannelModel",
+        "defaultWebModelParams",
         "defaultWebChannels",
         "mergeWebChannels"
       ],
       "test": [
         "src/domain/shared/webChannels.test.ts"
       ],
-      "budget": 200
+      "budget": 320
     },
     {
       "module": "src/state/project/webChannelStore.ts",
@@ -14707,6 +14712,26 @@
         "src/platform/channels/webChannelAdapter.test.ts"
       ],
       "budget": 260
+    },
+    {
+      "module": "src/platform/channels/webChannelDomHelpers.ts",
+      "owner": "web-channels-adapter",
+      "responsibility": "提供网页渠道注入执行脚本中的 DOM 参数选择、下载拦截及 Google Flow / 豆包 UI 操作片段。",
+      "owns": [
+        "下载拦截与 Blob DataURL 读取",
+        "Flow / 豆包网页端模型与参数操控片段"
+      ],
+      "doesNotOwn": [
+        "站点队列控制",
+        "画布数据结构"
+      ],
+      "publicApi": [
+        "WEB_CHANNEL_DOM_HELPERS"
+      ],
+      "test": [
+        "src/platform/channels/webChannelAdapter.test.ts"
+      ],
+      "budget": 220
     },
     {
       "module": "src/platform/channels/webChannelAdapter.ts",
@@ -14811,6 +14836,28 @@
         "src/workbenches/canvas/execution/webChannelRoute.test.ts"
       ],
       "budget": 140
+    },
+    {
+      "module": "src/workbenches/canvas/panels/creation/WebParameterControls.tsx",
+      "owner": "canvas-creation-ui",
+      "responsibility": "网页渠道来源（Google Flow / 豆包）的单步参数行组件：渲染生图/视频参数选择器（含仅 2.1 支持的思考等级与 2K/1080p 自动重塑下载档位）。",
+      "owns": [
+        "网页渠道生图/生视频参数分区投影与渲染",
+        "阻断提示文案展示"
+      ],
+      "doesNotOwn": [
+        "浏览器脚本执行",
+        "网页渠道站点配置存储"
+      ],
+      "publicApi": [
+        "WebParameterControls",
+        "WebParameterControlsProps",
+        "buildWebImageSections"
+      ],
+      "test": [
+        "src/workbenches/canvas/panels/creation/WebParameterControls.test.ts"
+      ],
+      "budget": 260
     }
   ]
 }

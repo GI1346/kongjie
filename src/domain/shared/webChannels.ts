@@ -2,11 +2,31 @@ export type WebChannelId = 'flow' | 'doubao' | 'deepseek' | 'grok' | 'chatgpt' |
 
 export type WebChannelCapability = 'image' | 'video' | 'chat'
 
+export interface WebChannelOption {
+  value: string
+  label: string
+  hint?: string
+}
+
 export interface WebChannelModel {
   id: string
   name: string
   category: WebChannelCapability
   hint: string
+  ratios?: readonly string[]
+  defaultRatio?: string
+  resolutions?: readonly WebChannelOption[]
+  defaultResolution?: string
+  counts?: readonly number[]
+  defaultCount?: number
+  thinkingLevels?: readonly WebChannelOption[]
+  defaultThinkingLevel?: 'low' | 'medium' | 'high'
+  videoModes?: readonly WebChannelOption[]
+  defaultVideoMode?: string
+  videoSizes?: readonly WebChannelOption[]
+  defaultVideoSize?: string
+  durations?: readonly number[]
+  defaultDuration?: number
 }
 
 export interface WebChannelSite {
@@ -61,6 +81,95 @@ export function webCapabilityLabel(cap: WebChannelCapability): string {
   return CAPABILITY_LABEL[cap]
 }
 
+const LEGACY_MODEL_ALIASES: Record<string, string> = {
+  'flow:imagen4': 'nano-banana-2.1',
+  'flow:nano-banana-2': 'nano-banana-2.1',
+  'flow:veo3': 'veo-3.1-lite',
+  'doubao:seedream': 'seedream-5',
+  'doubao:seedance': 'seedance-2',
+  'doubao:chat': 'chat-fast',
+}
+
+export function findWebChannelModel(
+  site: Pick<WebChannelSite, 'id' | 'models'> | null | undefined,
+  modelId: string | undefined,
+): WebChannelModel | null {
+  if (!site || !modelId) return null
+  const trimmed = modelId.trim()
+  const exact = site.models.find((m) => m.id === trimmed)
+  if (exact) return exact
+  const alias = LEGACY_MODEL_ALIASES[`${site.id}:${trimmed}`]
+  return alias ? (site.models.find((m) => m.id === alias) ?? null) : null
+}
+
+export interface WebModelDefaultParams {
+  ratio?: string
+  resolution?: string
+  count?: number
+  quality?: 'low' | 'medium' | 'high'
+  videoMode?: string
+  size?: string
+  durationSec?: number
+}
+
+export function defaultWebModelParams(model: WebChannelModel): WebModelDefaultParams {
+  return {
+    ...(model.defaultRatio ? { ratio: model.defaultRatio } : {}),
+    ...(model.defaultResolution ? { resolution: model.defaultResolution } : {}),
+    ...(model.defaultCount !== undefined ? { count: model.defaultCount } : {}),
+    ...(model.thinkingLevels?.length && model.defaultThinkingLevel ? { quality: model.defaultThinkingLevel } : {}),
+    ...(model.defaultVideoMode ? { videoMode: model.defaultVideoMode } : {}),
+    ...(model.defaultVideoSize ? { size: model.defaultVideoSize } : {}),
+    ...(model.defaultDuration !== undefined ? { durationSec: model.defaultDuration } : {}),
+  }
+}
+
+const FLOW_IMAGE_SHARED = {
+  ratios: ['16:9', '4:3', '1:1', '3:4', '9:16'],
+  defaultRatio: '16:9',
+  resolutions: [
+    { value: '1K', label: '1K', hint: '原始尺寸' },
+    { value: '2K', label: '2K', hint: '生成后自动高清重塑并下载' },
+    { value: '4K', label: '4K', hint: '高清重塑（需账号支持）' },
+  ],
+  defaultResolution: '1K',
+  counts: [1, 2, 3, 4],
+  defaultCount: 1,
+} as const
+
+const FLOW_VIDEO_SHARED = {
+  videoModes: [
+    { value: 'ingredients', label: '素材', hint: '参考素材生视频' },
+    { value: 'frames', label: '帧', hint: '首尾帧生视频' },
+  ],
+  defaultVideoMode: 'ingredients',
+  ratios: ['16:9', '9:16'],
+  defaultRatio: '16:9',
+  videoSizes: [
+    { value: '360p', label: '360p', hint: '初始生成 · 省点数' },
+    { value: '720p', label: '720p', hint: '原始尺寸' },
+    { value: '1080p', label: '1080p', hint: '生成后自动高清重塑下载' },
+    { value: '4K', label: '4K', hint: '高清重塑（需账号支持）' },
+    { value: '270p-gif', label: '270p GIF', hint: 'GIF 动画下载' },
+  ],
+  defaultVideoSize: '720p',
+  counts: [1, 2, 3, 4],
+  defaultCount: 1,
+} as const
+
+const DOUBAO_IMAGE_SHARED = {
+  ratios: ['1:1', '16:9', '9:16', '4:3', '3:4', '3:2', '2:3'],
+  defaultRatio: '1:1',
+  resolutions: [
+    { value: '1K', label: '1K', hint: '标准清晰度' },
+    { value: '2K', label: '2K', hint: '高清输出' },
+    { value: '4K', label: '4K', hint: '超清输出' },
+  ],
+  defaultResolution: '2K',
+  counts: [1, 2, 4],
+  defaultCount: 1,
+} as const
+
 export function defaultWebChannels(): WebChannelSite[] {
   return [
     {
@@ -70,11 +179,28 @@ export function defaultWebChannels(): WebChannelSite[] {
       url: 'https://labs.google/fx/tools/flow',
       enabled: true,
       ready: true,
-      description: '使用项目浏览器里已登录的 Google Flow 会员额度在画布中直接生图、生视频。',
+      description: '使用项目浏览器里已登录的 Google Flow 会员额度在画布中直接生图、生视频，支持自动下载 2K/1080p 重塑产物。',
       models: [
-        { id: 'imagen4', name: 'Flow · Imagen 4', category: 'image', hint: 'Google Flow 高清生图' },
-        { id: 'nano-banana-2', name: 'Flow · Nano Banana 2', category: 'image', hint: 'Google Flow 参考融合生图' },
-        { id: 'veo3', name: 'Flow · Veo 3', category: 'video', hint: 'Google Flow 图/文生视频' },
+        { id: 'nano-banana-pro', name: 'Nano Banana Pro', category: 'image', hint: 'Flow 旗舰生图 · 1K/2K/4K', ...FLOW_IMAGE_SHARED },
+        { id: 'nano-banana-2-lite', name: 'Nano Banana 2 Lite', category: 'image', hint: 'Flow 轻量快速生图 · 1K/2K/4K', ...FLOW_IMAGE_SHARED },
+        {
+          id: 'nano-banana-2.1',
+          name: 'Nano Banana 2.1',
+          category: 'image',
+          hint: 'Flow 思考生图 · 支持思考等级（低/中/高）',
+          ...FLOW_IMAGE_SHARED,
+          thinkingLevels: [
+            { value: 'low', label: '低' },
+            { value: 'medium', label: '中' },
+            { value: 'high', label: '高', hint: '深入透彻' },
+          ],
+          defaultThinkingLevel: 'high',
+        },
+        { id: 'omni-1.2-flash', name: 'Omni 1.2 Flash', category: 'video', hint: 'Flow 视频 · 最长 15 秒', ...FLOW_VIDEO_SHARED, durations: [4, 6, 8, 10, 12, 15], defaultDuration: 8 },
+        { id: 'omni-1.1-flash', name: 'Omni 1.1 Flash', category: 'video', hint: '4–10 秒 · 将于 12月5日停用', ...FLOW_VIDEO_SHARED, durations: [4, 6, 8, 10], defaultDuration: 8 },
+        { id: 'veo-3.1-lite', name: 'Veo 3.1 - Lite', category: 'video', hint: 'Veo 3.1 轻量版 · 4–8 秒', ...FLOW_VIDEO_SHARED, durations: [4, 6, 8], defaultDuration: 8 },
+        { id: 'veo-3.1-fast', name: 'Veo 3.1 - Fast', category: 'video', hint: '4–8 秒 · 将于 12月5日停用', ...FLOW_VIDEO_SHARED, durations: [4, 6, 8], defaultDuration: 8 },
+        { id: 'veo-3.1-quality', name: 'Veo 3.1 - Quality', category: 'video', hint: '4–8 秒 · 将于 12月5日停用', ...FLOW_VIDEO_SHARED, durations: [4, 6, 8], defaultDuration: 8 },
       ],
     },
     {
@@ -84,11 +210,35 @@ export function defaultWebChannels(): WebChannelSite[] {
       url: 'https://www.doubao.com/chat/',
       enabled: true,
       ready: true,
-      description: '使用项目浏览器里已登录的豆包网页版进行对话润色、参考生图与视频生成。',
+      description: '使用项目浏览器里已登录的豆包网页版进行快速/深度思考对话、Seedream 生图与 Seedance 视频生成。',
       models: [
-        { id: 'seedream', name: '豆包 · 生图（Seedream）', category: 'image', hint: '豆包网页生图与垫图' },
-        { id: 'chat', name: '豆包 · 对话模型', category: 'chat', hint: '豆包网页提示词对话 / 反推' },
-        { id: 'seedance', name: '豆包 · 视频（Seedance）', category: 'video', hint: '豆包网页视频生成' },
+        { id: 'seedream-5', name: '豆包 · Seedream 5', category: 'image', hint: '图文一致 / 透明底 / 多轮编辑', ...DOUBAO_IMAGE_SHARED },
+        { id: 'seedream-4', name: '豆包 · Seedream 4', category: 'image', hint: '写实摄影与中文文字渲染', ...DOUBAO_IMAGE_SHARED },
+        {
+          id: 'seedance-2',
+          name: '豆包 · Seedance 2',
+          category: 'video',
+          hint: '原声音画同步 · 文/图生视频',
+          videoModes: [
+            { value: 'first-frame', label: '首帧', hint: '首帧图生视频' },
+            { value: 'text-to-video', label: '文生', hint: '纯文本生成视频' },
+            { value: 'first-last-frame', label: '首尾帧', hint: '首尾帧过渡生视频' },
+          ],
+          defaultVideoMode: 'first-frame',
+          ratios: ['16:9', '9:16', '1:1', '4:3', '3:4'],
+          defaultRatio: '16:9',
+          videoSizes: [
+            { value: '720p', label: '720p', hint: '标准清晰度' },
+            { value: '1080p', label: '1080p', hint: '高清输出' },
+          ],
+          defaultVideoSize: '720p',
+          durations: [5, 10],
+          defaultDuration: 5,
+          counts: [1, 2],
+          defaultCount: 1,
+        },
+        { id: 'chat-fast', name: '豆包 · 快速对话', category: 'chat', hint: '极速响应 · 提示词润色与扩写' },
+        { id: 'chat-thinking', name: '豆包 · 深度思考', category: 'chat', hint: '深度推理 · 复杂分镜与脚本策划' },
       ],
     },
     {

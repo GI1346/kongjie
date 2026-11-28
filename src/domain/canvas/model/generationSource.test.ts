@@ -122,6 +122,35 @@ describe('切换来源（#1133 逻辑 1 / 2 / 3）', () => {
     expect(generationParams(legacy)).toEqual({ workflow: ENTRY_LIST })
     expect(generationParams(API as GenerationData)).toMatchObject({ ratio: '16:9', count: 2 })
   })
+
+  it('网页渠道换模型会按新模型默认参数清理，跨来源保留各自参数', () => {
+    const nb21: Data = {
+      mode: 'image',
+      source: 'web',
+      model: 'web:flow:nano-banana-2.1',
+      channelId: 'web:flow',
+      ratio: '16:9',
+      resolution: '2K',
+      count: 2,
+      quality: 'high',
+    }
+    const switchedToPro = apply(
+      nb21,
+      switchSourcePatch(nb21, {
+        source: 'web',
+        model: 'web:flow:nano-banana-pro',
+        channelId: 'web:flow',
+        defaults: { ratio: '16:9', resolution: '1K', count: 1 },
+      }),
+    )
+    expect(switchedToPro.quality).toBeUndefined()
+    expect(switchedToPro.resolution).toBe('1K')
+    expect(switchedToPro.count).toBe(1)
+
+    const toApi = apply(switchedToPro, switchSourcePatch(switchedToPro, { source: 'api', model: 'GPT Image 2', channelId: 'ch-a' }))
+    expect(toApi.resolution).toBeUndefined()
+    expect(sourceSlotOf(toApi, 'web')?.model).toBe('web:flow:nano-banana-pro')
+  })
 })
 
 describe('新建节点默认 API（#1133 逻辑 2）', () => {

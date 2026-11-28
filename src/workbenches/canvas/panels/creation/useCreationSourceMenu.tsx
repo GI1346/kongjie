@@ -8,6 +8,7 @@ import type { PanelEvent, RecipeSnapshot } from '../panelModel'
 import { creationSourceState } from './creationSourceState'
 import { channelIconFor, SourceModelMenu } from './SourceModelMenu'
 import { buildSourceMenu, cliProtocolOf, type SourceSettingsAction, type SourceMenuRow } from './sourceMenuModel'
+import { defaultWebModelParams, webModelId } from '../../../../domain/shared/webChannels'
 import { useCliPanelSources } from './useCliPanelSources'
 import { useWebChannelPanelSources } from './useWebChannelPanelSources'
 import { useOpenWorkflowsPage } from './useOpenWorkflowsPage'
@@ -151,11 +152,25 @@ export function useCreationSourceMenu(input: CreationSourceMenuInput) {
     />
   ) : null
 
+  const webPickForMode = (mode: 'image' | 'video') => {
+    if (!state.webSite) return null
+    const nextModel = state.webSite.models.find((m) => m.category === mode)
+    if (!nextModel) return null
+    return {
+      source: 'web' as const,
+      model: webModelId(state.webSite.id, nextModel.id),
+      channelId: `web:${state.webSite.id}`,
+      defaults: defaultWebModelParams(nextModel),
+    }
+  }
+
   const source: GenerationSource = input.enabledMenu && (!apiOnly || state.source === 'web') ? state.source : 'api'
   return {
     source,
     picker,
     cliTool: apiOnly ? null : state.cliTool,
+    webModel: state.webModel,
+    webPickForMode,
     blockedReason: input.enabledMenu && (!apiOnly || state.source === 'web') ? state.blockedReason : null,
     openCliSettings: () => openGlobalSettings('cli'),
     openWebChannelSettings: () => openGlobalSettings('webChannels'),

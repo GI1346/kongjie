@@ -4,7 +4,7 @@ import {
   type SourcePick,
 } from '../../../../domain/canvas/model/generationSource'
 import { capabilityLabel, CLI_PROTOCOL_TOOL, type CliCapability, type CliTool } from '../../../../domain/shared/cliTools'
-import { webModelId, type WebChannelSite } from '../../../../domain/shared/webChannels'
+import { defaultWebModelParams, webModelId, type WebChannelSite } from '../../../../domain/shared/webChannels'
 import { workflowSubmitList } from './creationWorkflowMode'
 import { workflowEntryModelId, type WorkflowSourceRow } from './workflowPanelSources'
 
@@ -213,17 +213,20 @@ function webTabs(input: SourceMenuInput): SourceMenuTab[] {
   const tabs: SourceMenuTab[] = []
   enabledSites.forEach((site) => {
     const matching = site.models.filter((model) => model.category === input.wantedCategory)
-    if (input.apiOnly && matching.length === 0) return
-    const rows: SourceMenuRow[] = site.models.map((model) => {
-      const able = model.category === input.wantedCategory
+    if (matching.length === 0) return
+    const rows: SourceMenuRow[] = matching.map((model) => {
       const fullId = webModelId(site.id, model.id)
       return {
         value: `web::${site.id}:${model.id}`,
         label: model.name,
         hint: model.hint,
         icon: { kind: 'channel', protocol: `web-channel:${site.id}` },
-        ...(able ? {} : { disabled: true, title: `「${model.name}」不用于${capabilityLabel(input.wantedCategory)}` }),
-        pick: { source: 'web', model: fullId, channelId: `web:${site.id}` },
+        pick: {
+          source: 'web',
+          model: fullId,
+          channelId: `web:${site.id}`,
+          defaults: defaultWebModelParams(model),
+        },
       }
     })
     tabs.push({
@@ -233,7 +236,7 @@ function webTabs(input: SourceMenuInput): SourceMenuTab[] {
       label: site.shortLabel,
       count: matching.length,
       ...(wc.desktop ? {} : { locked: '网页渠道需要桌面版共享浏览器：请在桌面应用中使用' }),
-      groups: rows.length ? [{ label: '', rows }] : [],
+      groups: [{ label: '', rows }],
       empty: `请到「全局设置 → 网页渠道」登录并启用 ${site.name}。`,
       settings: { label: '网页渠道', action: 'webChannels' },
     })

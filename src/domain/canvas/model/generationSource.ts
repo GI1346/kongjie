@@ -52,12 +52,17 @@ export const API_PARAM_KEYS = [
 /** 工作流来源独有的参数：暴露字段提交体 + 实例规格 */
 export const WORKFLOW_PARAM_KEYS = ['workflowNodeInfoList', 'workflowJson', 'workflowInstance', 'workflowMediaPolicy', 'workflowOptionalMediaIds'] as const satisfies readonly (keyof GenerationData)[]
 
+/** 网页渠道来源可调节参数：换同源不同模型时清理，换跨源时整体收进/放回 sourceSlots */
+export const WEB_PARAM_KEYS = [
+  'ratio', 'resolution', 'quality', 'count', 'size', 'durationSec', 'videoMode',
+] as const satisfies readonly (keyof GenerationData)[]
+
 /** CLI 来源的参数就是本机工具的参数模板（存在全局 CLI 设置里），节点上不另存 */
 const SOURCE_PARAM_KEYS: Record<GenerationSource, readonly (keyof GenerationData)[]> = {
   api: API_PARAM_KEYS,
   workflow: WORKFLOW_PARAM_KEYS,
   cli: [],
-  web: [],
+  web: WEB_PARAM_KEYS,
 }
 
 export function sourceParamKeys(source: GenerationSource): readonly (keyof GenerationData)[] {
@@ -181,8 +186,13 @@ export function switchSourcePatch(
   const target = pick.source
   const base: Partial<GenerationData> = { source: target, model: pick.model, channelId: pick.channelId }
   if (current === target) {
-    const entryChanged = target === 'workflow' && pick.model !== data.model
-    return entryChanged ? { ...base, ...cleared(WORKFLOW_PARAM_KEYS), ...(pick.defaults ?? {}) } : base
+    if (target === 'workflow' && pick.model !== data.model) {
+      return { ...base, ...cleared(WORKFLOW_PARAM_KEYS), ...(pick.defaults ?? {}) }
+    }
+    if (target === 'web' && pick.model !== data.model) {
+      return { ...base, ...cleared(WEB_PARAM_KEYS), ...(pick.defaults ?? {}) }
+    }
+    return base
   }
   const slots: SourceSlots = { ...(data.sourceSlots ?? {}) }
   if (data.model) {

@@ -72,6 +72,7 @@ import { CreationPromptView } from './creation/CreationPromptView'
 import { CreationRunActionsView } from './creation/CreationRunActionsView'
 import { WorkflowParameterControls } from './creation/WorkflowParameterControls'
 import { CliParameterControls } from './creation/CliParameterControls'
+import { WebParameterControls } from './creation/WebParameterControls'
 import { useCreationSourceMenu } from './creation/useCreationSourceMenu'
 import type { CreationPanelProps } from './creation/creationPanelTypes'
 
@@ -726,12 +727,14 @@ export function CreationPanel(props: CreationPanelProps) {
   }
   const changeMode = (mode: 'image' | 'video') => {
     if (data.mode === mode) return
+    const nextPick = sourceMenu.source === 'web' ? (sourceMenu.webPickForMode(mode) ?? undefined) : undefined
     onEvent({
       type: 'setMode',
       mode,
-      /** 条目 / CLI 不按 API 模型类别清：类别不符由来源自己的运行前检查说清（#1133） */
-      keepModel: sourceMenu.source !== 'api' || modelBelongsTo(mode),
+      /** 条目 / CLI 不按 API 模型类别清；网页渠道按目标类别切到同站点首个对应模型，避免串类 */
+      keepModel: sourceMenu.source === 'web' ? Boolean(nextPick) : sourceMenu.source !== 'api' || modelBelongsTo(mode),
       recipe: recipeSnapshot({ mode }),
+      nextPick,
     })
   }
   const togglePromptExpand = () => {
@@ -919,7 +922,7 @@ export function CreationPanel(props: CreationPanelProps) {
         ) : sourceMenu.source === 'cli' ? (
           <>{sourceMenu.picker}<CliParameterControls tool={sourceMenu.cliTool} blockedReason={sourceMenu.blockedReason} open={openPicker === 'cliTemplate'} onToggle={() => togglePicker('cliTemplate')} onClose={closePicker} onOpenCliSettings={sourceMenu.openCliSettings} disabled={props.disabled} /></>
         ) : sourceMenu.source === 'web' ? (
-          <>{sourceMenu.picker}<button type="button" className={styles.toolBtn} onClick={sourceMenu.openWebChannelSettings}>网页渠道设置</button></>
+          <>{sourceMenu.picker}<WebParameterControls model={sourceMenu.webModel} data={data} promptMode={promptMode} videoMode={videoMode} blockedReason={sourceMenu.blockedReason} openPicker={openPicker} onTogglePicker={togglePicker} onClosePicker={closePicker} onEvent={onEvent} disabled={props.disabled} /></>
         ) : (
         <CreationParameterControls
           noPlatform={noPlatform} platformGap={platformGap} categoryLabel={categoryLabel}

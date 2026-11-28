@@ -47,6 +47,59 @@ describe('webChannelAdapter', () => {
     expect(out[0]?.bytes.byteLength).toBeGreaterThan(0)
   })
 
+  it('透传 Flow 2K / Nano Banana 2.1 思考等级 / Omni 1.2 Flash 15s + 1080p 与豆包深度思考参数', async () => {
+    const mem = createMemoryPlatform()
+    const flowBrowser = browserMock({
+      status: 'ok',
+      assets: [{ dataUrl: 'data:image/png;base64,iVBORw0KGgo=', width: 2048, height: 1152 }],
+    })
+    const flowAdapter = createWebChannelAdapter(configFor('flow'), {
+      network: mem.network,
+      assets: mem.assets,
+      agentBrowser: flowBrowser,
+    })
+    await flowAdapter.generateImage(
+      {
+        kind: 'image',
+        channelId: 'web:flow',
+        model: 'nano-banana-2.1',
+        prompt: '画只橘猫',
+        inputs: [],
+        params: { ratio: '16:9', resolution: '2K', count: 2, quality: 'high' },
+      },
+      new AbortController().signal,
+    )
+    const imgScript = (flowBrowser.runAsync as ReturnType<typeof vi.fn>).mock.calls[0]?.[2] as string
+    expect(imgScript).toContain('"resolution":"2K"')
+    expect(imgScript).toContain('"thinkingLevel":"high"')
+    expect(imgScript).toContain('"modelLabel":"Nano Banana 2.1"')
+
+    const videoBrowser = browserMock({
+      status: 'ok',
+      assets: [{ dataUrl: 'data:video/mp4;base64,AAAA', mime: 'video/mp4' }],
+    })
+    const flowVideoAdapter = createWebChannelAdapter(configFor('flow'), {
+      network: mem.network,
+      assets: mem.assets,
+      agentBrowser: videoBrowser,
+    })
+    await flowVideoAdapter.generateVideo(
+      {
+        kind: 'video',
+        channelId: 'web:flow',
+        model: 'omni-1.2-flash',
+        prompt: '奔跑的猫',
+        inputs: [],
+        params: { ratio: '16:9', videoMode: 'ingredients', size: '1080p', durationSec: 15, count: 1 },
+      },
+      new AbortController().signal,
+    )
+    const vidScript = (videoBrowser.runAsync as ReturnType<typeof vi.fn>).mock.calls[0]?.[2] as string
+    expect(vidScript).toContain('"size":"1080p"')
+    expect(vidScript).toContain('"durationSec":15')
+    expect(vidScript).toContain('"videoMode":"ingredients"')
+  })
+
   it('遇到 needs-auth 时亮出窗口并提示用户登录', async () => {
     const mem = createMemoryPlatform()
     const browser = browserMock({ status: 'needs-auth', message: '尚未登录 Google Flow' })
@@ -57,24 +110,27 @@ describe('webChannelAdapter', () => {
     })
     await expect(
       adapter.generateImage(
-        { kind: 'image', channelId: 'web:flow', model: 'imagen4', prompt: 'cat', inputs: [], params: {} },
+        { kind: 'image', channelId: 'web:flow', model: 'nano-banana-pro', prompt: 'cat', inputs: [], params: {} },
         new AbortController().signal,
       ),
     ).rejects.toThrow()
     expect(browser.show).toHaveBeenCalledTimes(1)
   })
 
-  it('completeText 返回豆包对话结果', async () => {
+  it('completeText 返回豆包对话结果并支持深度思考档位', async () => {
     const mem = createMemoryPlatform()
+    const browser = browserMock({ status: 'ok', text: '优化后的中文提示词' })
     const adapter = createWebChannelAdapter(configFor('doubao'), {
       network: mem.network,
       assets: mem.assets,
-      agentBrowser: browserMock({ status: 'ok', text: '优化后的中文提示词' }),
+      agentBrowser: browser,
     })
     const res = await adapter.completeText(
-      { kind: 'text', channelId: 'web:doubao', model: 'chat', prompt: '润色一下', inputs: [], params: {} },
+      { kind: 'text', channelId: 'web:doubao', model: 'chat-thinking', prompt: '润色一下', inputs: [], params: {} },
       new AbortController().signal,
     )
     expect(res.text).toBe('优化后的中文提示词')
+    const chatScript = (browser.runAsync as ReturnType<typeof vi.fn>).mock.calls[0]?.[2] as string
+    expect(chatScript).toContain('"modelId":"chat-thinking"')
   })
 })

@@ -76,7 +76,7 @@ describe('标签', () => {
     expect(tabs[0]!.count).toBe(4)
   })
 
-  it('方案 B 网页渠道：左栏直出 Flow 与豆包独立标签，提示词模式仅留支持对话的豆包', () => {
+  it('方案 B 网页渠道：按节点模式严格过滤模型不串类，提示词模式仅留支持对话的豆包', () => {
     const imgTabs = buildSourceMenu(
       input({ webChannels: { desktop: true, sites: defaultWebChannels() }, wantedCategory: 'image' }),
     )
@@ -87,14 +87,43 @@ describe('标签', () => {
       ['web:flow', 'Flow', true],
       ['web:doubao', '豆包', false],
     ])
-    const flowTab = imgTabs.find((t) => t.id === 'web:flow')!
-    expect(flowTab.count).toBe(2)
-    expect(flowTab.settings).toEqual({ label: '网页渠道', action: 'webChannels' })
+    const flowImgTab = imgTabs.find((t) => t.id === 'web:flow')!
+    expect(flowImgTab.count).toBe(3)
+    expect(flowImgTab.groups[0]!.rows.map((r) => r.label)).toEqual([
+      'Nano Banana Pro',
+      'Nano Banana 2 Lite',
+      'Nano Banana 2.1',
+    ])
+    expect(flowImgTab.settings).toEqual({ label: '网页渠道', action: 'webChannels' })
+
+    const doubaoImgTab = imgTabs.find((t) => t.id === 'web:doubao')!
+    expect(doubaoImgTab.groups[0]!.rows.map((r) => r.label)).toEqual([
+      '豆包 · Seedream 5',
+      '豆包 · Seedream 4',
+    ])
+
+    const videoTabs = buildSourceMenu(
+      input({ webChannels: { desktop: true, sites: defaultWebChannels() }, wantedCategory: 'video' }),
+    )
+    expect(videoTabs.find((t) => t.id === 'web:flow')?.groups[0]!.rows.map((r) => r.label)).toEqual([
+      'Omni 1.2 Flash',
+      'Omni 1.1 Flash',
+      'Veo 3.1 - Lite',
+      'Veo 3.1 - Fast',
+      'Veo 3.1 - Quality',
+    ])
+    expect(videoTabs.find((t) => t.id === 'web:doubao')?.groups[0]!.rows.map((r) => r.label)).toEqual([
+      '豆包 · Seedance 2',
+    ])
 
     const chatTabs = buildSourceMenu(
       input({ webChannels: { desktop: true, sites: defaultWebChannels() }, wantedCategory: 'chat', apiOnly: true }),
     )
     expect(chatTabs.map((t) => t.id ?? t.source)).toEqual(['api', 'web:doubao'])
+    expect(chatTabs[1]!.groups[0]!.rows.map((r) => r.label)).toEqual([
+      '豆包 · 快速对话',
+      '豆包 · 深度思考',
+    ])
   })
 })
 

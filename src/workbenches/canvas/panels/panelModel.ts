@@ -165,7 +165,7 @@ export type PanelEvent =
    * `keepModel = false` 表示当前模型不属于目标类别，装配层需一并清空，否则会把
    * 生图模型发给视频渠道。让装配层自己去查列表等于把这份知识抄两遍。
    */
-  | { type: 'setMode'; mode: 'image' | 'video'; keepModel: boolean; recipe?: RecipeSnapshot }
+  | { type: 'setMode'; mode: 'image' | 'video'; keepModel: boolean; recipe?: RecipeSnapshot; nextPick?: SourcePick }
   /** 视频参数（§6.8 视频模式）：尺寸 / 时长 / 首尾帧·全能参考 */
   /** 视频清晰度档：取值由各模型的能力表约束（`720P` / `2K` / `480P` …），故不再写死联合 */
   | { type: 'setSize'; size: string; recipe?: RecipeSnapshot }

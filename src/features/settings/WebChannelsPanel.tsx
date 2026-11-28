@@ -123,12 +123,15 @@ export function WebChannelsPanel() {
               </div>
               <p className={styles.desc}>{site.description}</p>
               <div className={styles.caps}>
-                {[...new Set(site.models.map((m) => m.category))].map((cap) => (
-                  <span key={cap} className={styles.cap}>{webCapabilityLabel(cap)}</span>
-                ))}
-                {site.models.map((m) => (
-                  <span key={m.id} className={styles.modelTag}>{m.name}</span>
-                ))}
+                {(['image', 'video', 'chat'] as const).map((cap) => {
+                  const items = site.models.filter((m) => m.category === cap)
+                  if (items.length === 0) return null
+                  return (
+                    <span key={cap} className={styles.cap} title={items.map((m) => m.name).join(' / ')}>
+                      {webCapabilityLabel(cap)} · {items.length} 个（{items.map((m) => m.name.replace(/^豆包 · /, '')).join(' / ')}）
+                    </span>
+                  )
+                })}
               </div>
               <div className={styles.actions}>
                 <button

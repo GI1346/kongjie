@@ -1,5 +1,7 @@
 import {
   defaultWebChannels,
+  defaultWebModelParams,
+  findWebChannelModel,
   siteIdOfWebProtocol,
   webCapabilityLabel,
   type WebChannelCapability,
@@ -86,7 +88,7 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
     return { ...fallbackSite, ...(config.baseUrl ? { url: config.baseUrl } : {}) }
   }
 
-  const execute = async (kind: WebChannelCapability, modelId: string, prompt: string, ratio: string | undefined, inputs: readonly { kind: string; hash?: string }[], signal: AbortSignal): Promise<RawAsyncOutput> => {
+  const execute = async (kind: WebChannelCapability, modelId: string, prompt: string, params: Record<string, unknown>, inputs: readonly { kind: string; hash?: string }[], signal: AbortSignal): Promise<RawAsyncOutput> => {
     if (signal.aborted) throw new DOMException('已取消', 'AbortError')
     const browser = deps.agentBrowser
     if (!browser?.runAsync) {
@@ -94,6 +96,8 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
     }
     const site = await loadSite()
     if (!site.enabled || !site.ready) throw validationError(`网页渠道「${site.name}」已停用或尚未开放`)
+    const model = findWebChannelModel(site, modelId)
+    const defaults = model ? defaultWebModelParams(model) : {}
 
     const imageInputs: WebChannelInputImage[] = []
     for (const input of inputs) {
@@ -107,19 +111,38 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
       })
     }
 
+    const ratio = typeof params.ratio === 'string' && params.ratio ? params.ratio : defaults.ratio
+    const resolution = typeof params.resolution === 'string' && params.resolution ? params.resolution : defaults.resolution
+    const size = typeof params.size === 'string' && params.size ? params.size : defaults.size
+    const count = typeof params.count === 'number' && params.count > 0 ? params.count : defaults.count
+    const thinkingLevel = model?.thinkingLevels?.length
+      ? (typeof params.quality === 'string' && params.quality ? params.quality : defaults.quality)
+      : undefined
+    const videoMode = typeof params.videoMode === 'string' && params.videoMode ? params.videoMode : defaults.videoMode
+    const durationSec = typeof params.durationSec === 'number' && params.durationSec > 0 ? params.durationSec : defaults.durationSec
+    const needsUpscale = (kind === 'image' && (resolution === '2K' || resolution === '4K')) || (kind === 'video' && (size === '1080p' || size === '4K' || size === '270p-gif'))
+    const scriptTimeoutMs = kind === 'video' ? (needsUpscale ? 240_000 : 180_000) : (needsUpscale ? 180_000 : 110_000)
+
     const windowId = webChannelWindowId(site.id)
     const script = buildWebChannelRunScript({
       siteId: site.id,
       kind,
-      modelId,
+      modelId: model?.id ?? modelId,
+      modelLabel: model?.name ?? modelId,
       prompt,
       ratio,
+      resolution,
+      size,
+      count,
+      thinkingLevel,
+      videoMode,
+      durationSec,
       inputs: imageInputs,
-      timeoutMs: kind === 'video' ? 180_000 : 100_000,
+      timeoutMs: scriptTimeoutMs,
     })
 
     const raw = await enqueueWebChannel(site.id, () =>
-      browser.runAsync!(windowId, site.url, script, kind === 'video' ? 210_000 : 120_000),
+      browser.runAsync!(windowId, site.url, script, scriptTimeoutMs + 30_000),
     )
     const parsed = JSON.parse(raw) as RawAsyncOutput
     if (parsed.status === 'needs-auth' || parsed.status === 'needs-verify') {
@@ -171,17 +194,15 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
       return modelsForSite(await loadSite())
     },
     async generateImage(request, signal) {
-      const ratio = typeof request.params.ratio === 'string' ? request.params.ratio : undefined
-      const out = await execute('image', request.model, request.prompt, ratio, request.inputs, signal)
+      const out = await execute('image', request.model, request.prompt, request.params, request.inputs, signal)
       return materializeAssets(out, 'image')
     },
     async generateVideo(request, signal) {
-      const ratio = typeof request.params.ratio === 'string' ? request.params.ratio : undefined
-      const out = await execute('video', request.model, request.prompt, ratio, request.inputs, signal)
+      const out = await execute('video', request.model, request.prompt, request.params, request.inputs, signal)
       return materializeAssets(out, 'video')
     },
     async completeText(request, signal) {
-      const out = await execute('chat', request.model, request.prompt, undefined, request.inputs, signal)
+      const out = await execute('chat', request.model, request.prompt, request.params, request.inputs, signal)
       if (!out.text?.trim()) throw validationError(`${fallbackSite.name} 未返回有效文本回复`)
       return { text: out.text, finishReason: 'stop' }
     },

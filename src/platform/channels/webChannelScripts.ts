@@ -1,4 +1,5 @@
 import type { WebChannelCapability, WebChannelId } from '../../domain/shared/webChannels'
+import { WEB_CHANNEL_DOM_HELPERS } from './webChannelDomHelpers'
 
 export interface WebChannelProbeResult {
   loggedIn: boolean
@@ -15,8 +16,15 @@ export interface WebChannelRunPayload {
   siteId: WebChannelId
   kind: WebChannelCapability
   modelId: string
+  modelLabel: string
   prompt: string
   ratio?: string
+  resolution?: string
+  size?: string
+  count?: number
+  thinkingLevel?: string
+  videoMode?: string
+  durationSec?: number
   inputs: WebChannelInputImage[]
   timeoutMs: number
 }
@@ -79,39 +87,21 @@ export function buildWebChannelRunScript(payload: WebChannelRunPayload): string 
         finish({ status: 'needs-auth', message: '网页渠道尚未登录，请在弹出的窗口中完成登录' });
         return;
       }
-      const challenge = document.querySelector('iframe[src*="captcha"], iframe[src*="turnstile"], iframe[src*="recaptcha"], [id*="captcha"]');
-      if (challenge) {
+      if (document.querySelector('iframe[src*="captcha"], iframe[src*="turnstile"], iframe[src*="recaptcha"], [id*="captcha"]')) {
         finish({ status: 'needs-verify', message: '网页触发人机校验，请在弹出的窗口中完成验证' });
         return;
       }
-
-      const pickEditor = () => {
-        const list = [...document.querySelectorAll('textarea, div[contenteditable="true"], [role="textbox"][contenteditable="true"]')];
-        return list.find((el) => {
-          const r = el.getBoundingClientRect();
-          return r.width > 80 && r.height > 20;
-        }) || null;
-      };
+      ${WEB_CHANNEL_DOM_HELPERS}
+      const pickEditor = () => [...document.querySelectorAll('textarea, div[contenteditable="true"], [role="textbox"][contenteditable="true"]')].find((el) => {
+        const r = el.getBoundingClientRect();
+        return r.width > 80 && r.height > 20;
+      }) || null;
       let editor = null;
-      for (let i = 0; i < 20; i += 1) {
-        editor = pickEditor();
-        if (editor) break;
-        await sleep(300);
-      }
-      if (!editor) {
-        finish({ status: 'needs-auth', message: '未检测到网页输入框，请确认已登录并进入创作界面' });
-        return;
-      }
+      for (let i = 0; i < 20; i += 1) { editor = pickEditor(); if (editor) break; await sleep(300); }
+      if (!editor) { finish({ status: 'needs-auth', message: '未检测到网页输入框，请确认已登录并进入创作界面' }); return; }
 
-      if (cfg.kind === 'video' || cfg.kind === 'image') {
-        const want = cfg.kind === 'video' ? ['视频', 'Video', 'Veo'] : ['图片', '图像', 'Image', 'Imagen', '帮我画'];
-        const modeBtns = [...document.querySelectorAll('button, [role="tab"]')];
-        const targetBtn = modeBtns.find((b) => want.some((k) => (b.textContent || '').includes(k)) && b.getBoundingClientRect().width > 0);
-        if (targetBtn && targetBtn.getAttribute('aria-selected') !== 'true') {
-          targetBtn.click();
-          await sleep(250);
-        }
-      }
+      if (cfg.siteId === 'flow') await applyFlowConfig(cfg);
+      else if (cfg.siteId === 'doubao') await applyDoubaoConfig(cfg);
 
       if (Array.isArray(cfg.inputs) && cfg.inputs.length > 0) {
         const fileInput = document.querySelector('input[type="file"]');
@@ -129,14 +119,12 @@ export function buildWebChannelRunScript(payload: WebChannelRunPayload): string 
         }
       }
 
-      const promptText = cfg.ratio && cfg.ratio !== '跟随素材' && cfg.kind !== 'chat'
-        ? (cfg.prompt + ' (aspect ratio ' + cfg.ratio + ')').trim()
-        : cfg.prompt;
+      const wantCount = Math.max(1, Math.min(4, Number(cfg.count) || 1));
+      const promptText = cfg.prompt;
       editor.focus();
       if (editor.tagName === 'TEXTAREA') {
         const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')?.set;
-        if (setter) setter.call(editor, promptText);
-        else editor.value = promptText;
+        if (setter) setter.call(editor, promptText); else editor.value = promptText;
         editor.dispatchEvent(new Event('input', { bubbles: true }));
         editor.dispatchEvent(new Event('change', { bubbles: true }));
       } else {
@@ -150,59 +138,57 @@ export function buildWebChannelRunScript(payload: WebChannelRunPayload): string 
 
       await sleep(250);
       const sendBtn = [...document.querySelectorAll('button')].find((b) => {
-        if (b.disabled) return false;
+        if (b.disabled || b.getBoundingClientRect().width <= 0) return false;
         const label = ((b.getAttribute('aria-label') || '') + ' ' + (b.textContent || '')).toLowerCase();
-        return /send|submit|generate|create|发送|生成|创作/.test(label) && b.getBoundingClientRect().width > 0;
+        return /send|submit|generate|create|发送|生成|创作/.test(label);
       });
       if (sendBtn) sendBtn.click();
       else editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true }));
 
-      const toDataUrl = async (url) => {
-        try {
-          const resp = await fetch(url, { credentials: 'include' });
-          if (!resp.ok) return null;
-          const blob = await resp.blob();
-          const dataUrl = await new Promise((resolve) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve(String(reader.result || ''));
-            reader.onerror = () => resolve('');
-            reader.readAsDataURL(blob);
-          });
-          return dataUrl ? { dataUrl, mime: blob.type || '' } : null;
-        } catch {
-          return null;
-        }
-      };
-
-      const deadline = Date.now() + Math.max(15000, Number(cfg.timeoutMs) || 100000);
+      const deadline = Date.now() + Math.max(20000, Number(cfg.timeoutMs) || 120000);
       let lastChat = '';
       let stableTicks = 0;
       while (Date.now() < deadline) {
-        await sleep(700);
-        const wall = document.querySelector('input[type="password"], iframe[src*="captcha"], iframe[src*="turnstile"]');
-        if (wall) {
+        await sleep(750);
+        if (document.querySelector('input[type="password"], iframe[src*="captcha"], iframe[src*="turnstile"]')) {
           finish({ status: 'needs-verify', message: '网页请求期间弹出登录或人机验证，请在窗口中完成' });
           return;
         }
         if (cfg.kind === 'video') {
-          const vids = [...document.querySelectorAll('video, video source')].map((v) => v.currentSrc || v.src).filter((u) => u && !seenVideos.has(u));
+          const vids = [...document.querySelectorAll('video')].filter((v) => {
+            const u = v.currentSrc || (v.querySelector('source') && v.querySelector('source').src) || '';
+            return u && !seenVideos.has(u);
+          });
           if (vids.length > 0) {
-            const media = await toDataUrl(vids[vids.length - 1]);
-            finish({ status: 'ok', assets: [{ url: vids[vids.length - 1], dataUrl: media?.dataUrl || '', mime: media?.mime || 'video/mp4' }] });
+            const target = vids[vids.length - 1];
+            const u = target.currentSrc || (target.querySelector('source') && target.querySelector('source').src) || '';
+            if (cfg.siteId === 'flow' && (cfg.size === '1080p' || cfg.size === '4K' || cfg.size === '270p-gif')) {
+              const dl = await triggerFlowDownload(target, cfg.size, cfg.size === '270p-gif' ? 'image/gif' : 'video/mp4');
+              finish({ status: 'ok', assets: [dl] });
+              return;
+            }
+            const media = await toDataUrl(u);
+            finish({ status: 'ok', assets: [{ url: u, dataUrl: media?.dataUrl || '', mime: media?.mime || 'video/mp4' }] });
             return;
           }
         } else if (cfg.kind === 'image') {
           const imgs = [...document.querySelectorAll('img')].filter((img) => {
             const u = img.currentSrc || img.src || '';
-            if (!u || seenImgs.has(u) || u.includes('avatar') || u.includes('favicon')) return false;
+            if (!u || seenImgs.has(u) || /avatar|favicon/i.test(u)) return false;
             return u.startsWith('blob:') || u.startsWith('data:image/') || (img.naturalWidth >= 256 && img.naturalHeight >= 256);
           });
-          if (imgs.length > 0) {
+          if (imgs.length >= wantCount || (imgs.length > 0 && Date.now() > deadline - 12000)) {
             const assets = [];
-            for (const img of imgs.slice(-4)) {
-              const u = img.currentSrc || img.src;
-              const media = u.startsWith('data:') ? { dataUrl: u, mime: '' } : await toDataUrl(u);
-              assets.push({ url: u, dataUrl: media?.dataUrl || '', mime: media?.mime || 'image/png', width: img.naturalWidth || undefined, height: img.naturalHeight || undefined });
+            const needsFlowUpscale = cfg.siteId === 'flow' && (cfg.resolution === '2K' || cfg.resolution === '4K');
+            for (const img of imgs.slice(-wantCount)) {
+              if (needsFlowUpscale) {
+                const dl = await triggerFlowDownload(img, cfg.resolution, 'image/png');
+                assets.push(dl);
+              } else {
+                const u = img.currentSrc || img.src;
+                const media = await toDataUrl(u);
+                assets.push({ url: u, dataUrl: media?.dataUrl || '', mime: media?.mime || 'image/png', width: img.naturalWidth || undefined, height: img.naturalHeight || undefined });
+              }
             }
             finish({ status: 'ok', assets });
             return;
@@ -213,17 +199,11 @@ export function buildWebChannelRunScript(payload: WebChannelRunPayload): string 
           if (candidate && candidate !== cfg.prompt) {
             if (candidate === lastChat) stableTicks += 1;
             else { lastChat = candidate; stableTicks = 0; }
-            if (stableTicks >= 3) {
-              finish({ status: 'ok', text: candidate });
-              return;
-            }
+            if (stableTicks >= 3) { finish({ status: 'ok', text: candidate }); return; }
           }
         }
       }
-      if (cfg.kind === 'chat' && lastChat) {
-        finish({ status: 'ok', text: lastChat });
-        return;
-      }
+      if (cfg.kind === 'chat' && lastChat) { finish({ status: 'ok', text: lastChat }); return; }
       finish({ status: 'error', message: '等待网页生成结果超时，请打开对应网页确认状态' });
     } catch (err) {
       finish({ status: 'error', message: String(err && err.message ? err.message : err) });

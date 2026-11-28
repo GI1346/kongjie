@@ -665,10 +665,16 @@ function handlePanelEvent(
       remember(event.type, event.recipe)
       break
     case 'setMode':
-      // 切换功能类别：模型不属于新类别时一并清空（面板已判好，见 PanelEvent.setMode）
-      patch(event.keepModel ? { mode: event.mode } : { mode: event.mode, model: '' })
+      // 切换功能类别：模型不属于新类别时一并清空（网页渠道若有对应类别模型则原地切到该模型）
+      patch(
+        event.nextPick
+          ? { mode: event.mode, ...switchSourcePatch({ ...(node.data as GenerationData), source: 'web' }, event.nextPick) }
+          : event.keepModel
+            ? { mode: event.mode }
+            : { mode: event.mode, model: '' },
+      )
       // 切类别时若清了模型，这次不进配方（半份配方没意义）；保留模型才记
-      if (event.keepModel) remember(event.type, event.recipe)
+      if (event.keepModel && !event.nextPick) remember(event.type, event.recipe)
       break
     case 'setSize':
       patch({ size: event.size })

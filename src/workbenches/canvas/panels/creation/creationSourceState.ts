@@ -8,7 +8,7 @@ import {
   type SourceInferenceContext,
 } from '../../../../domain/canvas/model/generationSource'
 import { capabilityLabel, CLI_PROTOCOL_TOOL, type CliCapability } from '../../../../domain/shared/cliTools'
-import { parseWebModelId, type WebChannelModel, type WebChannelSite } from '../../../../domain/shared/webChannels'
+import { findWebChannelModel, parseWebModelId, type WebChannelModel, type WebChannelSite } from '../../../../domain/shared/webChannels'
 import type { CliPanelSources, CliPanelTool, WebChannelPanelSources } from './sourceMenuModel'
 import { findWorkflowSourceRow, type WorkflowPanelSources } from './workflowPanelSources'
 
@@ -94,7 +94,8 @@ export function creationSourceState(input: CreationSourceInput): CreationSourceS
   if (webSlotParsed) selected.web = `web::${webSlotParsed.siteId}:${webSlotParsed.modelId}`
   const webParsed = source === 'web' ? parseWebModelId(data.model) : null
   const webSite = webParsed ? (input.webChannels?.sites.find((s) => s.id === webParsed.siteId) ?? null) : null
-  const webModel = webSite && webParsed ? (webSite.models.find((m) => m.id === webParsed.modelId) ?? null) : null
+  const webModel = webParsed ? findWebChannelModel(webSite, webParsed.modelId) : null
+  if (webParsed && webModel && selected.web) selected.web = `web::${webParsed.siteId}:${webModel.id}`
   return {
     source,
     adopt: adoptable(input) ? source : null,
