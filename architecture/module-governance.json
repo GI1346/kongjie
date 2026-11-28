@@ -14537,6 +14537,49 @@
         "src/workbenches/canvas/panels/AgentPanel/AgentAssetMentionMenu.test.ts"
       ],
       "budget": 120
+    },
+    {
+      "module": "src/workbenches/canvas/panels/AgentPanel/AgentWelcomeWordmark.tsx",
+      "owner": "canvas-agent-welcome",
+      "responsibility": "Agent 欢迎页「今天想画点什么」手写体艺术字矢量 SVG 组件（随 currentColor 适配明暗主题）。",
+      "owns": [
+        "Agent 欢迎页手写艺术字矢量字形"
+      ],
+      "doesNotOwn": [
+        "场景卡片数据",
+        "会话发送状态"
+      ],
+      "publicApi": [
+        "AgentWelcomeWordmark"
+      ],
+      "test": [
+        "src/workbenches/canvas/panels/AgentPanel/AgentWelcome.test.ts"
+      ],
+      "budget": 60
+    },
+    {
+      "module": "src/workbenches/canvas/panels/AgentPanel/agentWelcomeScenes.ts",
+      "owner": "canvas-agent-welcome",
+      "responsibility": "Agent 欢迎页场景分类与 1:1 提示词卡片数据集及卡片定位辅助。",
+      "owns": [
+        "欢迎页场景分类定义",
+        "1:1 提示词卡片数据与位置计算"
+      ],
+      "doesNotOwn": [
+        "Agent 输入框状态",
+        "欢迎页视觉样式"
+      ],
+      "publicApi": [
+        "WelcomeSceneId",
+        "WelcomeCard",
+        "WelcomeScene",
+        "WELCOME_SCENES",
+        "welcomeCardPosition"
+      ],
+      "test": [
+        "src/workbenches/canvas/panels/AgentPanel/AgentWelcome.test.ts"
+      ],
+      "budget": 100
     }
   ]
 }
