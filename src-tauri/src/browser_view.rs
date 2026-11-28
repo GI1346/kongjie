@@ -171,15 +171,18 @@ pub async fn browser_view_open(
     let target = parse_target(&url)?;
     if let Some(existing) = app.get_webview(&label) {
         existing.set_bounds(bounds.rect()).map_err(|e| e.to_string())?;
-        let keep_current = preserve_if_exists.unwrap_or(false)
-            && existing
-                .url()
-                .map(|cur| same_web_site(&cur, &target))
-                .unwrap_or(false);
-        if keep_current {
-            if let Ok(cur) = existing.url() {
-                emit(&app, ViewEvent { id: &id, kind: "loadFinished", url: Some(cur.as_str()), title: None });
-            }
+        let cur_url = existing.url().ok().filter(|u| u.as_str() != "about:blank");
+        let keep_current = preserve_if_exists.unwrap_or(false) && cur_url.is_some();
+        if let Some(ref cur) = cur_url.filter(|_| keep_current) {
+            let cur_str = cur.as_str().to_string();
+            emit(&app, ViewEvent { id: &id, kind: "loadFinished", url: Some(&cur_str), title: None });
+            // 兜底补发一次：前端重挂浮层时 port.subscribe() 为异步 listen，避免错过首条 loadFinished 卡在 loading
+            let delay_app = app.clone();
+            let delay_id = id.clone();
+            tokio::spawn(async move {
+                tokio::time::sleep(Duration::from_millis(120)).await;
+                emit(&delay_app, ViewEvent { id: &delay_id, kind: "loadFinished", url: Some(&cur_str), title: None });
+            });
         } else {
             existing.navigate(target).map_err(|e| e.to_string())?;
         }

@@ -11518,6 +11518,7 @@
       "publicApi": [
         "BROWSER_LOAD_TIMEOUT_MS",
         "CanvasBrowserNav",
+        "clearTabNavCache",
         "useCanvasBrowserNav"
       ],
       "test": [
@@ -11709,6 +11710,7 @@
         "PlainRect",
         "BROWSER_OCCLUDER_SELECTOR",
         "rectsOverlap",
+        "isActiveOverlayElement",
         "findBrowserOccluder",
         "domBrowserOccluder"
       ],
@@ -14736,7 +14738,7 @@
       "test": [
         "src/platform/channels/webChannelAdapter.test.ts"
       ],
-      "budget": 295
+      "budget": 350
     },
     {
       "module": "src/platform/channels/webChannelAdapter.ts",

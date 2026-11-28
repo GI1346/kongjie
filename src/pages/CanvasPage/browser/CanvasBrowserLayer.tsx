@@ -39,7 +39,10 @@ import { CanvasBrowserTabBar } from './CanvasBrowserTabBar'
 import { CanvasBrowserAgentButton, CanvasBrowserToolbar } from './CanvasBrowserToolbar'
 import { browserAgentStatus, readBrowserPageForAgent } from './browserAgentHandoff'
 import { CanvasBrowserCovered, CanvasBrowserError, CanvasBrowserStartPage } from './CanvasBrowserStates'
-import { useCanvasBrowserNav } from './useCanvasBrowserNav'
+import {
+  clearTabNavCache,
+  useCanvasBrowserNav,
+} from './useCanvasBrowserNav'
 import { useNativeBrowserView } from './useNativeBrowserView'
 import styles from './CanvasBrowserLayer.module.css'
 
@@ -86,6 +89,7 @@ export function CanvasBrowserLayer({
   const native = useNativeBrowserView({
     port: platform.browserView,
     viewId: activeTab.id,
+    ready: Boolean(rect),
     state: nav.state,
     url: currentUrl,
     zoom,
@@ -284,6 +288,7 @@ export function CanvasBrowserLayer({
 
   const closeTab = (tabId: string) => {
     native.forget(tabId)
+    clearTabNavCache(tabId)
     if (platform.browserView) void platform.browserView.close(tabId).catch(() => undefined)
     removeProjectBrowserTab(tabId)
   }

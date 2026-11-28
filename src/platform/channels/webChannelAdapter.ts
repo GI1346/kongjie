@@ -222,8 +222,10 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
     for (const item of list) {
       const fallbackMime = kind === 'video' ? 'video/mp4' : 'image/png'
       let decoded = item.dataUrl ? dataUrlToBytes(item.dataUrl, item.mime || fallbackMime) : null
+      if (decoded && kind === 'image' && /^image\/svg/i.test(decoded.mime)) decoded = null
       if (!decoded && item.url && /^https?:\/\//i.test(item.url)) {
         decoded = await fetchRemoteMediaBytes(deps, item.url, item.mime || fallbackMime, signal)
+        if (decoded && kind === 'image' && /^image\/svg/i.test(decoded.mime)) decoded = null
       }
       if (decoded) {
         result.push({

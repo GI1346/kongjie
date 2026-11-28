@@ -265,7 +265,15 @@ pub(crate) fn same_web_site(cur: &tauri::Url, target: &tauri::Url) -> bool {
     if cur_host.contains("accounts.google.") || cur.path().contains("/login") {
         return false;
     }
-    let norm = |h: &str| h.strip_prefix("www.").unwrap_or(h).to_string();
+    let norm = |h: &str| -> String {
+        let stripped = h.strip_prefix("www.").unwrap_or(h);
+        // Google Flow 入口 labs.google/fx/tools/flow 会重定向至 flow.google.com，两者属同一创作站点家族
+        if stripped == "flow.google.com" || stripped.ends_with(".flow.google.com") || stripped == "labs.google" {
+            "google-flow".to_string()
+        } else {
+            stripped.to_string()
+        }
+    };
     let ch = norm(&cur_host);
     let th = norm(&tgt_host);
     ch == th || ch.ends_with(&format!(".{th}")) || th.ends_with(&format!(".{ch}"))
@@ -333,7 +341,8 @@ pub async fn agent_browser_run_async(
 
 #[cfg(test)]
 mod tests {
-    use super::decode_script_result;
+    use super::{decode_script_result, same_web_site};
+    use tauri::Url;
 
     #[test]
     fn decodes_stringified_payload() {
@@ -342,5 +351,14 @@ mod tests {
         assert!(decode_script_result("null").is_err());
         assert!(decode_script_result("").is_err());
         assert!(decode_script_result("not json").is_err());
+    }
+
+    #[test]
+    fn same_web_site_recognizes_google_flow_redirect() {
+        let target = Url::parse("https://labs.google/fx/tools/flow").unwrap();
+        let flow = Url::parse("https://flow.google.com/project/76575c16").unwrap();
+        let login = Url::parse("https://accounts.google.com/v3/signin").unwrap();
+        assert!(same_web_site(&flow, &target));
+        assert!(!same_web_site(&login, &target));
     }
 }

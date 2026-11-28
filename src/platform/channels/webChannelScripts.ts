@@ -142,6 +142,7 @@ export function buildWebChannelRunScript(payload: WebChannelRunPayload): string 
       let lastChat = '';
       let stableTicks = 0;
       let firstImgAt = 0;
+      const imgStableTicks = new Map();
       while (Date.now() < deadline) {
         await sleep(750);
         if (document.querySelector('input[type="password"], iframe[src*="captcha"], iframe[src*="turnstile"]')) {
@@ -166,23 +167,25 @@ export function buildWebChannelRunScript(payload: WebChannelRunPayload): string 
             return;
           }
         } else if (cfg.kind === 'image') {
-          const imgs = [...document.querySelectorAll('img')].filter((img) => {
-            if (img.closest('nav, header, aside')) return false;
-            const u = img.currentSrc || img.src || '';
-            if (!u || seenImgs.has(u) || /avatar|favicon/i.test(u)) return false;
-            return u.startsWith('blob:') || u.startsWith('data:image/') || (img.naturalWidth >= 256 && img.naturalHeight >= 256);
-          });
-          if (imgs.length > 0 && !firstImgAt) firstImgAt = Date.now();
-          const settledMulti = imgs.length > 0 && firstImgAt > 0 && (Date.now() - firstImgAt >= 6000 || Date.now() > deadline - 12000);
-          if (imgs.length >= wantCount || settledMulti) {
-            if (imgs.length >= wantCount) await sleep(400);
-            const finalImgs = [...document.querySelectorAll('img')].filter((img) => {
-              if (img.closest('nav, header, aside')) return false;
-              const u = img.currentSrc || img.src || '';
-              if (!u || seenImgs.has(u) || /avatar|favicon/i.test(u)) return false;
-              return u.startsWith('blob:') || u.startsWith('data:image/') || (img.naturalWidth >= 256 && img.naturalHeight >= 256);
-            });
-            const picked = (finalImgs.length >= imgs.length ? finalImgs : imgs).slice(-wantCount);
+          const readyImgs = [...document.querySelectorAll('img')].filter((img) => isFinishedResultImage(img, seenImgs));
+          const readyKeys = new Set();
+          const stableImgs = [];
+          for (const img of readyImgs) {
+            const key = img.currentSrc || img.src || '';
+            readyKeys.add(key);
+            const ticks = (imgStableTicks.get(key) || 0) + 1;
+            imgStableTicks.set(key, ticks);
+            if (ticks >= 2) stableImgs.push(img);
+          }
+          for (const k of [...imgStableTicks.keys()]) {
+            if (!readyKeys.has(k)) imgStableTicks.delete(k);
+          }
+          if (stableImgs.length > 0 && !firstImgAt) firstImgAt = Date.now();
+          const settledMulti = stableImgs.length > 0 && firstImgAt > 0 && (Date.now() - firstImgAt >= 6000 || Date.now() > deadline - 12000);
+          if (stableImgs.length >= wantCount || settledMulti) {
+            if (stableImgs.length >= wantCount) await sleep(400);
+            const finalImgs = [...document.querySelectorAll('img')].filter((img) => isFinishedResultImage(img, seenImgs));
+            const picked = (finalImgs.length >= stableImgs.length ? finalImgs : stableImgs).slice(-wantCount);
             const assets = [];
             const needsFlowUpscale = cfg.siteId === 'flow' && (cfg.resolution === '2K' || cfg.resolution === '4K');
             for (const img of picked) {
@@ -192,11 +195,15 @@ export function buildWebChannelRunScript(payload: WebChannelRunPayload): string 
               } else {
                 const u = img.currentSrc || img.src;
                 const media = await toDataUrl(u, img);
-                assets.push({ url: u, dataUrl: media?.dataUrl || '', mime: media?.mime || 'image/png', width: img.naturalWidth || undefined, height: img.naturalHeight || undefined });
+                if (media?.dataUrl || (u && /^https?:[/]{2}/i.test(u))) {
+                  assets.push({ url: u, dataUrl: media?.dataUrl || '', mime: media?.mime || 'image/png', width: img.naturalWidth || undefined, height: img.naturalHeight || undefined });
+                }
               }
             }
-            finish({ status: 'ok', assets });
-            return;
+            if (assets.length > 0) {
+              finish({ status: 'ok', assets });
+              return;
+            }
           }
         } else {
           const blocks = [...document.querySelectorAll('[data-testid*="message"], article, .markdown-body')].map((n) => (n.textContent || '').trim()).filter((t) => t && !seenTexts.has(t));

@@ -76,6 +76,28 @@ describe('webChannelAdapter', () => {
     expect(out).toHaveLength(1)
     expect(out[0]?.mime).toBe('image/png')
     expect(out[0]?.bytes.byteLength).toBeGreaterThan(0)
+    expect(script).toContain('isFinishedResultImage')
+  })
+
+  it('拒绝把 SVG 占位图误当成最终生图产物落库', async () => {
+    const mem = createMemoryPlatform()
+    const viewPort = browserViewMock({
+      status: 'ok',
+      assets: [{ dataUrl: 'data:image/svg+xml;base64,PHN2Zy8+' }],
+    })
+    const adapter = createWebChannelAdapter(configFor('doubao'), {
+      network: mem.network,
+      assets: mem.assets,
+      browserView: viewPort,
+    })
+    await expect(
+      adapter.generateImage(
+        { kind: 'image', channelId: 'web:doubao', model: 'seedream-5.5', prompt: '小猫钓鱼', inputs: [], params: {} },
+        new AbortController().signal,
+      ),
+    ).rejects.toMatchObject({
+      appError: { kind: 'validation', reason: expect.stringContaining('未返回可用的图片产物') },
+    })
   })
 
   it('项目浏览器遇到 needs-auth 时派发唤醒事件打开对应标签页', async () => {

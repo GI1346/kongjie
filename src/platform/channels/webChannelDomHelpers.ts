@@ -34,17 +34,73 @@ export const WEB_CHANNEL_DOM_HELPERS = `
       const resp = credentials ? await fetch(url, { credentials }) : await fetch(url);
       if (!resp.ok) return null;
       const blob = await resp.blob();
+      if (blob.type === 'image/svg+xml' || (blob.size > 0 && blob.size < 6000 && !blob.type.includes('gif') && !blob.type.startsWith('video/'))) {
+        return null;
+      }
       const dataUrl = await blobToDataUrl(blob);
       return dataUrl ? { dataUrl, mime: blob.type || '' } : null;
     } catch { return null; }
   };
 
+  const isCanvasBlank = (imgEl) => {
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = 32;
+      canvas.height = 32;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return false;
+      ctx.drawImage(imgEl, 0, 0, 32, 32);
+      const { data } = ctx.getImageData(0, 0, 32, 32);
+      let firstR = -1, firstG = -1, firstB = -1, opaque = 0, varied = false;
+      for (let i = 0; i < data.length; i += 16) {
+        const a = data[i + 3];
+        if (a < 10) continue;
+        opaque += 1;
+        const r = data[i], g = data[i + 1], b = data[i + 2];
+        if (firstR < 0) { firstR = r; firstG = g; firstB = b; }
+        else if (Math.abs(r - firstR) > 3 || Math.abs(g - firstG) > 3 || Math.abs(b - firstB) > 3) {
+          varied = true;
+          break;
+        }
+      }
+      return opaque === 0 || !varied;
+    } catch {
+      return false;
+    }
+  };
+
+  const isFinishedResultImage = (img, seenImgs) => {
+    if (!img || img.closest('nav, header, aside')) return false;
+    const u = img.currentSrc || img.src || '';
+    if (!u || seenImgs.has(u) || /avatar|favicon|placeholder|skeleton|loading/i.test(u)) return false;
+    if (/^data:image[/]svg|[.]svg([?]|#|$)/i.test(u)) return false;
+    if (u.startsWith('data:image/') && u.length < 4096) return false;
+    if (!img.complete || img.naturalWidth < 256 || img.naturalHeight < 256) return false;
+    const st = window.getComputedStyle(img);
+    if (st.display === 'none' || st.visibility === 'hidden' || parseFloat(st.opacity || '1') < 0.85) return false;
+    if (st.filter && st.filter !== 'none' && /blur/i.test(st.filter)) return false;
+    let p = img.parentElement;
+    for (let i = 0; i < 4 && p; i += 1) {
+      const pr = p.getBoundingClientRect();
+      if (pr.height > 0 && pr.height < 950 && /生成中|绘制中|创作中|排队中|正在生成|Generating|Creating/i.test(p.innerText || '')) {
+        return false;
+      }
+      p = p.parentElement;
+    }
+    return !isCanvasBlank(img);
+  };
+
   const toDataUrl = async (url, imgEl) => {
     try {
       if (!url) return null;
-      if (url.startsWith('data:')) return { dataUrl: url, mime: '' };
+      if (imgEl && typeof imgEl.decode === 'function') await imgEl.decode().catch(() => {});
+      if (url.startsWith('data:')) {
+        if (/^data:image[/]svg/i.test(url) || url.length < 4096) return null;
+        return { dataUrl: url, mime: '' };
+      }
       const cached = blobUrls.get(url);
       if (cached) {
+        if (cached.type === 'image/svg+xml' || (cached.size > 0 && cached.size < 6000 && !cached.type.includes('gif') && !cached.type.startsWith('video/'))) return null;
         const dataUrl = await blobToDataUrl(cached);
         return dataUrl ? { dataUrl, mime: cached.type || '' } : null;
       }
@@ -52,7 +108,7 @@ export const WEB_CHANNEL_DOM_HELPERS = `
       if (withCreds) return withCreds;
       const noCreds = await fetchAsDataUrl(url, '');
       if (noCreds) return noCreds;
-      if (imgEl && imgEl.naturalWidth > 0 && imgEl.naturalHeight > 0) {
+      if (imgEl && imgEl.naturalWidth > 0 && imgEl.naturalHeight > 0 && !isCanvasBlank(imgEl)) {
         try {
           const canvas = document.createElement('canvas');
           canvas.width = imgEl.naturalWidth;
@@ -61,7 +117,7 @@ export const WEB_CHANNEL_DOM_HELPERS = `
           if (ctx) {
             ctx.drawImage(imgEl, 0, 0);
             const dataUrl = canvas.toDataURL('image/png');
-            if (dataUrl && dataUrl.startsWith('data:image/')) return { dataUrl, mime: 'image/png' };
+            if (dataUrl && dataUrl.startsWith('data:image/') && dataUrl.length >= 4096) return { dataUrl, mime: 'image/png' };
           }
         } catch { /* tainted canvas fallback ignored; caller falls back to url + Rust fetch */ }
       }

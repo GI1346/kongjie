@@ -16,78 +16,63 @@ export interface CanvasBrowserNav {
   dispatch: (action: BrowserNavAction) => void
 }
 
-type MultiTabNavState = {
-  activeTabId: string
-  byTab: Record<string, BrowserNavState>
-}
+/** 按 tabId 持久化多标签导航历史与加载态，关闭浏览器再打开可直接恢复，不重刷页面（#1245）。 */
+const tabNavCache: Record<string, BrowserNavState> = {}
 
-type InternalAction =
-  | { type: 'nav'; tabId: string; action: BrowserNavAction }
-  | { type: 'sync'; tabId: string; initialUrl: string }
+export function clearTabNavCache(tabId: string): void {
+  delete tabNavCache[tabId]
+}
 
 function initTabState(url: string): BrowserNavState {
   return url ? browserNavReducer(INITIAL_BROWSER_NAV, { type: 'go', url }) : INITIAL_BROWSER_NAV
 }
 
-function multiTabReducer(store: MultiTabNavState, event: InternalAction): MultiTabNavState {
-  if (event.type === 'sync') {
-    const existing = store.byTab[event.tabId]
-    const nextState = existing
-      ? (event.initialUrl && !currentBrowserUrl(existing)
-        ? browserNavReducer(existing, { type: 'go', url: event.initialUrl })
-        : existing)
-      : initTabState(event.initialUrl)
-    if (store.activeTabId === event.tabId && existing === nextState) return store
-    return {
-      activeTabId: event.tabId,
-      byTab: { ...store.byTab, [event.tabId]: nextState },
-    }
-  }
-  const prev = store.byTab[event.tabId] ?? INITIAL_BROWSER_NAV
-  const next = browserNavReducer(prev, event.action)
-  if (next === prev) return store
-  return { ...store, byTab: { ...store.byTab, [event.tabId]: next } }
-}
-
 /**
- * 导航状态 + 加载超时（2026-11-13），按 `tabId` 分别保存每个标签页的历史栈与标题。
+ * 导航状态 + 加载超时（2026-11-13），按 `tabId` 持久化每个标签页的历史栈与标题。
  */
 export function useCanvasBrowserNav(tabId: string, initialUrl: string): CanvasBrowserNav {
-  const [store, rawDispatch] = useReducer(
-    multiTabReducer,
-    { tabId, initialUrl },
-    ({ tabId: id, initialUrl: url }): MultiTabNavState => ({
-      activeTabId: id,
-      byTab: { [id]: initTabState(url) },
-    }),
-  )
+  const [, forceUpdate] = useReducer((x: number) => x + 1, 0)
+  if (!tabNavCache[tabId]) {
+    tabNavCache[tabId] = initTabState(initialUrl)
+  }
   const activeTabRef = useRef(tabId)
   activeTabRef.current = tabId
-  const state = store.byTab[tabId] ?? initTabState(initialUrl)
+  const state = tabNavCache[tabId] ?? initTabState(initialUrl)
+
+  const applyAction = useCallback((targetTabId: string, action: BrowserNavAction) => {
+    const prev = tabNavCache[targetTabId] ?? INITIAL_BROWSER_NAV
+    const next = browserNavReducer(prev, action)
+    if (next === prev) return
+    tabNavCache[targetTabId] = next
+    forceUpdate()
+  }, [])
+
   const dispatch = useCallback(
-    (action: BrowserNavAction) => rawDispatch({ type: 'nav', tabId: activeTabRef.current, action }),
-    [],
+    (action: BrowserNavAction) => applyAction(activeTabRef.current, action),
+    [applyAction],
   )
 
   useEffect(() => {
-    rawDispatch({ type: 'sync', tabId, initialUrl })
-  }, [initialUrl, tabId])
+    const existing = tabNavCache[tabId]
+    if (!existing) {
+      tabNavCache[tabId] = initTabState(initialUrl)
+      forceUpdate()
+    } else if (initialUrl && !currentBrowserUrl(existing)) {
+      applyAction(tabId, { type: 'go', url: initialUrl })
+    }
+  }, [applyAction, initialUrl, tabId])
 
   useEffect(() => {
     if (state.phase !== 'loading') return
     const loadingTabId = tabId
     const timer = window.setTimeout(() => {
-      rawDispatch({
-        type: 'nav',
-        tabId: loadingTabId,
-        action: {
-          type: 'failed',
-          message: '网页长时间没有响应。可能是网络问题，或者这个站点不允许在画布里打开。',
-        },
+      applyAction(loadingTabId, {
+        type: 'failed',
+        message: '网页长时间没有响应。可能是网络问题，或者这个站点不允许在画布里打开。',
       })
     }, BROWSER_LOAD_TIMEOUT_MS)
     return () => window.clearTimeout(timer)
-  }, [state.phase, state.revision, tabId])
+  }, [applyAction, state.phase, state.revision, tabId])
 
   return { state, url: currentBrowserUrl(state), dispatch }
 }

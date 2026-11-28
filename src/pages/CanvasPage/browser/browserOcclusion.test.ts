@@ -28,9 +28,10 @@ describe('原生视图遮挡判定', () => {
     ])).toBe('menu')
   })
 
-  it('选择器覆盖对话框、菜单、下拉和项目里的浮层锚点', () => {
+  it('选择器覆盖对话框、菜单、下拉和项目里的浮层锚点，且不再把 tooltip 算作遮挡', () => {
     for (const token of ['role="dialog"', 'role="menu"', 'role="listbox"', 'data-context-menu', 'data-param-popup', 'data-browser-occluder']) {
       expect(BROWSER_OCCLUDER_SELECTOR).toContain(token)
     }
+    expect(BROWSER_OCCLUDER_SELECTOR).not.toContain('role="tooltip"')
   })
 })
