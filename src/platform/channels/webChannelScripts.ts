@@ -4,6 +4,7 @@ import { WEB_CHANNEL_DOM_HELPERS } from './webChannelDomHelpers'
 export interface WebChannelProbeResult {
   loggedIn: boolean
   reason?: string
+  discoveredModels?: string[]
 }
 
 export interface WebChannelInputImage {
@@ -33,7 +34,7 @@ export function webChannelWindowId(siteId: WebChannelId): string {
   return `web-channel-${siteId}`
 }
 
-/** 同步登录态探测脚本：判断当前页面是否已进入可用工作区。 */
+/** 同步登录态与页内模型探测脚本：在不刷新页面的前提下读取当前状态与可用模型。 */
 export function webChannelProbeScript(siteId: WebChannelId): string {
   return `(() => {
     const host = (location.hostname || '').toLowerCase();
@@ -41,6 +42,7 @@ export function webChannelProbeScript(siteId: WebChannelId): string {
     const text = (document.body ? document.body.innerText : '') || '';
     const hasPw = Boolean(document.querySelector('input[type="password"]'));
     const hasEditor = Boolean(document.querySelector('textarea, [contenteditable="true"]'));
+    const discover = (pats) => pats.filter((p) => text.includes(p));
     if (${JSON.stringify(siteId)} === 'flow') {
       if (host.includes('accounts.google') || path.includes('servicelogin')) {
         return JSON.stringify({ loggedIn: false, reason: '当前停留在 Google 登录页，请先登录 Google 账号。' });
@@ -49,7 +51,13 @@ export function webChannelProbeScript(siteId: WebChannelId): string {
       if (signInBtn && !hasEditor) {
         return JSON.stringify({ loggedIn: false, reason: 'Google Flow 尚未登录，请点「打开登录窗口」登录后重试。' });
       }
-      return JSON.stringify({ loggedIn: !hasPw && (hasEditor || text.length > 80) });
+      const discoveredModels = discover(['Nano Banana Pro', 'Nano Banana 2 Lite', 'Nano Banana 2.1', 'Omni 1.2 Flash', 'Omni 1.1 Flash', 'Veo 3.1']);
+      const loggedIn = !hasPw && (hasEditor || text.length > 80);
+      return JSON.stringify({
+        loggedIn,
+        discoveredModels,
+        ...(loggedIn && !hasEditor ? { reason: '已登录 Google Flow，请在打开窗口进入或新建一个项目以便生图。' } : {}),
+      });
     }
     if (hasPw || path.includes('/login')) {
       return JSON.stringify({ loggedIn: false, reason: '豆包尚未登录，请先在登录窗口完成登录。' });
@@ -58,15 +66,20 @@ export function webChannelProbeScript(siteId: WebChannelId): string {
     if (loginBtn && !hasEditor) {
       return JSON.stringify({ loggedIn: false, reason: '豆包尚未登录，请先点击「打开登录窗口」完成登录。' });
     }
-    return JSON.stringify({ loggedIn: hasEditor || text.length > 100 });
+    const discoveredModels = discover(['Seedream 5.5', 'Seedream 5.0 Pro', 'Seedream 5.0 Flash', 'Seedream 4.5', 'Seedream 4.0', 'Seedance 2.0']);
+    return JSON.stringify({ loggedIn: hasEditor || text.length > 100, discoveredModels });
   })()`
 }
 
 export function parseWebChannelProbe(raw: string): WebChannelProbeResult {
   const parsed = JSON.parse(raw) as Record<string, unknown>
+  const discoveredModels = Array.isArray(parsed.discoveredModels)
+    ? parsed.discoveredModels.filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+    : undefined
   return {
     loggedIn: Boolean(parsed.loggedIn),
     ...(typeof parsed.reason === 'string' && parsed.reason.trim() ? { reason: parsed.reason.trim() } : {}),
+    ...(discoveredModels?.length ? { discoveredModels } : {}),
   }
 }
 
@@ -92,12 +105,10 @@ export function buildWebChannelRunScript(payload: WebChannelRunPayload): string 
         return;
       }
       ${WEB_CHANNEL_DOM_HELPERS}
-      const pickEditor = () => [...document.querySelectorAll('textarea, div[contenteditable="true"], [role="textbox"][contenteditable="true"]')].find((el) => {
-        const r = el.getBoundingClientRect();
-        return r.width > 80 && r.height > 20;
-      }) || null;
-      let editor = null;
-      for (let i = 0; i < 20; i += 1) { editor = pickEditor(); if (editor) break; await sleep(300); }
+      let editor = cfg.siteId === 'flow' ? await ensureFlowProjectEditor() : null;
+      if (!editor) {
+        for (let i = 0; i < 20; i += 1) { editor = pickEditor(); if (editor) break; await sleep(300); }
+      }
       if (!editor) { finish({ status: 'needs-auth', message: '未检测到网页输入框，请确认已登录并进入创作界面' }); return; }
 
       if (cfg.siteId === 'flow') await applyFlowConfig(cfg);
@@ -120,30 +131,12 @@ export function buildWebChannelRunScript(payload: WebChannelRunPayload): string 
       }
 
       const wantCount = Math.max(1, Math.min(4, Number(cfg.count) || 1));
-      const promptText = cfg.prompt;
-      editor.focus();
-      if (editor.tagName === 'TEXTAREA') {
-        const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')?.set;
-        if (setter) setter.call(editor, promptText); else editor.value = promptText;
-        editor.dispatchEvent(new Event('input', { bubbles: true }));
-        editor.dispatchEvent(new Event('change', { bubbles: true }));
-      } else {
-        editor.textContent = promptText;
-        editor.dispatchEvent(new InputEvent('input', { bubbles: true, data: promptText, inputType: 'insertText' }));
-      }
-
       const seenImgs = new Set([...document.querySelectorAll('img')].map((i) => i.currentSrc || i.src).filter(Boolean));
       const seenVideos = new Set([...document.querySelectorAll('video, video source')].map((v) => v.currentSrc || v.src).filter(Boolean));
       const seenTexts = new Set([...document.querySelectorAll('[data-testid*="message"], article, .markdown-body')].map((n) => (n.textContent || '').trim()).filter(Boolean));
 
-      await sleep(250);
-      const sendBtn = [...document.querySelectorAll('button')].find((b) => {
-        if (b.disabled || b.getBoundingClientRect().width <= 0) return false;
-        const label = ((b.getAttribute('aria-label') || '') + ' ' + (b.textContent || '')).toLowerCase();
-        return /send|submit|generate|create|发送|生成|创作/.test(label);
-      });
-      if (sendBtn) sendBtn.click();
-      else editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true }));
+      editor = pickEditor() || editor;
+      await fillAndSubmitPrompt(editor, cfg.prompt);
 
       const deadline = Date.now() + Math.max(20000, Number(cfg.timeoutMs) || 120000);
       let lastChat = '';

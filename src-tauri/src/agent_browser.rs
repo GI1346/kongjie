@@ -252,6 +252,25 @@ pub async fn agent_browser_close(app: AppHandle, id: String) -> Result<(), Strin
     }
 }
 
+/// 判断常驻网页窗口当前 URL 是否仍属于同一站点创作域（避免误刷新打断用户在项目里的当前页面）。
+fn same_web_site(cur: &tauri::Url, target: &tauri::Url) -> bool {
+    if cur.scheme() != target.scheme() {
+        return false;
+    }
+    let cur_host = cur.host_str().unwrap_or("").to_ascii_lowercase();
+    let tgt_host = target.host_str().unwrap_or("").to_ascii_lowercase();
+    if cur_host.is_empty() || tgt_host.is_empty() {
+        return false;
+    }
+    if cur_host.contains("accounts.google.") || cur.path().contains("/login") {
+        return false;
+    }
+    let norm = |h: &str| h.strip_prefix("www.").unwrap_or(h).to_string();
+    let ch = norm(&cur_host);
+    let th = norm(&tgt_host);
+    ch == th || ch.ends_with(&format!(".{th}")) || th.ends_with(&format!(".{ch}"))
+}
+
 /// 在常驻隐藏窗口中执行异步网页渠道脚本，并轮询 `window.__qhWebAsync` 取回 JSON 结果。
 #[tauri::command]
 pub async fn agent_browser_run_async(
@@ -266,11 +285,11 @@ pub async fn agent_browser_run_async(
     let total = Duration::from_millis(timeout_ms.unwrap_or(120_000).clamp(5_000, 300_000));
     let window = match app.get_webview_window(&label) {
         Some(window) => {
-            let same_origin = window
+            let keep_current = window
                 .url()
-                .map(|cur| cur.scheme() == target.scheme() && cur.host_str() == target.host_str())
+                .map(|cur| same_web_site(&cur, &target))
                 .unwrap_or(false);
-            if !same_origin {
+            if !keep_current {
                 let nonce = NONCE.fetch_add(1, Ordering::Relaxed);
                 let _ = eval_capture(
                     |callback| window.eval_with_callback(mark_script(nonce), callback),

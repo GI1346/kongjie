@@ -132,5 +132,23 @@ describe('webChannelAdapter', () => {
     expect(res.text).toBe('优化后的中文提示词')
     const chatScript = (browser.runAsync as ReturnType<typeof vi.fn>).mock.calls[0]?.[2] as string
     expect(chatScript).toContain('"modelId":"chat-thinking"')
+
+    const doubaoImgBrowser = browserMock({
+      status: 'ok',
+      assets: [{ dataUrl: 'data:image/png;base64,iVBORw0KGgo=', width: 1024, height: 1024 }],
+    })
+    const doubaoImgAdapter = createWebChannelAdapter(configFor('doubao'), {
+      network: mem.network,
+      assets: mem.assets,
+      agentBrowser: doubaoImgBrowser,
+    })
+    await doubaoImgAdapter.generateImage(
+      { kind: 'image', channelId: 'web:doubao', model: 'seedream-5.5', prompt: '雪山小猫', inputs: [], params: { ratio: '9:16' } },
+      new AbortController().signal,
+    )
+    const sdScript = (doubaoImgBrowser.runAsync as ReturnType<typeof vi.fn>).mock.calls[0]?.[2] as string
+    expect(sdScript).toContain('"modelLabel":"Seedream 5.5"')
+    expect(sdScript).toContain('"ratio":"9:16"')
+    expect(sdScript).toContain('insertText')
   })
 })

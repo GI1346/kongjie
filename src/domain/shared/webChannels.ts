@@ -2,6 +2,8 @@ export type WebChannelId = 'flow' | 'doubao' | 'deepseek' | 'grok' | 'chatgpt' |
 
 export type WebChannelCapability = 'image' | 'video' | 'chat'
 
+export type WebChannelVendor = 'google' | 'doubao' | 'deepseek' | 'xai' | 'openai'
+
 export interface WebChannelOption {
   value: string
   label: string
@@ -44,6 +46,19 @@ export interface WebChannelSite {
 export const WEB_MODEL_PREFIX = 'web:'
 export const WEB_CHANNEL_PROTOCOL_PREFIX = 'web-channel:'
 
+const SITE_VENDOR: Record<WebChannelId, WebChannelVendor> = {
+  flow: 'google',
+  doubao: 'doubao',
+  deepseek: 'deepseek',
+  grok: 'xai',
+  chatgpt: 'openai',
+  gemini: 'google',
+}
+
+export function webChannelVendor(siteId: WebChannelId): WebChannelVendor {
+  return SITE_VENDOR[siteId]
+}
+
 export function webModelId(siteId: string, modelId: string): string {
   return `${WEB_MODEL_PREFIX}${siteId}:${modelId}`
 }
@@ -85,8 +100,11 @@ const LEGACY_MODEL_ALIASES: Record<string, string> = {
   'flow:imagen4': 'nano-banana-2.1',
   'flow:nano-banana-2': 'nano-banana-2.1',
   'flow:veo3': 'veo-3.1-lite',
-  'doubao:seedream': 'seedream-5',
-  'doubao:seedance': 'seedance-2',
+  'doubao:seedream': 'seedream-5.5',
+  'doubao:seedream-5': 'seedream-5.5',
+  'doubao:seedream-4': 'seedream-4.0',
+  'doubao:seedance': 'seedance-2.0',
+  'doubao:seedance-2': 'seedance-2.0',
   'doubao:chat': 'chat-fast',
 }
 
@@ -158,16 +176,8 @@ const FLOW_VIDEO_SHARED = {
 } as const
 
 const DOUBAO_IMAGE_SHARED = {
-  ratios: ['1:1', '16:9', '9:16', '4:3', '3:4', '3:2', '2:3'],
-  defaultRatio: '1:1',
-  resolutions: [
-    { value: '1K', label: '1K', hint: '标准清晰度' },
-    { value: '2K', label: '2K', hint: '高清输出' },
-    { value: '4K', label: '4K', hint: '超清输出' },
-  ],
-  defaultResolution: '2K',
-  counts: [1, 2, 4],
-  defaultCount: 1,
+  ratios: ['自动', '9:16', '2:3', '3:4', '1:1', '4:3', '3:2', '16:9'],
+  defaultRatio: '自动',
 } as const
 
 export function defaultWebChannels(): WebChannelSite[] {
@@ -210,13 +220,16 @@ export function defaultWebChannels(): WebChannelSite[] {
       url: 'https://www.doubao.com/chat/',
       enabled: true,
       ready: true,
-      description: '使用项目浏览器里已登录的豆包网页版进行快速/深度思考对话、Seedream 生图与 Seedance 视频生成。',
+      description: '使用项目浏览器里已登录的豆包网页版进行快速/深度思考对话、Seedream 5.5–4.0 生图与 Seedance 视频生成。',
       models: [
-        { id: 'seedream-5', name: '豆包 · Seedream 5', category: 'image', hint: '图文一致 / 透明底 / 多轮编辑', ...DOUBAO_IMAGE_SHARED },
-        { id: 'seedream-4', name: '豆包 · Seedream 4', category: 'image', hint: '写实摄影与中文文字渲染', ...DOUBAO_IMAGE_SHARED },
+        { id: 'seedream-5.5', name: 'Seedream 5.5', category: 'image', hint: '旗舰生图', ...DOUBAO_IMAGE_SHARED },
+        { id: 'seedream-5.0-pro', name: 'Seedream 5.0 Pro', category: 'image', hint: '专业出图 · 需升级', ...DOUBAO_IMAGE_SHARED },
+        { id: 'seedream-5.0-flash', name: 'Seedream 5.0 Flash', category: 'image', hint: '专业快速', ...DOUBAO_IMAGE_SHARED },
+        { id: 'seedream-4.5', name: 'Seedream 4.5', category: 'image', hint: '日常生成', ...DOUBAO_IMAGE_SHARED },
+        { id: 'seedream-4.0', name: 'Seedream 4.0', category: 'image', hint: '基础生图', ...DOUBAO_IMAGE_SHARED },
         {
-          id: 'seedance-2',
-          name: '豆包 · Seedance 2',
+          id: 'seedance-2.0',
+          name: 'Seedance 2.0',
           category: 'video',
           hint: '原声音画同步 · 文/图生视频',
           videoModes: [
@@ -237,8 +250,8 @@ export function defaultWebChannels(): WebChannelSite[] {
           counts: [1, 2],
           defaultCount: 1,
         },
-        { id: 'chat-fast', name: '豆包 · 快速对话', category: 'chat', hint: '极速响应 · 提示词润色与扩写' },
-        { id: 'chat-thinking', name: '豆包 · 深度思考', category: 'chat', hint: '深度推理 · 复杂分镜与脚本策划' },
+        { id: 'chat-fast', name: '快速对话', category: 'chat', hint: '极速响应 · 提示词润色与扩写' },
+        { id: 'chat-thinking', name: '深度思考', category: 'chat', hint: '深度推理 · 复杂分镜与脚本策划' },
       ],
     },
     {
@@ -249,7 +262,7 @@ export function defaultWebChannels(): WebChannelSite[] {
       enabled: false,
       ready: false,
       description: '网页登录对话与提示词生成（后续接入）。',
-      models: [{ id: 'chat', name: 'DeepSeek · 对话', category: 'chat', hint: '规划接入' }],
+      models: [{ id: 'chat', name: 'DeepSeek R1', category: 'chat', hint: '规划接入' }],
     },
     {
       id: 'grok',
@@ -260,8 +273,8 @@ export function defaultWebChannels(): WebChannelSite[] {
       ready: false,
       description: 'Grok 网页生图与对话（后续接入）。',
       models: [
-        { id: 'aurora', name: 'Grok · Aurora 生图', category: 'image', hint: '规划接入' },
-        { id: 'chat', name: 'Grok · 对话', category: 'chat', hint: '规划接入' },
+        { id: 'aurora', name: 'Aurora', category: 'image', hint: '规划接入' },
+        { id: 'chat', name: 'Grok 3', category: 'chat', hint: '规划接入' },
       ],
     },
     {
@@ -273,8 +286,8 @@ export function defaultWebChannels(): WebChannelSite[] {
       ready: false,
       description: 'ChatGPT 网页 GPT Image 生图与对话（后续接入）。',
       models: [
-        { id: 'gpt-image', name: 'GPT · 网页生图', category: 'image', hint: '规划接入' },
-        { id: 'chat', name: 'GPT · 对话', category: 'chat', hint: '规划接入' },
+        { id: 'gpt-image', name: 'GPT Image', category: 'image', hint: '规划接入' },
+        { id: 'chat', name: 'GPT-4o', category: 'chat', hint: '规划接入' },
       ],
     },
     {
@@ -286,8 +299,8 @@ export function defaultWebChannels(): WebChannelSite[] {
       ready: false,
       description: 'Gemini 网页对话与多模态生成（后续接入）。',
       models: [
-        { id: 'imagen', name: 'Gemini · 网页生图', category: 'image', hint: '规划接入' },
-        { id: 'chat', name: 'Gemini · 对话', category: 'chat', hint: '规划接入' },
+        { id: 'imagen', name: 'Imagen 4', category: 'image', hint: '规划接入' },
+        { id: 'chat', name: 'Gemini 2.5', category: 'chat', hint: '规划接入' },
       ],
     },
   ]

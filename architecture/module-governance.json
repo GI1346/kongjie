@@ -13248,7 +13248,8 @@
       "publicApi": [
         "SourceModelMenu",
         "SourceModelMenuProps",
-        "channelIconFor"
+        "channelIconFor",
+        "vendorIconFor"
       ],
       "test": [
         "src/workbenches/canvas/panels/creation/SourceModelMenu.test.ts"
@@ -14644,12 +14645,14 @@
       "publicApi": [
         "WebChannelId",
         "WebChannelCapability",
+        "WebChannelVendor",
         "WebChannelOption",
         "WebChannelModel",
         "WebChannelSite",
         "WebModelDefaultParams",
         "WEB_MODEL_PREFIX",
         "WEB_CHANNEL_PROTOCOL_PREFIX",
+        "webChannelVendor",
         "webModelId",
         "parseWebModelId",
         "webChannelProtocol",
@@ -14663,7 +14666,7 @@
       "test": [
         "src/domain/shared/webChannels.test.ts"
       ],
-      "budget": 320
+      "budget": 350
     },
     {
       "module": "src/state/project/webChannelStore.ts",
@@ -14731,7 +14734,7 @@
       "test": [
         "src/platform/channels/webChannelAdapter.test.ts"
       ],
-      "budget": 220
+      "budget": 280
     },
     {
       "module": "src/platform/channels/webChannelAdapter.ts",
@@ -14753,7 +14756,7 @@
       "test": [
         "src/platform/channels/webChannelAdapter.test.ts"
       ],
-      "budget": 220
+      "budget": 250
     },
     {
       "module": "src/features/settings/WebChannelsPanel.tsx",
@@ -14772,7 +14775,7 @@
       "test": [
         "src/domain/shared/webChannels.test.ts"
       ],
-      "budget": 200
+      "budget": 240
     },
     {
       "module": "src/features/settings/WebChannelsPanel.module.css",

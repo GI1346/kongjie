@@ -4,7 +4,7 @@ import {
   type SourcePick,
 } from '../../../../domain/canvas/model/generationSource'
 import { capabilityLabel, CLI_PROTOCOL_TOOL, type CliCapability, type CliTool } from '../../../../domain/shared/cliTools'
-import { defaultWebModelParams, webModelId, type WebChannelSite } from '../../../../domain/shared/webChannels'
+import { defaultWebModelParams, webChannelVendor, webModelId, type WebChannelSite, type WebChannelVendor } from '../../../../domain/shared/webChannels'
 import { workflowSubmitList } from './creationWorkflowMode'
 import { workflowEntryModelId, type WorkflowSourceRow } from './workflowPanelSources'
 
@@ -31,6 +31,7 @@ export interface CliPanelSources {
 export type SourceMenuIcon =
   | { kind: 'model'; name: string }
   | { kind: 'channel'; protocol: string }
+  | { kind: 'vendor'; vendor: WebChannelVendor }
 
 export interface SourceMenuRow {
   /** 行的稳定值（测试锚点 `data-source-option`） */
@@ -220,7 +221,7 @@ function webTabs(input: SourceMenuInput): SourceMenuTab[] {
         value: `web::${site.id}:${model.id}`,
         label: model.name,
         hint: model.hint,
-        icon: { kind: 'channel', protocol: `web-channel:${site.id}` },
+        icon: { kind: 'vendor', vendor: webChannelVendor(site.id) },
         pick: {
           source: 'web',
           model: fullId,

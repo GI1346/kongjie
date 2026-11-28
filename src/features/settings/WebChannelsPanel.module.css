@@ -59,6 +59,12 @@
   min-width: 0;
 }
 
+.cardBrandRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .url {
   color: var(--text-3);
   font-size: var(--fs-chip);

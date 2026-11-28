@@ -47,7 +47,7 @@ describe('webChannelRoute', () => {
     })
     expect(blockedWeb.failures[0]?.message).toContain('桌面版')
 
-    const disabled = await routeWebChannelTasks([makeTask('web:doubao:seedream-5')], {
+    const disabled = await routeWebChannelTasks([makeTask('web:doubao:seedream-5.5')], {
       hasDesktopBrowser: true,
       loadSites: async () => defaultWebChannels().map((s) => (s.id === 'doubao' ? { ...s, enabled: false } : s)),
     })

@@ -43,30 +43,25 @@ export const WEB_CHANNEL_DOM_HELPERS = `
       const blob = await resp.blob();
       const dataUrl = await blobToDataUrl(blob);
       return dataUrl ? { dataUrl, mime: blob.type || '' } : null;
-    } catch {
-      return null;
-    }
+    } catch { return null; }
   };
 
   const normText = (el) => ((el && el.textContent) || '').replace(/\\s+/g, ' ').trim();
-  const visible = (el) => {
-    if (!el) return false;
-    const r = el.getBoundingClientRect();
-    return r.width > 0 && r.height > 0;
-  };
-  const clickText = (selector, patterns) => {
-    const list = [...document.querySelectorAll(selector)].filter(visible);
+  const visible = (el) => { if (!el) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  const escRe = (s) => String(s).replace(/[.*+?^\${}()|[\\]\\\\]/g, '\\\\$&');
+  const clickText = (selector, patterns, minTop = 0) => {
+    const list = [...document.querySelectorAll(selector)].filter((el) => visible(el) && el.getBoundingClientRect().top >= minTop);
     for (const pat of patterns) {
-      const re = pat instanceof RegExp ? pat : new RegExp('^' + String(pat).replace(/[.*+?^\${}()|[\\]\\\\]/g, '\\\\$&') + '$', 'i');
+      const re = pat instanceof RegExp ? pat : new RegExp('^' + escRe(pat) + '$', 'i');
       const hit = list.find((el) => re.test(normText(el)));
-      if (hit) { hit.click(); return true; }
+      if (hit) { hit.click(); return hit; }
     }
     for (const pat of patterns) {
-      const key = String(pat instanceof RegExp ? pat.source : pat).toLowerCase();
-      const hit = list.find((el) => normText(el).toLowerCase().includes(key));
-      if (hit) { hit.click(); return true; }
+      const re = pat instanceof RegExp ? pat : new RegExp(escRe(pat), 'i');
+      const hit = list.find((el) => re.test(normText(el)));
+      if (hit) { hit.click(); return hit; }
     }
-    return false;
+    return null;
   };
 
   const setRangeInput = (val) => {
@@ -74,69 +69,72 @@ export const WEB_CHANNEL_DOM_HELPERS = `
     const slider = sliders[sliders.length - 1];
     if (!slider) return false;
     const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
-    if (setter) setter.call(slider, String(val));
-    else slider.value = String(val);
+    if (setter) setter.call(slider, String(val)); else slider.value = String(val);
     slider.dispatchEvent(new Event('input', { bubbles: true }));
     slider.dispatchEvent(new Event('change', { bubbles: true }));
     return true;
   };
 
-  const openFlowPanel = async (kind) => {
-    const summary = [...document.querySelectorAll('button, [role="button"]')].filter(visible).find((el) => {
-      const t = normText(el);
-      return kind === 'video' ? /视频|Video|360p|720p/i.test(t) : /图片|Image|Nano Banana|x[1-4]/i.test(t);
-    });
-    if (summary) { summary.click(); await sleep(350); }
+  const pickEditor = () => [...document.querySelectorAll('textarea, div[contenteditable="true"], [role="textbox"][contenteditable="true"]')].find((el) => {
+    const r = el.getBoundingClientRect();
+    return r.width > 80 && r.height > 18;
+  }) || null;
+
+  const ensureFlowProjectEditor = async () => {
+    let ed = pickEditor();
+    if (ed) return ed;
+    const card = [...document.querySelectorAll('a[href*="/project/"], [role="link"]')].find(visible);
+    if (card) card.click();
+    else clickText('button, [role="button"]', [/新建项目|新项目|New project|Create project|Get started/i]);
+    for (let i = 0; i < 20; i += 1) { await sleep(400); ed = pickEditor(); if (ed) return ed; }
+    return null;
   };
 
   const applyFlowConfig = async (cfg) => {
-    await openFlowPanel(cfg.kind);
+    const minTop = Math.floor(window.innerHeight * 0.42);
+    const summary = [...document.querySelectorAll('button, [role="button"]')].filter((el) => visible(el) && el.getBoundingClientRect().top >= minTop).find((el) => {
+      const t = normText(el);
+      return cfg.kind === 'video' ? /视频|Video|360p|720p/i.test(t) : /图片|Image|Nano Banana|x[1-4]/i.test(t);
+    });
+    if (summary) { summary.click(); await sleep(350); }
     if (cfg.kind === 'image') {
-      clickText('button, [role="tab"], [role="radio"]', ['图片', 'Image']);
-      await sleep(250);
+      clickText('button, [role="tab"], [role="radio"]', ['图片', 'Image'], minTop);
+      await sleep(220);
       if (cfg.modelLabel) {
-        const picked = clickText('button, [role="radio"], [role="option"], label, div[tabindex]', [cfg.modelLabel]);
-        if (!picked) {
+        if (!clickText('button, [role="radio"], [role="option"], label, div[tabindex]', [cfg.modelLabel])) {
           const dd = [...document.querySelectorAll('button, [role="combobox"]')].filter(visible).find((el) => /Nano Banana|模型/i.test(normText(el)));
           if (dd) { dd.click(); await sleep(250); clickText('[role="option"], [role="menuitem"], button, li', [cfg.modelLabel]); }
         }
-        await sleep(250);
+        await sleep(220);
       }
-      if (cfg.ratio) { clickText('button, [role="radio"], label', [cfg.ratio]); await sleep(150); }
-      if (cfg.count) { clickText('button, [role="radio"]', ['x' + cfg.count, String(cfg.count)]); await sleep(150); }
+      if (cfg.ratio) { clickText('button, [role="radio"], label', [cfg.ratio]); await sleep(120); }
+      if (cfg.count) { clickText('button, [role="radio"]', ['x' + cfg.count, String(cfg.count)]); await sleep(120); }
       if (cfg.modelId === 'nano-banana-2.1' && cfg.thinkingLevel) {
         const map = { low: ['低', 'Low'], medium: ['中', 'Medium'], high: ['高', 'High'] };
         clickText('button, [role="radio"]', map[cfg.thinkingLevel] || ['高', 'High']);
-        await sleep(150);
+        await sleep(120);
       }
     } else if (cfg.kind === 'video') {
-      clickText('button, [role="tab"]', ['视频', 'Video']);
-      await sleep(250);
-      if (cfg.videoMode) {
-        const vm = cfg.videoMode === 'frames' ? ['帧', 'Frames'] : ['素材', 'Ingredients'];
-        clickText('button, [role="tab"], [role="radio"]', vm);
-        await sleep(200);
-      }
-      if (cfg.ratio) { clickText('button, [role="radio"]', [cfg.ratio]); await sleep(150); }
+      clickText('button, [role="tab"]', ['视频', 'Video'], minTop);
+      await sleep(220);
+      if (cfg.videoMode) { clickText('button, [role="tab"], [role="radio"]', cfg.videoMode === 'frames' ? ['帧', 'Frames'] : ['素材', 'Ingredients']); await sleep(180); }
+      if (cfg.ratio) { clickText('button, [role="radio"]', [cfg.ratio]); await sleep(120); }
       if (cfg.modelLabel) {
         const dd = [...document.querySelectorAll('button, [role="combobox"]')].filter(visible).find((el) => /Omni|Veo/i.test(normText(el)));
-        if (dd) { dd.click(); await sleep(250); }
+        if (dd) { dd.click(); await sleep(220); }
         clickText('[role="option"], [role="menuitem"], button, li, div[tabindex]', [cfg.modelLabel]);
-        await sleep(250);
+        await sleep(220);
       }
-      const genSize = cfg.size === '360p' ? '360p' : '720p';
-      clickText('button, [role="radio"]', [genSize]);
-      await sleep(150);
-      if (cfg.durationSec) {
-        if (!setRangeInput(cfg.durationSec)) {
-          clickText('button, [role="radio"]', [cfg.durationSec + ' 秒', cfg.durationSec + '秒', cfg.durationSec + 's']);
-        }
-        await sleep(150);
+      clickText('button, [role="radio"]', [cfg.size === '360p' ? '360p' : '720p']);
+      await sleep(120);
+      if (cfg.durationSec && !setRangeInput(cfg.durationSec)) {
+        clickText('button, [role="radio"]', [cfg.durationSec + ' 秒', cfg.durationSec + '秒', cfg.durationSec + 's']);
       }
-      if (cfg.count) { clickText('button, [role="radio"]', ['x' + cfg.count]); await sleep(150); }
+      if (cfg.count) { clickText('button, [role="radio"]', ['x' + cfg.count]); await sleep(120); }
     }
-    document.body.click();
-    await sleep(180);
+    const ed = pickEditor();
+    if (ed) ed.focus();
+    await sleep(150);
   };
 
   const triggerFlowDownload = async (mediaEl, tierValue, fallbackMime) => {
@@ -150,13 +148,9 @@ export const WEB_CHANNEL_DOM_HELPERS = `
       if (more) { more.click(); await sleep(350); }
       clickText('[role="menuitem"], button', ['下载', 'Download']);
       await sleep(300);
-      const opt = [...document.querySelectorAll('[role="menuitem"], [role="option"], button, li, div[tabindex]')].filter(visible).find((el) => {
-        const t = normText(el);
-        return new RegExp('\\\\b' + tierKey + '\\\\b', 'i').test(t);
-      });
+      const opt = [...document.querySelectorAll('[role="menuitem"], [role="option"], button, li, div[tabindex]')].filter(visible).find((el) => new RegExp('\\\\b' + escRe(tierKey) + '\\\\b', 'i').test(normText(el)));
       if (!opt) throw new Error('未能打开 Google Flow 的 ' + tierValue + ' 下载菜单，请在弹窗页面确认界面布局');
-      const txt = normText(opt);
-      if (/升级|Upgrade/i.test(txt) || opt.getAttribute('aria-disabled') === 'true' || opt.disabled) {
+      if (/升级|Upgrade/i.test(normText(opt)) || opt.getAttribute('aria-disabled') === 'true' || opt.disabled) {
         throw new Error('当前 Google Flow 账号未解锁 ' + tierValue + ' 高清重塑下载（需升级会员），请切换至 2K / 720p 或 1K');
       }
       opt.click();
@@ -165,20 +159,21 @@ export const WEB_CHANNEL_DOM_HELPERS = `
         if (capturedDownloads.length > 0) {
           const item = capturedDownloads[capturedDownloads.length - 1];
           const media = await toDataUrl(item.href);
-          if (media && media.dataUrl) {
-            return { url: item.href, dataUrl: media.dataUrl, mime: media.mime || fallbackMime };
-          }
+          if (media && media.dataUrl) return { url: item.href, dataUrl: media.dataUrl, mime: media.mime || fallbackMime };
         }
         await sleep(500);
       }
-      throw new Error('等待 Google Flow ' + tierValue + ' 重塑下载超时，请检查网络连接或弹窗状态');
-    } finally {
-      captureDownloads = false;
-    }
+      throw new Error('等待 Google Flow ' + tierValue + ' 重塑下载超时');
+    } finally { captureDownloads = false; }
   };
+
+  const findDoubaoChip = (re) => [...document.querySelectorAll('button, [role="button"], div[tabindex], span')].filter((el) => visible(el) && el.getBoundingClientRect().top > window.innerHeight * 0.35 && normText(el).length < 40).find((el) => re.test(normText(el))) || null;
 
   const applyDoubaoConfig = async (cfg) => {
     if (cfg.kind === 'chat') {
+      const chip = findDoubaoChip(/^(图片生成|图像生成|视频生成)\\s*[×x]?$/i);
+      const closeIcon = chip && chip.querySelector('svg, button');
+      if (closeIcon) { closeIcon.dispatchEvent(new MouseEvent('click', { bubbles: true })); await sleep(200); }
       const thinkBtn = [...document.querySelectorAll('button, [role="switch"]')].filter(visible).find((b) => /深度思考|Think/i.test(normText(b)));
       if (thinkBtn) {
         const wantOn = cfg.modelId === 'chat-thinking';
@@ -187,12 +182,80 @@ export const WEB_CHANNEL_DOM_HELPERS = `
       }
       return;
     }
-    const modeWords = cfg.kind === 'video' ? ['视频生成', '做视频', 'Video'] : ['图像生成', '帮我画', 'AI 生图', 'Image'];
-    clickText('button, [role="tab"], span[role="button"]', modeWords);
+    const modeRe = cfg.kind === 'video' ? /视频生成|做视频|Seedance/i : /图片生成|图像生成|帮我画|Seedream/i;
+    if (!findDoubaoChip(/^模型/)) {
+      if (!clickText('button, [role="button"], [role="menuitem"], span, div[tabindex]', [modeRe])) {
+        const plus = findDoubaoChip(/^\\+$|^添加$/);
+        if (plus) { plus.click(); await sleep(250); clickText('button, [role="menuitem"], li, div', [modeRe]); }
+      }
+      for (let i = 0; i < 10; i += 1) { await sleep(250); if (findDoubaoChip(/^模型/) || findDoubaoChip(/^比例/)) break; }
+    }
+    if (cfg.modelLabel) {
+      const modelChip = findDoubaoChip(/^模型/);
+      if (modelChip) {
+        modelChip.click();
+        await sleep(320);
+        const candidates = [...document.querySelectorAll('[role="option"], [role="menuitem"], li, button, div')].filter((el) => visible(el) && normText(el).length < 60 && el.getBoundingClientRect().height <= 80);
+        const hit = candidates.find((el) => new RegExp('^' + escRe(cfg.modelLabel) + '(\\\\s|$|·|升)').test(normText(el)));
+        if (hit) {
+          if (/升级/.test(normText(hit)) && !normText(hit).includes('Seedream 5.5')) {
+            throw new Error('当前豆包账号未解锁 ' + cfg.modelLabel + '（需升级会员），请改选 Seedream 5.5 / 5.0 Flash');
+          }
+          hit.click();
+          await sleep(250);
+        }
+      }
+    }
+    if (cfg.ratio) {
+      const ratioChip = findDoubaoChip(/^比例/);
+      if (ratioChip) {
+        ratioChip.click();
+        await sleep(320);
+        const tile = [...document.querySelectorAll('[role="option"], button, div')].filter((el) => visible(el) && el.getBoundingClientRect().height <= 90).find((el) => normText(el) === cfg.ratio);
+        if (tile) { tile.click(); await sleep(220); }
+      }
+    }
+    if (cfg.kind === 'video' && cfg.durationSec) {
+      clickText('button, [role="option"]', [cfg.durationSec + '秒', cfg.durationSec + 's']);
+      await sleep(150);
+    }
+  };
+
+  const fillAndSubmitPrompt = async (editor, promptText) => {
+    editor.focus();
+    if (editor.tagName === 'TEXTAREA') {
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')?.set;
+      if (setter) setter.call(editor, promptText); else editor.value = promptText;
+      editor.dispatchEvent(new Event('input', { bubbles: true }));
+      editor.dispatchEvent(new Event('change', { bubbles: true }));
+    } else {
+      document.execCommand('selectAll', false);
+      document.execCommand('delete', false);
+      const inserted = document.execCommand('insertText', false, promptText);
+      if (!inserted || !normText(editor).includes(promptText.slice(0, 6))) {
+        editor.textContent = promptText;
+        editor.dispatchEvent(new InputEvent('input', { bubbles: true, data: promptText, inputType: 'insertText' }));
+      }
+    }
     await sleep(300);
-    if (cfg.ratio) { clickText('button, [role="option"], [role="radio"]', [cfg.ratio]); await sleep(120); }
-    const res = cfg.kind === 'video' ? cfg.size : cfg.resolution;
-    if (res) { clickText('button, [role="option"], [role="radio"]', [res]); await sleep(120); }
-    if (cfg.kind === 'video' && cfg.durationSec) { clickText('button, [role="option"]', [cfg.durationSec + '秒', cfg.durationSec + 's']); await sleep(120); }
+    let container = editor.parentElement;
+    for (let i = 0; i < 6 && container && container.parentElement; i += 1) {
+      const r = container.getBoundingClientRect();
+      if (r.height > 360 || r.width > window.innerWidth * 0.92) break;
+      if (container.querySelectorAll('button, [role="button"]').length >= 2) break;
+      container = container.parentElement;
+    }
+    const btns = [...(container || document).querySelectorAll('button, [role="button"]')].filter((b) => visible(b) && !b.disabled && b.getAttribute('aria-disabled') !== 'true');
+    let sendBtn = btns.find((b) => /send|submit|generate|create|发送|生成|创作/i.test((b.getAttribute('aria-label') || '') + ' ' + (b.getAttribute('title') || '') + ' ' + (b.getAttribute('data-testid') || '') + ' ' + normText(b)));
+    if (!sendBtn) {
+      const candidates = btns.filter((b) => !/^(模型|比例|图片生成|视频生成|深度思考|\\+|×)/.test(normText(b)) && !/upload|attach|voice|mic|语音|上传/i.test((b.getAttribute('aria-label') || '') + normText(b)));
+      sendBtn = candidates.sort((a, b) => b.getBoundingClientRect().right - a.getBoundingClientRect().right)[0] || null;
+    }
+    if (sendBtn) sendBtn.click();
+    await sleep(450);
+    const curVal = editor.tagName === 'TEXTAREA' ? editor.value : normText(editor);
+    if (curVal.includes(promptText)) {
+      editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+    }
   };
 `

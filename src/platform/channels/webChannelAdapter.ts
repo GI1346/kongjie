@@ -184,7 +184,14 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
       const browser = deps.agentBrowser
       const site = await loadSite()
       if (!browser) return { ok: true, models: modelsForSite(site), note: '仅桌面版支持实时探测网页登录态' }
-      const raw = await browser.load(webChannelWindowId(site.id), site.url, webChannelProbeScript(site.id), { timeoutMs: 20_000, settleMs: 800, scrollSteps: 0 })
+      const windowId = webChannelWindowId(site.id)
+      const script = webChannelProbeScript(site.id)
+      let raw: string
+      try {
+        raw = await browser.snapshot(windowId, script)
+      } catch {
+        raw = await browser.load(windowId, site.url, script, { timeoutMs: 20_000, settleMs: 800, scrollSteps: 0 })
+      }
       const probe = parseWebChannelProbe(raw)
       return probe.loggedIn
         ? { ok: true, models: modelsForSite(site), note: `${site.name} 网页已登录` }

@@ -97,23 +97,26 @@ describe('标签', () => {
     expect(flowImgTab.settings).toEqual({ label: '网页渠道', action: 'webChannels' })
 
     const doubaoImgTab = imgTabs.find((t) => t.id === 'web:doubao')!
-    expect(doubaoImgTab.groups[0]!.rows.map((r) => r.label)).toEqual([
-      '豆包 · Seedream 5',
-      '豆包 · Seedream 4',
+    expect(doubaoImgTab.groups[0]!.rows.map((r) => [r.label, r.icon])).toEqual([
+      ['Seedream 5.5', { kind: 'vendor', vendor: 'doubao' }],
+      ['Seedream 5.0 Pro', { kind: 'vendor', vendor: 'doubao' }],
+      ['Seedream 5.0 Flash', { kind: 'vendor', vendor: 'doubao' }],
+      ['Seedream 4.5', { kind: 'vendor', vendor: 'doubao' }],
+      ['Seedream 4.0', { kind: 'vendor', vendor: 'doubao' }],
     ])
 
     const videoTabs = buildSourceMenu(
       input({ webChannels: { desktop: true, sites: defaultWebChannels() }, wantedCategory: 'video' }),
     )
-    expect(videoTabs.find((t) => t.id === 'web:flow')?.groups[0]!.rows.map((r) => r.label)).toEqual([
-      'Omni 1.2 Flash',
-      'Omni 1.1 Flash',
-      'Veo 3.1 - Lite',
-      'Veo 3.1 - Fast',
-      'Veo 3.1 - Quality',
+    expect(videoTabs.find((t) => t.id === 'web:flow')?.groups[0]!.rows.map((r) => [r.label, r.icon])).toEqual([
+      ['Omni 1.2 Flash', { kind: 'vendor', vendor: 'google' }],
+      ['Omni 1.1 Flash', { kind: 'vendor', vendor: 'google' }],
+      ['Veo 3.1 - Lite', { kind: 'vendor', vendor: 'google' }],
+      ['Veo 3.1 - Fast', { kind: 'vendor', vendor: 'google' }],
+      ['Veo 3.1 - Quality', { kind: 'vendor', vendor: 'google' }],
     ])
     expect(videoTabs.find((t) => t.id === 'web:doubao')?.groups[0]!.rows.map((r) => r.label)).toEqual([
-      '豆包 · Seedance 2',
+      'Seedance 2.0',
     ])
 
     const chatTabs = buildSourceMenu(
@@ -121,8 +124,8 @@ describe('标签', () => {
     )
     expect(chatTabs.map((t) => t.id ?? t.source)).toEqual(['api', 'web:doubao'])
     expect(chatTabs[1]!.groups[0]!.rows.map((r) => r.label)).toEqual([
-      '豆包 · 快速对话',
-      '豆包 · 深度思考',
+      '快速对话',
+      '深度思考',
     ])
   })
 })

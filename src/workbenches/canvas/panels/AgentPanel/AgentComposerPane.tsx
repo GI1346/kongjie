@@ -34,8 +34,8 @@ import {
 } from '../../toolbar/icons'
 import { AssetMenu } from '../AssetMenu'
 import { ParamPicker } from '../ParamPicker'
-import { channelIconFor, SourceModelMenu } from '../creation/SourceModelMenu'
-import type { SourceMenuTab, SourceSettingsAction } from '../creation/sourceMenuModel'
+import { channelIconFor, SourceModelMenu, vendorIconFor } from '../creation/SourceModelMenu'
+import type { SourceMenuIcon, SourceMenuTab, SourceSettingsAction } from '../creation/sourceMenuModel'
 import { withModelIcons } from './agentPanelViewHelpers'
 import {
   MentionEditor,
@@ -245,10 +245,12 @@ export function AgentComposerPane({
     ]
   }, [modelOptionsByKind.image, modelOptionsByKind.video])
 
-  const iconForSource = (item: { kind: 'model'; name: string } | { kind: 'channel'; protocol: string }) =>
+  const iconForSource = (item: SourceMenuIcon) =>
     item.kind === 'model'
       ? withModelIcons([item.name], undefined, channels.globalModelOf)[0]?.icon
-      : channelIconFor(item.protocol)
+      : item.kind === 'vendor'
+        ? vendorIconFor(item.vendor)
+        : channelIconFor(item.protocol)
 
   return (
     <>

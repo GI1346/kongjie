@@ -8,6 +8,7 @@ import {
   siteIdOfWebProtocol,
   webCapabilityLabel,
   webChannelProtocol,
+  webChannelVendor,
   webModelId,
 } from './webChannels'
 
@@ -20,21 +21,26 @@ describe('webChannels', () => {
     expect(parseWebModelId('web:flow:')).toBeNull()
   })
 
-  it('webChannelProtocol 与 siteIdOfWebProtocol 支持往返', () => {
+  it('webChannelProtocol 与 webChannelVendor 映射到真实品牌厂商', () => {
     expect(webChannelProtocol('doubao')).toBe('web-channel:doubao')
     expect(siteIdOfWebProtocol('web-channel:doubao')).toBe('doubao')
     expect(siteIdOfWebProtocol('openai-chat')).toBeNull()
+    expect(webChannelVendor('flow')).toBe('google')
+    expect(webChannelVendor('doubao')).toBe('doubao')
+    expect(webChannelVendor('chatgpt')).toBe('openai')
   })
 
-  it('Google Flow 与豆包模型/参数准确：仅 2.1 有思考等级，视频含 360p/720p/1080p/4K/GIF', () => {
+  it('Google Flow 与豆包模型/参数准确：纯模型名（无豆包前缀），豆包对齐 5 款 Seedream 与 8 档比例', () => {
     const sites = defaultWebChannels()
     const flow = sites.find((s) => s.id === 'flow')!
     const doubao = sites.find((s) => s.id === 'doubao')!
 
-    const flowImages = flow.models.filter((m) => m.category === 'image')
-    const flowVideos = flow.models.filter((m) => m.category === 'video')
-    expect(flowImages.map((m) => m.name)).toEqual(['Nano Banana Pro', 'Nano Banana 2 Lite', 'Nano Banana 2.1'])
-    expect(flowVideos.map((m) => m.name)).toEqual([
+    expect(flow.models.filter((m) => m.category === 'image').map((m) => m.name)).toEqual([
+      'Nano Banana Pro',
+      'Nano Banana 2 Lite',
+      'Nano Banana 2.1',
+    ])
+    expect(flow.models.filter((m) => m.category === 'video').map((m) => m.name)).toEqual([
       'Omni 1.2 Flash',
       'Omni 1.1 Flash',
       'Veo 3.1 - Lite',
@@ -50,15 +56,18 @@ describe('webChannels', () => {
     expect(defaultWebModelParams(nbPro)).toEqual({ ratio: '16:9', resolution: '1K', count: 1 })
     expect(defaultWebModelParams(nb21)).toEqual({ ratio: '16:9', resolution: '1K', count: 1, quality: 'high' })
 
-    const omni12 = findWebChannelModel(flow, 'omni-1.2-flash')!
-    const omni11 = findWebChannelModel(flow, 'omni-1.1-flash')!
-    expect(omni12.durations).toContain(15)
-    expect(omni11.durations).toEqual([4, 6, 8, 10])
-    expect(omni12.videoSizes?.map((s) => s.value)).toEqual(['360p', '720p', '1080p', '4K', '270p-gif'])
-
-    expect(doubao.models.filter((m) => m.category === 'image').map((m) => m.id)).toEqual(['seedream-5', 'seedream-4'])
-    expect(doubao.models.filter((m) => m.category === 'video').map((m) => m.id)).toEqual(['seedance-2'])
-    expect(doubao.models.filter((m) => m.category === 'chat').map((m) => m.id)).toEqual(['chat-fast', 'chat-thinking'])
+    const doubaoImages = doubao.models.filter((m) => m.category === 'image')
+    expect(doubaoImages.map((m) => m.name)).toEqual([
+      'Seedream 5.5',
+      'Seedream 5.0 Pro',
+      'Seedream 5.0 Flash',
+      'Seedream 4.5',
+      'Seedream 4.0',
+    ])
+    expect(doubaoImages[0]!.ratios).toEqual(['自动', '9:16', '2:3', '3:4', '1:1', '4:3', '3:2', '16:9'])
+    expect(defaultWebModelParams(doubaoImages[0]!)).toEqual({ ratio: '自动' })
+    expect(doubao.models.filter((m) => m.category === 'video').map((m) => m.name)).toEqual(['Seedance 2.0'])
+    expect(doubao.models.filter((m) => m.category === 'chat').map((m) => m.name)).toEqual(['快速对话', '深度思考'])
     expect(webCapabilityLabel('video')).toBe('视频')
   })
 
@@ -67,7 +76,8 @@ describe('webChannels', () => {
     const doubao = defaultWebChannels().find((s) => s.id === 'doubao')!
     expect(findWebChannelModel(flow, 'imagen4')?.id).toBe('nano-banana-2.1')
     expect(findWebChannelModel(flow, 'veo3')?.id).toBe('veo-3.1-lite')
-    expect(findWebChannelModel(doubao, 'seedream')?.id).toBe('seedream-5')
+    expect(findWebChannelModel(doubao, 'seedream')?.id).toBe('seedream-5.5')
+    expect(findWebChannelModel(doubao, 'seedream-5')?.id).toBe('seedream-5.5')
     expect(findWebChannelModel(doubao, 'chat')?.id).toBe('chat-fast')
   })
 

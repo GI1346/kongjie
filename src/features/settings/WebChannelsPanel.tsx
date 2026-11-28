@@ -3,6 +3,7 @@ import { usePlatform } from '../../app/providers/PlatformProvider'
 import {
   defaultWebChannels,
   webCapabilityLabel,
+  webChannelVendor,
   type WebChannelSite,
 } from '../../domain/shared/webChannels'
 import {
@@ -11,6 +12,7 @@ import {
   webChannelWindowId,
 } from '../../platform/channels/webChannelScripts'
 import { createWebChannelStore } from '../../state/project/webChannelStore'
+import { ModelIcon } from '../shared/modelIcon/ModelIcon'
 import styles from './WebChannelsPanel.module.css'
 
 interface ProbeStatus {
@@ -48,11 +50,15 @@ export function WebChannelsPanel() {
     setBusyId(`open:${site.id}`)
     const windowId = webChannelWindowId(site.id)
     try {
-      await browser.load(windowId, site.url, 'JSON.stringify({ ok: true })', { timeoutMs: 25_000, settleMs: 600, scrollSteps: 0 }).catch(() => undefined)
-      await browser.show(windowId, `${site.name} · 网页渠道登录`)
+      // 已打开过窗口时直接前置显示，不强制导航重载，保住用户已进入的 Flow 项目或豆包会话。
+      const shown = await browser.show(windowId, `${site.name} · 网页渠道登录`).then(() => true, () => false)
+      if (!shown) {
+        await browser.load(windowId, site.url, 'JSON.stringify({ ok: true })', { timeoutMs: 25_000, settleMs: 600, scrollSteps: 0 }).catch(() => undefined)
+        await browser.show(windowId, `${site.name} · 网页渠道登录`)
+      }
       setProbes((prev) => ({
         ...prev,
-        [site.id]: { state: 'idle', message: '请在弹出的浏览器窗口完成登录，然后关闭窗口并点「检测登录态」。' },
+        [site.id]: { state: 'idle', message: '请在浏览器窗口完成登录并进入创作界面（切勿留停在首页），再点击「检测登录态」。' },
       }))
     } finally {
       setBusyId('')
@@ -64,18 +70,29 @@ export function WebChannelsPanel() {
     if (!browser) return
     setBusyId(`probe:${site.id}`)
     setProbes((prev) => ({ ...prev, [site.id]: { state: 'checking', message: '正在检测登录状态…' } }))
+    const windowId = webChannelWindowId(site.id)
+    const script = webChannelProbeScript(site.id)
     try {
-      const raw = await browser.load(webChannelWindowId(site.id), site.url, webChannelProbeScript(site.id), {
-        timeoutMs: 25_000,
-        settleMs: 900,
-        scrollSteps: 0,
-      })
+      let raw: string
+      try {
+        // 窗口仍在运行中时直接快照当前页，不重导航冲掉用户已新建的 Flow 项目。
+        raw = await browser.snapshot(windowId, script)
+      } catch {
+        raw = await browser.load(windowId, site.url, script, {
+          timeoutMs: 25_000,
+          settleMs: 900,
+          scrollSteps: 0,
+        })
+      }
       const result = parseWebChannelProbe(raw)
+      const discovered = result.discoveredModels?.length
+        ? `（页内识别模型：${result.discoveredModels.join(' / ')}）`
+        : ''
       setProbes((prev) => ({
         ...prev,
         [site.id]: result.loggedIn
-          ? { state: 'ok', message: `已登录 ${site.name}，可在画布双栏菜单直接使用。` }
-          : { state: 'unauth', message: result.reason ?? '尚未登录，请先点「打开登录窗口」。' },
+          ? { state: 'ok', message: `已登录 ${site.name}，可在画布双栏菜单直接使用。${discovered}` }
+          : { state: 'unauth', message: result.reason ?? '尚未登录或未进入创作界面，请先点「打开登录窗口」。' },
       }))
     } catch (error) {
       setProbes((prev) => ({
@@ -103,11 +120,15 @@ export function WebChannelsPanel() {
       <div className={styles.list}>
         {readySites.map((site) => {
           const probe = probes[site.id]
+          const vendor = webChannelVendor(site.id)
           return (
             <section key={site.id} className={styles.card} data-web-channel-card={site.id}>
               <div className={styles.cardHead}>
                 <div className={styles.cardTitleWrap}>
-                  <strong>{site.name}</strong>
+                  <div className={styles.cardBrandRow}>
+                    <ModelIcon vendor={vendor} size={18} />
+                    <strong>{site.name}</strong>
+                  </div>
                   <span className={styles.url}>{site.url}</span>
                 </div>
                 <button
@@ -128,7 +149,7 @@ export function WebChannelsPanel() {
                   if (items.length === 0) return null
                   return (
                     <span key={cap} className={styles.cap} title={items.map((m) => m.name).join(' / ')}>
-                      {webCapabilityLabel(cap)} · {items.length} 个（{items.map((m) => m.name.replace(/^豆包 · /, '')).join(' / ')}）
+                      {webCapabilityLabel(cap)} · {items.length} 个（{items.map((m) => m.name).join(' / ')}）
                     </span>
                   )
                 })}
@@ -168,7 +189,10 @@ export function WebChannelsPanel() {
         {plannedSites.map((site) => (
           <div key={site.id} className={styles.plannedCard}>
             <div className={styles.plannedHead}>
-              <strong>{site.name}</strong>
+              <div className={styles.cardBrandRow}>
+                <ModelIcon vendor={webChannelVendor(site.id)} size={16} />
+                <strong>{site.name}</strong>
+              </div>
               <span className={styles.plannedBadge}>待接入</span>
             </div>
             <p className={styles.desc}>{site.description}</p>

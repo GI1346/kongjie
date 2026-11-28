@@ -5,7 +5,9 @@ import { buildWebImageSections } from './WebParameterControls'
 const noop = () => undefined
 
 describe('WebParameterControls / buildWebImageSections', () => {
-  const flow = defaultWebChannels().find((s) => s.id === 'flow')!
+  const sites = defaultWebChannels()
+  const flow = sites.find((s) => s.id === 'flow')!
+  const doubao = sites.find((s) => s.id === 'doubao')!
 
   it('Nano Banana 2.1 显示思考等级（低/中/高）与 1K/2K/4K 清晰度', () => {
     const nb21 = findWebChannelModel(flow, 'nano-banana-2.1')!
@@ -32,5 +34,17 @@ describe('WebParameterControls / buildWebImageSections', () => {
       expect(sections.map((s) => s.name)).toEqual(['ratio', 'resolution', 'count'])
       expect(sections.find((s) => s.name === 'resolution')?.options.map((o) => o.value)).toEqual(['1K', '2K', '4K'])
     }
+  })
+
+  it('豆包 Seedream 5.5 仅展示真实 8 档比例（无虚设 1K/张数后缀）', () => {
+    const sd55 = findWebChannelModel(doubao, 'seedream-5.5')!
+    const { label, sections } = buildWebImageSections(
+      sd55,
+      { ratio: '9:16' },
+      { onSelectRatio: noop, onSelectResolution: noop, onSelectQuality: noop, onSelectCount: noop },
+    )
+    expect(label).toBe('9:16')
+    expect(sections.map((s) => s.name)).toEqual(['ratio'])
+    expect(sections[0]!.options.map((o) => o.value)).toEqual(['自动', '9:16', '2:3', '3:4', '1:1', '4:3', '3:2', '16:9'])
   })
 })

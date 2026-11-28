@@ -82,9 +82,12 @@ export function buildWebImageSections(
   }
 
   const thinkingLabel = model.thinkingLevels?.find((o) => o.value === thinking)?.label
-  const parts = [ratio, resolution, `${count} 张`]
+  const parts: string[] = []
+  if (model.ratios?.length) parts.push(ratio)
+  if (model.resolutions?.length) parts.push(resolution)
+  if (model.counts && model.counts.length > 1) parts.push(`${count} 张`)
   if (thinkingLabel) parts.push(`${thinkingLabel}思考`)
-  return { label: parts.join(' · '), sections }
+  return { label: parts.join(' · ') || '参数', sections }
 }
 
 export function WebParameterControls({

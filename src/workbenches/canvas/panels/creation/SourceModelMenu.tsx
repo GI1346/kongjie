@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { GenerationSource } from '../../../../domain/canvas/model/generationSource'
+import type { PresetVendor } from '../../../../domain/project/modelPresets'
 import { ChannelIcon } from '../../../../features/shared/channelIcon/ChannelIcon'
+import { ModelIcon } from '../../../../features/shared/modelIcon/ModelIcon'
 import { Icon, Lock, Search, Settings } from '../../../../ui/icon'
 import { ParamPicker } from '../ParamPicker'
 import picker from '../ParamPicker.module.css'
@@ -222,4 +224,8 @@ export function SourceModelMenu(props: SourceModelMenuProps) {
 
 export function channelIconFor(protocol: string): ReactNode {
   return <ChannelIcon protocol={protocol} size={18} />
+}
+
+export function vendorIconFor(vendor: PresetVendor): ReactNode {
+  return <ModelIcon vendor={vendor} size={18} />
 }

@@ -6,9 +6,9 @@ import { channelIdForLogical, toLogicalName } from '../../../../domain/project/m
 import { openGlobalSettings } from '../../../../state/ui/globalSettings'
 import type { PanelEvent, RecipeSnapshot } from '../panelModel'
 import { creationSourceState } from './creationSourceState'
-import { channelIconFor, SourceModelMenu } from './SourceModelMenu'
+import { channelIconFor, SourceModelMenu, vendorIconFor } from './SourceModelMenu'
 import { buildSourceMenu, cliProtocolOf, type SourceSettingsAction, type SourceMenuRow } from './sourceMenuModel'
-import { defaultWebModelParams, webModelId } from '../../../../domain/shared/webChannels'
+import { defaultWebModelParams, webChannelVendor, webModelId } from '../../../../domain/shared/webChannels'
 import { useCliPanelSources } from './useCliPanelSources'
 import { useWebChannelPanelSources } from './useWebChannelPanelSources'
 import { useOpenWorkflowsPage } from './useOpenWorkflowsPage'
@@ -130,7 +130,7 @@ export function useCreationSourceMenu(input: CreationSourceMenuInput) {
       : state.source === 'workflow'
         ? channelIconFor(current?.protocol ?? 'runninghub-api')
         : state.source === 'web'
-          ? channelIconFor(state.webSite ? `web-channel:${state.webSite.id}` : 'web-channel')
+          ? vendorIconFor(state.webSite ? webChannelVendor(state.webSite.id) : 'doubao')
           : channelIconFor(cliProtocolOf(state.cliToolId ?? ''))
 
   const picker = input.enabledMenu ? (
@@ -142,7 +142,13 @@ export function useCreationSourceMenu(input: CreationSourceMenuInput) {
       selected={state.selected}
       label={state.source === 'web' ? label : apiOnly ? input.apiLabel : label}
       icon={state.source === 'web' ? icon : apiOnly ? input.iconForModel(input.apiLabel) : icon}
-      iconFor={(item) => (item.kind === 'model' ? input.iconForModel(item.name) : channelIconFor(item.protocol))}
+      iconFor={(item) =>
+        item.kind === 'model'
+          ? input.iconForModel(item.name)
+          : item.kind === 'vendor'
+            ? vendorIconFor(item.vendor)
+            : channelIconFor(item.protocol)
+      }
       open={open}
       onToggle={() => input.onTogglePicker('model')}
       onClose={input.onClosePicker}
