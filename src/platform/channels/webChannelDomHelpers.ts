@@ -228,6 +228,13 @@ export const WEB_CHANNEL_DOM_HELPERS = `
       }
       if (cfg.count) { clickText('button, [role="radio"]', ['x' + cfg.count]); await sleep(120); }
     }
+    // 收起 Flow 参数弹出层，避免 Radix/MUI Popover 吞掉随后的发送按钮点击
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true, cancelable: true }));
+    await sleep(180);
+    if (summary && summary.getAttribute('aria-expanded') === 'true') {
+      summary.click();
+      await sleep(180);
+    }
     const ed = pickEditor();
     if (ed) ed.focus();
     await sleep(150);
@@ -325,53 +332,79 @@ export const WEB_CHANNEL_DOM_HELPERS = `
       editor.dispatchEvent(new Event('input', { bubbles: true }));
       editor.dispatchEvent(new Event('change', { bubbles: true }));
     } else {
-      document.execCommand('selectAll', false);
-      document.execCommand('delete', false);
-      const inserted = document.execCommand('insertText', false, promptText);
-      if (!inserted || !normText(editor).includes(promptText.slice(0, 6))) {
+      const sel = window.getSelection();
+      if (sel) {
+        const range = document.createRange();
+        range.selectNodeContents(editor);
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
+      let ok = false;
+      try {
+        const dt = new DataTransfer();
+        dt.setData('text/plain', promptText);
+        editor.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dt }));
+        await sleep(120);
+        ok = normText(editor).includes(promptText.slice(0, Math.min(6, promptText.length)));
+      } catch { ok = false; }
+      if (!ok) {
+        document.execCommand('selectAll', false);
+        document.execCommand('delete', false);
+        const inserted = document.execCommand('insertText', false, promptText);
+        ok = inserted && normText(editor).includes(promptText.slice(0, Math.min(6, promptText.length)));
+      }
+      if (!ok) {
+        editor.dispatchEvent(new InputEvent('beforeinput', { bubbles: true, cancelable: true, data: promptText, inputType: 'insertText' }));
         editor.textContent = promptText;
         editor.dispatchEvent(new InputEvent('input', { bubbles: true, data: promptText, inputType: 'insertText' }));
       }
     }
-    await sleep(320);
+    await sleep(360);
+    const edRect = editor.getBoundingClientRect();
     let container = editor.parentElement;
     for (let i = 0; i < 8 && container && container.parentElement; i += 1) {
       const pr = container.parentElement.getBoundingClientRect();
-      if (pr.height > 320 || pr.width > window.innerWidth * 0.95) break;
+      if (pr.height > 320) break;
       container = container.parentElement;
     }
-    const edRect = editor.getBoundingClientRect();
     const isClickableBtn = (b) => visible(b) && !b.disabled && b.getAttribute('aria-disabled') !== 'true';
-    const btns = [...(container || document).querySelectorAll('button, [role="button"]')].filter(isClickableBtn);
     const metaOf = (b) => ((b.getAttribute('aria-label') || '') + ' ' + (b.getAttribute('title') || '') + ' ' + (b.getAttribute('data-testid') || '') + ' ' + normText(b)).trim();
     const isIgnoredBtn = (b) => {
       const m = metaOf(b);
-      return /^(模型|比例|图片生成|视频生成|深度思考|[+]|×|x)$/i.test(normText(b))
-        || /upload|attach|voice|mic|clear|close|remove|delete|新建项目|创建工具|语音|上传|清除|关闭|Nano Banana|Omni|Veo/i.test(m);
+      return /^(模型|比例|图片生成|视频生成|深度思考|[+]|×|x|add|close|clear)$/i.test(normText(b))
+        || /upload|attach|voice|mic|clear|close|remove|delete|settings|tune|filter|新建项目|创建工具|语音|上传|清除|关闭|设置|Nano Banana|Omni|Veo/i.test(m);
     };
-    let sendBtn = btns.find((b) => !isIgnoredBtn(b) && /send|submit|generate|create|arrow_forward|arrow_upward|发送|生成|创作|创建/i.test(metaOf(b)));
+    const byRightDesc = (a, b) => b.getBoundingClientRect().right - a.getBoundingClientRect().right;
+    const scopeBtns = [...(container || document).querySelectorAll('button, [role="button"], input[type="submit"]')];
+    const rowBtns = [...document.querySelectorAll('button, [role="button"], input[type="submit"]')].filter((b) => {
+      if (!visible(b)) return false;
+      const r = b.getBoundingClientRect();
+      return r.left >= edRect.left - 40 && r.top >= edRect.top - 70 && r.bottom <= edRect.bottom + 90;
+    });
+    const allNear = [...new Set([...scopeBtns, ...rowBtns])];
+    const enabled = allNear.filter((b) => isClickableBtn(b) && !isIgnoredBtn(b));
+    const labeled = enabled.filter((b) => /send|submit|generate|create|arrow_forward|arrow_upward|east|north|发送|生成|创作|创建|提交/i.test(metaOf(b))).sort(byRightDesc);
+    let sendBtn = labeled[0] || enabled.sort(byRightDesc)[0] || null;
     if (!sendBtn) {
-      const candidates = btns.filter((b) => !isIgnoredBtn(b));
-      sendBtn = candidates.sort((a, b) => b.getBoundingClientRect().right - a.getBoundingClientRect().right)[0] || null;
+      const form = editor.closest('form');
+      if (form && typeof form.requestSubmit === 'function') { form.requestSubmit(); return; }
+      const diag = allNear.slice(-6).map((b) => (metaOf(b) || b.tagName) + (b.disabled ? '[dis]' : '')).join(' | ');
+      throw new Error('未找到可点击的网页发送按钮（输入框同行按钮：' + (diag || '无') + '）');
     }
-    if (!sendBtn) {
-      const rowBtns = [...document.querySelectorAll('button, [role="button"]')].filter((b) => {
-        if (!isClickableBtn(b) || isIgnoredBtn(b)) return false;
-        const r = b.getBoundingClientRect();
-        return r.left > edRect.left && r.top >= edRect.top - 50 && r.bottom <= edRect.bottom + 80;
-      });
-      sendBtn = rowBtns.sort((a, b) => b.getBoundingClientRect().right - a.getBoundingClientRect().right)[0] || null;
-    }
-    if (sendBtn) {
-      sendBtn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
-      sendBtn.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
-      sendBtn.click();
-    }
-    await sleep(500);
+    const fireClick = (el) => {
+      el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 1 }));
+      el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+      el.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerId: 1 }));
+      el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
+      el.click();
+    };
+    fireClick(sendBtn);
+    await sleep(550);
     const curVal = editor.tagName === 'TEXTAREA' ? editor.value : normText(editor);
     if (curVal.includes(promptText)) {
       editor.focus();
       editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+      editor.dispatchEvent(new KeyboardEvent('keypress', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
       editor.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
     }
   };
