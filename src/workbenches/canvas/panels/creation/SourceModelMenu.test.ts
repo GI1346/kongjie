@@ -88,9 +88,14 @@ describe('模型菜单（内嵌来源切换）', () => {
     expect(onClose).toHaveBeenCalled()
   })
 
-  it('没有搜索框；顶部第四枚设置动作跟随当前标签', () => {
+  it('方案 A 双栏：右栏带搜索过滤，左栏底部设置动作跟随当前标签', () => {
     const { find, onSettings, onClose } = mount()
-    expect(find('data-source-search')).toHaveLength(0)
+    const search = find('data-source-search')[0]!
+    expect(search).toBeDefined()
+    act(() => search.props.onChange({ target: { value: '不存在的模型' } }))
+    expect(find('data-source-search-empty')).toHaveLength(1)
+    expect(find('data-source-option')).toHaveLength(0)
+
     expect(find('data-source-settings', 'channels')).toHaveLength(1)
     act(() => find('data-source-tab', 'workflow')[0]!.props.onClick())
     expect(find('data-source-settings', 'workflows')).toHaveLength(1)
@@ -99,6 +104,7 @@ describe('模型菜单（内嵌来源切换）', () => {
     expect(onClose).toHaveBeenCalled()
     act(() => find('data-source-tab', 'cli')[0]!.props.onClick())
     expect(find('data-source-settings', 'cli')).toHaveLength(1)
+    expect(find('data-source-search')[0]!.props.value).toBe('')
   })
 
   it('网页版：CLI 标签置灰锁住并给原因', () => {

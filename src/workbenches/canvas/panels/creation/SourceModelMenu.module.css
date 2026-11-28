@@ -1,95 +1,163 @@
-/*
- * 模型菜单（内嵌来源切换，对账 #1133）。行 / 分组标题 / 勾 复用 ParamPicker.module.css，
- * 这里只有：顶部分段标签、第四枚设置动作、CLI 状态点、空态。
- * 尺寸都是面板内部单位（创作面板整体 zoom 0.75），与 ParamPicker 同一套口径。
- */
+/* 模型菜单（方案 A · 双栏侧边源切换，对账 #1133 / #1222），全部颜色走主题令牌。 */
 .menu {
+  display: grid;
+  grid-template-columns: 122px minmax(0, 1fr);
+  gap: 10px;
+  width: 430px;
+  max-width: 100%;
+  min-height: 220px;
+  align-items: stretch;
+}
+.tabs {
   display: flex;
   flex-direction: column;
+  justify-content: space-between;
   gap: 8px;
-  width: 380px;
-  max-width: 100%;
-}
-
-/* 分段标签：灰底轨道 + 选中那块白底（与参数面板的分段控件同一种形状） */
-.tabs {
-  position: sticky;
-  top: -14px;
-  z-index: 1;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 3px;
-  padding: 3px;
-  border-radius: var(--radius-control);
+  padding: 6px;
+  border-radius: calc(var(--radius-control) - 2px);
   background: var(--bg-subtle);
+  box-sizing: border-box;
 }
-
 .tabList {
-  display: contents;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
 }
-
 .tab {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: space-between;
   gap: 6px;
-  height: 40px;
+  width: 100%;
+  height: 38px;
+  padding: 0 10px;
   border: none;
-  border-radius: calc(var(--radius-control) - 3px);
+  border-radius: calc(var(--radius-control) - 4px);
   background: transparent;
   color: var(--text-2);
   font-family: var(--font-sans);
   font-size: var(--picker-option-fs, 16px);
   font-weight: 500;
   cursor: pointer;
+  transition: background var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
 }
-
-.settings {
-  gap: 4px;
+.tabLabel,
+.settingsText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-
-.tab:hover:not(:disabled) {
+.tab:hover:not(:disabled):not(.tabOn) {
+  background: var(--bg-hover);
   color: var(--text-1);
 }
-
 .tab:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
-
 .tabOn {
-  background: var(--bg-surface);
+  background: var(--bg-selected);
   color: var(--text-1);
   font-weight: 600;
 }
-
 .tab:disabled {
   color: var(--text-3);
   cursor: not-allowed;
 }
-
 .count {
+  flex: 0 0 auto;
   color: var(--text-3);
+  font-size: var(--picker-hint-fs, var(--fs-chip));
   font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
-
-.groups {
+.settings {
+  justify-content: flex-start;
+  gap: 6px;
+  height: 36px;
+  padding-top: 8px;
+  margin-top: 2px;
+  border-top: 1px solid var(--stroke);
+  border-radius: 0 0 calc(var(--radius-control) - 4px) calc(var(--radius-control) - 4px);
+  color: var(--text-2);
+  font-size: var(--picker-hint-fs, var(--fs-chip));
+}
+.content {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
-
+.searchWrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+.searchIcon {
+  position: absolute;
+  left: 10px;
+  display: inline-flex;
+  color: var(--text-3);
+  pointer-events: none;
+}
+.searchInput {
+  width: 100%;
+  height: 36px;
+  padding: 0 28px 0 32px;
+  box-sizing: border-box;
+  border: 1px solid var(--stroke);
+  border-radius: calc(var(--radius-control) - 3px);
+  background: var(--bg-subtle);
+  color: var(--text-1);
+  font-family: var(--font-sans);
+  font-size: var(--picker-hint-fs, 14px);
+}
+.searchInput::placeholder {
+  color: var(--text-3);
+}
+.searchInput:focus-visible {
+  outline: none;
+  border-color: var(--stroke-focus);
+  background: var(--bg-surface);
+}
+.searchClear {
+  position: absolute;
+  right: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-3);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+.searchClear:hover {
+  background: var(--bg-hover);
+  color: var(--text-1);
+}
+.groups {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 330px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+}
 .group {
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
-
 .group > * {
   flex-shrink: 0;
 }
-
-/* CLI 行右侧状态：可用（绿）/ 检测中（灰）/ 未检测到（浅灰，整行字变淡但仍可选，运行前会拦） */
 .status {
   display: inline-flex;
   flex: 0 0 auto;
@@ -99,26 +167,21 @@
   font-size: var(--picker-hint-fs, var(--fs-chip));
   font-weight: 500;
 }
-
 .dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
   background: var(--text-3);
 }
-
 .status[data-cli-status='ok'] .dot {
   background: var(--success);
 }
-
 .status[data-cli-status='missing'] {
   color: var(--text-3);
 }
-
 .rowMissing {
   color: var(--text-2);
 }
-
 .empty {
   display: flex;
   flex-direction: column;
@@ -131,7 +194,6 @@
   line-height: 1.5;
   white-space: normal;
 }
-
 .emptyGo {
   height: 34px;
   padding: 0 14px;
@@ -143,12 +205,9 @@
   font-size: var(--picker-hint-fs, var(--fs-chip));
   cursor: pointer;
 }
-
 .emptyGo:hover {
   background: var(--bg-hover);
 }
-
-/* CLI 参数模板（只读）：等宽、可换行，长模板不撑宽浮层 */
 .template {
   box-sizing: border-box;
   display: block;
