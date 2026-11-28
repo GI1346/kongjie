@@ -1103,9 +1103,42 @@ pub(crate) async fn replace_storage_root(
     }
 
     let source = current_data_dir(&app).ok_or_else(|| "无法定位当前资源目录".to_string())?;
+    if target == source {
+        return Err("当前已经使用这个资源目录".into());
+    }
     let source_info = storage_root_info(&source)?;
     if source_info.kind != "v2" || !source_info.ready {
         return Err("只有完整 V2 资源根可以更换位置".into());
+    }
+    let target_info = storage_root_info(&target)?;
+    if target_info.kind == "v2" {
+        // 对账 #516：切换到另一个已有 V2 资源目录时，不复制也不删除原目录，只校验目标目录完整性后直接切换使用。
+        set_storage_maintenance(&app, true).await?;
+        let outcome: Result<StorageReplaceResult, String> = async {
+            let verification = tauri::async_runtime::spawn_blocking({
+                let target = target.clone();
+                move || qinghua_shared_store::v2_admin::adopt_manually_moved_v2(&target)
+            })
+            .await
+            .map_err(|error| format!("目标目录完整性校验任务异常结束：{error}"))??;
+            qinghua_shared_store::switch_backend(&target, "v2")?;
+            if let Err(error) = save_data_dir_config(&app, &target) {
+                let _ = qinghua_shared_store::switch_backend(&source, "v2");
+                return Err(error);
+            }
+            Ok(StorageReplaceResult {
+                mode: "switched".into(),
+                source_root: source.to_string_lossy().to_string(),
+                target_root: target.to_string_lossy().to_string(),
+                source_deleted: false,
+                verification,
+            })
+        }
+        .await;
+        if outcome.is_err() {
+            let _ = set_storage_maintenance(&app, false).await;
+        }
+        return outcome;
     }
     set_storage_maintenance(&app, true).await?;
     let outcome: Result<StorageReplaceResult, String> = async {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  classifyDataDirSwitchTarget,
   formatBytes,
   rootKindLabel,
   storageUsagePercent,
@@ -31,5 +32,39 @@ describe('StoragePanel helpers', () => {
     expect(
       rootKindLabel({ path: 'D:/data', kind: 'unknown', ready: false }),
     ).toBe('不可用')
+  })
+
+  it('classifies directory switch targets: existing ready V2 switches without copying, empty moves, invalid rejects (#516)', () => {
+    expect(
+      classifyDataDirSwitchTarget(
+        { path: 'D:/data-a', kind: 'v2', ready: true },
+        'D:/data-a',
+        'D:/data-a',
+      ),
+    ).toEqual({ ok: false, reason: '当前已经使用这个资源目录' })
+
+    expect(
+      classifyDataDirSwitchTarget(
+        { path: 'D:/data-b', kind: 'v2', ready: true },
+        'D:/data-b',
+        'D:/data-a',
+      ),
+    ).toEqual({ ok: true, mode: 'switch' })
+
+    expect(
+      classifyDataDirSwitchTarget(
+        { path: 'D:/data-empty', kind: 'empty', ready: false },
+        'D:/data-empty',
+        'D:/data-a',
+      ),
+    ).toEqual({ ok: true, mode: 'move' })
+
+    expect(
+      classifyDataDirSwitchTarget(
+        { path: 'D:/data-bad', kind: 'partial', ready: false, reason: '目录缺少清单文件' },
+        'D:/data-bad',
+        'D:/data-a',
+      ),
+    ).toEqual({ ok: false, reason: '目录缺少清单文件' })
   })
 })

@@ -39,6 +39,7 @@ export function StoragePanel() {
   const [dataDir, setDataDir] = useState(cached?.dataDir ?? '')
   const [rootInfo, setRootInfo] = useState<StorageRootInfo | null>(cached?.rootInfo ?? null)
   const [pendingDataDir, setPendingDataDir] = useState('')
+  const [pendingSwitchMode, setPendingSwitchMode] = useState<'switch' | 'move' | null>(null)
   const [switchingDir, setSwitchingDir] = useState(false)
   const [cacheBytes, setCacheBytes] = useState<number | null>(cached?.cacheBytes ?? null)
   const [busy, setBusy] = useState(false)
@@ -91,16 +92,14 @@ export function StoragePanel() {
     try {
       const next = await admin.pickDataDir()
       if (!next) return
-      if (next === dataDir) {
-        setStatus('当前已经使用这个资源目录')
-        return
-      }
       const info = await admin.inspectRoot?.(next)
-      if (info?.kind !== 'empty') {
-        setStatus(info?.reason || '新位置必须是空目录')
+      const decision = classifyDataDirSwitchTarget(info ?? null, next, dataDir)
+      if (!decision.ok) {
+        setStatus(decision.reason)
         return
       }
       setPendingDataDir(next)
+      setPendingSwitchMode(decision.mode)
       setStatus('')
     } catch (error) {
       setStatus(`选择资源目录失败：${String(error)}`)
@@ -113,10 +112,13 @@ export function StoragePanel() {
     try {
       const replaced = await admin.replaceDataDir(pendingDataDir)
       setPendingDataDir('')
+      setPendingSwitchMode(null)
       setStatus(
-        replaced.sourceDeleted
-          ? `资源已移动到「${replaced.targetRoot}」，正在重新载入`
-          : `资源已复制并校验到「${replaced.targetRoot}」，旧位置暂未删除，正在重新载入`,
+        replaced.mode === 'switched'
+          ? `已完成完整性校验并切换到「${replaced.targetRoot}」，原目录已保留，正在重新载入`
+          : replaced.sourceDeleted
+            ? `资源已移动到「${replaced.targetRoot}」，正在重新载入`
+            : `资源已复制并校验到「${replaced.targetRoot}」，旧位置暂未删除，正在重新载入`,
       )
       window.setTimeout(() => window.location.reload(), 500)
     } catch (error) {
@@ -349,12 +351,14 @@ export function StoragePanel() {
         {pendingDataDir && (
           <div className={styles.changePanel} role="group" aria-label="确认切换资源目录">
             <div>
-              <strong>下次启动使用</strong>
+              <strong>{pendingSwitchMode === 'switch' ? '切换到已有资源目录' : '下次启动使用'}</strong>
               <code className={styles.pendingPath} data-storage-pending-data-dir>
                 {pendingDataDir}
               </code>
               <p className={styles.caption}>
-                校验通过后切换，并删除旧位置。
+                {pendingSwitchMode === 'switch'
+                  ? '将校验目标目录完整性后直接切换使用其数据，不复制也不删除当前目录。'
+                  : '校验通过后切换，并删除旧位置。'}
               </p>
             </div>
             <div className={styles.headActions}>
@@ -364,6 +368,7 @@ export function StoragePanel() {
                 disabled={switchingDir}
                 onClick={() => {
                   setPendingDataDir('')
+                  setPendingSwitchMode(null)
                   setStatus('已取消切换资源目录')
                 }}
               >
@@ -376,7 +381,13 @@ export function StoragePanel() {
                 disabled={switchingDir}
                 onClick={() => void applyDataDir()}
               >
-                {switchingDir ? '正在移动并校验…' : '开始更换'}
+                {switchingDir
+                  ? pendingSwitchMode === 'switch'
+                    ? '正在校验并切换…'
+                    : '正在移动并校验…'
+                  : pendingSwitchMode === 'switch'
+                    ? '校验并切换'
+                    : '开始更换'}
               </button>
             </div>
           </div>
@@ -539,6 +550,36 @@ function MigrationSummary({ report }: { report: StorageMigrationReport }) {
       )}
     </div>
   )
+}
+
+export type DataDirSwitchDecision =
+  | { ok: true; mode: 'switch' | 'move' }
+  | { ok: false; reason: string }
+
+/**
+ * 判定目标资源目录的切换策略（对账 #516）：
+ * - 选到已有完整 V2 目录：走 `switch`（只做完整性校验后直接切换复用，不复制也不删原目录）；
+ * - 选到空目录：走 `move`（复制到新空目录并校验）；
+ * - 其他（当前目录 / V1 / 迁移未完成 / 不可用）：拒绝并给出明确原因。
+ */
+export function classifyDataDirSwitchTarget(
+  info: StorageRootInfo | null,
+  nextDir: string,
+  currentDir: string,
+): DataDirSwitchDecision {
+  if (nextDir === currentDir) {
+    return { ok: false, reason: '当前已经使用这个资源目录' }
+  }
+  if (info?.kind === 'v2' && info.ready) {
+    return { ok: true, mode: 'switch' }
+  }
+  if (info?.kind === 'empty') {
+    return { ok: true, mode: 'move' }
+  }
+  return {
+    ok: false,
+    reason: info?.reason || '请选择完整的 V2 资源目录，或选择一个空目录',
+  }
 }
 
 export function rootKindLabel(info: StorageRootInfo | null): string {

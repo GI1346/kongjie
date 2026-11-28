@@ -569,7 +569,7 @@ export interface StorageUpgradeResult {
 }
 
 export interface StorageReplaceResult {
-  mode: 'moved' | 'adopted'
+  mode: 'moved' | 'adopted' | 'switched'
   sourceRoot: string
   targetRoot: string
   sourceDeleted: boolean
