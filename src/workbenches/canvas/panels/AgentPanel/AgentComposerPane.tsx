@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import type {
   Dispatch,
   KeyboardEvent as ReactKeyboardEvent,
@@ -8,6 +9,7 @@ import type {
 import type { AgentDeliveryMode } from '../../../../domain/agent/delivery'
 import type { SkillEntity } from '../../../../domain/prompt/skill'
 import type { PresetVendor } from '../../../../domain/project/modelPresets'
+import { openGlobalSettings } from '../../../../state/ui/globalSettings'
 import type { AgentSession } from '../../../../state/agent/sessionStore'
 import { AGENT_CONTEXT_WINDOW } from '../../../../state/agent/sessionStore'
 import {
@@ -19,14 +21,12 @@ import {
   statusIsBusy,
   type AgentPanelStatus,
 } from './AgentActivityViews'
-import { withModelIcons } from './agentPanelViewHelpers'
 import {
   IconArrowUp,
   IconAuto,
   IconChat,
   IconClose,
   IconManual,
-  IconMention,
   IconModelCube,
   IconPlus,
   IconSettings,
@@ -34,17 +34,20 @@ import {
 } from '../../toolbar/icons'
 import { AssetMenu } from '../AssetMenu'
 import { ParamPicker } from '../ParamPicker'
+import { channelIconFor, SourceModelMenu } from '../creation/SourceModelMenu'
+import type { SourceMenuTab, SourceSettingsAction } from '../creation/sourceMenuModel'
+import { withModelIcons } from './agentPanelViewHelpers'
 import {
   MentionEditor,
   type MentionEditorHandle,
   type MentionRef,
 } from '../../text/MentionEditor'
+import { AgentAssetMentionMenu } from './AgentAssetMentionMenu'
 import { AgentWebResearchToggle } from './AgentWebResearchToggle'
 import { ResearchSelectionChips } from './ResearchSelectionChips'
 import { researchSelectionActions, useResearchSelection } from './researchSelection'
 import baseStyles from './AgentPanel.module.css'
 import composerStyles from './AgentComposerPane.module.css'
-import { useAgentKitMentionOptions } from './useAgentKitMentionOptions'
 
 const styles = { ...baseStyles, ...composerStyles }
 
@@ -66,8 +69,10 @@ export interface AgentComposerPaneProps {
   globalVideoModels: readonly string[]
   mentionedModels: ReadonlySet<string>
   graph: {
-    nodes: readonly { id: string; title?: string; type: string }[]
+    nodes: readonly { id: string; title?: string; type: string; data?: unknown }[]
   }
+  onLocateNode?: (id: string) => void
+  onOpenSettings?: () => void
   libraryAssets: readonly {
     hash: string
     prompt?: string
@@ -125,8 +130,6 @@ export function AgentComposerPane({
   shownModel,
   chatModelOptions,
   modelOptionsByKind,
-  globalImageModels,
-  globalVideoModels,
   mentionedModels,
   graph,
   libraryAssets,
@@ -156,34 +159,117 @@ export function AgentComposerPane({
   thumbOf,
   channels,
   library,
+  onLocateNode,
+  onOpenSettings,
 }: AgentComposerPaneProps) {
   const selectionSessionId = current?.id ?? ''
   const researchSelection = useResearchSelection(selectionSessionId)
   const hasResearchSelection = researchSelection.selected.length > 0
-  const kitOptions = useAgentKitMentionOptions(openPicker === 'agent-mention')
+
+  const openMenuSettings = (action: SourceSettingsAction) => {
+    if (action === 'channels') {
+      if (onOpenSettings) onOpenSettings()
+      else openGlobalSettings('channels')
+    } else if (action === 'cli') {
+      openGlobalSettings('cli')
+    } else {
+      openGlobalSettings('channels')
+    }
+  }
+
+  /** 对话模型双栏菜单（与提示词节点同款 apiOnly 结构，#1234） */
+  const chatTabs = useMemo<SourceMenuTab[]>(() => [{
+    source: 'api',
+    label: 'API',
+    count: chatModelOptions.length,
+    groups: chatModelOptions.length
+      ? [{
+          label: '',
+          rows: chatModelOptions.map((name) => ({
+            value: `api::${name}`,
+            label: name,
+            hint: '',
+            icon: { kind: 'model' as const, name },
+            pick: { source: 'api' as const, model: name, channelId: '' },
+          })),
+        }]
+      : [],
+    empty: '没有可用的对话模型：去渠道设置里勾选',
+    settings: { label: '渠道设置', action: 'channels' },
+  }], [chatModelOptions])
+
+  /** 生成模型双栏菜单（与生成节点同款方案 A 双栏结构，#1234） */
+  const genTabs = useMemo<SourceMenuTab[]>(() => {
+    const imgRows = modelOptionsByKind.image.map((name) => ({
+      value: `api::image::${name}`,
+      label: name,
+      hint: '',
+      icon: { kind: 'model' as const, name },
+      pick: { source: 'api' as const, model: name, channelId: 'image' },
+    }))
+    const vidRows = modelOptionsByKind.video.map((name) => ({
+      value: `api::video::${name}`,
+      label: name,
+      hint: '',
+      icon: { kind: 'model' as const, name },
+      pick: { source: 'api' as const, model: name, channelId: 'video' },
+    }))
+    return [
+      {
+        source: 'api',
+        label: 'API',
+        count: imgRows.length + vidRows.length,
+        groups: [
+          ...(imgRows.length ? [{ label: '图片', rows: imgRows }] : []),
+          ...(vidRows.length ? [{ label: '视频', rows: vidRows }] : []),
+        ],
+        empty: '没有可用的图片或视频模型：去渠道设置里勾选',
+        settings: { label: '渠道设置', action: 'channels' },
+      },
+      {
+        source: 'workflow',
+        label: '工作流',
+        count: 0,
+        groups: [],
+        empty: '在画布生成节点中可直接选用已导入的工作流',
+        settings: { label: '工作流设置', action: 'workflows' },
+      },
+      {
+        source: 'cli',
+        label: 'CLI',
+        count: 0,
+        groups: [],
+        empty: '在画布生成节点中可直接选用本机 CLI 工具',
+        settings: { label: 'CLI 设置', action: 'cli' },
+      },
+    ]
+  }, [modelOptionsByKind.image, modelOptionsByKind.video])
+
+  const iconForSource = (item: { kind: 'model'; name: string } | { kind: 'channel'; protocol: string }) =>
+    item.kind === 'model'
+      ? withModelIcons([item.name], undefined, channels.globalModelOf)[0]?.icon
+      : channelIconFor(item.protocol)
+
   return (
     <>
-      {/*
-        对话模型 = **agent 自己的 LLM**，单独一处（用户 2026-10-02：「对话模型是
-        agent 的 llm，需要单独放在一个地方」）。
-      */}
       <div className={styles.llmRow} data-agent-llm-row>
-        <ParamPicker
+        <SourceModelMenu
           name="agent-chat-model"
-          ariaLabel={`对话模型（agent 自己的 LLM，当前：${shownModel || '未选'}）`}
-          label={shownModel || '选择对话模型'}
-          triggerIcon={<IconChat size={16} />}
           size="compact"
-          options={withModelIcons(chatModelOptions)}
-          value={shownModel}
-          variant="list"
-          emptyHint="没有可用的对话模型：去后台设置里勾选"
+          tabs={chatTabs}
+          ariaLabel={`对话模型（agent 自己的 LLM，当前：${shownModel || '未选'}）`}
+          source="api"
+          selected={shownModel ? { api: `api::${shownModel}` } : {}}
+          label={shownModel || '选择对话模型'}
+          icon={<IconChat size={16} />}
+          iconFor={iconForSource}
           open={openPicker === 'agent-chat-model'}
           onToggle={() =>
             setOpenPicker(openPicker === 'agent-chat-model' ? null : 'agent-chat-model')
           }
           onClose={() => setOpenPicker(null)}
-          onSelect={(v) => void pickModel(v)}
+          onPick={(row) => void pickModel(row.label)}
+          onSettings={openMenuSettings}
         />
       </div>
 
@@ -368,176 +454,35 @@ export function AgentComposerPane({
                  （手 / 循环箭头），不是只在菜单里高亮。
             */}
 
-            {/*
-              @ 引用：一个浮层里三段 —— **节点**（这张画布上的）/ **图片** / **视频**
-              （后两段只列前端固定清单，见下面各段自己的说明）。
-              选完插进输入框成为一颗矩形 chip，是文本内容的一部分（`MentionEditor`）。
-            */}
-            <ParamPicker
-              name="agent-mention"
-              ariaLabel="引用画布里的节点或模型"
-              label=""
-              triggerIcon={<IconMention size={16} />}
-              size="compact"
-              closeOnSelect
-              sections={[
-                {
-                  name: 'node',
-                  label: '节点',
-                  variant: 'list',
-                  /**
-                   * 只先摆 5 条 + 「加载更多」（用户 2026-10-02 参考产品图二：
-                   * 「不用显示全部可以艾特的节点，下方有省略，点击之后才会显示所有的」）。
-                   * 画布上几十个节点时，这一层不折叠会把模型那一段挤到看不见。
-                   */
-                  collapsedCount: 5,
-                  options: graph.nodes.map((n) => ({
-                    value: `node:${n.id}`,
-                    label: (n.title ?? '').trim() || n.type,
-                    hint: n.type,
-                  })),
-                  value: '',
-                  emptyHint: '这张画布上还没有节点',
-                  onSelect: (v) => {
-                    const id = v.slice('node:'.length)
-                    const hit = graph.nodes.find((n) => n.id === id)
-                    insertMention('node', id, (hit?.title ?? '').trim() || id)
-                  },
-                },
-                /**
-                 * **@ 里的模型 = 生图 / 生视频模型**（用户 2026-10-04：
-                 * 「艾特按钮我要能图片模型和视频模型，就是前端的那几个，
-                 *   千万不要把渠道拉取的模型放上去」）。
-                 *
-                 * 三条口径写死在这里：
-                 * ① **只用前端固定清单**（`presetModelsOf`）—— 不用 `panelModelOptions`，
-                 *    因为后者会把「渠道里勾选的模型」也并进来（中转站一次拉回几百个，
-                 *    全塞进 @ 面板就是灾难，而且那些名字不是用户在创作面板上认识的名字）；
-                 * ② **不含对话模型** —— agent 自己的 LLM 由工具条上那枚模型按钮管，
-                 *    @ 里的模型是「这次用哪些模型去生成」（用户 2026-10-04 第 3 条）；
-                 * ③ 选一枚 = **往正文里插一枚 chip**（与创作面板的模型 chip 同一套），
-                 *    可以连着插多枚 —— 那就是「多个模型参与的流程」的输入方式。
-                 */
-                /**
-                 * 套件（2026-11-12）：@ 一个品牌 / 产品 / 角色套件 = 本会话按它的**当前版本**注入
-                 * （与项目绑定同一口径：指南与颜色字体作约束，Logo / 参考图作视觉输入）。
-                 * chip id 冻结版本，之后套件再保存新版本也不会改变这次对话。
-                 */
-                {
-                  name: 'kit',
-                  label: '套件',
-                  variant: 'list',
-                  maxRows: 5,
-                  options: kitOptions,
-                  value: '',
-                  emptyHint: '还没有套件，可在套件库创建',
-                  onSelect: (v) => {
-                    const hit = kitOptions.find((option) => option.value === v)
-                    insertMention('kit', v.slice('kit:'.length), hit?.label ?? '套件')
-                  },
-                },
-                {
-                  name: 'image',
-                  label: '图片',
-                  variant: 'list',
-                  /** 一屏 5 条，多的在里面滚（与模型面板同一口径） */
-                  maxRows: 5,
-                  options: withModelIcons(
-                    globalImageModels,
-                    undefined,
-                    channels.globalModelOf,
-                  ),
-                  value: '',
-                  emptyHint: '还没有图片模型',
-                  onSelect: (v) => insertMention('model', v, v),
-                },
-                {
-                  name: 'video',
-                  label: '视频',
-                  variant: 'list',
-                  maxRows: 5,
-                  options: withModelIcons(
-                    globalVideoModels,
-                    undefined,
-                    channels.globalModelOf,
-                  ),
-                  value: '',
-                  emptyHint: '还没有视频模型',
-                  onSelect: (v) => insertMention('model', v, v),
-                },
-              ]}
+            <AgentAssetMentionMenu
+              nodes={graph.nodes}
               open={openPicker === 'agent-mention'}
               onToggle={() => setOpenPicker(openPicker === 'agent-mention' ? null : 'agent-mention')}
               onClose={() => setOpenPicker(null)}
+              onInsert={(id, label) => insertMention('node', id, label)}
+              onLocate={onLocateNode}
             />
 
-            {/*
-              模型面板 = 「**这次用哪些模型去生成**」（用户 2026-10-04 第 3 条：
-              「不是默认用这两个模型的意思，是把模型放在对话框中，意思是用这些模型
-                进行生成，能组成多个模型参与的流程」）。
-
-              与旧口径的差别只有一处，但很要紧：**✓ 表示「已放进这次对话」**，
-              不表示「这是默认模型」。所以：
-                · 点一枚 = 往正文插一枚 `model` chip（与 @ 模型同一条路）+ 顺手把它
-                  记成该类的默认值（用户一枚都没 @ 时，新节点仍要有模型可用）；
-                · 勾选状态读**正文里的引用**（`mentionedModels`），可以同时勾好几枚；
-                · 图片 / 视频两段的清单仍是「前端固定清单 + 渠道已勾选模型的归一显示名」，
-                  与创作面板同源。
-              清单与创作面板**同一份数据源**（`panelModelOptions`），再按「有没有渠道真能提供它」筛一道。
-            */}
-            <ParamPicker
+            <SourceModelMenu
               name="agent-model"
-              ariaLabel={`这次用哪些模型生成（已放进对话 ${mentionedModels.size} 枚）`}
-              label=""
-              triggerIcon={<IconModelCube size={16} />}
               size="compact"
-              closeOnSelect
-              jumpMode="filter"
-              /**
-               * 顶部两枚跳转（用户 2026-10-02：「上方需要有两个选项，分别是图片、视频，
-               * 点击按钮可以进行跳转到下面的选项，例如选图片就从图片的开头开始」）。
-               */
-              jumps={[
-                { section: 'image', label: '图片' },
-                { section: 'video', label: '视频' },
-              ]}
-              sections={[
-                {
-                  name: 'image',
-                  label: '图片',
-                  variant: 'list',
-                  /** 一屏只摆 5 条，多的在里面滚（用户 2026-10-02：「太高了」） */
-                  maxRows: 5,
-                  /** 高亮 = 「已放进这次对话」（见 `mentionedModels`），不是会话默认值 */
-                  options: withModelIcons(modelOptionsByKind.image, mentionedModels),
-                  value: '',
-                  emptyHint: '没有可用的图片模型',
-                  onSelect: (v) => {
-                    void setModelKind('imageModel', v)
-                    /**
-                     * 生成模型也进**正文**（用户 2026-10-02：「选择模型后也是要加入到
-                     * 对话框中参与对话（和艾特模型的功能一样）」）—— 与 @ 模型同一套 chip。
-                     */
-                    if (v) insertMention('model', v, v)
-                  },
-                },
-                {
-                  name: 'video',
-                  label: '视频',
-                  variant: 'list',
-                  maxRows: 5,
-                  options: withModelIcons(modelOptionsByKind.video, mentionedModels),
-                  value: '',
-                  emptyHint: '没有可用的视频模型',
-                  onSelect: (v) => {
-                    void setModelKind('videoModel', v)
-                    if (v) insertMention('model', v, v)
-                  },
-                },
-              ]}
+              tabs={genTabs}
+              ariaLabel={`这次用哪些模型生成（已放进对话 ${mentionedModels.size} 枚）`}
+              source="api"
+              selected={{}}
+              selectedValues={mentionedModels}
+              label=""
+              icon={<IconModelCube size={16} />}
+              iconFor={iconForSource}
               open={openPicker === 'agent-model'}
               onToggle={() => setOpenPicker(openPicker === 'agent-model' ? null : 'agent-model')}
               onClose={() => setOpenPicker(null)}
+              onPick={(row) => {
+                const kind = row.pick.channelId === 'video' ? 'videoModel' : 'imageModel'
+                void setModelKind(kind, row.label)
+                if (row.label) insertMention('model', row.label, row.label)
+              }}
+              onSettings={openMenuSettings}
             />
 
             {/*

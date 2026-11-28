@@ -120,6 +120,7 @@ export interface AgentPanelViewPropsInput {
   setAutoRun: (value: boolean) => Promise<unknown>
   channels: ChannelStore
   library: Composer['library']
+  onLocateNode?: Composer['onLocateNode']
 }
 
 export function useAgentPanelViewProps(
@@ -259,6 +260,8 @@ export function useAgentPanelViewProps(
       thumbOf: input.thumbOf,
       channels: input.channels,
       library: input.library,
+      onLocateNode: input.onLocateNode,
+      onOpenSettings: input.onOpenSettings,
     },
     onDismissPicker: () => input.setOpenPicker(null),
     onDropFiles: (files) => run(input.attachFiles(files), '添加素材失败'),

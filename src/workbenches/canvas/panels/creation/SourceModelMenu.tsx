@@ -23,10 +23,13 @@ interface TabThumbBox {
 
 /** 创作面板模型菜单（方案 A · 固定高度双栏 + 动效 1 滑块 + 右栏搜索，对账 #1133 / #1222）。 */
 export interface SourceModelMenuProps {
+  name?: string
+  size?: 'panel' | 'compact'
   tabs: SourceMenuTab[]
   ariaLabel?: string
   source: GenerationSource
   selected: Partial<Record<GenerationSource, string>>
+  selectedValues?: ReadonlySet<string>
   label: string
   icon?: ReactNode
   iconFor: (icon: SourceMenuIcon) => ReactNode
@@ -76,7 +79,7 @@ export function SourceModelMenu(props: SourceModelMenuProps) {
   const openSettings = (action: SourceSettingsAction) => { props.onClose(); props.onSettings(action) }
 
   const body = (
-    <div className={styles.menu} data-source-menu={active}>
+    <div className={props.size === 'compact' ? `${styles.menu} ${styles.menuCompact}` : styles.menu} data-source-menu={active}>
       <div className={styles.tabs}>
         <div
           ref={tabListRef}
@@ -159,7 +162,7 @@ export function SourceModelMenu(props: SourceModelMenuProps) {
                 <div key={group.label || 'all'} className={styles.group} data-source-group={group.label}>
                   {group.label ? <span className={picker.sectionTitle}>{group.label}</span> : null}
                   {group.rows.map((row) => {
-                    const on = props.selected[tab.source] === row.value
+                    const on = props.selectedValues ? props.selectedValues.has(row.label) : props.selected[tab.source] === row.value
                     return (
                       <button
                         key={row.value}
@@ -199,15 +202,10 @@ export function SourceModelMenu(props: SourceModelMenuProps) {
 
   return (
     <ParamPicker
-      name="model"
-      ariaLabel={props.ariaLabel ?? '模型与来源'}
-      label={props.label}
-      triggerIcon={props.icon}
-      body={body}
-      open={open}
-      onToggle={props.onToggle}
-      onClose={props.onClose}
-      disabled={props.disabled === true}
+      name={props.name ?? 'model'} size={props.size}
+      ariaLabel={props.ariaLabel ?? '模型与来源'} label={props.label}
+      triggerIcon={props.icon} body={body} open={open}
+      onToggle={props.onToggle} onClose={props.onClose} disabled={props.disabled === true}
     />
   )
 }

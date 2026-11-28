@@ -1,4 +1,6 @@
 import type { TaskShutdownControl } from '../../../../features/shared/lifecycle/taskLifecycle'
+import { visualWorldRectInGraph } from '../../../../domain/canvas/layout/packContainer'
+import { useCanvasStore } from '../../storeContext'
 import { AgentPanelView } from './AgentPanelView'
 import { useAgentPanelRefs } from './useAgentPanelRefs'
 import { useAgentPanelSessionModel } from './useAgentPanelSessionModel'
@@ -34,6 +36,7 @@ export function AgentPanel({
     beginShutdown: () => TaskShutdownControl,
   ) => (() => void) | void
 }) {
+  const store = useCanvasStore()
   const refs = useAgentPanelRefs()
   const session = useAgentPanelSessionModel({ projectId, active, refs })
   const tool = useAgentPanelToolModel({ session, refs })
@@ -43,6 +46,24 @@ export function AgentPanel({
     refs,
     onDisposeReady,
   })
+  const locateNode = (nodeId: string) => {
+    const graph = store.getSnapshot()
+    const target = graph.nodes.find((n) => n.id === nodeId)
+    if (!target) return
+    const rect = visualWorldRectInGraph(target, graph)
+    const surface =
+      typeof document === 'undefined'
+        ? null
+        : document.querySelector<HTMLElement>('[data-canvas-surface]')?.getBoundingClientRect()
+    if (surface && surface.width > 0 && surface.height > 0) {
+      const vp = store.getViewport()
+      store.setViewport({
+        x: rect.x + rect.w / 2 - surface.width / (2 * vp.zoom),
+        y: rect.y + rect.h / 2 - surface.height / (2 * vp.zoom),
+      })
+    }
+    store.setSelection([nodeId])
+  }
 
   const viewProps = useAgentPanelViewProps({
     // ---- 会话与消息 ----
@@ -142,6 +163,7 @@ export function AgentPanel({
     addResearchReference: session.addResearchReference,
     downloadResearchImage: session.downloadResearchImage,
     channels: session.channels,
+    onLocateNode: locateNode,
   })
 
   return <AgentPanelView {...viewProps} />

@@ -9,6 +9,21 @@
   align-items: stretch;
   overflow: hidden;
 }
+.menuCompact {
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 8px;
+  width: 326px;
+  height: 320px;
+}
+.menuCompact .tab {
+  height: 32px;
+  padding: 0 8px;
+  font-size: var(--fs-label);
+}
+.menuCompact .searchInput {
+  height: 32px;
+  font-size: var(--fs-label);
+}
 .tabs {
   display: flex;
   flex-direction: column;

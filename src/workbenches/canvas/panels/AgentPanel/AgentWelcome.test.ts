@@ -12,11 +12,12 @@ describe('AgentWelcome', () => {
       }),
     )
 
-    expect(html).toContain('从一句话，到一张画布')
-    expect(html).toContain('拆解步骤、调用 Skill')
+    expect(html).toContain('今天想画点什么')
+    expect(html).toContain('data-agent-welcome-deck')
     expect(html).toContain('data-agent-welcome-suggestion="image"')
     expect(html).toContain('data-agent-welcome-suggestion="workflow"')
     expect(html).toContain('data-agent-welcome-suggestion="skill"')
+    expect(html).toContain('data-agent-welcome-suggestion="research"')
     expect(html).toContain('Skill 15')
     expect(html).toContain('参考素材')
     expect(html).toContain('自动执行')

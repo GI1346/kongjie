@@ -14497,6 +14497,46 @@
         "src/features/shared/assets/relocateAsset.test.ts"
       ],
       "budget": 160
+    },
+    {
+      "module": "src/workbenches/canvas/panels/AgentPanel/AgentAssetMentionMenu.tsx",
+      "owner": "canvas-agent-panel",
+      "responsibility": "Agent 输入框 @ 画布素材引用缩略图浮层（近期 8 张 4 列网格、显示更多、单击插入、双击定位）。",
+      "owns": [
+        "Agent 画布素材引用缩略图浮层"
+      ],
+      "doesNotOwn": [
+        "画布视口定位命令实现",
+        "消息发送逻辑"
+      ],
+      "publicApi": [
+        "AgentAssetMentionMenu",
+        "AgentAssetMentionMenuProps",
+        "AgentMentionNode"
+      ],
+      "test": [
+        "src/workbenches/canvas/panels/AgentPanel/AgentAssetMentionMenu.test.ts"
+      ],
+      "budget": 200
+    },
+    {
+      "module": "src/workbenches/canvas/panels/AgentPanel/AgentAssetMentionMenu.module.css",
+      "owner": "canvas-agent-panel",
+      "responsibility": "Agent 画布素材引用 4 列缩略图网格与展开滚动局部样式。",
+      "owns": [
+        "CSS_MODULE:AgentAssetMentionMenu 的 4 列缩略图网格样式域"
+      ],
+      "doesNotOwn": [
+        "主题令牌",
+        "ParamPicker 公共浮层外壳"
+      ],
+      "publicApi": [
+        "CSS_MODULE:AgentAssetMentionMenu 的 4 列缩略图网格样式域"
+      ],
+      "test": [
+        "src/workbenches/canvas/panels/AgentPanel/AgentAssetMentionMenu.test.ts"
+      ],
+      "budget": 120
     }
   ]
 }

@@ -381,6 +381,8 @@ describe('useAgentPanelViewProps / 字段清单对账', () => {
       'libraryAssets',
       'mentionedModels',
       'modelOptionsByKind',
+      'onLocateNode',
+      'onOpenSettings',
       'openPicker',
       'openSkillLibrary',
       'patchSession',
