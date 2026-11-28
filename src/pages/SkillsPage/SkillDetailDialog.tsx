@@ -136,14 +136,14 @@ export function SkillDetailDialog({
 
   return (
     <div
-      className={contained ? `${styles.detailScrim} ${detailStyles.detailScrimContained}` : styles.detailScrim}
+      className={contained ? `${detailStyles.detailScrim} ${detailStyles.detailScrimContained}` : detailStyles.detailScrim}
       data-skill-detail-scrim={contained ? 'contained' : ''}
       onPointerDown={(event) => {
         if (event.target === event.currentTarget) onClose()
       }}
     >
       <section
-        className={styles.detailDialog}
+        className={detailStyles.detailDialog}
         role="dialog"
         aria-modal="true"
         aria-label={skill.name}

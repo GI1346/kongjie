@@ -68,6 +68,7 @@
   inset: 0;
   background: var(--scrim);
   backdrop-filter: blur(6px);
+  animation: profileScrimIn var(--dur-lightbox) var(--ease-out);
 }
 
 .profileDrawer {
@@ -80,6 +81,7 @@
   flex-direction: column;
   border: var(--border);
   border-radius: var(--radius-node);
+  animation: profileDrawerIn var(--dur-panel) var(--ease-panel);
   background: var(--bg-surface);
   color: var(--text-1);
   box-shadow: var(--shadow-float);
@@ -320,4 +322,17 @@
   flex: 1;
   font-size: var(--fs-label);
   color: var(--text-3);
+}
+
+@keyframes profileScrimIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes profileDrawerIn {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .profileDrawerBackdrop,
+  .profileDrawer { animation: none; }
 }

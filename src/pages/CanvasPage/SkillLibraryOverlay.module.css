@@ -16,8 +16,9 @@
 .backdrop {
   position: absolute;
   inset: 0;
-  /* 修复：降低遮罩透明度，避免背景过度变暗（取值走 --scrim-backdrop 令牌） */
-  background: var(--scrim-backdrop);
+  background: var(--scrim);
+  backdrop-filter: blur(6px);
+  animation: skillOverlayScrimIn var(--dur-lightbox) var(--ease-out);
 }
 
 .dialog {
@@ -39,6 +40,7 @@
   font-family: var(--font-sans);
   box-shadow: var(--shadow-float);
   outline: none;
+  animation: skillOverlayDialogIn var(--dur-panel) var(--ease-panel);
 }
 
 .head {
@@ -102,4 +104,17 @@
 /* 浮层比技能页窄：卡片按可用宽度自动排列，窄画布（1024×700 时约 520px）退成单列 */
 .dialog [data-skills-cards] {
   grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+}
+
+@keyframes skillOverlayScrimIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes skillOverlayDialogIn {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .backdrop,
+  .dialog { animation: none; }
 }

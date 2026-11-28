@@ -61,6 +61,7 @@
   padding: var(--space-5);
   background: var(--scrim);
   backdrop-filter: blur(6px);
+  animation: detailScrimIn var(--dur-lightbox) var(--ease-out);
 }
 
 /* 画布技能浮层里的详情：遮罩只盖住外层浮层（外层自带 position: relative） */
@@ -69,6 +70,7 @@
   z-index: 5;
   padding: var(--space-3);
   border-radius: inherit;
+  backdrop-filter: blur(6px);
 }
 
 .detailScrimContained > * {
@@ -79,6 +81,7 @@
 .detailDialog {
   display: flex;
   flex-direction: column;
+  animation: detailDialogIn var(--dur-panel) var(--ease-panel);
   width: min(980px, 100%);
   height: min(920px, calc(100svh - var(--space-8)));
   min-height: 0;
@@ -393,4 +396,17 @@
   display: flex;
   justify-content: flex-end;
   margin-top: var(--space-4);
+}
+
+@keyframes detailScrimIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes detailDialogIn {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .detailScrim,
+  .detailDialog { animation: none; }
 }

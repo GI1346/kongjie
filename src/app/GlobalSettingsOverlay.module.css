@@ -13,8 +13,14 @@
   justify-content: center;
   /* 遮罩色走令牌：亮色 18% / 暗色 52%（与其它浮层同一来源） */
   background: var(--scrim);
+  backdrop-filter: blur(6px);
   /* 入场（#1161）：以前整套设置是"啪"地出现；遮罩淡入、面板跟上 */
   animation: scrimIn var(--dur-lightbox) var(--ease-out);
+}
+
+.scrimClosing {
+  pointer-events: none;
+  animation: scrimOut 160ms var(--ease-out) forwards;
 }
 
 .panel {
@@ -36,6 +42,10 @@
   border-radius: var(--radius-node);
   box-shadow: var(--shadow-float);
   overflow: hidden;
+}
+
+.panelClosing {
+  animation: menuInkOut 160ms var(--ease-out) forwards;
 }
 
 .head {
@@ -226,14 +236,14 @@
   color: var(--text-3);
 }
 
-.navItem:hover {
+.navItem:hover:not(.navItemOn) {
   background: var(--bg-hover);
   color: var(--text-1);
 }
 
-/* 选中态与侧栏一级导航同一口径：底色 + 字重，不描边 */
+/* 选中态走 --bg-selected，避免暗色下 hover(--bg-hover) 与选中(--bg-subtle) 反转闪一下 */
 .navItemOn {
-  background: var(--bg-subtle);
+  background: var(--bg-selected);
   color: var(--text-1);
   font-weight: 600;
 }
@@ -477,4 +487,19 @@
   to {
     opacity: 1;
   }
+}
+
+@keyframes menuInkOut {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(6px) scale(0.985); }
+}
+@keyframes scrimOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scrim,
+  .scrimClosing,
+  .panel,
+  .panelClosing { animation: none; }
 }

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, useSyncExternalStore, type ComponentType } from 'react'
+import { lazy, Suspense, useDeferredValue, useEffect, useState, useSyncExternalStore, type ComponentType } from 'react'
 import { IconClose } from './AppSidebarIcons'
 import {
   IconAbout,
@@ -198,8 +198,35 @@ export function GlobalSettingsOverlay() {
    * 上一次搜的词留在框里、下次一进来只剩一栏，会让人以为设置丢了。
    */
   const [query, setQuery] = useState('')
+  const [rendered, setRendered] = useState(open)
+  const [closing, setClosing] = useState(false)
+  const activeSection = useDeferredValue(section)
   const visible = matchSettingsSections(query)
   const currentSection = GLOBAL_SETTINGS_SECTIONS.find((item) => item.id === section) ?? null
+
+  useEffect(() => {
+    if (open) {
+      setRendered(true)
+      setClosing(false)
+      return
+    }
+    if (!rendered) return
+    const reduced =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (reduced) {
+      setRendered(false)
+      setClosing(false)
+      return
+    }
+    setClosing(true)
+    const timer = window.setTimeout(() => {
+      setRendered(false)
+      setClosing(false)
+    }, 160)
+    return () => window.clearTimeout(timer)
+  }, [open, rendered])
 
   useEffect(() => {
     Object.assign(window, { [GLOBAL_SETTINGS_BRIDGE_KEY]: openGlobalSettings })
@@ -218,12 +245,13 @@ export function GlobalSettingsOverlay() {
     if (open) setQuery('')
   }, [open])
 
-  if (!open) return null
+  if (!rendered) return null
 
   return (
     <div
-      className={styles.scrim}
+      className={closing ? `${styles.scrim} ${styles.scrimClosing}` : styles.scrim}
       data-global-settings
+      data-global-settings-closing={closing ? 'true' : undefined}
       role="dialog"
       aria-modal="true"
       aria-label="全局设置"
@@ -235,7 +263,10 @@ export function GlobalSettingsOverlay() {
         if (e.target === e.currentTarget) closeGlobalSettings()
       }}
     >
-      <div className={styles.panel} data-global-settings-panel>
+      <div
+        className={closing ? `${styles.panel} ${styles.panelClosing}` : styles.panel}
+        data-global-settings-panel
+      >
         <header className={styles.head}>
           <span className={styles.title}>全局设置</span>
           <button
@@ -347,38 +378,38 @@ export function GlobalSettingsOverlay() {
             </header>
             <div className={styles.sectionBody} data-settings-section-body>
               <Suspense fallback={null}>
-                {section === 'channels' && <SettingsPage key="channels" embedded />}
-                {section === 'cli' && <CliPanel key="cli" />}
-                {section === 'hosting' && <HostingPage key="hosting" />}
-                {section === 'canvasMcp' && <CanvasMcpPanel key="canvasMcp" />}
-                {section === 'storage' && <StoragePanel key="storage" />}
-                {section === 'allLogs' && <AllLogsPanel key="allLogs" />}
-                {section === 'appearance' && <ThemePanel key="appearance" />}
-                {section === 'typography' && <FontManagerPanel key="typography" />}
-                {section === 'canvasLook' && <CanvasLookPanel key="canvasLook" />}
+                {activeSection === 'channels' && <SettingsPage key="channels" embedded />}
+                {activeSection === 'cli' && <CliPanel key="cli" />}
+                {activeSection === 'hosting' && <HostingPage key="hosting" />}
+                {activeSection === 'canvasMcp' && <CanvasMcpPanel key="canvasMcp" />}
+                {activeSection === 'storage' && <StoragePanel key="storage" />}
+                {activeSection === 'allLogs' && <AllLogsPanel key="allLogs" />}
+                {activeSection === 'appearance' && <ThemePanel key="appearance" />}
+                {activeSection === 'typography' && <FontManagerPanel key="typography" />}
+                {activeSection === 'canvasLook' && <CanvasLookPanel key="canvasLook" />}
                 {/* 「备份与恢复」（对账 #378）：全量备份导出 / 导入。
                     与「存储」分栏：一个回答"在哪"，一个回答"出事怎么办"。 */}
-                {section === 'backup' && <BackupPanel key="backup" />}
-                {section === 'snapshots' && <SnapshotsPanel key="snapshots" />}
+                {activeSection === 'backup' && <BackupPanel key="backup" />}
+                {activeSection === 'snapshots' && <SnapshotsPanel key="snapshots" />}
                 {/* 「扩展包」（对账 #386 阶段一）：只装数据（技能 + 电商平台规则），不执行代码 */}
-                {section === 'packs' && <PackPanel key="packs" />}
+                {activeSection === 'packs' && <PackPanel key="packs" />}
                 {/* 「默认参数」（对账 #386 的 E4）：默认模型 / 比例 / 画质 / 张数 + 记住上次参数 */}
-                {section === 'defaults' && <DefaultParamsPanel key="defaults" />}
-                {section === 'agent' && (
+                {activeSection === 'defaults' && <DefaultParamsPanel key="defaults" />}
+                {activeSection === 'agent' && (
                   <AgentSettingsPanel
                     key="agent"
                     tab={agentTab}
                     onTabChange={(tab) => openGlobalSettings('agent', tab)}
                   />
                 )}
-                {section === 'agentMemory' && <AgentMemoryPanel key="agentMemory" />}
+                {activeSection === 'agentMemory' && <AgentMemoryPanel key="agentMemory" />}
                 {/* 「通知」（对账 #386 的 E5）：完成 / 失败 / 批量进度三档 + 系统通知能力说明 */}
-                {section === 'notify' && <NotifyPanel key="notify" />}
+                {activeSection === 'notify' && <NotifyPanel key="notify" />}
                 {/* 「帮助」（对账 #388 / E7）：快捷键 / 常见问题 / 版本 + 重看新手引导 */}
-                {section === 'help' && <HelpPanel key="help" />}
-                {section === 'shortcuts' && <ShortcutsPanel key="shortcuts" />}
+                {activeSection === 'help' && <HelpPanel key="help" />}
+                {activeSection === 'shortcuts' && <ShortcutsPanel key="shortcuts" />}
                 {/* 「关于与隐私」（对账 #386 的 E6）：五段如实说明 + 隐私声明 */}
-                {section === 'about' && <AboutPanel key="about" />}
+                {activeSection === 'about' && <AboutPanel key="about" />}
               </Suspense>
             </div>
           </div>
