@@ -37,6 +37,20 @@ describe('桌面原生网页视图端口', () => {
       bounds: { x: 10, y: 21, width: 301, height: 199 },
       visible: true,
       zoom: null,
+      preserveIfExists: false,
+    })
+  })
+
+  it('runAsync 校验 id 并转发 browser_view_run_async', async () => {
+    mocks.invoke.mockResolvedValueOnce('{"status":"ok"}')
+    const port = createTauriBrowserView()
+    const raw = await port.runAsync?.('web-flow', 'https://labs.google/fx/tools/flow', '1+1', 15000)
+    expect(raw).toBe('{"status":"ok"}')
+    expect(mocks.invoke).toHaveBeenCalledWith('browser_view_run_async', {
+      id: 'web-flow',
+      url: 'https://labs.google/fx/tools/flow',
+      script: '1+1',
+      timeoutMs: 15000,
     })
   })
 

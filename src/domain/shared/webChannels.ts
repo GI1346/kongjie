@@ -79,6 +79,27 @@ export function webChannelProtocol(siteId: WebChannelId): string {
   return `${WEB_CHANNEL_PROTOCOL_PREFIX}${siteId}`
 }
 
+/** 统一多标签页项目浏览器的稳定视图 ID（符合 /^[a-z0-9-]{1,32}$/ 规则）。 */
+export function webChannelViewId(siteId: WebChannelId): string {
+  return `web-${siteId}`
+}
+
+/** 豆包生图提示词自动拼接数量要求（若提示词未显式声明 N 张）。 */
+export function formatDoubaoImagePrompt(prompt: string, count?: number): string {
+  const trimmed = prompt.trim()
+  if (!trimmed) return ''
+  if (
+    typeof count === 'number' &&
+    Number.isInteger(count) &&
+    count >= 1 &&
+    count <= 4 &&
+    !/(\d+|[一二两三四五六七八九十])\s*张/.test(trimmed)
+  ) {
+    return `${trimmed}，生成${count}张图片`
+  }
+  return trimmed
+}
+
 export function siteIdOfWebProtocol(protocol: string | undefined): WebChannelId | null {
   const text = String(protocol ?? '').trim()
   if (!text.startsWith(WEB_CHANNEL_PROTOCOL_PREFIX)) return null
@@ -178,6 +199,8 @@ const FLOW_VIDEO_SHARED = {
 const DOUBAO_IMAGE_SHARED = {
   ratios: ['自动', '9:16', '2:3', '3:4', '1:1', '4:3', '3:2', '16:9'],
   defaultRatio: '自动',
+  counts: [1, 2, 3, 4],
+  defaultCount: 1,
 } as const
 
 export function defaultWebChannels(): WebChannelSite[] {

@@ -962,7 +962,6 @@ export function CreationPanel(props: CreationPanelProps) {
           runTitle={runTitle}
           blockedReason={blockedReason}
           disabled={props.disabled === true}
-          error={props.error}
           onTogglePreset={togglePreset}
           onPickPreset={pickPreset}
           onPickEmotion={pickEmotion}

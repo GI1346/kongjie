@@ -30,7 +30,6 @@ interface CreationRunActionsViewProps {
   runTitle: string
   blockedReason: string | null
   disabled: boolean
-  error: string | null
   onTogglePreset: () => void
   onPickPreset: (id: string) => void
   onPickEmotion: () => void
@@ -54,7 +53,6 @@ export function CreationRunActionsView({
   runTitle,
   blockedReason,
   disabled,
-  error,
   onTogglePreset,
   onPickPreset,
   onPickEmotion,
@@ -126,7 +124,6 @@ export function CreationRunActionsView({
           节点已禁用：不参与执行，它的内容（含已生成的图）也不会作为上游输入
         </span>
       )}
-      {error && <span className={styles.error}>{error}</span>}
     </>
   )
 }

@@ -3,7 +3,7 @@
   position: absolute;
   inset: 0;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
   overflow: auto;
   padding: var(--space-6);
@@ -12,6 +12,7 @@
 
 .startInner {
   width: min(1040px, 100%);
+  margin: auto 0;
 }
 
 .title {
@@ -29,11 +30,19 @@
   line-height: 1.5;
 }
 
+.sectionHeading {
+  margin: var(--space-5) 0 var(--space-2);
+  color: var(--text-3);
+  font-size: var(--fs-label);
+  font-weight: 500;
+}
+
+.channelGrid,
 .quickGrid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(276px, 1fr));
   gap: var(--space-4);
-  margin: var(--space-6) 0 0;
+  margin: 0;
   padding: 0;
   list-style: none;
 }

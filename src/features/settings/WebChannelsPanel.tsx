@@ -4,6 +4,7 @@ import {
   defaultWebChannels,
   webCapabilityLabel,
   webChannelVendor,
+  webChannelViewId,
   type WebChannelSite,
 } from '../../domain/shared/webChannels'
 import {
@@ -12,6 +13,7 @@ import {
   webChannelWindowId,
 } from '../../platform/channels/webChannelScripts'
 import { createWebChannelStore } from '../../state/project/webChannelStore'
+import { openProjectBrowser } from '../../state/ui/projectBrowser'
 import { ModelIcon } from '../shared/modelIcon/ModelIcon'
 import styles from './WebChannelsPanel.module.css'
 
@@ -26,7 +28,7 @@ export function WebChannelsPanel() {
   const [sites, setSites] = useState<WebChannelSite[]>(() => defaultWebChannels())
   const [probes, setProbes] = useState<Record<string, ProbeStatus>>({})
   const [busyId, setBusyId] = useState<string>('')
-  const desktop = Boolean(platform.agentBrowser)
+  const desktop = Boolean(platform.browserView || platform.agentBrowser)
 
   useEffect(() => {
     let alive = true
@@ -44,45 +46,53 @@ export function WebChannelsPanel() {
     setSites(next)
   }, [store])
 
-  const openLoginWindow = useCallback(async (site: WebChannelSite) => {
-    const browser = platform.agentBrowser
-    if (!browser) return
-    setBusyId(`open:${site.id}`)
-    const windowId = webChannelWindowId(site.id)
-    try {
-      // 已打开过窗口时直接前置显示，不强制导航重载，保住用户已进入的 Flow 项目或豆包会话。
-      const shown = await browser.show(windowId, `${site.name} · 网页渠道登录`).then(() => true, () => false)
-      if (!shown) {
-        await browser.load(windowId, site.url, 'JSON.stringify({ ok: true })', { timeoutMs: 25_000, settleMs: 600, scrollSteps: 0 }).catch(() => undefined)
-        await browser.show(windowId, `${site.name} · 网页渠道登录`)
-      }
-      setProbes((prev) => ({
-        ...prev,
-        [site.id]: { state: 'idle', message: '请在浏览器窗口完成登录并进入创作界面（切勿留停在首页），再点击「检测登录态」。' },
-      }))
-    } finally {
-      setBusyId('')
-    }
-  }, [platform.agentBrowser])
+  const openInProjectBrowser = useCallback((site: WebChannelSite) => {
+    openProjectBrowser({
+      tabId: webChannelViewId(site.id),
+      url: site.url,
+      title: site.name,
+      webChannelId: site.id,
+    })
+    setProbes((prev) => ({
+      ...prev,
+      [site.id]: { state: 'idle', message: '已在项目浏览器打开对应标签页；完成登录并进入创作界面后可随时点「检测登录态」。' },
+    }))
+  }, [])
 
   const probeSite = useCallback(async (site: WebChannelSite) => {
-    const browser = platform.agentBrowser
-    if (!browser) return
+    const viewPort = platform.browserView
+    const agentPort = platform.agentBrowser
+    if (!viewPort?.extract && !agentPort) return
     setBusyId(`probe:${site.id}`)
     setProbes((prev) => ({ ...prev, [site.id]: { state: 'checking', message: '正在检测登录状态…' } }))
-    const windowId = webChannelWindowId(site.id)
     const script = webChannelProbeScript(site.id)
     try {
       let raw: string
-      try {
-        // 窗口仍在运行中时直接快照当前页，不重导航冲掉用户已新建的 Flow 项目。
-        raw = await browser.snapshot(windowId, script)
-      } catch {
-        raw = await browser.load(windowId, site.url, script, {
-          timeoutMs: 25_000,
-          settleMs: 900,
-          scrollSteps: 0,
-        })
+      if (viewPort?.extract) {
+        const viewId = webChannelViewId(site.id)
+        try {
+          raw = await viewPort.extract(viewId, script)
+        } catch {
+          await viewPort.open(viewId, {
+            url: site.url,
+            bounds: { x: 0, y: 0, width: 1280, height: 800 },
+            visible: false,
+            preserveIfExists: true,
+          })
+          await new Promise((r) => setTimeout(r, 900))
+          raw = await viewPort.extract(viewId, script)
+        }
+      } else {
+        const windowId = webChannelWindowId(site.id)
+        try {
+          raw = await agentPort!.snapshot(windowId, script)
+        } catch {
+          raw = await agentPort!.load(windowId, site.url, script, {
+            timeoutMs: 25_000,
+            settleMs: 900,
+            scrollSteps: 0,
+          })
+        }
       }
       const result = parseWebChannelProbe(raw)
       const discovered = result.discoveredModels?.length
@@ -92,7 +102,7 @@ export function WebChannelsPanel() {
         ...prev,
         [site.id]: result.loggedIn
           ? { state: 'ok', message: `已登录 ${site.name}，可在画布双栏菜单直接使用。${discovered}` }
-          : { state: 'unauth', message: result.reason ?? '尚未登录或未进入创作界面，请先点「打开登录窗口」。' },
+          : { state: 'unauth', message: result.reason ?? '尚未登录或未进入创作界面，请先点「在项目浏览器中打开」。' },
       }))
     } catch (error) {
       setProbes((prev) => ({
@@ -102,7 +112,7 @@ export function WebChannelsPanel() {
     } finally {
       setBusyId('')
     }
-  }, [platform.agentBrowser])
+  }, [platform.agentBrowser, platform.browserView])
 
   const readySites = sites.filter((s) => s.ready)
   const plannedSites: WebChannelSite[] = sites.filter((s) => !s.ready)
@@ -110,10 +120,10 @@ export function WebChannelsPanel() {
   return (
     <div className={styles.panel} data-web-channels-panel>
       <p className={styles.intro}>
-        复用项目浏览器的共享登录态（无需 API Key），登录 Google Flow、豆包等网页端后即可直接在画布生成节点与提示词节点中选择使用。
+        与项目浏览器共用统一多标签页和持久化登录态（无需 API Key），在项目浏览器里登录 Google Flow、豆包等网页端后，即可直接在画布生成节点与提示词节点中使用。
       </p>
       {!desktop ? (
-        <p className={styles.notice}>当前为网页预览模式，仅桌面应用支持拉起共享浏览器执行网页渠道。</p>
+        <p className={styles.notice}>当前为网页预览模式，可打开项目浏览器标签查看网址，但仅桌面应用支持读取共享登录态并自动执行网页渠道。</p>
       ) : null}
 
       <div className={styles.sectionTitle}>已接入网页渠道</div>
@@ -158,11 +168,11 @@ export function WebChannelsPanel() {
                 <button
                   type="button"
                   className={styles.primary}
-                  disabled={!desktop || busyId !== ''}
+                  disabled={busyId !== ''}
                   data-web-channel-login={site.id}
-                  onClick={() => void openLoginWindow(site)}
+                  onClick={() => openInProjectBrowser(site)}
                 >
-                  {busyId === `open:${site.id}` ? '正在打开…' : '打开登录窗口'}
+                  在项目浏览器中打开
                 </button>
                 <button
                   type="button"

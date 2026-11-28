@@ -2,8 +2,10 @@ import {
   defaultWebChannels,
   defaultWebModelParams,
   findWebChannelModel,
+  formatDoubaoImagePrompt,
   siteIdOfWebProtocol,
   webCapabilityLabel,
+  webChannelViewId,
   type WebChannelCapability,
   type WebChannelId,
   type WebChannelSite,
@@ -20,6 +22,53 @@ import {
 } from './webChannelScripts'
 import { createWebChannelStore } from '../../state/project/webChannelStore'
 import { fingerprintBytes } from '../../domain/shared/hash'
+
+const PROJECT_BROWSER_OPEN_EVENT = 'qinghua:open-project-browser'
+
+function dispatchProjectBrowserEvent(detail: {
+  tabId: string
+  url: string
+  title: string
+  webChannelId: WebChannelId
+  show: boolean
+}): void {
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+    window.dispatchEvent(new CustomEvent(PROJECT_BROWSER_OPEN_EVENT, { detail }))
+  }
+}
+
+function base64ToBytes(payload: string): Uint8Array {
+  const bin = atob(payload)
+  const out = new Uint8Array(bin.length)
+  for (let i = 0; i < bin.length; i += 1) out[i] = bin.charCodeAt(i)
+  return out
+}
+
+async function fetchRemoteMediaBytes(
+  deps: ChannelDeps,
+  url: string,
+  fallbackMime: string,
+  signal: AbortSignal,
+): Promise<{ mime: string; bytes: Uint8Array } | null> {
+  try {
+    if (deps.remoteBytes?.request) {
+      const resp = await deps.remoteBytes.request({ url, method: 'GET', timeoutMs: 30_000 }, signal)
+      if (resp.status >= 200 && resp.status < 300 && resp.bodyBase64) {
+        const bytes = base64ToBytes(resp.bodyBase64)
+        const ct = resp.headers['content-type'] ?? resp.headers['Content-Type']
+        if (bytes.byteLength > 0) return { mime: ct || fallbackMime, bytes }
+      }
+    }
+    const resp = await deps.network.request({ url, method: 'GET', timeoutMs: 30_000 }, signal)
+    if (resp.status < 200 || resp.status >= 300) return null
+    const bytes = new Uint8Array(await resp.arrayBuffer())
+    if (bytes.byteLength === 0) return null
+    const ct = resp.headers['content-type'] ?? resp.headers['Content-Type']
+    return { mime: ct || fallbackMime, bytes }
+  } catch {
+    return null
+  }
+}
 
 const siteQueues = new Map<string, Promise<unknown>>()
 
@@ -90,9 +139,10 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
 
   const execute = async (kind: WebChannelCapability, modelId: string, prompt: string, params: Record<string, unknown>, inputs: readonly { kind: string; hash?: string }[], signal: AbortSignal): Promise<RawAsyncOutput> => {
     if (signal.aborted) throw new DOMException('已取消', 'AbortError')
-    const browser = deps.agentBrowser
-    if (!browser?.runAsync) {
-      throw validationError(`${fallbackSite.name} 仅在桌面版通过共享项目浏览器执行`)
+    const viewRunner = deps.browserView?.runAsync
+    const agentRunner = deps.agentBrowser?.runAsync
+    if (!viewRunner && !agentRunner) {
+      throw validationError(`${fallbackSite.name} 仅在桌面版通过项目浏览器执行`)
     }
     const site = await loadSite()
     if (!site.enabled || !site.ready) throw validationError(`网页渠道「${site.name}」已停用或尚未开放`)
@@ -122,14 +172,21 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
     const durationSec = typeof params.durationSec === 'number' && params.durationSec > 0 ? params.durationSec : defaults.durationSec
     const needsUpscale = (kind === 'image' && (resolution === '2K' || resolution === '4K')) || (kind === 'video' && (size === '1080p' || size === '4K' || size === '270p-gif'))
     const scriptTimeoutMs = kind === 'video' ? (needsUpscale ? 240_000 : 180_000) : (needsUpscale ? 180_000 : 110_000)
+    const effectivePrompt = site.id === 'doubao' && kind === 'image'
+      ? formatDoubaoImagePrompt(prompt, count)
+      : prompt
 
-    const windowId = webChannelWindowId(site.id)
+    const useProjectView = Boolean(viewRunner)
+    const viewId = useProjectView ? webChannelViewId(site.id) : webChannelWindowId(site.id)
+    if (useProjectView) {
+      dispatchProjectBrowserEvent({ tabId: viewId, url: site.url, title: site.name, webChannelId: site.id, show: false })
+    }
     const script = buildWebChannelRunScript({
       siteId: site.id,
       kind,
       modelId: model?.id ?? modelId,
       modelLabel: model?.name ?? modelId,
-      prompt,
+      prompt: effectivePrompt,
       ratio,
       resolution,
       size,
@@ -142,12 +199,16 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
     })
 
     const raw = await enqueueWebChannel(site.id, () =>
-      browser.runAsync!(windowId, site.url, script, scriptTimeoutMs + 30_000),
+      (viewRunner ?? agentRunner!)(viewId, site.url, script, scriptTimeoutMs + 30_000),
     )
     const parsed = JSON.parse(raw) as RawAsyncOutput
     if (parsed.status === 'needs-auth' || parsed.status === 'needs-verify') {
-      await browser.show(windowId, `${site.name} · 请完成登录或验证`).catch(() => undefined)
-      throw validationError(parsed.message || `请在弹出的 ${site.name} 窗口完成登录或验证后重试`)
+      if (useProjectView) {
+        dispatchProjectBrowserEvent({ tabId: viewId, url: site.url, title: site.name, webChannelId: site.id, show: true })
+      } else {
+        await deps.agentBrowser?.show(viewId, `${site.name} · 请完成登录或验证`).catch(() => undefined)
+      }
+      throw validationError(parsed.message || `请在项目浏览器的 ${site.name} 标签页完成登录或验证后重试`)
     }
     if (parsed.status !== 'ok') {
       throw validationError(parsed.message || `${site.name} 生成失败`)
@@ -155,12 +216,15 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
     return parsed
   }
 
-  const materializeAssets = async (out: RawAsyncOutput, kind: 'image' | 'video'): Promise<GeneratedAsset[]> => {
+  const materializeAssets = async (out: RawAsyncOutput, kind: 'image' | 'video', signal: AbortSignal): Promise<GeneratedAsset[]> => {
     const list = out.assets ?? []
     const result: GeneratedAsset[] = []
     for (const item of list) {
       const fallbackMime = kind === 'video' ? 'video/mp4' : 'image/png'
-      const decoded = item.dataUrl ? dataUrlToBytes(item.dataUrl, item.mime || fallbackMime) : null
+      let decoded = item.dataUrl ? dataUrlToBytes(item.dataUrl, item.mime || fallbackMime) : null
+      if (!decoded && item.url && /^https?:\/\//i.test(item.url)) {
+        decoded = await fetchRemoteMediaBytes(deps, item.url, item.mime || fallbackMime, signal)
+      }
       if (decoded) {
         result.push({
           hash: await fingerprintBytes(decoded.bytes),
@@ -181,16 +245,27 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
   return {
     protocol: config.protocol,
     async verify() {
-      const browser = deps.agentBrowser
       const site = await loadSite()
-      if (!browser) return { ok: true, models: modelsForSite(site), note: '仅桌面版支持实时探测网页登录态' }
-      const windowId = webChannelWindowId(site.id)
       const script = webChannelProbeScript(site.id)
       let raw: string
-      try {
-        raw = await browser.snapshot(windowId, script)
-      } catch {
-        raw = await browser.load(windowId, site.url, script, { timeoutMs: 20_000, settleMs: 800, scrollSteps: 0 })
+      if (deps.browserView?.extract) {
+        const viewId = webChannelViewId(site.id)
+        try {
+          raw = await deps.browserView.extract(viewId, script)
+        } catch {
+          await deps.browserView.open(viewId, { url: site.url, bounds: { x: 0, y: 0, width: 1280, height: 800 }, visible: false, preserveIfExists: true })
+          await new Promise((r) => setTimeout(r, 900))
+          raw = await deps.browserView.extract(viewId, script)
+        }
+      } else if (deps.agentBrowser) {
+        const windowId = webChannelWindowId(site.id)
+        try {
+          raw = await deps.agentBrowser.snapshot(windowId, script)
+        } catch {
+          raw = await deps.agentBrowser.load(windowId, site.url, script, { timeoutMs: 20_000, settleMs: 800, scrollSteps: 0 })
+        }
+      } else {
+        return { ok: true, models: modelsForSite(site), note: '仅桌面版支持实时探测网页登录态' }
       }
       const probe = parseWebChannelProbe(raw)
       return probe.loggedIn
@@ -202,11 +277,11 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
     },
     async generateImage(request, signal) {
       const out = await execute('image', request.model, request.prompt, request.params, request.inputs, signal)
-      return materializeAssets(out, 'image')
+      return materializeAssets(out, 'image', signal)
     },
     async generateVideo(request, signal) {
       const out = await execute('video', request.model, request.prompt, request.params, request.inputs, signal)
-      return materializeAssets(out, 'video')
+      return materializeAssets(out, 'video', signal)
     },
     async completeText(request, signal) {
       const out = await execute('chat', request.model, request.prompt, request.params, request.inputs, signal)

@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { BrowserNavAction, BrowserNavState } from '../../../domain/canvas/browserNavigation'
 import {
-  CANVAS_BROWSER_VIEW_ID,
   roundBrowserViewBounds,
   sameBrowserViewBounds,
   type BrowserViewBounds,
@@ -10,18 +9,15 @@ import {
 import { domBrowserOccluder } from './browserOcclusion'
 
 /**
- * 把画布浏览器的内容区交给原生 webview（2026-11-13）。
+ * 把项目浏览器的当前激活标签内容区交给原生子 WebView（支持多标签页保活）。
  *
- * - **跟随**：内容区的 DOM 矩形就是原生视图的位置；ResizeObserver + 窗口 resize +
- *   每 400ms 兜底轮询（侧栏收起这类只改位置不改尺寸的变化 ResizeObserver 看不到），
- *   都只在矩形真的变了时发 `setBounds`，用 rAF 合并同一帧的多次变化。
- * - **让位**：原生层永远在 DOM 之上，起始页 / 错误态 / 有 DOM 浮层压上来时 `hide`。
- * - **导航**：用户动作在这里转成命令；页面自己的跳转由 Rust 的加载事件回填到 reducer。
- *
- * 返回 `covered`：被浮层盖住、正在让位（内容区显示一行占位说明）。
+ * - **跟随**：内容区 DOM 矩形同步到当前激活标签的 `viewId`；
+ * - **切换保活**：切换标签或关闭浏览器浮层时只调用 `hide(viewId)`（绝不 `close`），
+ *   保住后台运行的 Google Flow 项目 / 豆包会话 / Pinterest 状态；仅关闭标签时由 `CanvasBrowserLayer` 显式 `close`。
  */
 export function useNativeBrowserView({
   port,
+  viewId,
   state,
   url,
   zoom,
@@ -30,6 +26,7 @@ export function useNativeBrowserView({
   rootRef,
 }: {
   port: BrowserViewPort | undefined
+  viewId: string
   state: BrowserNavState
   url: string
   zoom: number
@@ -37,40 +34,39 @@ export function useNativeBrowserView({
   contentRef: RefObject<HTMLElement | null>
   rootRef: RefObject<HTMLElement | null>
 }) {
-  const id = CANVAS_BROWSER_VIEW_ID
-  const openedRef = useRef(false)
-  const loadedUrlRef = useRef('')
+  const openedIdsRef = useRef(new Set<string>())
+  const loadedUrlRef = useRef(new Map<string, string>())
   const boundsRef = useRef<BrowserViewBounds | null>(null)
   const shownRef = useRef<boolean | null>(null)
+  const revisionRef = useRef(-1)
   const zoomRef = useRef(zoom)
   zoomRef.current = zoom
   const [covered, setCovered] = useState(false)
   const wantsVisible = state.phase === 'loading' || state.phase === 'loaded'
 
-  // 事件回填
   useEffect(() => {
     if (!port) return
-    return port.subscribe(id, (event) => {
+    return port.subscribe(viewId, (event) => {
       if (event.kind === 'title') dispatch({ type: 'title', title: event.title })
       else if (event.kind === 'loadFinished') {
         dispatch({ type: 'loaded', url: event.url })
-        if (port.setZoom) void port.setZoom(id, zoomRef.current).catch(() => undefined)
+        if (port.setZoom) void port.setZoom(viewId, zoomRef.current).catch(() => undefined)
       } else dispatch({ type: 'committed', url: event.url })
-      if (event.kind !== 'title') loadedUrlRef.current = event.url
+      if (event.kind !== 'title') loadedUrlRef.current.set(viewId, event.url)
     })
-  }, [dispatch, id, port])
+  }, [dispatch, port, viewId])
 
-  // 关闭画布浏览器 / 离开画布页时销毁视图（登录在磁盘上，下次打开仍在）
+  // 切换标签或关闭浮层时仅隐藏视图，不销毁页面状态
   useEffect(() => {
+    boundsRef.current = null
+    shownRef.current = null
+    revisionRef.current = -1
     if (!port) return
     return () => {
-      openedRef.current = false
-      void port.close(id).catch(() => undefined)
+      void port.hide(viewId).catch(() => undefined)
     }
-  }, [id, port])
+  }, [port, viewId])
 
-  // 主动跳转：revision 变化 = 用户发起了 go / back / forward / reload
-  const revisionRef = useRef(-1)
   const lastActionRef = useRef<'go' | 'back' | 'forward' | 'reload'>('go')
   useEffect(() => {
     if (!port || !url || state.phase !== 'loading' || revisionRef.current === state.revision) return
@@ -80,45 +76,44 @@ export function useNativeBrowserView({
     const bounds = measure(content)
     const action = lastActionRef.current
     lastActionRef.current = 'go'
-    if (!openedRef.current) {
-      openedRef.current = true
+    if (!openedIdsRef.current.has(viewId)) {
+      openedIdsRef.current.add(viewId)
       boundsRef.current = bounds
       shownRef.current = true
-      void port.open(id, { url, bounds, zoom: zoomRef.current }).catch((error: unknown) => {
-        openedRef.current = false
+      void port.open(viewId, { url, bounds, zoom: zoomRef.current, preserveIfExists: true }).catch((error: unknown) => {
+        openedIdsRef.current.delete(viewId)
         dispatch({ type: 'failed', message: `打开网页失败：${messageOf(error)}` })
       })
       return
     }
     const run = action === 'back'
-      ? port.back(id)
+      ? port.back(viewId)
       : action === 'forward'
-        ? port.forward(id)
-        : action === 'reload' && loadedUrlRef.current === url
-          ? port.reload(id)
-          : port.navigate(id, url)
+        ? port.forward(viewId)
+        : action === 'reload' && loadedUrlRef.current.get(viewId) === url
+          ? port.reload(viewId)
+          : port.navigate(viewId, url)
     void run.catch((error: unknown) => dispatch({ type: 'failed', message: messageOf(error) }))
-  }, [contentRef, dispatch, id, port, state.phase, state.revision, url])
+  }, [contentRef, dispatch, port, state.phase, state.revision, url, viewId])
 
-  // 跟随位置 + 遮挡判定
   useEffect(() => {
     if (!port) return
     let frame = 0
     const sync = () => {
       frame = 0
       const content = contentRef.current
-      if (!content || !openedRef.current) return
+      if (!content || !openedIdsRef.current.has(viewId)) return
       const occluder = domBrowserOccluder(content, rootRef.current)
       const next = measure(content)
       const visible = wantsVisible && !occluder && next.width > 0 && next.height > 0
       setCovered(wantsVisible && Boolean(occluder))
       if (visible && !sameBrowserViewBounds(boundsRef.current, next)) {
         boundsRef.current = next
-        void port.setBounds(id, next).catch(() => undefined)
+        void port.setBounds(viewId, next).catch(() => undefined)
       }
       if (shownRef.current !== visible) {
         shownRef.current = visible
-        void (visible ? port.show(id) : port.hide(id)).catch(() => undefined)
+        void (visible ? port.show(viewId) : port.hide(viewId)).catch(() => undefined)
       }
     }
     const schedule = () => {
@@ -143,22 +138,25 @@ export function useNativeBrowserView({
       window.removeEventListener('resize', schedule)
       window.clearInterval(poll)
     }
-  }, [contentRef, id, port, rootRef, wantsVisible])
+  }, [contentRef, port, rootRef, viewId, wantsVisible])
 
   useEffect(() => {
-    if (!port?.setZoom || !openedRef.current || !wantsVisible) return
-    void port.setZoom(id, zoom).catch(() => undefined)
-  }, [id, port, wantsVisible, zoom])
+    if (!port?.setZoom || !openedIdsRef.current.has(viewId) || !wantsVisible) return
+    void port.setZoom(viewId, zoom).catch(() => undefined)
+  }, [port, viewId, wantsVisible, zoom])
 
   return {
     native: Boolean(port),
     covered,
-    /** 在 dispatch back / forward / reload 之前调用，告诉下一次跳转该走哪条命令 */
     markAction(action: 'back' | 'forward' | 'reload') {
       lastActionRef.current = action
     },
     stop() {
-      if (port && openedRef.current) void port.stop(id).catch(() => undefined)
+      if (port && openedIdsRef.current.has(viewId)) void port.stop(viewId).catch(() => undefined)
+    },
+    forget(closedId: string) {
+      openedIdsRef.current.delete(closedId)
+      loadedUrlRef.current.delete(closedId)
     },
   }
 }

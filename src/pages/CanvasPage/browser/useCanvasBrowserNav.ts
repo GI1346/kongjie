@@ -16,37 +16,78 @@ export interface CanvasBrowserNav {
   dispatch: (action: BrowserNavAction) => void
 }
 
+type MultiTabNavState = {
+  activeTabId: string
+  byTab: Record<string, BrowserNavState>
+}
+
+type InternalAction =
+  | { type: 'nav'; tabId: string; action: BrowserNavAction }
+  | { type: 'sync'; tabId: string; initialUrl: string }
+
+function initTabState(url: string): BrowserNavState {
+  return url ? browserNavReducer(INITIAL_BROWSER_NAV, { type: 'go', url }) : INITIAL_BROWSER_NAV
+}
+
+function multiTabReducer(store: MultiTabNavState, event: InternalAction): MultiTabNavState {
+  if (event.type === 'sync') {
+    const existing = store.byTab[event.tabId]
+    const nextState = existing
+      ? (event.initialUrl && !currentBrowserUrl(existing)
+        ? browserNavReducer(existing, { type: 'go', url: event.initialUrl })
+        : existing)
+      : initTabState(event.initialUrl)
+    if (store.activeTabId === event.tabId && existing === nextState) return store
+    return {
+      activeTabId: event.tabId,
+      byTab: { ...store.byTab, [event.tabId]: nextState },
+    }
+  }
+  const prev = store.byTab[event.tabId] ?? INITIAL_BROWSER_NAV
+  const next = browserNavReducer(prev, event.action)
+  if (next === prev) return store
+  return { ...store, byTab: { ...store.byTab, [event.tabId]: next } }
+}
+
 /**
- * 导航状态 + 加载超时（2026-11-13）。不关心后端是 iframe 还是原生 webview：
- * 后端只负责把「commit / loaded / title」喂回来，这里统一出 UI 要的状态。
+ * 导航状态 + 加载超时（2026-11-13），按 `tabId` 分别保存每个标签页的历史栈与标题。
  */
-export function useCanvasBrowserNav(initialUrl: string): CanvasBrowserNav {
-  const [state, rawDispatch] = useReducer(
-    browserNavReducer,
-    initialUrl,
-    (url): BrowserNavState => (url
-      ? browserNavReducer(INITIAL_BROWSER_NAV, { type: 'go', url })
-      : INITIAL_BROWSER_NAV),
+export function useCanvasBrowserNav(tabId: string, initialUrl: string): CanvasBrowserNav {
+  const [store, rawDispatch] = useReducer(
+    multiTabReducer,
+    { tabId, initialUrl },
+    ({ tabId: id, initialUrl: url }): MultiTabNavState => ({
+      activeTabId: id,
+      byTab: { [id]: initTabState(url) },
+    }),
   )
-  const dispatch = useCallback((action: BrowserNavAction) => rawDispatch(action), [])
-  const lastExternalUrlRef = useRef(initialUrl)
+  const activeTabRef = useRef(tabId)
+  activeTabRef.current = tabId
+  const state = store.byTab[tabId] ?? initTabState(initialUrl)
+  const dispatch = useCallback(
+    (action: BrowserNavAction) => rawDispatch({ type: 'nav', tabId: activeTabRef.current, action }),
+    [],
+  )
 
   useEffect(() => {
-    if (!initialUrl || initialUrl === lastExternalUrlRef.current) return
-    lastExternalUrlRef.current = initialUrl
-    rawDispatch({ type: 'go', url: initialUrl })
-  }, [initialUrl])
+    rawDispatch({ type: 'sync', tabId, initialUrl })
+  }, [initialUrl, tabId])
 
   useEffect(() => {
     if (state.phase !== 'loading') return
+    const loadingTabId = tabId
     const timer = window.setTimeout(() => {
       rawDispatch({
-        type: 'failed',
-        message: '网页长时间没有响应。可能是网络问题，或者这个站点不允许在画布里打开。',
+        type: 'nav',
+        tabId: loadingTabId,
+        action: {
+          type: 'failed',
+          message: '网页长时间没有响应。可能是网络问题，或者这个站点不允许在画布里打开。',
+        },
       })
     }, BROWSER_LOAD_TIMEOUT_MS)
     return () => window.clearTimeout(timer)
-  }, [state.phase, state.revision])
+  }, [state.phase, state.revision, tabId])
 
   return { state, url: currentBrowserUrl(state), dispatch }
 }

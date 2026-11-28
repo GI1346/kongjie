@@ -303,6 +303,7 @@ pub fn run() {
             browser_view::browser_view_hide,
             browser_view::browser_view_close,
             browser_view::browser_view_extract,
+            browser_view::browser_view_run_async,
             agent_browser::agent_browser_load,
             agent_browser::agent_browser_snapshot,
             agent_browser::agent_browser_show,

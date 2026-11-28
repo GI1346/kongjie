@@ -128,6 +128,8 @@ export type ChannelDeps = Pick<PlatformKit, 'network' | 'assets'> & {
   storage?: PlatformKit['storage']
   /** 桌面壳隐藏浏览器端口：网页登录渠道复用共享登录态执行生成/对话（#1241）。 */
   agentBrowser?: PlatformKit['agentBrowser']
+  /** 桌面壳统一多标签页项目浏览器端口：优先在原生项目浏览器标签页执行/登录网页渠道（#1244）。 */
+  browserView?: PlatformKit['browserView']
 }
 
 export interface ChannelAdapter {

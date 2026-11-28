@@ -16,11 +16,12 @@ export interface WebChannelRouteDeps {
 }
 
 export function webChannelRouteDepsOf(platform: {
+  browserView?: unknown
   agentBrowser?: unknown
   storage: StoragePort
 }): WebChannelRouteDeps {
   return {
-    hasDesktopBrowser: platform.agentBrowser != null,
+    hasDesktopBrowser: platform.browserView != null || platform.agentBrowser != null,
     loadSites: () => createWebChannelStore(platform.storage).load(),
   }
 }

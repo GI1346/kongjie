@@ -83,7 +83,7 @@ describe('seven UI placement fixes', () => {
     expect(myAssetsDock).not.toContain("querySelector('[data-my-assets-drawer]')")
     expect(canvas).toContain('data-canvas-stage')
     expect(canvas).toContain('CanvasBrowserLayer')
-    expect(canvas).toContain('canvasBrowserOpen')
+    expect(canvas).toContain('browserState.open')
     expect(canvas).toContain('data-canvas-browser-open')
     expect(canvas).not.toContain('AssetsPage/ContextKitsDialog')
     expect(canvas).toContain('styles.topLeftActions')

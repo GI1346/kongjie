@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { createMemoryPlatform } from '../memory'
 import { createWebChannelAdapter } from './webChannelAdapter'
 import type { AgentBrowserPort } from '../agentBrowser'
+import type { BrowserViewPort } from '../browserView'
 import type { ResolvedChannelConfig } from './registry'
 
 function configFor(siteId: 'flow' | 'doubao'): ResolvedChannelConfig {
@@ -27,7 +28,83 @@ function browserMock(reply: unknown): AgentBrowserPort {
   }
 }
 
+function browserViewMock(reply: unknown): BrowserViewPort {
+  return {
+    open: vi.fn().mockResolvedValue(undefined),
+    navigate: vi.fn().mockResolvedValue(undefined),
+    back: vi.fn().mockResolvedValue(undefined),
+    forward: vi.fn().mockResolvedValue(undefined),
+    reload: vi.fn().mockResolvedValue(undefined),
+    stop: vi.fn().mockResolvedValue(undefined),
+    setBounds: vi.fn().mockResolvedValue(undefined),
+    show: vi.fn().mockResolvedValue(undefined),
+    hide: vi.fn().mockResolvedValue(undefined),
+    close: vi.fn().mockResolvedValue(undefined),
+    extract: vi.fn().mockResolvedValue(JSON.stringify({ loggedIn: true })),
+    runAsync: vi.fn().mockResolvedValue(JSON.stringify(reply)),
+    subscribe: () => () => undefined,
+  }
+}
+
 describe('webChannelAdapter', () => {
+  it('优先使用项目浏览器标签视图执行、豆包生图自动拼接数量、跨源图通过 remoteBytes 落物', async () => {
+    const mem = createMemoryPlatform()
+    const viewPort = browserViewMock({
+      status: 'ok',
+      assets: [{ url: 'https://p3-flow-sign.byteimg.com/mock-image.png', dataUrl: '', width: 1024, height: 1024 }],
+    })
+    const remoteReq = vi.fn().mockResolvedValue({
+      status: 200,
+      headers: { 'content-type': 'image/png' },
+      text: '',
+      bodyBase64: 'iVBORw0KGgo=',
+    })
+    const adapter = createWebChannelAdapter(configFor('doubao'), {
+      network: mem.network,
+      assets: mem.assets,
+      browserView: viewPort,
+      remoteBytes: { request: remoteReq },
+    })
+    const out = await adapter.generateImage(
+      { kind: 'image', channelId: 'web:doubao', model: 'seedream-5.5', prompt: '雪山小猫', inputs: [], params: { ratio: '9:16', count: 3 } },
+      new AbortController().signal,
+    )
+    expect(viewPort.runAsync).toHaveBeenCalledWith('web-doubao', 'https://www.doubao.com/chat/', expect.any(String), expect.any(Number))
+    const script = (viewPort.runAsync as ReturnType<typeof vi.fn>).mock.calls[0]?.[2] as string
+    expect(script).toContain('雪山小猫，生成3张图片')
+    expect(remoteReq).toHaveBeenCalledWith(expect.objectContaining({ url: 'https://p3-flow-sign.byteimg.com/mock-image.png', method: 'GET' }), expect.any(AbortSignal))
+    expect(out).toHaveLength(1)
+    expect(out[0]?.mime).toBe('image/png')
+    expect(out[0]?.bytes.byteLength).toBeGreaterThan(0)
+  })
+
+  it('项目浏览器遇到 needs-auth 时派发唤醒事件打开对应标签页', async () => {
+    const mem = createMemoryPlatform()
+    const viewPort = browserViewMock({ status: 'needs-auth', message: '尚未登录豆包' })
+    const fakeWin = new EventTarget()
+    const events: CustomEvent[] = []
+    const onEvt = (e: Event) => events.push(e as CustomEvent)
+    fakeWin.addEventListener('qinghua:open-project-browser', onEvt)
+    vi.stubGlobal('window', fakeWin)
+    try {
+      const adapter = createWebChannelAdapter(configFor('flow'), {
+        network: mem.network,
+        assets: mem.assets,
+        browserView: viewPort,
+      })
+      await expect(
+        adapter.generateImage(
+          { kind: 'image', channelId: 'web:flow', model: 'nano-banana-pro', prompt: 'cat', inputs: [], params: {} },
+          new AbortController().signal,
+        ),
+      ).rejects.toThrow()
+      expect(events.some((e) => e.detail?.tabId === 'web-flow' && e.detail?.show === true)).toBe(true)
+    } finally {
+      fakeWin.removeEventListener('qinghua:open-project-browser', onEvt)
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('generateImage 从网页回传 dataUrl 落成 GeneratedAsset', async () => {
     const mem = createMemoryPlatform()
     const adapter = createWebChannelAdapter(configFor('flow'), {

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { defaultWebChannels } from '../../../domain/shared/webChannels'
 import type { RunRequest } from '../../../domain/shared/execution/types'
-import { routeWebChannelTasks } from './webChannelRoute'
+import { createMemoryPlatform } from '../../../platform/memory'
+import { routeWebChannelTasks, webChannelRouteDepsOf } from './webChannelRoute'
 
 function makeTask(model: string, kind: RunRequest['kind'] = 'image') {
   return {
@@ -52,5 +53,11 @@ describe('webChannelRoute', () => {
       loadSites: async () => defaultWebChannels().map((s) => (s.id === 'doubao' ? { ...s, enabled: false } : s)),
     })
     expect(disabled.failures[0]?.message).toContain('已停用')
+  })
+
+  it('webChannelRouteDepsOf 识别统一项目浏览器端口 browserView', () => {
+    const mem = createMemoryPlatform()
+    expect(webChannelRouteDepsOf({ storage: mem.storage, browserView: {} }).hasDesktopBrowser).toBe(true)
+    expect(webChannelRouteDepsOf({ storage: mem.storage }).hasDesktopBrowser).toBe(false)
   })
 })

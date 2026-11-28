@@ -32,10 +32,12 @@ export type BrowserViewEvent =
 export interface BrowserViewOpenOptions {
   url: string
   bounds: BrowserViewBounds
-  /** 打开时是否可见；Agent 的后台视图传 false */
+  /** 打开时是否可见；后台初始化或探测传 false */
   visible?: boolean
   /** 网页内容缩放倍率（0.5–2.0） */
   zoom?: number
+  /** 已存在同站点视图时保持当前页面状态不重载（避免切标签或再次打开打断 Flow/豆包） */
+  preserveIfExists?: boolean
 }
 
 export interface BrowserViewPort {
@@ -55,6 +57,8 @@ export interface BrowserViewPort {
    * 画布浏览器「交给 Agent」用它带上当前网页的图片（#1089）。可选：旧实现 / 测试替身可缺。
    */
   extract?(id: string, script: string): Promise<string>
+  /** 在标签页视图中运行异步网页渠道脚本，轮询 `window.__qhWebAsync` 返回结果 */
+  runAsync?(id: string, url: string, script: string, timeoutMs?: number): Promise<string>
   /** 订阅某个视图的事件；返回取消函数（同步可调，内部异步解绑） */
   subscribe(id: string, listener: (event: BrowserViewEvent) => void): () => void
 }

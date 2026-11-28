@@ -17,15 +17,21 @@
 //! Windows 上创建 webview 不能在同步命令里做（WebView2 会死锁，见 wry#583），
 //! 所以所有命令都是 `async`。
 
+use crate::agent_browser::{decode_script_result, eval_capture, same_web_site};
+use crate::agent_browser_rules::{is_ready, mark_script, ready_probe_script, unquote_simple};
 use crate::browser_view_rules::{
     is_allowed_navigation, view_id_of_label, view_label, EVENT_NAME, PROFILE_DIR,
 };
 use serde::{Deserialize, Serialize};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 use tauri::webview::{NewWindowResponse, PageLoadEvent, WebviewBuilder};
 use tauri::{
     AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Rect, Url, Webview,
     WebviewUrl,
 };
+
+static VIEW_NONCE: AtomicU64 = AtomicU64::new(1);
 
 /// 与前端 `BrowserViewBounds` 对应：主窗口内容区里的 CSS 像素（= 逻辑像素）。
 #[derive(Debug, Clone, Copy, Deserialize)]
@@ -159,12 +165,24 @@ pub async fn browser_view_open(
     bounds: ViewBounds,
     visible: Option<bool>,
     zoom: Option<f64>,
+    preserve_if_exists: Option<bool>,
 ) -> Result<(), String> {
     let label = view_label(&id)?;
     let target = parse_target(&url)?;
     if let Some(existing) = app.get_webview(&label) {
         existing.set_bounds(bounds.rect()).map_err(|e| e.to_string())?;
-        existing.navigate(target).map_err(|e| e.to_string())?;
+        let keep_current = preserve_if_exists.unwrap_or(false)
+            && existing
+                .url()
+                .map(|cur| same_web_site(&cur, &target))
+                .unwrap_or(false);
+        if keep_current {
+            if let Ok(cur) = existing.url() {
+                emit(&app, ViewEvent { id: &id, kind: "loadFinished", url: Some(cur.as_str()), title: None });
+            }
+        } else {
+            existing.navigate(target).map_err(|e| e.to_string())?;
+        }
         apply_zoom(&existing, zoom)?;
         if visible.unwrap_or(true) {
             existing.show().map_err(|e| e.to_string())?;
@@ -269,10 +287,100 @@ pub async fn browser_view_extract(
     script: String,
 ) -> Result<String, String> {
     let view = find(&app, &id)?;
-    let raw = crate::agent_browser::eval_capture(
+    let raw = eval_capture(
         |callback| view.eval_with_callback(script, callback),
-        std::time::Duration::from_secs(8),
+        Duration::from_secs(8),
     )
     .await?;
-    crate::agent_browser::decode_script_result(&raw)
+    decode_script_result(&raw)
+}
+
+async fn wait_webview_ready(view: &Webview, nonce: u64, timeout_ms: u64) -> Result<(), String> {
+    let started = Instant::now();
+    let total = Duration::from_millis(timeout_ms);
+    loop {
+        let probe = eval_capture(
+            |callback| view.eval_with_callback(ready_probe_script(nonce), callback),
+            Duration::from_millis(1_500),
+        )
+        .await
+        .unwrap_or_default();
+        if is_ready(&probe) {
+            return Ok(());
+        }
+        if started.elapsed() >= total / 2 && unquote_simple(&probe) == Some("interactive|0") {
+            return Ok(());
+        }
+        if started.elapsed() >= total {
+            return Err("页面加载超时".into());
+        }
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+}
+
+/// 在项目浏览器的对应标签页子视图中运行异步网页渠道脚本，轮询 `window.__qhWebAsync` 取回 JSON 结果。
+/// 若标签页视图已打开且仍处于同一站点创作域，则直接复用当前页不重载（保住用户在 Flow/豆包中的上下文）。
+#[tauri::command]
+pub async fn browser_view_run_async(
+    app: AppHandle,
+    id: String,
+    url: String,
+    script: String,
+    timeout_ms: Option<u64>,
+) -> Result<String, String> {
+    let label = view_label(&id)?;
+    let target = parse_target(&url)?;
+    let total = Duration::from_millis(timeout_ms.unwrap_or(120_000).clamp(5_000, 300_000));
+    let view = match app.get_webview(&label) {
+        Some(existing) => {
+            let keep_current = existing
+                .url()
+                .map(|cur| same_web_site(&cur, &target))
+                .unwrap_or(false);
+            if !keep_current {
+                let nonce = VIEW_NONCE.fetch_add(1, Ordering::Relaxed);
+                let _ = eval_capture(
+                    |callback| existing.eval_with_callback(mark_script(nonce), callback),
+                    Duration::from_millis(1_500),
+                )
+                .await;
+                existing.navigate(target).map_err(|e| e.to_string())?;
+                wait_webview_ready(&existing, nonce, 30_000).await?;
+            }
+            existing
+        }
+        None => {
+            let window = app
+                .get_window("main")
+                .ok_or_else(|| "主窗口不存在".to_string())?;
+            let nonce = VIEW_NONCE.fetch_add(1, Ordering::Relaxed);
+            let bounds = ViewBounds { x: 0.0, y: 0.0, width: 1280.0, height: 800.0 }.rect();
+            let created = window
+                .add_child(builder(&app, &label, target)?, bounds.position, bounds.size)
+                .map_err(|e| format!("打开浏览器视图失败：{e}"))?;
+            let _ = created.hide();
+            wait_webview_ready(&created, nonce, 30_000).await?;
+            created
+        }
+    };
+    let _ = view.eval("window.__qhWebAsync = null;");
+    view.eval(&script)
+        .map_err(|e| format!("注入网页渠道脚本失败：{e}"))?;
+    let started = Instant::now();
+    loop {
+        let probe = eval_capture(
+            |callback| view.eval_with_callback("window.__qhWebAsync ?? null", callback),
+            Duration::from_millis(1_500),
+        )
+        .await
+        .unwrap_or_default();
+        if let Ok(decoded) = decode_script_result(&probe) {
+            let _ = view.eval("window.__qhWebAsync = null;");
+            return Ok(decoded);
+        }
+        if started.elapsed() >= total {
+            return Err("网页渠道响应超时，请打开项目浏览器标签页检查生成状态".into());
+        }
+        tokio::time::sleep(Duration::from_millis(350)).await;
+    }
 }

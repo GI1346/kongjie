@@ -4,6 +4,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { usePlatform } from '../../../app/providers/PlatformProvider'
@@ -21,10 +22,20 @@ import {
   type BrowserWindowStage,
 } from '../../../domain/canvas/browserWindow'
 import { canGoBack, canGoForward } from '../../../domain/canvas/browserNavigation'
+import { webChannelViewId } from '../../../domain/shared/webChannels'
 import { createClipperCollectionRepository } from '../../../state/shared/clipperCollectionRepository'
 import { captureClipperPage } from '../clipper/clipperCapture'
-import { CANVAS_BROWSER_VIEW_ID } from '../../../platform/browserView'
+import {
+  createProjectBrowserTab,
+  getProjectBrowserState,
+  openProjectBrowser,
+  removeProjectBrowserTab,
+  selectProjectBrowserTab,
+  subscribeProjectBrowser,
+  updateProjectBrowserTab,
+} from '../../../state/ui/projectBrowser'
 import { sendWebPageToAgent } from '../../../features/canvas/agentHandoff'
+import { CanvasBrowserTabBar } from './CanvasBrowserTabBar'
 import { CanvasBrowserAgentButton, CanvasBrowserToolbar } from './CanvasBrowserToolbar'
 import { browserAgentStatus, readBrowserPageForAgent } from './browserAgentHandoff'
 import { CanvasBrowserCovered, CanvasBrowserError, CanvasBrowserStartPage } from './CanvasBrowserStates'
@@ -42,20 +53,20 @@ interface Gesture {
 }
 
 /**
- * 画布浏览器浮层（2026-11-13 重做）：单行工具条（导航 + 地址栏 + 动作）、加载进度条、
- * 起始页（设计站点快捷入口）、错误态。`url` 为空时打开起始页。
+ * 统一多标签页项目浏览器浮层（#1244 合并画布浏览器与网页渠道登录窗口）：
+ * 顶部标签栏（网页渠道 + 自由标签，切标签或关闭浮层仅 hidden 保活）· 单行工具条 · 起始页 / 错误态 / 网页视图。
  */
 export function CanvasBrowserLayer({
   projectId,
-  url,
   onClose,
 }: {
   /** 「交给 Agent」交给哪个项目的对话窗（#1089） */
   projectId: string
-  url: string
   onClose: () => void
 }) {
   const platform = usePlatform()
+  const browserState = useSyncExternalStore(subscribeProjectBrowser, getProjectBrowserState)
+  const activeTab = browserState.tabs.find((t) => t.id === browserState.activeTabId) ?? browserState.tabs[0]!
   const collection = useMemo(
     () => createClipperCollectionRepository(platform.storage),
     [platform.storage],
@@ -68,12 +79,13 @@ export function CanvasBrowserLayer({
   const [zoom, setZoom] = useState(DEFAULT_BROWSER_ZOOM)
   const [maximized, setMaximized] = useState(false)
   const restoreRectRef = useRef<BrowserWindowRect | null>(null)
-  const nav = useCanvasBrowserNav(url)
+  const nav = useCanvasBrowserNav(activeTab.id, activeTab.url)
   const currentUrl = nav.url
   const contentRef = useRef<HTMLDivElement | null>(null)
-  /** 桌面壳：系统 WebView 子视图；浏览器开发版没有这个端口 ⇒ 退回 iframe */
+  /** 桌面壳：按当前激活标签 id 绑定系统 WebView 子视图；浏览器开发版退回 iframe */
   const native = useNativeBrowserView({
     port: platform.browserView,
+    viewId: activeTab.id,
     state: nav.state,
     url: currentUrl,
     zoom,
@@ -84,6 +96,13 @@ export function CanvasBrowserLayer({
   const [busy, setBusy] = useState(false)
   const [handing, setHanding] = useState(false)
   const [status, setStatus] = useState('')
+
+  useEffect(() => {
+    updateProjectBrowserTab(activeTab.id, {
+      ...(currentUrl ? { url: currentUrl } : {}),
+      ...(nav.state.title ? { title: nav.state.title } : {}),
+    })
+  }, [activeTab.id, currentUrl, nav.state.title])
 
   useLayoutEffect(() => {
     const root = rootRef.current
@@ -253,7 +272,7 @@ export function CanvasBrowserLayer({
       const result = await readBrowserPageForAgent({
         url: currentUrl,
         title: nav.state.title,
-        viewId: CANVAS_BROWSER_VIEW_ID,
+        viewId: activeTab.id,
         view: native.native ? platform.browserView ?? null : null,
       })
       const sent = sendWebPageToAgent(projectId, result.page)
@@ -261,6 +280,12 @@ export function CanvasBrowserLayer({
     } finally {
       setHanding(false)
     }
+  }
+
+  const closeTab = (tabId: string) => {
+    native.forget(tabId)
+    if (platform.browserView) void platform.browserView.close(tabId).catch(() => undefined)
+    removeProjectBrowserTab(tabId)
   }
 
   return (
@@ -280,8 +305,16 @@ export function CanvasBrowserLayer({
           }}
           data-canvas-browser
           data-state={nav.state.phase}
-          aria-label="画布浏览器"
+          aria-label="项目浏览器"
         >
+          <CanvasBrowserTabBar
+            tabs={browserState.tabs}
+            activeTabId={activeTab.id}
+            onSelect={selectProjectBrowserTab}
+            onCloseTab={closeTab}
+            onNewTab={() => { createProjectBrowserTab() }}
+            onDragStart={(event) => beginGesture(event, 'move')}
+          />
           <CanvasBrowserToolbar
             url={currentUrl}
             loading={nav.state.phase === 'loading'}
@@ -291,64 +324,39 @@ export function CanvasBrowserLayer({
             zoom={zoom}
             maximized={maximized}
             onNavigate={go}
-            onBack={() => {
-              native.markAction('back')
-              nav.dispatch({ type: 'back' })
-            }}
-            onForward={() => {
-              native.markAction('forward')
-              nav.dispatch({ type: 'forward' })
-            }}
+            onBack={() => { native.markAction('back'); nav.dispatch({ type: 'back' }) }}
+            onForward={() => { native.markAction('forward'); nav.dispatch({ type: 'forward' }) }}
             onReloadOrStop={() => {
-              if (nav.state.phase === 'loading') {
-                native.stop()
-                nav.dispatch({ type: 'stop' })
-                return
-              }
-              native.markAction('reload')
-              nav.dispatch({ type: 'reload' })
+              if (nav.state.phase === 'loading') { native.stop(); nav.dispatch({ type: 'stop' }); return }
+              native.markAction('reload'); nav.dispatch({ type: 'reload' })
             }}
             onSave={() => void savePage()}
             onZoomOut={() => setZoom((z) => clampBrowserZoom(z - BROWSER_ZOOM_STEP))}
             onZoomIn={() => setZoom((z) => clampBrowserZoom(z + BROWSER_ZOOM_STEP))}
             onZoomReset={() => setZoom(DEFAULT_BROWSER_ZOOM)}
             onToggleMaximize={toggleMaximize}
-            agentAction={
-              <CanvasBrowserAgentButton
-                disabled={!currentUrl || nav.state.phase === 'blank'}
-                busy={handing}
-                onClick={() => void handToAgent()}
-              />
-            }
+            agentAction={<CanvasBrowserAgentButton disabled={!currentUrl || nav.state.phase === 'blank'} busy={handing} onClick={() => void handToAgent()} />}
             onOpenExternal={openExternal}
-            onResetWindow={() => {
-              setMaximized(false)
-              setRect(fitBrowserWindow(stage))
-            }}
+            onResetWindow={() => { setMaximized(false); setRect(fitBrowserWindow(stage)) }}
             onClose={onClose}
             onAddressError={setStatus}
             onDragStart={(event) => beginGesture(event, 'move')}
             onDragKey={moveWithKeyboard}
           />
-          <div
-            ref={contentRef}
-            className={styles.viewport}
-            data-canvas-browser-content
-            data-backend={native.native ? 'native' : 'iframe'}
-          >
+          <div ref={contentRef} className={styles.viewport} data-canvas-browser-content data-backend={native.native ? 'native' : 'iframe'}>
             {nav.state.phase === 'blank' ? (
-              <CanvasBrowserStartPage onOpen={go} zoom={zoom} />
+              <CanvasBrowserStartPage
+                onOpen={go}
+                onOpenChannel={(site) => openProjectBrowser({ tabId: webChannelViewId(site.id), url: site.url, title: site.name, webChannelId: site.id })}
+                zoom={zoom}
+              />
             ) : nav.state.phase === 'error' ? (
               <CanvasBrowserError
                 message={nav.state.error}
-                onRetry={() => {
-                  native.markAction('reload')
-                  nav.dispatch({ type: 'reload' })
-                }}
+                onRetry={() => { native.markAction('reload'); nav.dispatch({ type: 'reload' }) }}
                 onOpenExternal={openExternal}
               />
             ) : native.native ? (
-              // 原生视图叠在这块区域上方；这里只在它让位（被浮层盖住）时露出说明
               native.covered ? <CanvasBrowserCovered title={nav.state.title} /> : null
             ) : (
               <iframe
@@ -376,13 +384,7 @@ export function CanvasBrowserLayer({
         </section>
       ) : null}
       {status && rect ? (
-        // 提示放在窗口外（上方，放不下就下方）：原生视图会盖住窗口内容区里的任何 DOM
-        <p
-          className={styles.status}
-          role="status"
-          aria-live="polite"
-          style={statusPosition(rect, stage)}
-        >
+        <p className={styles.status} role="status" aria-live="polite" style={statusPosition(rect, stage)}>
           {status}
         </p>
       ) : null}
@@ -390,18 +392,11 @@ export function CanvasBrowserLayer({
   )
 }
 
-const STATUS_GAP = 8
-const STATUS_HEIGHT = 32
-
 function statusPosition(rect: BrowserWindowRect, stage: BrowserWindowStage) {
   const left = rect.x + rect.width / 2
-  if (rect.y >= STATUS_HEIGHT + STATUS_GAP * 2) {
-    return { left, top: rect.y - STATUS_HEIGHT - STATUS_GAP }
-  }
-  const below = rect.y + rect.height + STATUS_GAP
-  return below + STATUS_HEIGHT <= stage.height
-    ? { left, top: below }
-    : { left, top: rect.y + 52 }
+  if (rect.y >= 48) return { left, top: rect.y - 40 }
+  const below = rect.y + rect.height + 8
+  return below + 32 <= stage.height ? { left, top: below } : { left, top: rect.y + 52 }
 }
 
 function keyboardDelta(key: string, step: number) {

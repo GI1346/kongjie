@@ -253,7 +253,7 @@ pub async fn agent_browser_close(app: AppHandle, id: String) -> Result<(), Strin
 }
 
 /// 判断常驻网页窗口当前 URL 是否仍属于同一站点创作域（避免误刷新打断用户在项目里的当前页面）。
-fn same_web_site(cur: &tauri::Url, target: &tauri::Url) -> bool {
+pub(crate) fn same_web_site(cur: &tauri::Url, target: &tauri::Url) -> bool {
     if cur.scheme() != target.scheme() {
         return false;
     }

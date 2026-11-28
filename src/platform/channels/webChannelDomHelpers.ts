@@ -29,7 +29,17 @@ export const WEB_CHANNEL_DOM_HELPERS = `
     reader.readAsDataURL(blob);
   });
 
-  const toDataUrl = async (url) => {
+  const fetchAsDataUrl = async (url, credentials) => {
+    try {
+      const resp = credentials ? await fetch(url, { credentials }) : await fetch(url);
+      if (!resp.ok) return null;
+      const blob = await resp.blob();
+      const dataUrl = await blobToDataUrl(blob);
+      return dataUrl ? { dataUrl, mime: blob.type || '' } : null;
+    } catch { return null; }
+  };
+
+  const toDataUrl = async (url, imgEl) => {
     try {
       if (!url) return null;
       if (url.startsWith('data:')) return { dataUrl: url, mime: '' };
@@ -38,11 +48,24 @@ export const WEB_CHANNEL_DOM_HELPERS = `
         const dataUrl = await blobToDataUrl(cached);
         return dataUrl ? { dataUrl, mime: cached.type || '' } : null;
       }
-      const resp = await fetch(url, { credentials: 'include' });
-      if (!resp.ok) return null;
-      const blob = await resp.blob();
-      const dataUrl = await blobToDataUrl(blob);
-      return dataUrl ? { dataUrl, mime: blob.type || '' } : null;
+      const withCreds = await fetchAsDataUrl(url, 'include');
+      if (withCreds) return withCreds;
+      const noCreds = await fetchAsDataUrl(url, '');
+      if (noCreds) return noCreds;
+      if (imgEl && imgEl.naturalWidth > 0 && imgEl.naturalHeight > 0) {
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = imgEl.naturalWidth;
+          canvas.height = imgEl.naturalHeight;
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            ctx.drawImage(imgEl, 0, 0);
+            const dataUrl = canvas.toDataURL('image/png');
+            if (dataUrl && dataUrl.startsWith('data:image/')) return { dataUrl, mime: 'image/png' };
+          }
+        } catch { /* tainted canvas fallback ignored; caller falls back to url + Rust fetch */ }
+      }
+      return null;
     } catch { return null; }
   };
 

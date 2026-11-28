@@ -1,20 +1,47 @@
 import { ExternalLink, Icon, RotateCw, TriangleAlert } from '../../../ui/icon'
+import { defaultWebChannels, webChannelVendor, type WebChannelSite } from '../../../domain/shared/webChannels'
+import { ModelIcon } from '../../../features/shared/modelIcon/ModelIcon'
 import { BROWSER_QUICK_SITES } from './browserQuickSites'
 import styles from './CanvasBrowserStates.module.css'
 
-/** 起始页：没有打开任何网页时显示设计站点快捷入口 */
+/** 起始页：统一展示网页渠道登录入口与设计参考站快捷入口 */
 export function CanvasBrowserStartPage({
   onOpen,
+  onOpenChannel,
   zoom = 1,
 }: {
   onOpen: (url: string) => void
+  onOpenChannel?: (site: WebChannelSite) => void
   zoom?: number
 }) {
+  const readyChannels = defaultWebChannels().filter((site) => site.ready)
   return (
     <div className={styles.start} data-canvas-browser-start>
       <div className={styles.startInner} style={zoom !== 1 ? { zoom } : undefined}>
-        <h2 className={styles.title}>找参考</h2>
-        <p className={styles.hint}>在地址栏输入网址，或从常用设计站点开始。</p>
+        <h2 className={styles.title}>项目浏览器</h2>
+        <p className={styles.hint}>登录网页渠道或逛设计参考站，标签页后台自动保活。</p>
+        <div className={styles.sectionHeading}>网页渠道</div>
+        <ul className={styles.channelGrid}>
+          {readyChannels.map((site) => (
+            <li key={site.id}>
+              <button
+                type="button"
+                className={styles.quick}
+                data-canvas-browser-channel={site.id}
+                onClick={() => (onOpenChannel ? onOpenChannel(site) : onOpen(site.url))}
+              >
+                <span className={styles.mark} aria-hidden="true">
+                  <ModelIcon vendor={webChannelVendor(site.id)} size={28} />
+                </span>
+                <span className={styles.quickText}>
+                  <span className={styles.quickLabel}>{site.name}</span>
+                  <span className={styles.quickDomain}>{new URL(site.url).hostname}</span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <div className={styles.sectionHeading}>设计参考站</div>
         <ul className={styles.quickGrid}>
           {BROWSER_QUICK_SITES.map((site) => (
             <li key={site.domain}>

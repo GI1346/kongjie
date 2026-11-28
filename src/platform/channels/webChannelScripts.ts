@@ -49,22 +49,22 @@ export function webChannelProbeScript(siteId: WebChannelId): string {
       }
       const signInBtn = [...document.querySelectorAll('a, button')].find((el) => /^(sign in|登录)$/i.test((el.textContent || '').trim()));
       if (signInBtn && !hasEditor) {
-        return JSON.stringify({ loggedIn: false, reason: 'Google Flow 尚未登录，请点「打开登录窗口」登录后重试。' });
+        return JSON.stringify({ loggedIn: false, reason: 'Google Flow 尚未登录，请点「在项目浏览器中打开」登录后重试。' });
       }
       const discoveredModels = discover(['Nano Banana Pro', 'Nano Banana 2 Lite', 'Nano Banana 2.1', 'Omni 1.2 Flash', 'Omni 1.1 Flash', 'Veo 3.1']);
       const loggedIn = !hasPw && (hasEditor || text.length > 80);
       return JSON.stringify({
         loggedIn,
         discoveredModels,
-        ...(loggedIn && !hasEditor ? { reason: '已登录 Google Flow，请在打开窗口进入或新建一个项目以便生图。' } : {}),
+        ...(loggedIn && !hasEditor ? { reason: '已登录 Google Flow，请在打开的标签页进入或新建一个项目以便生图。' } : {}),
       });
     }
     if (hasPw || path.includes('/login')) {
-      return JSON.stringify({ loggedIn: false, reason: '豆包尚未登录，请先在登录窗口完成登录。' });
+      return JSON.stringify({ loggedIn: false, reason: '豆包尚未登录，请先在项目浏览器中完成登录。' });
     }
     const loginBtn = [...document.querySelectorAll('button')].find((el) => /^(登录|立即登录|注册\\/登录)$/.test((el.textContent || '').trim()));
     if (loginBtn && !hasEditor) {
-      return JSON.stringify({ loggedIn: false, reason: '豆包尚未登录，请先点击「打开登录窗口」完成登录。' });
+      return JSON.stringify({ loggedIn: false, reason: '豆包尚未登录，请先点击「在项目浏览器中打开」完成登录。' });
     }
     const discoveredModels = discover(['Seedream 5.5', 'Seedream 5.0 Pro', 'Seedream 5.0 Flash', 'Seedream 4.5', 'Seedream 4.0', 'Seedance 2.0']);
     return JSON.stringify({ loggedIn: hasEditor || text.length > 100, discoveredModels });
@@ -141,10 +141,11 @@ export function buildWebChannelRunScript(payload: WebChannelRunPayload): string 
       const deadline = Date.now() + Math.max(20000, Number(cfg.timeoutMs) || 120000);
       let lastChat = '';
       let stableTicks = 0;
+      let firstImgAt = 0;
       while (Date.now() < deadline) {
         await sleep(750);
         if (document.querySelector('input[type="password"], iframe[src*="captcha"], iframe[src*="turnstile"]')) {
-          finish({ status: 'needs-verify', message: '网页请求期间弹出登录或人机验证，请在窗口中完成' });
+          finish({ status: 'needs-verify', message: '网页请求期间弹出登录或人机验证，请在项目浏览器中完成' });
           return;
         }
         if (cfg.kind === 'video') {
@@ -166,20 +167,31 @@ export function buildWebChannelRunScript(payload: WebChannelRunPayload): string 
           }
         } else if (cfg.kind === 'image') {
           const imgs = [...document.querySelectorAll('img')].filter((img) => {
+            if (img.closest('nav, header, aside')) return false;
             const u = img.currentSrc || img.src || '';
             if (!u || seenImgs.has(u) || /avatar|favicon/i.test(u)) return false;
             return u.startsWith('blob:') || u.startsWith('data:image/') || (img.naturalWidth >= 256 && img.naturalHeight >= 256);
           });
-          if (imgs.length >= wantCount || (imgs.length > 0 && Date.now() > deadline - 12000)) {
+          if (imgs.length > 0 && !firstImgAt) firstImgAt = Date.now();
+          const settledMulti = imgs.length > 0 && firstImgAt > 0 && (Date.now() - firstImgAt >= 6000 || Date.now() > deadline - 12000);
+          if (imgs.length >= wantCount || settledMulti) {
+            if (imgs.length >= wantCount) await sleep(400);
+            const finalImgs = [...document.querySelectorAll('img')].filter((img) => {
+              if (img.closest('nav, header, aside')) return false;
+              const u = img.currentSrc || img.src || '';
+              if (!u || seenImgs.has(u) || /avatar|favicon/i.test(u)) return false;
+              return u.startsWith('blob:') || u.startsWith('data:image/') || (img.naturalWidth >= 256 && img.naturalHeight >= 256);
+            });
+            const picked = (finalImgs.length >= imgs.length ? finalImgs : imgs).slice(-wantCount);
             const assets = [];
             const needsFlowUpscale = cfg.siteId === 'flow' && (cfg.resolution === '2K' || cfg.resolution === '4K');
-            for (const img of imgs.slice(-wantCount)) {
+            for (const img of picked) {
               if (needsFlowUpscale) {
                 const dl = await triggerFlowDownload(img, cfg.resolution, 'image/png');
                 assets.push(dl);
               } else {
                 const u = img.currentSrc || img.src;
-                const media = await toDataUrl(u);
+                const media = await toDataUrl(u, img);
                 assets.push({ url: u, dataUrl: media?.dataUrl || '', mime: media?.mime || 'image/png', width: img.naturalWidth || undefined, height: img.naturalHeight || undefined });
               }
             }

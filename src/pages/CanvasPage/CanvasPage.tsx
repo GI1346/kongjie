@@ -1,7 +1,13 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useParams, useLocation, useNavigate } from 'react-router-dom'
 import { usePlatform } from '../../app/providers/PlatformProvider'
 import { openGlobalSettings } from '../../state/ui/globalSettings'
+import {
+  closeProjectBrowser,
+  getProjectBrowserState,
+  openProjectBrowser,
+  subscribeProjectBrowser,
+} from '../../state/ui/projectBrowser'
 import { subscribeExternalWrites } from '../../app/session'
 import { useProjectWriteSafety } from '../../app/useProjectWriteSafety'
 import { lightboxSourceRectForNode } from '../../features/canvas/lightboxSourceRect'
@@ -143,12 +149,7 @@ function CanvasProject({ projectId }: { projectId: string }) {
   const myAssetsDockRef = useRef<MyAssetsDockStore | null>(null)
   myAssetsDockRef.current ??= createMyAssetsDockStore()
   const myAssetsDock = myAssetsDockRef.current
-  const [canvasBrowserOpen, setCanvasBrowserOpen] = useState(false)
-  const [canvasBrowserUrl, setCanvasBrowserUrl] = useState('')
-  const openCanvasBrowser = useCallback((targetUrl = '') => {
-    setCanvasBrowserUrl(targetUrl)
-    setCanvasBrowserOpen(true)
-  }, [])
+  const browserState = useSyncExternalStore(subscribeProjectBrowser, getProjectBrowserState)
   /**
    * 水合完成的计数（只用来**触发重跑**，值本身没意义）。
    *
@@ -494,7 +495,7 @@ function CanvasProject({ projectId }: { projectId: string }) {
             projectId={projectId}
             store={store}
             onOpenKitEditor={openContextKitsDialog}
-            onOpenBrowser={openCanvasBrowser}
+            onOpenBrowser={(targetUrl) => openProjectBrowser({ tabId: 'pinterest', url: targetUrl, title: 'Pinterest' })}
           />
           <div className={styles.canvasStage} data-canvas-stage>
           {/*
@@ -535,9 +536,10 @@ function CanvasProject({ projectId }: { projectId: string }) {
               type="button"
               className={styles.topBtn}
               data-canvas-browser-open
-              aria-label="打开画布浏览器"
-              title="打开画布浏览器"
-              onClick={() => openCanvasBrowser('')}
+              aria-pressed={browserState.open}
+              aria-label="打开项目浏览器"
+              title="打开项目浏览器"
+              onClick={() => (browserState.open ? closeProjectBrowser() : openProjectBrowser())}
             >
               浏览器
             </button>
@@ -581,15 +583,11 @@ function CanvasProject({ projectId }: { projectId: string }) {
             onCreateNode={addNodeAtCenter}
             onImportAsset={() => void importAssetAtCenter()}
           />
-          {canvasBrowserOpen ? (
+          {browserState.open ? (
             <Suspense fallback={null}>
               <CanvasBrowserLayer
                 projectId={projectId}
-                url={canvasBrowserUrl}
-                onClose={() => {
-                  setCanvasBrowserOpen(false)
-                  setCanvasBrowserUrl('')
-                }}
+                onClose={closeProjectBrowser}
               />
             </Suspense>
           ) : null}

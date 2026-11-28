@@ -44,6 +44,7 @@ export function createTauriBrowserView(): BrowserViewPort {
       bounds: bounds(options.bounds),
       visible: options.visible ?? true,
       zoom: options.zoom ?? null,
+      preserveIfExists: options.preserveIfExists ?? false,
     }),
     navigate: (id, url) => call('browser_view_navigate', id, { url }),
     back: (id) => call('browser_view_back', id),
@@ -58,6 +59,10 @@ export function createTauriBrowserView(): BrowserViewPort {
     extract: (id, script) => {
       if (!isBrowserViewId(id)) return Promise.reject(new Error(`无效的浏览器视图 id：${id}`))
       return invoke<string>('browser_view_extract', { id, script })
+    },
+    runAsync: (id, url, script, timeoutMs) => {
+      if (!isBrowserViewId(id)) return Promise.reject(new Error(`无效的浏览器视图 id：${id}`))
+      return invoke<string>('browser_view_run_async', { id, url, script, timeoutMs: timeoutMs ?? null })
     },
     subscribe(id, listener) {
       let disposed = false

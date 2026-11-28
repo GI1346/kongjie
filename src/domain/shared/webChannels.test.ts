@@ -3,12 +3,14 @@ import {
   defaultWebChannels,
   defaultWebModelParams,
   findWebChannelModel,
+  formatDoubaoImagePrompt,
   mergeWebChannels,
   parseWebModelId,
   siteIdOfWebProtocol,
   webCapabilityLabel,
   webChannelProtocol,
   webChannelVendor,
+  webChannelViewId,
   webModelId,
 } from './webChannels'
 
@@ -28,6 +30,14 @@ describe('webChannels', () => {
     expect(webChannelVendor('flow')).toBe('google')
     expect(webChannelVendor('doubao')).toBe('doubao')
     expect(webChannelVendor('chatgpt')).toBe('openai')
+    expect(webChannelViewId('flow')).toBe('web-flow')
+    expect(webChannelViewId('doubao')).toBe('web-doubao')
+  })
+
+  it('formatDoubaoImagePrompt 为豆包生图提示词自动拼接数量，并避免重复拼接', () => {
+    expect(formatDoubaoImagePrompt('  雪山小猫  ', 3)).toBe('雪山小猫，生成3张图片')
+    expect(formatDoubaoImagePrompt('雪山小猫，帮我画 2 张', 3)).toBe('雪山小猫，帮我画 2 张')
+    expect(formatDoubaoImagePrompt('   ', 2)).toBe('')
   })
 
   it('Google Flow 与豆包模型/参数准确：纯模型名（无豆包前缀），豆包对齐 5 款 Seedream 与 8 档比例', () => {
@@ -65,7 +75,8 @@ describe('webChannels', () => {
       'Seedream 4.0',
     ])
     expect(doubaoImages[0]!.ratios).toEqual(['自动', '9:16', '2:3', '3:4', '1:1', '4:3', '3:2', '16:9'])
-    expect(defaultWebModelParams(doubaoImages[0]!)).toEqual({ ratio: '自动' })
+    expect(doubaoImages[0]!.counts).toEqual([1, 2, 3, 4])
+    expect(defaultWebModelParams(doubaoImages[0]!)).toEqual({ ratio: '自动', count: 1 })
     expect(doubao.models.filter((m) => m.category === 'video').map((m) => m.name)).toEqual(['Seedance 2.0'])
     expect(doubao.models.filter((m) => m.category === 'chat').map((m) => m.name)).toEqual(['快速对话', '深度思考'])
     expect(webCapabilityLabel('video')).toBe('视频')

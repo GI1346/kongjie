@@ -36,15 +36,16 @@ describe('WebParameterControls / buildWebImageSections', () => {
     }
   })
 
-  it('豆包 Seedream 5.5 仅展示真实 8 档比例（无虚设 1K/张数后缀）', () => {
+  it('豆包 Seedream 5.5 展示真实 8 档比例与 1–4 张数量参数（无虚设分辨率后缀）', () => {
     const sd55 = findWebChannelModel(doubao, 'seedream-5.5')!
     const { label, sections } = buildWebImageSections(
       sd55,
-      { ratio: '9:16' },
+      { ratio: '9:16', count: 3 },
       { onSelectRatio: noop, onSelectResolution: noop, onSelectQuality: noop, onSelectCount: noop },
     )
-    expect(label).toBe('9:16')
-    expect(sections.map((s) => s.name)).toEqual(['ratio'])
+    expect(label).toBe('9:16 · 3 张')
+    expect(sections.map((s) => s.name)).toEqual(['ratio', 'count'])
     expect(sections[0]!.options.map((o) => o.value)).toEqual(['自动', '9:16', '2:3', '3:4', '1:1', '4:3', '3:2', '16:9'])
+    expect(sections[1]!.options.map((o) => o.value)).toEqual(['1', '2', '3', '4'])
   })
 })

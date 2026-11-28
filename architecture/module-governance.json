@@ -163,7 +163,7 @@
       "test": [
         "src/domain/shared/context.test.ts"
       ],
-      "budget": 70
+      "budget": 100
     },
     {
       "module": "src/pages/AssetsPage/ContextKitsDialog.tsx",
@@ -610,7 +610,7 @@
       "test": [
         "src/features/canvas/knifeMode.test.ts"
       ],
-      "budget": 70
+      "budget": 100
     },
     {
       "module": "src/workbenches/canvas/flow/edgeCutGeometry.ts",
@@ -1923,7 +1923,7 @@
         "src/app/uiSevenPoints.test.ts",
         "src/pages/CanvasPage/browser/browserAgentHandoff.test.ts"
       ],
-      "budget": 435
+      "budget": 445
     },
     {
       "module": "src/pages/CanvasPage/browser/CanvasBrowserLayer.module.css",
@@ -4793,7 +4793,7 @@
       "test": [
         "src/workbenches/canvas/lightbox/lightboxPublicApi.test.ts"
       ],
-      "budget": 70
+      "budget": 100
     },
     {
       "module": "src/workbenches/canvas/lightbox/lightboxGallery.ts",
@@ -8095,7 +8095,7 @@
       "test": [
         "src/features/settings/cliWindowFollowUp.test.ts"
       ],
-      "budget": 70
+      "budget": 100
     },
     {
       "module": "src/features/settings/cliWindowRequest.ts",
@@ -8508,7 +8508,7 @@
       "test": [
         "src/features/canvas/lightboxSourceRect.test.ts"
       ],
-      "budget": 70
+      "budget": 100
     },
     {
       "module": "src/features/canvas/lightboxOpen.ts",
@@ -10919,7 +10919,7 @@
       "test": [
         "src/workbenches/canvas/panels/AgentPanel/useAgentResearchSelectionSend.test.ts"
       ],
-      "budget": 70
+      "budget": 100
     },
     {
       "module": "src/workbenches/canvas/panels/AgentPanel/ResearchSourcePreviewList.tsx",
@@ -11523,7 +11523,7 @@
       "test": [
         "src/domain/canvas/browserNavigation.test.ts"
       ],
-      "budget": 70
+      "budget": 100
     },
     {
       "module": "src/pages/CanvasPage/browser/browserQuickSites.ts",
@@ -11619,7 +11619,7 @@
         "src/domain/canvas/browserAddress.test.ts",
         "src/app/uiSevenPoints.test.ts"
       ],
-      "budget": 100
+      "budget": 115
     },
     {
       "module": "src/pages/CanvasPage/browser/CanvasBrowserStates.module.css",
@@ -11642,7 +11642,7 @@
       "test": [
         "src/app/uiSevenPoints.test.ts"
       ],
-      "budget": 175
+      "budget": 190
     },
     {
       "module": "src/platform/browserView.ts",
@@ -13981,7 +13981,7 @@
       "test": [
         "src/workbenches/canvas/flow/nodeViewportCulling.test.ts"
       ],
-      "budget": 70
+      "budget": 100
     },
     {
       "module": "src/workbenches/canvas/flow/flowNodePositionBatcher.ts",
@@ -14403,7 +14403,7 @@
       "test": [
         "src/workbenches/canvas/agent/tools.test.ts"
       ],
-      "budget": 70
+      "budget": 100
     },
     {
       "module": "src/workbenches/canvas/panels/AgentPanel/agentResearchConversation.ts",
@@ -14658,6 +14658,8 @@
         "webChannelProtocol",
         "siteIdOfWebProtocol",
         "webCapabilityLabel",
+        "webChannelViewId",
+        "formatDoubaoImagePrompt",
         "findWebChannelModel",
         "defaultWebModelParams",
         "defaultWebChannels",
@@ -14666,7 +14668,7 @@
       "test": [
         "src/domain/shared/webChannels.test.ts"
       ],
-      "budget": 350
+      "budget": 365
     },
     {
       "module": "src/state/project/webChannelStore.ts",
@@ -14734,7 +14736,7 @@
       "test": [
         "src/platform/channels/webChannelAdapter.test.ts"
       ],
-      "budget": 280
+      "budget": 295
     },
     {
       "module": "src/platform/channels/webChannelAdapter.ts",
@@ -14743,7 +14745,7 @@
       "owns": [
         "单站点串行执行队列",
         "needs-auth / needs-verify 窗口亮出与提示",
-        "网页返回 dataUrl 到 GeneratedAsset / TextResult 转换"
+        "网页返回 dataUrl 与跨源 URL 到 GeneratedAsset / TextResult 转换"
       ],
       "doesNotOwn": [
         "底层 WebView 窗口创建与轮询",
@@ -14756,7 +14758,7 @@
       "test": [
         "src/platform/channels/webChannelAdapter.test.ts"
       ],
-      "budget": 250
+      "budget": 310
     },
     {
       "module": "src/features/settings/WebChannelsPanel.tsx",
@@ -14861,6 +14863,81 @@
         "src/workbenches/canvas/panels/creation/WebParameterControls.test.ts"
       ],
       "budget": 260
+    },
+    {
+      "module": "src/state/ui/projectBrowser.ts",
+      "owner": "project-browser-state",
+      "responsibility": "统一多标签页项目浏览器的纯 UI 状态存储：管理标签页列表、激活标签与跨浮层唤醒事件。",
+      "owns": [
+        "项目浏览器多标签页打开、关闭、切换与后台保活登记",
+        "全局设置打开网页渠道时自动联动收起设置遮罩",
+        "qinghua:open-project-browser 事件桥接"
+      ],
+      "doesNotOwn": [
+        "Tauri 原生 WebView 矩形绑定与命令下发",
+        "网页渠道具体生成执行"
+      ],
+      "publicApi": [
+        "ProjectBrowserTab",
+        "ProjectBrowserState",
+        "OpenProjectBrowserTarget",
+        "ProjectBrowserOpenEventDetail",
+        "PROJECT_BROWSER_OPEN_EVENT",
+        "getProjectBrowserState",
+        "subscribeProjectBrowser",
+        "openProjectBrowser",
+        "ensureProjectBrowserTab",
+        "closeProjectBrowser",
+        "selectProjectBrowserTab",
+        "createProjectBrowserTab",
+        "removeProjectBrowserTab",
+        "updateProjectBrowserTab",
+        "resetProjectBrowserForTest",
+        "handleProjectBrowserOpenEvent",
+        "bindProjectBrowserWindowEvents"
+      ],
+      "test": [
+        "src/state/ui/projectBrowser.test.ts"
+      ],
+      "budget": 250
+    },
+    {
+      "module": "src/pages/CanvasPage/browser/CanvasBrowserTabBar.tsx",
+      "owner": "canvas-browser-tab-bar",
+      "responsibility": "统一项目浏览器顶部单行标签栏组件，渲染网页渠道/自由标签切换与新建、关闭按钮。",
+      "owns": [
+        "项目浏览器标签页渲染与新建/关闭交互"
+      ],
+      "doesNotOwn": [
+        "多标签页状态持久化",
+        "原生 WebView 生命周期管理"
+      ],
+      "publicApi": [
+        "CanvasBrowserTabBarProps",
+        "CanvasBrowserTabBar"
+      ],
+      "test": [
+        "src/state/ui/projectBrowser.test.ts"
+      ],
+      "budget": 110
+    },
+    {
+      "module": "src/pages/CanvasPage/browser/CanvasBrowserTabBar.module.css",
+      "owner": "canvas-browser-tab-bar-style",
+      "responsibility": "定义项目浏览器顶部多标签页切换条样式。",
+      "owns": [
+        "CSS_MODULE:CanvasBrowserTabBar 标签栏局部样式域"
+      ],
+      "doesNotOwn": [
+        "全局主题颜色令牌"
+      ],
+      "publicApi": [
+        "CSS_MODULE:CanvasBrowserTabBar 标签栏局部样式域"
+      ],
+      "test": [
+        "src/state/ui/projectBrowser.test.ts"
+      ],
+      "budget": 160
     }
   ]
 }
