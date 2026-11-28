@@ -401,55 +401,64 @@ function NodeActions({
             label="宫格切分"
             onClick={() => setSplitMenu((v) => (v === 'none' ? 'presets' : 'none'))}
           />
-          {splitMenu === 'presets' && (
-            <div className={styles.splitMenu} data-split-menu>
-              {GRID_PRESETS.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  className={styles.splitItem}
-                  data-split-preset={p.id}
-                  onClick={() => runSplit(p.rows, p.cols)}
-                >
-                  {p.label}
-                </button>
-              ))}
-              <button
-                type="button"
-                className={styles.splitItem}
-                data-split-custom
-                onClick={() => setSplitMenu('custom')}
-              >
-                自定义 ›
-              </button>
-            </div>
-          )}
-          {splitMenu === 'custom' && (
-            <div className={styles.splitMenu} data-split-custom-menu>
-              <div className={styles.splitHint}>点一格 = 用它的行列</div>
-              <div className={styles.splitGrid}>
-                {Array.from({ length: GRID_CUSTOM_MAX * GRID_CUSTOM_MAX }, (_, i) => {
-                  const r = Math.floor(i / GRID_CUSTOM_MAX) + 1
-                  const c = (i % GRID_CUSTOM_MAX) + 1
-                  const on = r <= customR && c <= customC
-                  return (
+          {splitMenu !== 'none' && (
+            <div
+              className={styles.splitMenu}
+              data-split-menu={splitMenu === 'presets' ? '' : undefined}
+              data-split-custom-menu={splitMenu === 'custom' ? '' : undefined}
+            >
+              <div key={splitMenu} className={styles.splitMenuBody}>
+                {splitMenu === 'presets' ? (
+                  <>
+                    {GRID_PRESETS.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        className={styles.splitItem}
+                        data-split-preset={p.id}
+                        onClick={() => runSplit(p.rows, p.cols)}
+                      >
+                        {p.label}
+                      </button>
+                    ))}
                     <button
-                      key={`${r}-${c}`}
                       type="button"
-                      className={on ? `${styles.splitCell} ${styles.splitCellOn}` : styles.splitCell}
-                      data-split-cell={`${r}x${c}`}
-                      aria-label={`${r} 行 ${c} 列`}
-                      onMouseEnter={() => {
-                        setCustomR(r)
-                        setCustomC(c)
-                      }}
-                      onClick={() => runSplit(r, c)}
-                    />
-                  )
-                })}
-              </div>
-              <div className={styles.splitHint} data-split-custom-value>
-                {customR} × {customC}
+                      className={styles.splitItem}
+                      data-split-custom
+                      onClick={() => setSplitMenu('custom')}
+                    >
+                      自定义 ›
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <div className={styles.splitHint}>点一格 = 用它的行列</div>
+                    <div className={styles.splitGrid}>
+                      {Array.from({ length: GRID_CUSTOM_MAX * GRID_CUSTOM_MAX }, (_, i) => {
+                        const r = Math.floor(i / GRID_CUSTOM_MAX) + 1
+                        const c = (i % GRID_CUSTOM_MAX) + 1
+                        const on = r <= customR && c <= customC
+                        return (
+                          <button
+                            key={`${r}-${c}`}
+                            type="button"
+                            className={on ? `${styles.splitCell} ${styles.splitCellOn}` : styles.splitCell}
+                            data-split-cell={`${r}x${c}`}
+                            aria-label={`${r} 行 ${c} 列`}
+                            onMouseEnter={() => {
+                              setCustomR(r)
+                              setCustomC(c)
+                            }}
+                            onClick={() => runSplit(r, c)}
+                          />
+                        )
+                      })}
+                    </div>
+                    <div className={styles.splitHint} data-split-custom-value>
+                      {customR} × {customC}
+                    </div>
+                  </>
+                )}
               </div>
             </div>
           )}

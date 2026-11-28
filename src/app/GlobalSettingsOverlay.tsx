@@ -378,38 +378,40 @@ export function GlobalSettingsOverlay() {
             </header>
             <div className={styles.sectionBody} data-settings-section-body>
               <Suspense fallback={null}>
-                {activeSection === 'channels' && <SettingsPage key="channels" embedded />}
-                {activeSection === 'cli' && <CliPanel key="cli" />}
-                {activeSection === 'hosting' && <HostingPage key="hosting" />}
-                {activeSection === 'canvasMcp' && <CanvasMcpPanel key="canvasMcp" />}
-                {activeSection === 'storage' && <StoragePanel key="storage" />}
-                {activeSection === 'allLogs' && <AllLogsPanel key="allLogs" />}
-                {activeSection === 'appearance' && <ThemePanel key="appearance" />}
-                {activeSection === 'typography' && <FontManagerPanel key="typography" />}
-                {activeSection === 'canvasLook' && <CanvasLookPanel key="canvasLook" />}
-                {/* 「备份与恢复」（对账 #378）：全量备份导出 / 导入。
-                    与「存储」分栏：一个回答"在哪"，一个回答"出事怎么办"。 */}
-                {activeSection === 'backup' && <BackupPanel key="backup" />}
-                {activeSection === 'snapshots' && <SnapshotsPanel key="snapshots" />}
-                {/* 「扩展包」（对账 #386 阶段一）：只装数据（技能 + 电商平台规则），不执行代码 */}
-                {activeSection === 'packs' && <PackPanel key="packs" />}
-                {/* 「默认参数」（对账 #386 的 E4）：默认模型 / 比例 / 画质 / 张数 + 记住上次参数 */}
-                {activeSection === 'defaults' && <DefaultParamsPanel key="defaults" />}
-                {activeSection === 'agent' && (
-                  <AgentSettingsPanel
-                    key="agent"
-                    tab={agentTab}
-                    onTabChange={(tab) => openGlobalSettings('agent', tab)}
-                  />
-                )}
-                {activeSection === 'agentMemory' && <AgentMemoryPanel key="agentMemory" />}
-                {/* 「通知」（对账 #386 的 E5）：完成 / 失败 / 批量进度三档 + 系统通知能力说明 */}
-                {activeSection === 'notify' && <NotifyPanel key="notify" />}
-                {/* 「帮助」（对账 #388 / E7）：快捷键 / 常见问题 / 版本 + 重看新手引导 */}
-                {activeSection === 'help' && <HelpPanel key="help" />}
-                {activeSection === 'shortcuts' && <ShortcutsPanel key="shortcuts" />}
-                {/* 「关于与隐私」（对账 #386 的 E6）：五段如实说明 + 隐私声明 */}
-                {activeSection === 'about' && <AboutPanel key="about" />}
+                <div key={activeSection} className={styles.sectionPane}>
+                  {activeSection === 'channels' && <SettingsPage key="channels" embedded />}
+                  {activeSection === 'cli' && <CliPanel key="cli" />}
+                  {activeSection === 'hosting' && <HostingPage key="hosting" />}
+                  {activeSection === 'canvasMcp' && <CanvasMcpPanel key="canvasMcp" />}
+                  {activeSection === 'storage' && <StoragePanel key="storage" />}
+                  {activeSection === 'allLogs' && <AllLogsPanel key="allLogs" />}
+                  {activeSection === 'appearance' && <ThemePanel key="appearance" />}
+                  {activeSection === 'typography' && <FontManagerPanel key="typography" />}
+                  {activeSection === 'canvasLook' && <CanvasLookPanel key="canvasLook" />}
+                  {/* 「备份与恢复」（对账 #378）：全量备份导出 / 导入。
+                      与「存储」分栏：一个回答"在哪"，一个回答"出事怎么办"。 */}
+                  {activeSection === 'backup' && <BackupPanel key="backup" />}
+                  {activeSection === 'snapshots' && <SnapshotsPanel key="snapshots" />}
+                  {/* 「扩展包」（对账 #386 阶段一）：只装数据（技能 + 电商平台规则），不执行代码 */}
+                  {activeSection === 'packs' && <PackPanel key="packs" />}
+                  {/* 「默认参数」（对账 #386 的 E4）：默认模型 / 比例 / 画质 / 张数 + 记住上次参数 */}
+                  {activeSection === 'defaults' && <DefaultParamsPanel key="defaults" />}
+                  {activeSection === 'agent' && (
+                    <AgentSettingsPanel
+                      key="agent"
+                      tab={agentTab}
+                      onTabChange={(tab) => openGlobalSettings('agent', tab)}
+                    />
+                  )}
+                  {activeSection === 'agentMemory' && <AgentMemoryPanel key="agentMemory" />}
+                  {/* 「通知」（对账 #386 的 E5）：完成 / 失败 / 批量进度三档 + 系统通知能力说明 */}
+                  {activeSection === 'notify' && <NotifyPanel key="notify" />}
+                  {/* 「帮助」（对账 #388 / E7）：快捷键 / 常见问题 / 版本 + 重看新手引导 */}
+                  {activeSection === 'help' && <HelpPanel key="help" />}
+                  {activeSection === 'shortcuts' && <ShortcutsPanel key="shortcuts" />}
+                  {/* 「关于与隐私」（对账 #386 的 E6）：五段如实说明 + 隐私声明 */}
+                  {activeSection === 'about' && <AboutPanel key="about" />}
+                </div>
               </Suspense>
             </div>
           </div>

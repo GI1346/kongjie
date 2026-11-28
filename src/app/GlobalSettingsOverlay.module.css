@@ -313,7 +313,17 @@
   padding: var(--space-4) var(--space-6) var(--space-6);
 }
 
-.sectionBody > * {
+.sectionPane {
+  min-width: 0;
+  min-height: 100%;
+  animation: sectionPaneIn var(--dur-panel) var(--ease-panel);
+}
+
+.sectionPane:has(> [data-settings-page]) {
+  height: 100%;
+}
+
+.sectionPane > * {
   max-width: 980px;
 }
 
@@ -322,11 +332,11 @@
  * 豁免根用 `data-settings-page`，**不再给根挂第二个 `data-settings-card`**——冒烟按它取唯一的渠道卡片，
  * 两个同名锚点会让 `locator('[data-settings-card]')` 严格模式直接报错（#1131 门禁时发现）。
  */
-.sectionBody > :is([data-settings-card], [data-settings-page]) {
+.sectionPane > :is([data-settings-card], [data-settings-page]) {
   max-width: none;
 }
 
-.sectionBody > :is([data-cli-panel], [data-hosting-page]) {
+.sectionPane > :is([data-cli-panel], [data-hosting-page]) {
   max-width: none;
 }
 
@@ -497,9 +507,14 @@
   from { opacity: 1; }
   to { opacity: 0; }
 }
+@keyframes sectionPaneIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
 @media (prefers-reduced-motion: reduce) {
   .scrim,
   .scrimClosing,
   .panel,
-  .panelClosing { animation: none; }
+  .panelClosing,
+  .sectionPane { animation: none; }
 }
