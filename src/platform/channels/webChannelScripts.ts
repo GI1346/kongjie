@@ -136,7 +136,9 @@ export function buildWebChannelRunScript(payload: WebChannelRunPayload): string 
       const seenTexts = new Set([...document.querySelectorAll('[data-testid*="message"], article, .markdown-body')].map((n) => (n.textContent || '').trim()).filter(Boolean));
 
       editor = pickEditor() || editor;
-      await fillAndSubmitPrompt(editor, cfg.prompt);
+      const submitInfo = await fillAndSubmitPrompt(editor, cfg.prompt);
+      const submittedAt = Date.now();
+      let sawActivity = false;
 
       const deadline = Date.now() + Math.max(20000, Number(cfg.timeoutMs) || 120000);
       let lastChat = '';
@@ -147,6 +149,17 @@ export function buildWebChannelRunScript(payload: WebChannelRunPayload): string 
         await sleep(750);
         if (document.querySelector('input[type="password"]') || hasVisibleCaptchaChallenge()) {
           finish({ status: 'needs-verify', message: '网页请求期间弹出登录或人机验证，请在项目浏览器中完成' });
+          return;
+        }
+        const curEdText = editor.tagName === 'TEXTAREA' ? editor.value : normText(editor);
+        if (netPostCount > submitInfo.postBefore || !curEdText.includes(cfg.prompt.slice(0, Math.min(6, cfg.prompt.length)))) {
+          sawActivity = true;
+        }
+        if (!sawActivity && Date.now() - submittedAt > 10000) {
+          finish({
+            status: 'error',
+            message: '网页未触发提交（vis=' + document.visibilityState + '，已点：' + submitInfo.btn + '，POST=' + (netPostCount - submitInfo.postBefore) + '，候选：' + (submitInfo.diagBtns || '无') + '）',
+          });
           return;
         }
         if (cfg.kind === 'video') {
@@ -216,7 +229,7 @@ export function buildWebChannelRunScript(payload: WebChannelRunPayload): string 
         }
       }
       if (cfg.kind === 'chat' && lastChat) { finish({ status: 'ok', text: lastChat }); return; }
-      finish({ status: 'error', message: '等待网页生成结果超时，请打开对应网页确认状态' });
+      finish({ status: 'error', message: '等待网页生成结果超时（已点：' + submitInfo.btn + '，POST=' + (netPostCount - submitInfo.postBefore) + '，HTTP=' + lastNetStatus + '）' });
     } catch (err) {
       finish({ status: 'error', message: String(err && err.message ? err.message : err) });
     }

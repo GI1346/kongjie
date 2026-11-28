@@ -12,6 +12,28 @@ export const WEB_CHANNEL_DOM_HELPERS = `
     if (obj instanceof Blob) blobUrls.set(u, obj);
     return u;
   };
+  let netPostCount = 0;
+  let lastNetStatus = 0;
+  const origFetch = window.fetch.bind(window);
+  window.fetch = async (...args) => {
+    const req = args[0];
+    const init = args[1] || {};
+    const method = String((init && init.method) || (req && typeof req === 'object' && req.method) || 'GET').toUpperCase();
+    if (method === 'POST') netPostCount += 1;
+    const resp = await origFetch(...args);
+    if (method === 'POST') lastNetStatus = resp.status;
+    return resp;
+  };
+  const origXhrOpen = XMLHttpRequest.prototype.open;
+  const origXhrSend = XMLHttpRequest.prototype.send;
+  XMLHttpRequest.prototype.open = function (method, ...rest) {
+    this.__qhMethod = String(method || 'GET').toUpperCase();
+    return origXhrOpen.call(this, method, ...rest);
+  };
+  XMLHttpRequest.prototype.send = function (...args) {
+    if (this.__qhMethod === 'POST') netPostCount += 1;
+    return origXhrSend.apply(this, args);
+  };
   let captureDownloads = false;
   const origAnchorClick = HTMLAnchorElement.prototype.click;
   HTMLAnchorElement.prototype.click = function (...args) {
@@ -175,10 +197,10 @@ export const WEB_CHANNEL_DOM_HELPERS = `
     return true;
   };
 
-  const pickEditor = () => [...document.querySelectorAll('textarea, div[contenteditable="true"], [role="textbox"][contenteditable="true"]')].find((el) => {
+  const pickEditor = () => [...document.querySelectorAll('textarea, div[contenteditable="true"], [role="textbox"][contenteditable="true"]')].filter((el) => {
     const r = el.getBoundingClientRect();
     return r.width > 80 && r.height > 18;
-  }) || null;
+  }).sort((a, b) => b.getBoundingClientRect().top - a.getBoundingClientRect().top)[0] || null;
 
   const ensureFlowProjectEditor = async () => {
     let ed = pickEditor();
@@ -232,10 +254,9 @@ export const WEB_CHANNEL_DOM_HELPERS = `
       }
       if (cfg.count) { clickText('button, [role="radio"]', ['x' + cfg.count]); await sleep(120); }
     }
-    // 收起 Flow 参数弹出层，避免 Radix/MUI Popover 吞掉随后的发送按钮点击
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true, cancelable: true }));
     await sleep(180);
-    if (summary && summary.getAttribute('aria-expanded') === 'true') {
+    if (summary && (summary.getAttribute('aria-expanded') === 'true' || summary.getAttribute('data-state') === 'open')) {
       summary.click();
       await sleep(180);
     }
@@ -329,33 +350,26 @@ export const WEB_CHANNEL_DOM_HELPERS = `
   };
 
   const fillAndSubmitPrompt = async (editor, promptText) => {
+    const readVal = () => (editor.tagName === 'TEXTAREA' ? editor.value : normText(editor));
     editor.focus();
     if (editor.tagName === 'TEXTAREA') {
       const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')?.set;
       if (setter) setter.call(editor, promptText); else editor.value = promptText;
       editor.dispatchEvent(new Event('input', { bubbles: true }));
       editor.dispatchEvent(new Event('change', { bubbles: true }));
-    } else {
+    } else if (readVal() !== promptText) {
       const sel = window.getSelection();
-      if (sel) {
-        const range = document.createRange();
-        range.selectNodeContents(editor);
-        sel.removeAllRanges();
-        sel.addRange(range);
-      }
-      let ok = false;
-      try {
-        const dt = new DataTransfer();
-        dt.setData('text/plain', promptText);
-        editor.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dt }));
-        await sleep(120);
-        ok = normText(editor).includes(promptText.slice(0, Math.min(6, promptText.length)));
-      } catch { ok = false; }
+      if (sel) { const r = document.createRange(); r.selectNodeContents(editor); sel.removeAllRanges(); sel.addRange(r); }
+      document.execCommand('selectAll', false);
+      document.execCommand('delete', false);
+      let ok = document.execCommand('insertText', false, promptText) && readVal().includes(promptText.slice(0, Math.min(6, promptText.length)));
       if (!ok) {
-        document.execCommand('selectAll', false);
-        document.execCommand('delete', false);
-        const inserted = document.execCommand('insertText', false, promptText);
-        ok = inserted && normText(editor).includes(promptText.slice(0, Math.min(6, promptText.length)));
+        try {
+          const dt = new DataTransfer(); dt.setData('text/plain', promptText);
+          editor.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dt }));
+          await sleep(120);
+          ok = readVal().includes(promptText.slice(0, Math.min(6, promptText.length)));
+        } catch { ok = false; }
       }
       if (!ok) {
         editor.dispatchEvent(new InputEvent('beforeinput', { bubbles: true, cancelable: true, data: promptText, inputType: 'insertText' }));
@@ -367,16 +381,16 @@ export const WEB_CHANNEL_DOM_HELPERS = `
     const edRect = editor.getBoundingClientRect();
     let container = editor.parentElement;
     for (let i = 0; i < 8 && container && container.parentElement; i += 1) {
-      const pr = container.parentElement.getBoundingClientRect();
-      if (pr.height > 320) break;
+      if (container.parentElement.getBoundingClientRect().height > 320) break;
       container = container.parentElement;
     }
     const isClickableBtn = (b) => visible(b) && !b.disabled && b.getAttribute('aria-disabled') !== 'true';
     const metaOf = (b) => ((b.getAttribute('aria-label') || '') + ' ' + (b.getAttribute('title') || '') + ' ' + (b.getAttribute('data-testid') || '') + ' ' + normText(b)).trim();
     const isIgnoredBtn = (b) => {
-      const m = metaOf(b);
-      return /^(模型|比例|图片生成|视频生成|深度思考|[+]|×|x|add|close|clear)$/i.test(normText(b))
-        || /upload|attach|voice|mic|clear|close|remove|delete|settings|tune|filter|新建项目|创建工具|语音|上传|清除|关闭|设置|Nano Banana|Omni|Veo/i.test(m);
+      if (b.getAttribute('role') === 'switch' || b.hasAttribute('aria-checked')) return true;
+      const t = normText(b); const m = metaOf(b);
+      return /^(模型|比例|图片生成|视频生成|深度思考|[+]|×|x|add|close|clear)$/i.test(t)
+        || /upload|attach|voice|mic|clear|close|remove|delete|settings|tune|filter|enhance|magic|新建项目|创建工具|语音|上传|清除|关闭|设置|优化|Nano Banana|Omni|Veo/i.test(m);
     };
     const byRightDesc = (a, b) => b.getBoundingClientRect().right - a.getBoundingClientRect().right;
     const scopeBtns = [...(container || document).querySelectorAll('button, [role="button"], input[type="submit"]')];
@@ -387,17 +401,18 @@ export const WEB_CHANNEL_DOM_HELPERS = `
     });
     const pickSubmit = (list) => {
       const ok = list.filter((b) => isClickableBtn(b) && !isIgnoredBtn(b));
-      const labeled = ok.filter((b) => /send|submit|generate|create|arrow_forward|arrow_upward|east|north|发送|生成|创作|创建|提交/i.test(metaOf(b))).sort(byRightDesc);
-      return labeled[0] || ok.sort(byRightDesc)[0] || null;
+      const exact = ok.filter((b) => /arrow_forward|arrow_upward|^(send|submit|generate|create|发送|生成|创作|创建|提交)$/i.test(metaOf(b))).sort(byRightDesc);
+      return exact[0] || ok.sort(byRightDesc)[0] || null;
     };
     const allNear = [...new Set([...scopeBtns, ...rowBtns])];
-    let sendBtn = pickSubmit(scopeBtns) || pickSubmit(rowBtns);
+    const diagBtns = allNear.slice(-8).map((b) => (metaOf(b) || b.tagName) + (b.disabled ? '[dis]' : '') + (b.getAttribute('role') === 'switch' ? '[sw]' : '')).join(' | ');
+    const sendBtn = pickSubmit(scopeBtns) || pickSubmit(rowBtns);
     if (!sendBtn) {
       const form = editor.closest('form');
-      if (form && typeof form.requestSubmit === 'function') { form.requestSubmit(); return; }
-      const diag = allNear.slice(-6).map((b) => (metaOf(b) || b.tagName) + (b.disabled ? '[dis]' : '')).join(' | ');
-      throw new Error('未找到可点击的网页发送按钮（输入框同行按钮：' + (diag || '无') + '）');
+      if (form && typeof form.requestSubmit === 'function') { form.requestSubmit(); return { btn: 'form.requestSubmit', diagBtns, postBefore: netPostCount }; }
+      throw new Error('未找到可点击的网页发送按钮（vis=' + document.visibilityState + '，按钮：' + (diagBtns || '无') + '）');
     }
+    const postBefore = netPostCount;
     const fireClick = (el) => {
       el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 1 }));
       el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
@@ -406,13 +421,15 @@ export const WEB_CHANNEL_DOM_HELPERS = `
       el.click();
     };
     fireClick(sendBtn);
-    await sleep(550);
-    const curVal = editor.tagName === 'TEXTAREA' ? editor.value : normText(editor);
-    if (curVal.includes(promptText)) {
+    await sleep(600);
+    if (netPostCount === postBefore && readVal().includes(promptText)) {
+      const inner = sendBtn.querySelector('svg, span, i');
+      if (inner) fireClick(inner); else fireClick(sendBtn);
       editor.focus();
-      editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
-      editor.dispatchEvent(new KeyboardEvent('keypress', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
-      editor.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+      for (const type of ['keydown', 'keypress', 'keyup']) {
+        editor.dispatchEvent(new KeyboardEvent(type, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+      }
     }
+    return { btn: metaOf(sendBtn) || sendBtn.tagName, diagBtns, postBefore };
   };
 `
