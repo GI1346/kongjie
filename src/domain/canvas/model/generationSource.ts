@@ -1,3 +1,4 @@
+import { WEB_MODEL_PREFIX } from '../../shared/webChannels'
 import type { GenerationData } from './node'
 
 /**
@@ -19,11 +20,16 @@ import type { GenerationData } from './node'
  * 切走时把当前来源的那一份收进 `sourceSlots[来源]`，切回来再放回顶层。
  * 这样提交体只会带当前来源的参数（`generationParams` 也按来源再挡一道）。
  */
-export type GenerationSource = 'api' | 'workflow' | 'cli'
+export type GenerationSource = 'api' | 'workflow' | 'cli' | 'web'
 
-export const GENERATION_SOURCES: readonly GenerationSource[] = ['api', 'workflow', 'cli']
+export const GENERATION_SOURCES: readonly GenerationSource[] = ['api', 'workflow', 'cli', 'web']
 
-export const SOURCE_LABELS: Record<GenerationSource, string> = { api: 'API', workflow: '工作流', cli: 'CLI' }
+export const SOURCE_LABELS: Record<GenerationSource, string> = {
+  api: 'API',
+  workflow: '工作流',
+  cli: 'CLI',
+  web: '网页渠道',
+}
 
 /** CLI 来源的模型 id 前缀：`cli:<toolId>`（toolId 见 `domain/shared/cliTools`） */
 export const CLI_MODEL_PREFIX = 'cli:'
@@ -51,6 +57,7 @@ const SOURCE_PARAM_KEYS: Record<GenerationSource, readonly (keyof GenerationData
   api: API_PARAM_KEYS,
   workflow: WORKFLOW_PARAM_KEYS,
   cli: [],
+  web: [],
 }
 
 export function sourceParamKeys(source: GenerationSource): readonly (keyof GenerationData)[] {
@@ -58,7 +65,7 @@ export function sourceParamKeys(source: GenerationSource): readonly (keyof Gener
 }
 
 export function isGenerationSource(value: unknown): value is GenerationSource {
-  return value === 'api' || value === 'workflow' || value === 'cli'
+  return value === 'api' || value === 'workflow' || value === 'cli' || value === 'web'
 }
 
 export function cliModelId(toolId: string): string {
@@ -73,11 +80,11 @@ export function toolIdOfCliModel(model: string | undefined): string | null {
   return id === '' ? null : id
 }
 
-/** 只有 API 来源能出现在「新建节点默认」与 Agent 生成里（条目 / CLI 要用户在节点上自己挑） */
-export const NON_API_MODEL = /^(workflow|app|cli):/
+/** 只有 API 来源能出现在「新建节点默认」与 Agent 生成里（条目 / CLI / 网页渠道要用户自己挑） */
+export const NON_API_MODEL = /^(workflow|app|cli|web):/
 
 /**
- * 由模型 id 推来源（**不看节点字段**）：`workflow:` → 工作流、`cli:` → CLI、其余 API。
+ * 由模型 id 推来源（**不看节点字段**）：`workflow:` → 工作流、`cli:` → CLI、`web:` → 网页渠道、其余 API。
  *
  * `app:` 在这里**按 API 算**：它是不是导入过的条目，要看条目表（面板侧 `inferSource` 传
  * `isEntryModel` 进来判），纯前缀判不出。
@@ -86,6 +93,7 @@ export function sourceOfModel(model: string | undefined): GenerationSource {
   const text = String(model ?? '')
   if (text.startsWith('workflow:')) return 'workflow'
   if (text.startsWith(CLI_MODEL_PREFIX)) return 'cli'
+  if (text.startsWith(WEB_MODEL_PREFIX)) return 'web'
   return 'api'
 }
 
@@ -113,6 +121,7 @@ export function inferSource(
   if (model.startsWith('workflow:')) return 'workflow'
   if (model.startsWith('app:')) return context.isEntryModel?.(model, channelId) ? 'workflow' : 'api'
   if (model.startsWith(CLI_MODEL_PREFIX)) return 'cli'
+  if (model.startsWith(WEB_MODEL_PREFIX)) return 'web'
   if (channelId && context.isCliChannel?.(channelId)) return 'cli'
   return 'api'
 }

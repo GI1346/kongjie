@@ -252,6 +252,66 @@ pub async fn agent_browser_close(app: AppHandle, id: String) -> Result<(), Strin
     }
 }
 
+/// 在常驻隐藏窗口中执行异步网页渠道脚本，并轮询 `window.__qhWebAsync` 取回 JSON 结果。
+#[tauri::command]
+pub async fn agent_browser_run_async(
+    app: AppHandle,
+    id: String,
+    url: String,
+    script: String,
+    timeout_ms: Option<u64>,
+) -> Result<String, String> {
+    let label = agent_label(&id)?;
+    let target = parse_target(&url)?;
+    let total = Duration::from_millis(timeout_ms.unwrap_or(120_000).clamp(5_000, 300_000));
+    let window = match app.get_webview_window(&label) {
+        Some(window) => {
+            let same_origin = window
+                .url()
+                .map(|cur| cur.scheme() == target.scheme() && cur.host_str() == target.host_str())
+                .unwrap_or(false);
+            if !same_origin {
+                let nonce = NONCE.fetch_add(1, Ordering::Relaxed);
+                let _ = eval_capture(
+                    |callback| window.eval_with_callback(mark_script(nonce), callback),
+                    Duration::from_millis(1_500),
+                )
+                .await;
+                window.navigate(target).map_err(|e| e.to_string())?;
+                wait_ready(&window, nonce, 30_000).await?;
+            }
+            window
+        }
+        None => {
+            let nonce = NONCE.fetch_add(1, Ordering::Relaxed);
+            let window = build_window(&app, &label, target)?;
+            wait_ready(&window, nonce, 30_000).await?;
+            window
+        }
+    };
+    let _ = window.eval("window.__qhWebAsync = null;");
+    window
+        .eval(&script)
+        .map_err(|e| format!("注入网页渠道脚本失败：{e}"))?;
+    let started = Instant::now();
+    loop {
+        let probe = eval_capture(
+            |callback| window.eval_with_callback("window.__qhWebAsync ?? null", callback),
+            Duration::from_millis(1_500),
+        )
+        .await
+        .unwrap_or_default();
+        if let Ok(decoded) = decode_script_result(&probe) {
+            let _ = window.eval("window.__qhWebAsync = null;");
+            return Ok(decoded);
+        }
+        if started.elapsed() >= total {
+            return Err("网页渠道响应超时，请打开网页窗口检查生成状态".into());
+        }
+        tokio::time::sleep(Duration::from_millis(350)).await;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::decode_script_result;

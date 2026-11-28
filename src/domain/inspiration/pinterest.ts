@@ -29,6 +29,8 @@ export interface PinterestBoard {
   description?: string
   pinCount?: number
   privacy?: string
+  kind?: 'pins' | 'board' | 'section'
+  parentBoardId?: string
 }
 
 export interface PinterestPin {

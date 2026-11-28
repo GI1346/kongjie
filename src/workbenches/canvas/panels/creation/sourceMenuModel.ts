@@ -4,6 +4,7 @@ import {
   type SourcePick,
 } from '../../../../domain/canvas/model/generationSource'
 import { capabilityLabel, CLI_PROTOCOL_TOOL, type CliCapability, type CliTool } from '../../../../domain/shared/cliTools'
+import { webModelId, type WebChannelSite } from '../../../../domain/shared/webChannels'
 import { workflowSubmitList } from './creationWorkflowMode'
 import { workflowEntryModelId, type WorkflowSourceRow } from './workflowPanelSources'
 
@@ -48,13 +49,16 @@ export interface SourceMenuGroup {
   rows: SourceMenuRow[]
 }
 
-export type SourceSettingsAction = 'channels' | 'workflows' | 'cli'
+export type SourceSettingsAction = 'channels' | 'workflows' | 'cli' | 'webChannels'
 
 export interface SourceMenuTab {
+  /** 方案 B 左侧页签唯一键（如 `web:flow`、`web:doubao`）；未设时回落 `source`。 */
+  id?: string
+  dividerBefore?: boolean
   source: GenerationSource
   label: string
   count: number
-  /** 锁住的原因（网页版 CLI）；锁住的标签点不开 */
+  /** 锁住的原因（网页版 CLI / 网页版网页渠道）；锁住的标签点不开 */
   locked?: string
   groups: SourceMenuGroup[]
   empty: string
@@ -68,15 +72,22 @@ export interface ApiModelOption {
   channelName: string
 }
 
+export interface WebChannelPanelSources {
+  desktop: boolean
+  sites: readonly WebChannelSite[]
+}
+
 export interface SourceMenuInput {
   apiModels: readonly ApiModelOption[]
   workflowRows: readonly WorkflowSourceRow[]
   /** 渠道 id → 国内站 / 国际站（只有 RunningHub 两站之分） */
   siteOf: (channelId: string) => string
   cli: CliPanelSources | null
+  /** 已接入且启用的网页渠道（方案 B 在左栏分割线下方直出独立渠道 Tab，#1241）。 */
+  webChannels?: WebChannelPanelSources | null
   /** 节点要的类别：CLI 工具报不出这一类时那一行置灰 */
   wantedCategory: CliCapability
-  /** 仅展示 API 模型标签（提示词节点使用同一套两栏菜单但无工作流/CLI，对账 #1227） */
+  /** 仅展示 API 模型标签（提示词节点还保留支持对话的网页渠道，对账 #1227 / #1241） */
   apiOnly?: boolean
   /** 当前工作流条目的实例规格（只用来写副标题 24G / 48G） */
   currentModel: string
@@ -195,6 +206,42 @@ function cliTab(input: SourceMenuInput): SourceMenuTab {
   }
 }
 
+function webTabs(input: SourceMenuInput): SourceMenuTab[] {
+  const wc = input.webChannels
+  if (!wc) return []
+  const enabledSites = wc.sites.filter((site) => site.ready && site.enabled)
+  const tabs: SourceMenuTab[] = []
+  enabledSites.forEach((site) => {
+    const matching = site.models.filter((model) => model.category === input.wantedCategory)
+    if (input.apiOnly && matching.length === 0) return
+    const rows: SourceMenuRow[] = site.models.map((model) => {
+      const able = model.category === input.wantedCategory
+      const fullId = webModelId(site.id, model.id)
+      return {
+        value: `web::${site.id}:${model.id}`,
+        label: model.name,
+        hint: model.hint,
+        icon: { kind: 'channel', protocol: `web-channel:${site.id}` },
+        ...(able ? {} : { disabled: true, title: `「${model.name}」不用于${capabilityLabel(input.wantedCategory)}` }),
+        pick: { source: 'web', model: fullId, channelId: `web:${site.id}` },
+      }
+    })
+    tabs.push({
+      id: `web:${site.id}`,
+      dividerBefore: tabs.length === 0,
+      source: 'web',
+      label: site.shortLabel,
+      count: matching.length,
+      ...(wc.desktop ? {} : { locked: '网页渠道需要桌面版共享浏览器：请在桌面应用中使用' }),
+      groups: rows.length ? [{ label: '', rows }] : [],
+      empty: `请到「全局设置 → 网页渠道」登录并启用 ${site.name}。`,
+      settings: { label: '网页渠道', action: 'webChannels' },
+    })
+  })
+  return tabs
+}
+
 export function buildSourceMenu(input: SourceMenuInput): SourceMenuTab[] {
-  return input.apiOnly ? [apiTab(input)] : [apiTab(input), workflowTab(input), cliTab(input)]
+  const base = input.apiOnly ? [apiTab(input)] : [apiTab(input), workflowTab(input), cliTab(input)]
+  return [...base, ...webTabs(input)]
 }

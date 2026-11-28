@@ -307,7 +307,8 @@ pub fn run() {
             agent_browser::agent_browser_snapshot,
             agent_browser::agent_browser_show,
             agent_browser::agent_browser_hide,
-            agent_browser::agent_browser_close
+            agent_browser::agent_browser_close,
+            agent_browser::agent_browser_run_async
         ])
         .setup(move |app| {
             storage_admin::apply_data_dir_config(app.handle());

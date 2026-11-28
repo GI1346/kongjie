@@ -9,6 +9,7 @@ import { creationSourceState } from './creationSourceState'
 import { channelIconFor, SourceModelMenu } from './SourceModelMenu'
 import { buildSourceMenu, cliProtocolOf, type SourceSettingsAction, type SourceMenuRow } from './sourceMenuModel'
 import { useCliPanelSources } from './useCliPanelSources'
+import { useWebChannelPanelSources } from './useWebChannelPanelSources'
 import { useOpenWorkflowsPage } from './useOpenWorkflowsPage'
 import { findWorkflowSourceRow, runninghubSiteOf, workflowSourceRows, type WorkflowPanelSources } from './workflowPanelSources'
 
@@ -50,9 +51,10 @@ export function useCreationSourceMenu(input: CreationSourceMenuInput) {
   const open = input.openPicker === 'model'
   const openWorkflows = useOpenWorkflowsPage()
   const apiLabelOf = (model: string) => toLogicalName(allChannels, model)
-  const peek = creationSourceState({ data, workflowSources, channels: allChannels, cli: null, wantedCategory: input.wantedCategory, apiLabelOf })
+  const peek = creationSourceState({ data, workflowSources, channels: allChannels, cli: null, webChannels: null, wantedCategory: input.wantedCategory, apiLabelOf })
   const cli = useCliPanelSources(input.enabledMenu && !apiOnly && (open || peek.source === 'cli'))
-  const state = creationSourceState({ data, workflowSources, channels: allChannels, cli, wantedCategory: input.wantedCategory, apiLabelOf, apiDefault: input.apiLabel })
+  const webChannels = useWebChannelPanelSources(input.enabledMenu && (open || peek.source === 'web'))
+  const state = creationSourceState({ data, workflowSources, channels: allChannels, cli, webChannels, wantedCategory: input.wantedCategory, apiLabelOf, apiDefault: input.apiLabel })
 
   /** 老节点补写来源：每个节点只发一次（判得准时，见 `creationSourceState.adopt`） */
   const adopted = useRef<string>('')
@@ -75,13 +77,14 @@ export function useCreationSourceMenu(input: CreationSourceMenuInput) {
         workflowRows: rows,
         siteOf,
         cli,
+        webChannels,
         wantedCategory: input.wantedCategory,
         apiOnly,
         currentModel: data.model ?? '',
         currentInstance: data.workflowInstance === 'plus' ? 'plus' : 'default',
       }),
     /* rows / siteOf 由 workflowSources 派生，不单列依赖 */
-    [input.globalModelIds, enabled, workflowSources, cli, input.wantedCategory, apiOnly, data.model, data.workflowInstance],
+    [input.globalModelIds, enabled, workflowSources, cli, webChannels, input.wantedCategory, apiOnly, data.model, data.workflowInstance],
   )
 
   const pick = (row: SourceMenuRow) => {
@@ -109,6 +112,7 @@ export function useCreationSourceMenu(input: CreationSourceMenuInput) {
     if (action === 'channels') onEvent({ type: 'openSettings' })
     else if (action === 'workflows')
       openWorkflows(current ? { channelId: current.channelId, tab: current.entry.kind === 'app' ? 'app' : 'workflow', entryId: current.entry.id } : {})
+    else if (action === 'webChannels') openGlobalSettings('webChannels')
     else openGlobalSettings('cli')
   }
   const label =
@@ -116,22 +120,27 @@ export function useCreationSourceMenu(input: CreationSourceMenuInput) {
       ? input.apiLabel
       : state.source === 'workflow'
         ? (current?.entry.title ?? '条目不存在')
-        : (state.cliTool?.tool.name ?? state.cliToolId ?? '本机 CLI')
+        : state.source === 'web'
+          ? (state.webModel?.name ?? state.webSite?.name ?? '网页渠道')
+          : (state.cliTool?.tool.name ?? state.cliToolId ?? '本机 CLI')
   const icon =
     state.source === 'api'
       ? input.iconForModel(input.apiLabel)
       : state.source === 'workflow'
         ? channelIconFor(current?.protocol ?? 'runninghub-api')
-        : channelIconFor(cliProtocolOf(state.cliToolId ?? ''))
+        : state.source === 'web'
+          ? channelIconFor(state.webSite ? `web-channel:${state.webSite.id}` : 'web-channel')
+          : channelIconFor(cliProtocolOf(state.cliToolId ?? ''))
 
   const picker = input.enabledMenu ? (
     <SourceModelMenu
       tabs={tabs}
       ariaLabel={input.categoryLabel}
-      source={apiOnly ? 'api' : state.source}
+      source={state.source === 'web' ? 'web' : apiOnly ? 'api' : state.source}
+      activeTabId={state.source === 'web' ? (state.webTabId ?? undefined) : undefined}
       selected={state.selected}
-      label={apiOnly ? input.apiLabel : label}
-      icon={apiOnly ? input.iconForModel(input.apiLabel) : icon}
+      label={state.source === 'web' ? label : apiOnly ? input.apiLabel : label}
+      icon={state.source === 'web' ? icon : apiOnly ? input.iconForModel(input.apiLabel) : icon}
       iconFor={(item) => (item.kind === 'model' ? input.iconForModel(item.name) : channelIconFor(item.protocol))}
       open={open}
       onToggle={() => input.onTogglePicker('model')}
@@ -142,12 +151,13 @@ export function useCreationSourceMenu(input: CreationSourceMenuInput) {
     />
   ) : null
 
-  const source: GenerationSource = input.enabledMenu && !apiOnly ? state.source : 'api'
+  const source: GenerationSource = input.enabledMenu && (!apiOnly || state.source === 'web') ? state.source : 'api'
   return {
     source,
     picker,
     cliTool: apiOnly ? null : state.cliTool,
-    blockedReason: input.enabledMenu && !apiOnly ? state.blockedReason : null,
+    blockedReason: input.enabledMenu && (!apiOnly || state.source === 'web') ? state.blockedReason : null,
     openCliSettings: () => openGlobalSettings('cli'),
+    openWebChannelSettings: () => openGlobalSettings('webChannels'),
   }
 }

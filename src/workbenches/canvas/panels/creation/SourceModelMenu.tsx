@@ -28,6 +28,8 @@ export interface SourceModelMenuProps {
   tabs: SourceMenuTab[]
   ariaLabel?: string
   source: GenerationSource
+  /** 方案 B 左侧精准选中标签 id（例如 `web:flow`）；不传时回落 `source`。 */
+  activeTabId?: string
   selected: Partial<Record<GenerationSource, string>>
   selectedValues?: ReadonlySet<string>
   label: string
@@ -41,16 +43,19 @@ export interface SourceModelMenuProps {
   disabled?: boolean
 }
 
+const tabKeyOf = (tab: SourceMenuTab): string => tab.id ?? tab.source
+
 export function SourceModelMenu(props: SourceModelMenuProps) {
   const { tabs, source, open } = props
-  const [active, setActive] = useState<GenerationSource>(source)
+  const preferredKey = props.activeTabId ?? source
+  const [active, setActive] = useState<string>(preferredKey)
   const [query, setQuery] = useState('')
   const tabListRef = useRef<HTMLDivElement>(null)
   const [thumb, setThumb] = useState<TabThumbBox | null>(null)
 
   useEffect(() => {
-    if (open) { setActive(source); setQuery('') } else { setThumb(null) }
-  }, [open, source])
+    if (open) { setActive(preferredKey); setQuery('') } else { setThumb(null) }
+  }, [open, preferredKey])
 
   useIsoLayoutEffect(() => {
     if (!open) return
@@ -60,7 +65,7 @@ export function SourceModelMenu(props: SourceModelMenuProps) {
     setThumb((prev) => ({ top: el.offsetTop, height: el.offsetHeight, animate: prev !== null }))
   }, [open, active, tabs.length])
 
-  const tab = tabs.find((item) => item.source === active) ?? tabs[0]!
+  const tab = tabs.find((item) => tabKeyOf(item) === active) ?? tabs[0]!
   const trimmed = query.trim().toLowerCase()
   const groups = useMemo(() => {
     if (!trimmed) return tab.groups
@@ -74,7 +79,7 @@ export function SourceModelMenu(props: SourceModelMenuProps) {
       .filter((group) => group.rows.length > 0)
   }, [tab.groups, trimmed])
 
-  const selectTab = (next: GenerationSource) => { setActive(next); setQuery('') }
+  const selectTab = (next: string) => { setActive(next); setQuery('') }
   const pick = (row: SourceMenuRow) => { props.onPick(row); props.onClose() }
   const openSettings = (action: SourceSettingsAction) => { props.onClose(); props.onSettings(action) }
 
@@ -96,23 +101,28 @@ export function SourceModelMenu(props: SourceModelMenuProps) {
               style={{ transform: `translateY(${thumb.top}px)`, height: `${thumb.height}px` }}
             />
           )}
-          {tabs.map((item) => (
-            <button
-              key={item.source}
-              type="button"
-              role="tab"
-              aria-selected={item.source === active}
-              className={item.source === active ? `${styles.tab} ${styles.tabOn}` : styles.tab}
-              data-source-tab={item.source}
-              data-source-tab-locked={item.locked ? 'true' : undefined}
-              disabled={Boolean(item.locked)}
-              title={item.locked}
-              onClick={() => selectTab(item.source)}
-            >
-              <span className={styles.tabLabel}>{item.label}</span>
-              {item.locked ? <Icon icon={Lock} px={13} /> : <span className={styles.count}>{item.count}</span>}
-            </button>
-          ))}
+          {tabs.map((item) => {
+            const key = tabKeyOf(item)
+            return (
+              <span key={key}>
+                {item.dividerBefore ? <div className={styles.tabDivider} role="separator" aria-hidden="true" /> : null}
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={key === active}
+                  className={key === active ? `${styles.tab} ${styles.tabOn}` : styles.tab}
+                  data-source-tab={key}
+                  data-source-tab-locked={item.locked ? 'true' : undefined}
+                  disabled={Boolean(item.locked)}
+                  title={item.locked}
+                  onClick={() => selectTab(key)}
+                >
+                  <span className={styles.tabLabel}>{item.label}</span>
+                  {item.locked ? <Icon icon={Lock} px={13} /> : <span className={styles.count}>{item.count}</span>}
+                </button>
+              </span>
+            )
+          })}
         </div>
         <div className={styles.railFooter}>
           <button

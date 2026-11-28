@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentBrowserPort } from '../../../platform/agentBrowser'
 import {
-  loadPinterestBrowserBoardPins,
   loadPinterestBrowserOverview,
   loadSelectedPinterestBrowserPins,
+  parsePinterestBrowserBoardDetail,
+  parsePinterestBrowserBoards,
   parsePinterestBrowserPins,
   parsePinterestBrowserSaved,
 } from './pinterestBrowserSession'
@@ -26,52 +27,63 @@ describe('pinterestBrowserSession', () => {
     })
   })
 
-  it('已登录时保留收藏板与 i.pinimg.com 收藏图并去重', () => {
-    const parsed = parsePinterestBrowserSaved(
+  it('parsePinterestBrowserBoards 解析图板并标记 kind=board', () => {
+    const parsed = parsePinterestBrowserBoards(
       JSON.stringify({
         loggedIn: true,
         username: 'designer',
         boards: [
-          { id: '/designer/_saved/', name: '全部已保存' },
-          { id: '/designer/poster-ref/', name: '海报参考', pinCount: 12 },
-        ],
-        pins: [
-          { id: '101', title: '霓虹茶馆', imageUrl: 'https://i.pinimg.com/736x/101.jpg', link: 'https://www.pinterest.com/pin/101/' },
-          { id: '101', title: '重复', imageUrl: 'https://i.pinimg.com/736x/101.jpg' },
-          { id: '102', title: '外站干扰图', imageUrl: 'https://example.com/ad.jpg' },
+          { id: '/designer/good-img/', name: '好图', pinCount: 50 },
+          { id: '/designer/pack/', name: '包装', pinCount: 7 },
         ],
       }),
     )
     expect(parsed.loggedIn).toBe(true)
     expect(parsed.username).toBe('designer')
     expect(parsed.boards).toEqual([
-      { id: '/designer/_saved/', name: '全部已保存' },
-      { id: '/designer/poster-ref/', name: '海报参考', pinCount: 12 },
-    ])
-    expect(parsed.pins).toEqual([
-      {
-        id: '101',
-        boardId: '/designer/_saved/',
-        title: '霓虹茶馆',
-        imageUrl: 'https://i.pinimg.com/736x/101.jpg',
-        link: 'https://www.pinterest.com/pin/101/',
-      },
+      { id: '/designer/good-img/', name: '好图', kind: 'board', pinCount: 50 },
+      { id: '/designer/pack/', name: '包装', kind: 'board', pinCount: 7 },
     ])
   })
 
-  it('parsePinterestBrowserPins 为指定收藏板解析 Pin 列表', () => {
+  it('parsePinterestBrowserBoardDetail 解析图板具体分层与 parentBoardId', () => {
+    const detail = parsePinterestBrowserBoardDetail(
+      JSON.stringify({
+        loggedIn: true,
+        sections: [{ id: '/designer/pack/box/', name: '礼盒结构', pinCount: 12 }],
+        pins: [{ id: '205', title: '金属质感', imageUrl: 'https://i.pinimg.com/originals/205.jpg' }],
+      }),
+      { id: '/designer/pack/', name: '包装', kind: 'board' },
+    )
+    expect(detail.sections).toEqual([
+      {
+        id: '/designer/pack/box/',
+        name: '↳ 包装 / 礼盒结构',
+        kind: 'section',
+        parentBoardId: '/designer/pack/',
+        pinCount: 12,
+      },
+    ])
+    expect(detail.pins[0]?.id).toBe('205')
+  })
+
+  it('parsePinterestBrowserPins 过滤外站干扰图与去重', () => {
     const res = parsePinterestBrowserPins(
       JSON.stringify({
         loggedIn: true,
-        pins: [{ id: '205', title: '金属质感', imageUrl: 'https://i.pinimg.com/originals/205.jpg' }],
+        pins: [
+          { id: '101', title: '霓虹茶馆', imageUrl: 'https://i.pinimg.com/736x/101.jpg' },
+          { id: '101', title: '重复', imageUrl: 'https://i.pinimg.com/736x/101.jpg' },
+          { id: '102', title: '干扰', imageUrl: 'https://example.com/ad.jpg' },
+        ],
       }),
-      '/designer/material/',
+      '/designer/pack/',
     )
-    expect(res.loggedIn).toBe(true)
-    expect(res.pins[0]).toMatchObject({ id: '205', boardId: '/designer/material/', title: '金属质感' })
+    expect(res.pins).toHaveLength(1)
+    expect(res.pins[0]?.id).toBe('101')
   })
 
-  it('loadPinterestBrowserOverview 与 loadPinterestBrowserBoardPins 调用浏览器端口读取收藏', async () => {
+  it('loadPinterestBrowserOverview 拉取 Pin 图页 + 图板 + 图板内分层与预加载 Pin', async () => {
     const browser: AgentBrowserPort = {
       load: vi
         .fn()
@@ -79,14 +91,20 @@ describe('pinterestBrowserSession', () => {
           JSON.stringify({
             loggedIn: true,
             username: 'cat',
-            boards: [{ id: '/cat/ui/', name: 'UI' }],
-            pins: [{ id: '1', title: '卡片', imageUrl: 'https://i.pinimg.com/736x/1.jpg' }],
+            boards: [{ id: '/cat/ui/', name: 'UI', pinCount: 10 }],
           }),
         )
         .mockResolvedValueOnce(
           JSON.stringify({
             loggedIn: true,
-            pins: [{ id: '2', title: '网格', imageUrl: 'https://i.pinimg.com/736x/2.jpg' }],
+            sections: [{ id: '/cat/ui/cards/', name: '卡片', pinCount: 4 }],
+            pins: [],
+          }),
+        )
+        .mockResolvedValueOnce(
+          JSON.stringify({
+            loggedIn: true,
+            pins: [{ id: '1', title: 'Pin 图 1', imageUrl: 'https://i.pinimg.com/736x/1.jpg' }],
           }),
         ),
       snapshot: vi.fn(),
@@ -97,12 +115,15 @@ describe('pinterestBrowserSession', () => {
     }
     const overview = await loadPinterestBrowserOverview(browser)
     expect(overview.username).toBe('cat')
-    const boardPins = await loadPinterestBrowserBoardPins(browser, overview.boards[0]!)
-    expect(boardPins).toHaveLength(1)
-    expect(boardPins[0]?.id).toBe('2')
+    expect(overview.boards.map((b) => [b.kind, b.id])).toEqual([
+      ['pins', '/cat/_pins/'],
+      ['board', '/cat/ui/'],
+      ['section', '/cat/ui/cards/'],
+    ])
+    expect(overview.pins.map((p) => p.id)).toEqual(['1'])
   })
 
-  it('loadSelectedPinterestBrowserPins 汇总所选收藏板并按 id 去重', async () => {
+  it('loadSelectedPinterestBrowserPins 勾选父图板时自动展开拉取所有子分层并去重', async () => {
     const browser: AgentBrowserPort = {
       load: vi
         .fn()
@@ -114,11 +135,11 @@ describe('pinterestBrowserSession', () => {
       close: vi.fn(),
       subscribe: () => () => undefined,
     }
-    const pins = await loadSelectedPinterestBrowserPins(
-      browser,
-      [{ id: '/cat/a/', name: 'A' }, { id: '/cat/b/', name: 'B' }],
-      new Set(['/cat/a/', '/cat/b/']),
-    )
+    const boards = [
+      { id: '/cat/ui/', name: 'UI', kind: 'board' as const },
+      { id: '/cat/ui/cards/', name: '↳ UI / 卡片', kind: 'section' as const, parentBoardId: '/cat/ui/' },
+    ]
+    const pins = await loadSelectedPinterestBrowserPins(browser, boards, new Set(['/cat/ui/']))
     expect(pins.map((p) => p.id)).toEqual(['1', '2'])
   })
 })

@@ -2,10 +2,13 @@ import type { PinterestBoard, PinterestPin } from '../../../domain/inspiration/p
 import type { AgentBrowserPort } from '../../../platform/agentBrowser'
 
 export const PINTEREST_LOGIN_URL = 'https://www.pinterest.com/login/'
-export const PINTEREST_SAVED_URL = 'https://www.pinterest.com/me/_saved/'
+export const PINTEREST_BOARDS_URL = 'https://www.pinterest.com/me/_boards/'
+export const PINTEREST_PINS_URL = 'https://www.pinterest.com/me/_pins/'
+export const PINTEREST_SAVED_URL = PINTEREST_BOARDS_URL
 export const PINTEREST_BROWSER_ID = 'pinterest-saved'
 
 const PINIMG_URL_RE = /^https:\/\/i\.pinimg\.com\/(?:\d+x|originals)\//i
+const MAX_BOARD_DETAIL_SCAN = 20
 
 export interface PinterestBrowserSavedOverview {
   loggedIn: boolean
@@ -14,22 +17,31 @@ export interface PinterestBrowserSavedOverview {
   pins: PinterestPin[]
 }
 
-/** 在受控 WebView 的当前已登录 Pinterest 页面同步提取用户名、收藏板与已保存图片。 */
-export const PINTEREST_SAVED_EXTRACT_SCRIPT = `(() => {
+const SHARED_DOM_HELPERS = `
   const path = location.pathname || '/';
+  const reserved = ['me', 'search', 'ideas', 'today', 'settings', 'business', 'login', 'logout', 'oauth', 'pin', 'explore'];
   const loginWall = path.startsWith('/login')
     || Boolean(document.querySelector('input[type="password"], [data-test-id="simple-login-button"], [data-test-id="gated-pin-rep"]'));
   const pickUser = () => {
-    const m1 = path.match(/^\\/([^/]+)\\/_(?:saved|created|profile)\\/?/i);
+    const m1 = path.match(/^\\/([^/]+)\\/_(?:boards|pins|saved|created|profile)\\/?/i);
     if (m1 && m1[1] && m1[1].toLowerCase() !== 'me') return m1[1];
-    const links = document.querySelectorAll('a[data-test-id="header-profile"], a[href$="/_saved/"], a[href*="/_saved/"]');
+    const links = document.querySelectorAll('a[data-test-id="header-profile"], a[href$="/_saved/"], a[href$="/_boards/"], a[href$="/_pins/"]');
     for (const a of links) {
       const href = a.getAttribute('href') || '';
-      const m = href.match(/^\\/([^/]+)\\/(?:_saved\\/?)?$/i);
-      if (m && m[1] && !['me', 'search', 'ideas', 'today', 'settings', 'business', 'login'].includes(m[1].toLowerCase())) return m[1];
+      const m = href.match(/^\\/([^/]+)\\/(?:_(?:saved|boards|pins)\\/?)?$/i);
+      if (m && m[1] && !reserved.includes(m[1].toLowerCase())) return m[1];
+    }
+    const own = document.querySelector('main a[href^="/"]');
+    if (own) {
+      const m2 = (own.getAttribute('href') || '').match(/^\\/([^/]+)\\/[^/]+\\/?$/);
+      if (m2 && m2[1] && !reserved.includes(m2[1].toLowerCase())) return m2[1];
     }
     return '';
   };
+  const parseCount = (text) => {
+    const m = (text || '').match(/(\\d+)\\s*(?:张\\s*Pin|Pins?)/i);
+    return m ? Number(m[1]) : undefined;
+  };
   const bestSrc = (img) => {
     if (!img) return '';
     const ss = img.getAttribute('srcset') || '';
@@ -46,93 +58,96 @@ export const PINTEREST_SAVED_EXTRACT_SCRIPT = `(() => {
     }
     return img.currentSrc || img.getAttribute('src') || '';
   };
+  const collectPins = () => {
+    const pins = [];
+    const seenPins = new Set();
+    const containers = document.querySelectorAll('[data-grid-item], [data-test-id="pin"]');
+    const list = containers.length ? containers : document.querySelectorAll('a[href*="/pin/"]');
+    for (const node of list) {
+      const linkEl = node.matches && node.matches('a[href*="/pin/"]') ? node : node.querySelector('a[href*="/pin/"]');
+      const href = linkEl ? (linkEl.getAttribute('href') || '') : '';
+      const pm = href.match(/\\/pin\\/(\\d+)/);
+      const img = node.querySelector ? node.querySelector('img') : null;
+      const src = bestSrc(img);
+      if (!src || !/^https:\\/\\/i\\.pinimg\\.com\\//i.test(src)) continue;
+      const pid = pm ? pm[1] : src;
+      if (seenPins.has(pid)) continue;
+      seenPins.add(pid);
+      const title = ((img && img.getAttribute('alt')) || (linkEl && linkEl.getAttribute('aria-label')) || '').trim() || ('Pin ' + pid);
+      pins.push({ id: pid, title, imageUrl: src, link: href ? new URL(href, location.origin).href : '' });
+    }
+    return pins;
+  };
+`
+
+/** 在 `/me/_boards/` 提取账号与所有图板（含 Pin 数量）。 */
+export const PINTEREST_BOARDS_EXTRACT_SCRIPT = `(() => {
+  ${SHARED_DOM_HELPERS}
   const username = pickUser();
-  const loggedIn = !loginWall && (Boolean(username) || /\\/_saved\\/?/i.test(path));
+  const loggedIn = !loginWall && (Boolean(username) || /\\/_(?:boards|saved|pins)\\/?/i.test(path));
   const boards = [];
-  const seenBoards = new Set();
-  if (username) {
-    const allId = '/' + username + '/_saved/';
-    seenBoards.add(allId);
-    boards.push({ id: allId, name: '全部已保存' });
-  }
-  const boardLinks = document.querySelectorAll('[data-test-id="board-card"] a[href], a[data-test-id="board-link"], main a[href]');
-  for (const a of boardLinks) {
+  const seen = new Set();
+  const anchors = document.querySelectorAll('[data-test-id="board-card"] a[href], a[data-test-id="board-link"], main a[href]');
+  for (const a of anchors) {
     const href = a.getAttribute('href') || '';
-    const m = href.match(/^(\\/([^/]+)\\/([^/?#]+)\\/?)$/);
+    const m = href.match(/^\\/([^/]+)\\/([^/?#]+)\\/?$/);
     if (!m) continue;
-    const owner = m[2];
-    const slug = m[3];
+    const owner = m[1];
+    const slug = m[2];
     if (!owner || !slug || slug.startsWith('_')) continue;
-    if (['pin', 'search', 'ideas', 'today', 'settings', 'business', 'login', 'logout', 'oauth'].includes(owner.toLowerCase())) continue;
+    if (reserved.includes(owner.toLowerCase())) continue;
     if (username && owner.toLowerCase() !== username.toLowerCase()) continue;
     const id = '/' + owner + '/' + slug + '/';
-    if (seenBoards.has(id)) continue;
-    const titleEl = a.querySelector('h2, h3, [data-test-id="board-name"]') || a;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const card = a.closest('[data-test-id="board-card"], [role="listitem"], li, div') || a;
+    const titleEl = card.querySelector('h2, h3, [data-test-id="board-name"]') || a;
     const rawName = (titleEl.textContent || slug).replace(/\\s+/g, ' ').trim();
-    const name = rawName && rawName.length <= 80 ? rawName : decodeURIComponent(slug).replace(/-/g, ' ');
-    seenBoards.add(id);
-    boards.push({ id, name });
+    const name = rawName && rawName.length <= 60 ? rawName : decodeURIComponent(slug).replace(/-/g, ' ');
+    const pinCount = parseCount(card.textContent || '');
+    boards.push({ id, name, ...(pinCount !== undefined ? { pinCount } : {}) });
   }
-  const pins = [];
-  const seenPins = new Set();
-  const containers = document.querySelectorAll('[data-grid-item], [data-test-id="pin"]');
-  const list = containers.length ? containers : document.querySelectorAll('a[href*="/pin/"]');
-  for (const node of list) {
-    const linkEl = node.matches && node.matches('a[href*="/pin/"]') ? node : node.querySelector('a[href*="/pin/"]');
-    const href = linkEl ? (linkEl.getAttribute('href') || '') : '';
-    const pm = href.match(/\\/pin\\/(\\d+)/);
-    const img = node.querySelector ? node.querySelector('img') : null;
-    const src = bestSrc(img);
-    if (!src || !/^https:\\/\\/i\\.pinimg\\.com\\//i.test(src)) continue;
-    const pid = pm ? pm[1] : src;
-    if (seenPins.has(pid)) continue;
-    seenPins.add(pid);
-    const title = ((img && img.getAttribute('alt')) || (linkEl && linkEl.getAttribute('aria-label')) || '').trim() || ('Pin ' + pid);
-    pins.push({ id: pid, title, imageUrl: src, link: href ? new URL(href, location.origin).href : '' });
-  }
-  return JSON.stringify({ url: location.href, loggedIn, username, boards, pins });
+  return JSON.stringify({ url: location.href, loggedIn, username, boards });
 })()`
 
-/** 在指定收藏板页提取该收藏板中的 Pin 列表。 */
-export const PINTEREST_BOARD_PINS_SCRIPT = `(() => {
-  const path = location.pathname || '/';
-  const loginWall = path.startsWith('/login')
-    || Boolean(document.querySelector('input[type="password"], [data-test-id="simple-login-button"], [data-test-id="gated-pin-rep"]'));
-  const bestSrc = (img) => {
-    if (!img) return '';
-    const ss = img.getAttribute('srcset') || '';
-    if (ss) {
-      let best = '';
-      let bestScore = -1;
-      for (const part of ss.split(',')) {
-        const seg = part.trim().split(/\\s+/);
-        const u = seg[0] || '';
-        const w = seg[1] ? parseFloat(seg[1]) : 1;
-        if (u && w >= bestScore) { best = u; bestScore = w; }
-      }
-      if (best) return best;
-    }
-    return img.currentSrc || img.getAttribute('src') || '';
-  };
-  const pins = [];
-  const seenPins = new Set();
-  const containers = document.querySelectorAll('[data-grid-item], [data-test-id="pin"]');
-  const list = containers.length ? containers : document.querySelectorAll('a[href*="/pin/"]');
-  for (const node of list) {
-    const linkEl = node.matches && node.matches('a[href*="/pin/"]') ? node : node.querySelector('a[href*="/pin/"]');
-    const href = linkEl ? (linkEl.getAttribute('href') || '') : '';
-    const pm = href.match(/\\/pin\\/(\\d+)/);
-    const img = node.querySelector ? node.querySelector('img') : null;
-    const src = bestSrc(img);
-    if (!src || !/^https:\\/\\/i\\.pinimg\\.com\\//i.test(src)) continue;
-    const pid = pm ? pm[1] : src;
-    if (seenPins.has(pid)) continue;
-    seenPins.add(pid);
-    const title = ((img && img.getAttribute('alt')) || (linkEl && linkEl.getAttribute('aria-label')) || '').trim() || ('Pin ' + pid);
-    pins.push({ id: pid, title, imageUrl: src, link: href ? new URL(href, location.origin).href : '' });
+/** 在单个图板页 `/<username>/<board>/` 提取该图板下的所有分层（Sections）及顶层 Pin。 */
+export const PINTEREST_BOARD_DETAIL_EXTRACT_SCRIPT = `(() => {
+  ${SHARED_DOM_HELPERS}
+  const segs = path.replace(/^\\/|\\/$/g, '').split('/');
+  const boardOwner = segs[0] || pickUser();
+  const boardSlug = segs[1] || '';
+  const sections = [];
+  const seen = new Set();
+  const anchors = document.querySelectorAll('[data-test-id="board-section-card"] a[href], [data-test-id="section-card"] a[href], main a[href]');
+  for (const a of anchors) {
+    const href = a.getAttribute('href') || '';
+    const m = href.match(/^\\/([^/]+)\\/([^/]+)\\/([^/?#]+)\\/?$/);
+    if (!m) continue;
+    if (boardOwner && m[1].toLowerCase() !== boardOwner.toLowerCase()) continue;
+    if (boardSlug && m[2].toLowerCase() !== boardSlug.toLowerCase()) continue;
+    const secSlug = m[3];
+    if (!secSlug || secSlug.startsWith('_')) continue;
+    const id = '/' + m[1] + '/' + m[2] + '/' + secSlug + '/';
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const card = a.closest('[data-test-id="board-section-card"], [data-test-id="section-card"], [role="listitem"], li, div') || a;
+    const titleEl = card.querySelector('h2, h3, [data-test-id="section-name"]') || a;
+    const rawName = (titleEl.textContent || secSlug).replace(/\\s+/g, ' ').trim();
+    const name = rawName && rawName.length <= 60 ? rawName : decodeURIComponent(secSlug).replace(/-/g, ' ');
+    const pinCount = parseCount(card.textContent || '');
+    sections.push({ id, name, ...(pinCount !== undefined ? { pinCount } : {}) });
   }
-  return JSON.stringify({ url: location.href, loggedIn: !loginWall, pins });
+  return JSON.stringify({ url: location.href, loggedIn: !loginWall, sections, pins: collectPins() });
 })()`
+
+/** 通用单页（`/_pins/`、图板页、分层页）Pin 提取脚本。 */
+export const PINTEREST_BOARD_PINS_SCRIPT = `(() => {
+  ${SHARED_DOM_HELPERS}
+  return JSON.stringify({ url: location.href, loggedIn: !loginWall, pins: collectPins() });
+})()`
+
+/** 兼容旧引用别名：同图板总览提取。 */
+export const PINTEREST_SAVED_EXTRACT_SCRIPT = PINTEREST_BOARDS_EXTRACT_SCRIPT
 
 function normalizePins(rawPins: unknown, boardId: string): PinterestPin[] {
   if (!Array.isArray(rawPins)) return []
@@ -153,7 +168,11 @@ function normalizePins(rawPins: unknown, boardId: string): PinterestPin[] {
   return out
 }
 
-export function parsePinterestBrowserSaved(raw: string): PinterestBrowserSavedOverview {
+export function parsePinterestBrowserBoards(raw: string): {
+  loggedIn: boolean
+  username: string
+  boards: PinterestBoard[]
+} {
   const data = JSON.parse(raw) as Record<string, unknown>
   const username = typeof data.username === 'string' ? data.username.trim() : ''
   const loggedIn = Boolean(data.loggedIn)
@@ -167,70 +186,142 @@ export function parsePinterestBrowserSaved(raw: string): PinterestBrowserSavedOv
       const name = typeof rec.name === 'string' ? rec.name.trim() : ''
       if (!id || !name || seen.has(id)) continue
       seen.add(id)
-      const count = typeof rec.pinCount === 'number' && Number.isFinite(rec.pinCount) ? rec.pinCount : undefined
-      boards.push({ id, name, ...(count !== undefined ? { pinCount: count } : {}) })
+      const pinCount = typeof rec.pinCount === 'number' && Number.isFinite(rec.pinCount) ? rec.pinCount : undefined
+      boards.push({ id, name, kind: 'board', ...(pinCount !== undefined ? { pinCount } : {}) })
     }
   }
-  if (loggedIn && boards.length === 0) {
-    boards.push({ id: username ? `/${username}/_saved/` : '/me/_saved/', name: '全部已保存' })
+  return { loggedIn, username, boards }
+}
+
+export function parsePinterestBrowserBoardDetail(
+  raw: string,
+  board: PinterestBoard,
+): { loggedIn: boolean; sections: PinterestBoard[]; pins: PinterestPin[] } {
+  const data = JSON.parse(raw) as Record<string, unknown>
+  const loggedIn = Boolean(data.loggedIn)
+  const sections: PinterestBoard[] = []
+  const seen = new Set<string>()
+  if (loggedIn && Array.isArray(data.sections)) {
+    for (const item of data.sections) {
+      if (!item || typeof item !== 'object') continue
+      const rec = item as Record<string, unknown>
+      const id = typeof rec.id === 'string' ? rec.id.trim() : ''
+      const secName = typeof rec.name === 'string' ? rec.name.trim() : ''
+      if (!id || !secName || seen.has(id)) continue
+      seen.add(id)
+      const pinCount = typeof rec.pinCount === 'number' && Number.isFinite(rec.pinCount) ? rec.pinCount : undefined
+      sections.push({
+        id,
+        name: `↳ ${board.name} / ${secName}`,
+        kind: 'section',
+        parentBoardId: board.id,
+        ...(pinCount !== undefined ? { pinCount } : {}),
+      })
+    }
   }
-  const primaryBoardId = boards[0]?.id ?? '/me/_saved/'
-  return {
-    loggedIn,
-    username,
-    boards,
-    pins: loggedIn ? normalizePins(data.pins, primaryBoardId) : [],
-  }
+  return { loggedIn, sections, pins: loggedIn ? normalizePins(data.pins, board.id) : [] }
 }
 
 export function parsePinterestBrowserPins(raw: string, boardId: string): { loggedIn: boolean; pins: PinterestPin[] } {
   const data = JSON.parse(raw) as Record<string, unknown>
   const loggedIn = Boolean(data.loggedIn)
+  return { loggedIn, pins: loggedIn ? normalizePins(data.pins, boardId) : [] }
+}
+
+/** 兼容单页同步快照解析（用于无分层直解析单测或旧调用）。 */
+export function parsePinterestBrowserSaved(raw: string): PinterestBrowserSavedOverview {
+  const parsed = parsePinterestBrowserBoards(raw)
+  const data = JSON.parse(raw) as Record<string, unknown>
+  const primaryBoardId = parsed.boards[0]?.id ?? '/me/_pins/'
   return {
-    loggedIn,
-    pins: loggedIn ? normalizePins(data.pins, boardId) : [],
+    loggedIn: parsed.loggedIn,
+    username: parsed.username,
+    boards: parsed.boards,
+    pins: parsed.loggedIn ? normalizePins(data.pins, primaryBoardId) : [],
   }
 }
 
+function pinterestUrlFor(pathOrUrl: string): string {
+  if (pathOrUrl.startsWith('http')) return pathOrUrl
+  return `https://www.pinterest.com${pathOrUrl.startsWith('/') ? pathOrUrl : `/${pathOrUrl}`}`
+}
+
+/**
+ * 从项目浏览器拉取账号全部层级：Pin 图页 + 图板列表 + 各图板具体分层，并预拉 Pin 图页首屏。
+ */
 export async function loadPinterestBrowserOverview(
   browser: AgentBrowserPort,
 ): Promise<PinterestBrowserSavedOverview> {
-  const raw = await browser.load(
-    PINTEREST_BROWSER_ID,
-    PINTEREST_SAVED_URL,
-    PINTEREST_SAVED_EXTRACT_SCRIPT,
-    { timeoutMs: 25_000, settleMs: 1_200, scrollSteps: 2 },
-  )
-  return parsePinterestBrowserSaved(raw)
+  const rawBoards = await browser.load(PINTEREST_BROWSER_ID, PINTEREST_BOARDS_URL, PINTEREST_BOARDS_EXTRACT_SCRIPT, {
+    timeoutMs: 25_000,
+    settleMs: 1_200,
+    scrollSteps: 3,
+  })
+  const overview = parsePinterestBrowserBoards(rawBoards)
+  if (!overview.loggedIn) return { loggedIn: false, username: '', boards: [], pins: [] }
+
+  const pinsBoardId = overview.username ? `/${overview.username}/_pins/` : '/me/_pins/'
+  const allBoards: PinterestBoard[] = [{ id: pinsBoardId, name: '全部 Pin 图（Pin 图页）', kind: 'pins' }]
+  for (const board of overview.boards.slice(0, MAX_BOARD_DETAIL_SCAN)) {
+    allBoards.push(board)
+    try {
+      const detailRaw = await browser.load(
+        PINTEREST_BROWSER_ID,
+        pinterestUrlFor(board.id),
+        PINTEREST_BOARD_DETAIL_EXTRACT_SCRIPT,
+        { timeoutMs: 20_000, settleMs: 900, scrollSteps: 2 },
+      )
+      const detail = parsePinterestBrowserBoardDetail(detailRaw, board)
+      allBoards.push(...detail.sections)
+    } catch {
+      // 单个图板拉取分层失败时仍保留图板本身继续其余图板
+    }
+  }
+
+  let initialPins: PinterestPin[] = []
+  try {
+    const rawPins = await browser.load(PINTEREST_BROWSER_ID, PINTEREST_PINS_URL, PINTEREST_BOARD_PINS_SCRIPT, {
+      timeoutMs: 25_000,
+      settleMs: 1_200,
+      scrollSteps: 4,
+    })
+    initialPins = parsePinterestBrowserPins(rawPins, pinsBoardId).pins
+  } catch {
+    initialPins = []
+  }
+  return { loggedIn: true, username: overview.username, boards: allBoards, pins: initialPins }
 }
 
 export async function loadPinterestBrowserBoardPins(
   browser: AgentBrowserPort,
   board: PinterestBoard,
 ): Promise<PinterestPin[]> {
-  const targetUrl = board.id.startsWith('http')
-    ? board.id
-    : `https://www.pinterest.com${board.id.startsWith('/') ? board.id : `/${board.id}`}`
-  const raw = await browser.load(
-    PINTEREST_BROWSER_ID,
-    targetUrl,
-    PINTEREST_BOARD_PINS_SCRIPT,
-    { timeoutMs: 25_000, settleMs: 1_200, scrollSteps: 3 },
-  )
+  const raw = await browser.load(PINTEREST_BROWSER_ID, pinterestUrlFor(board.id), PINTEREST_BOARD_PINS_SCRIPT, {
+    timeoutMs: 25_000,
+    settleMs: 1_200,
+    scrollSteps: 6,
+  })
   const parsed = parsePinterestBrowserPins(raw, board.id)
   if (!parsed.loggedIn) throw new Error('项目浏览器中的 Pinterest 登录已失效，请重新登录')
   return parsed.pins
 }
 
+/** 拉取勾选的 Pin 图 / 图板（自动包含图板内全部子分层）/ 分层，合并并按 Pin ID 去重。 */
 export async function loadSelectedPinterestBrowserPins(
   browser: AgentBrowserPort,
   boards: readonly PinterestBoard[],
   selectedIds: ReadonlySet<string>,
 ): Promise<PinterestPin[]> {
+  const expanded = new Set<string>(selectedIds)
+  for (const board of boards) {
+    if (board.kind === 'section' && board.parentBoardId && selectedIds.has(board.parentBoardId)) {
+      expanded.add(board.id)
+    }
+  }
   const collected: PinterestPin[] = []
   const seen = new Set<string>()
   for (const board of boards) {
-    if (!selectedIds.has(board.id)) continue
+    if (!expanded.has(board.id)) continue
     for (const pin of await loadPinterestBrowserBoardPins(browser, board)) {
       if (seen.has(pin.id)) continue
       seen.add(pin.id)

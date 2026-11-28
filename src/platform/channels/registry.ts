@@ -13,6 +13,8 @@ import { createCliGatewayAdapter } from './cliGateway'
 import { createCliRunAdapter } from './cliRun'
 import { createDeclarativeHttpAdapter } from './declarativeHttp'
 import { createComfyUiAdapter } from './comfyui'
+import { createWebChannelAdapter } from './webChannelAdapter'
+import { siteIdOfWebProtocol } from '../../domain/shared/webChannels'
 
 /** 调用前由凭据层注入明文令牌的渠道配置（业务代码与 UI 全程不接触明文） */
 export interface ResolvedChannelConfig extends SafeChannelConfig {
@@ -109,6 +111,7 @@ export function createChannelAdapter(
    * 它不是普通的 OpenAI 兼容组合（生图走的是原生异步任务），必须在这里分流。
    */
   if (config.protocol === '65535') return createS65535CombinedAdapter(config, deps)
+  if (siteIdOfWebProtocol(config.protocol)) return createWebChannelAdapter(config, deps)
 
   const family = config.protocolDefinition?.family ?? LEGACY_FAMILY[config.protocol]
   switch (family) {

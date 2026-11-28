@@ -28,6 +28,7 @@ export type AgentSettingsTab =
 export type GlobalSettingsSection =
   | 'channels'
   | 'cli'
+  | 'webChannels'
   | 'hosting'
   | 'canvasMcp'
   | 'storage'
@@ -150,6 +151,12 @@ export const GLOBAL_SETTINGS_SECTIONS: {
     label: 'CLI',
     group: '连接',
     keywords: ['命令行', '本机', '终端', '一键设置', '一键登录', '安装', 'codex', 'runninghub', '即梦'],
+  },
+  {
+    id: 'webChannels',
+    label: '网页渠道',
+    group: '连接',
+    keywords: ['网页渠道', '浏览器', 'flow', 'google flow', '豆包', 'doubao', 'deepseek', 'grok', 'gpt', 'gemini', '登录', '网页生图'],
   },
   {
     id: 'hosting',

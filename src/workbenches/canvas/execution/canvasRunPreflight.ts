@@ -12,6 +12,7 @@ import {
 import type { RoutePlanResult } from '../../../domain/project/routePlan'
 import type { ChannelAdapter } from '../../../platform/channels/types'
 import { isCliTaskModel, routeCliTasks, type CliRouteDeps } from './cliSourceRoute'
+import { isWebTaskModel, routeWebChannelTasks, type WebChannelRouteDeps } from './webChannelRoute'
 import {
   asAppError,
   describeError,
@@ -80,6 +81,8 @@ export interface CanvasRunPreflightInput {
   random?: number
   /** 本机 CLI 来源（`cli:<tool>`）的工具表与命令检测；不传 = 当作没有本机 CLI（#1133） */
   cli?: CliRouteDeps
+  /** 网页登录渠道（`web:<siteId>:<model>`，#1241）。 */
+  webChannels?: WebChannelRouteDeps
 }
 
 export function canceledRun(): CanvasRunLaunchFailure {
@@ -190,11 +193,16 @@ export async function prepareCanvasRun(
   for (const failure of cliRoute.failures) {
     failures.push({ ...failure, error: { kind: 'validation', field: '本机 CLI', reason: failure.message } })
   }
+  const webRoute = await routeWebChannelTasks(plan.tasks, input.webChannels ?? { hasDesktopBrowser: false, loadSites: async () => [] })
+  for (const failure of webRoute.failures) {
+    failures.push({ ...failure, error: { kind: 'validation', field: '网页渠道', reason: failure.message } })
+  }
   if (signal?.aborted) return canceledRun()
 
   for (const task of plan.tasks) {
     if (signal?.aborted) return canceledRun()
     if (cliRoute.channels.has(task.request.channelId) || isCliTaskModel(task.request.model)) continue
+    if (webRoute.channels.has(task.request.channelId) || isWebTaskModel(task.request.model)) continue
     const logical = task.request.model
     const explicitChannelId = task.request.channelId.trim()
     const routed = resolveNodeRoute(sources, logical, explicitChannelId, {
@@ -307,7 +315,7 @@ export async function prepareCanvasRun(
             model: task.request.model,
           }))
     for (const candidate of candidates) {
-      const channel = all.find((item) => item.id === candidate.channelId) ?? cliRoute.channels.get(candidate.channelId)
+      const channel = all.find((item) => item.id === candidate.channelId) ?? cliRoute.channels.get(candidate.channelId) ?? webRoute.channels.get(candidate.channelId)
       if (!channel) continue
       const mapKey = adapterKey(
         candidate.channelId,
@@ -353,7 +361,9 @@ export async function prepareCanvasRun(
     const usedChannels = task.request.routeCandidates?.length
       ? task.request.routeCandidates.map((candidate) => candidate.channelId)
       : [task.request.channelId]
-    return usedChannels.some((channelId) => !currentChannels.has(channelId) && !cliRoute.channels.has(channelId))
+    return usedChannels.some(
+      (channelId) => !currentChannels.has(channelId) && !cliRoute.channels.has(channelId) && !webRoute.channels.has(channelId),
+    )
   })
   if (vanished.length > 0) {
     return failedPreflight(

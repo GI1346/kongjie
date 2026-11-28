@@ -6,6 +6,7 @@ import {
   IconBackup,
   IconChannels,
   IconCli,
+  IconWebChannels,
   IconMcpLink,
   IconDefaults,
   IconHelp,
@@ -45,6 +46,9 @@ const StoragePanel = lazy(() =>
 )
 const CliPanel = lazy(() =>
   import('../features/settings/CliPanel').then((m) => ({ default: m.CliPanel })),
+)
+const WebChannelsPanel = lazy(() =>
+  import('../features/settings/WebChannelsPanel').then((m) => ({ default: m.WebChannelsPanel })),
 )
 const CanvasMcpPanel = lazy(() =>
   import('../features/settings/CanvasMcpPanel').then((m) => ({ default: m.CanvasMcpPanel })),
@@ -118,6 +122,7 @@ const BackupPanel = lazy(() =>
 const SECTION_ICONS: Record<GlobalSettingsSection, ComponentType<{ size?: IconSize }>> = {
   channels: IconChannels,
   cli: IconCli,
+  webChannels: IconWebChannels,
   hosting: IconHosting,
   canvasMcp: IconMcpLink,
   storage: IconStorage,
@@ -140,6 +145,7 @@ const SECTION_ICONS: Record<GlobalSettingsSection, ComponentType<{ size?: IconSi
 const SECTION_INTROS: Record<GlobalSettingsSection, string> = {
   channels: '配置模型服务与密钥。',
   cli: '管理本机 CLI。',
+  webChannels: '通过项目浏览器登录并管理网页渠道（Google Flow、豆包等）。',
   hosting: '设置素材上传与公网访问。',
   canvasMcp: '连接外部 MCP harness 到当前画布。',
   storage: '管理数据与缓存。',
@@ -381,6 +387,7 @@ export function GlobalSettingsOverlay() {
                 <div key={activeSection} className={styles.sectionPane}>
                   {activeSection === 'channels' && <SettingsPage key="channels" embedded />}
                   {activeSection === 'cli' && <CliPanel key="cli" />}
+                  {activeSection === 'webChannels' && <WebChannelsPanel key="webChannels" />}
                   {activeSection === 'hosting' && <HostingPage key="hosting" />}
                   {activeSection === 'canvasMcp' && <CanvasMcpPanel key="canvasMcp" />}
                   {activeSection === 'storage' && <StoragePanel key="storage" />}

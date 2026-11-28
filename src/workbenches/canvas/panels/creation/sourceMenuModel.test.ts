@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { defaultCliTools } from '../../../../domain/shared/cliTools'
+import { defaultWebChannels } from '../../../../domain/shared/webChannels'
 import type { WorkflowEntry } from '../../../../domain/project/workflowParams'
 import { buildSourceMenu, cliCapabilityText, cliProtocolOf, cliStatusText, type SourceMenuInput } from './sourceMenuModel'
 import { workflowSourceRows } from './workflowPanelSources'
@@ -73,6 +74,27 @@ describe('标签', () => {
     const tabs = buildSourceMenu(input({ wantedCategory: 'chat', apiOnly: true }))
     expect(tabs.map((tab) => tab.source)).toEqual(['api'])
     expect(tabs[0]!.count).toBe(4)
+  })
+
+  it('方案 B 网页渠道：左栏直出 Flow 与豆包独立标签，提示词模式仅留支持对话的豆包', () => {
+    const imgTabs = buildSourceMenu(
+      input({ webChannels: { desktop: true, sites: defaultWebChannels() }, wantedCategory: 'image' }),
+    )
+    expect(imgTabs.map((t) => [t.id ?? t.source, t.label, Boolean(t.dividerBefore)])).toEqual([
+      ['api', 'API', false],
+      ['workflow', '工作流', false],
+      ['cli', 'CLI', false],
+      ['web:flow', 'Flow', true],
+      ['web:doubao', '豆包', false],
+    ])
+    const flowTab = imgTabs.find((t) => t.id === 'web:flow')!
+    expect(flowTab.count).toBe(2)
+    expect(flowTab.settings).toEqual({ label: '网页渠道', action: 'webChannels' })
+
+    const chatTabs = buildSourceMenu(
+      input({ webChannels: { desktop: true, sites: defaultWebChannels() }, wantedCategory: 'chat', apiOnly: true }),
+    )
+    expect(chatTabs.map((t) => t.id ?? t.source)).toEqual(['api', 'web:doubao'])
   })
 })
 

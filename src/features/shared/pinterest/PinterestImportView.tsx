@@ -35,6 +35,14 @@ export function PinterestImportView(props: PinterestImportViewProps) {
         <button
           type="button"
           className={styles.secondary}
+          disabled={Boolean(props.busy) || props.boards.length === 0}
+          onClick={() => props.onBoards(new Set(props.boards.map((board) => board.id)))}
+        >
+          全选层级
+        </button>
+        <button
+          type="button"
+          className={styles.secondary}
           disabled={Boolean(props.busy) || props.selectedBoards.size === 0}
           onClick={props.onLoadPins}
         >
@@ -58,7 +66,13 @@ export function PinterestImportView(props: PinterestImportViewProps) {
                 }}
               />
               <span>{board.name}</span>
-              {board.pinCount !== undefined ? <small>{board.pinCount}</small> : null}
+              {board.kind === 'section' ? (
+                <small>{board.pinCount !== undefined ? `分层 · ${board.pinCount}` : '分层'}</small>
+              ) : board.pinCount !== undefined ? (
+                <small>{board.pinCount}</small>
+              ) : board.kind === 'pins' ? (
+                <small>Pin 图</small>
+              ) : null}
             </label>
           ))}
         </div>

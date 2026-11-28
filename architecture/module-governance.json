@@ -1594,7 +1594,7 @@
       "test": [
         "src/domain/inspiration/pinterest.test.ts"
       ],
-      "budget": 212
+      "budget": 225
     },
     {
       "module": "src/state/project/pinterestConnectionStore.ts",
@@ -2343,7 +2343,7 @@
       "test": [
         "scripts/smoke.mjs"
       ],
-      "budget": 134
+      "budget": 160
     },
     {
       "module": "src/features/shared/pinterest/PinterestPanel.module.css",
@@ -6205,7 +6205,7 @@
       "test": [
         "src/workbenches/canvas/execution/provider/textExecution.test.ts"
       ],
-      "budget": 120
+      "budget": 165
     },
     {
       "module": "src/workbenches/ecommerce/studio/controller/studioFormProjection.ts",
@@ -13197,17 +13197,18 @@
         "SourceMenuGroup",
         "CliPanelSources",
         "CliPanelTool",
+        "WebChannelPanelSources",
         "SourceSettingsAction"
       ],
       "test": [
         "src/workbenches/canvas/panels/creation/sourceMenuModel.test.ts"
       ],
-      "budget": 220
+      "budget": 270
     },
     {
       "module": "src/workbenches/canvas/panels/creation/creationSourceState.ts",
       "owner": "canvas-creation-ui",
-      "responsibility": "创作面板当前来源的纯决策：节点归哪个来源、每个标签勾哪一行、老节点在渠道与条目读完后才补写来源、按来源给出运行前拦截原因（条目丢失 / 网页版 CLI / 命令未检测到 / 工具不能出这一类）。",
+      "responsibility": "创作面板当前来源的纯决策：节点归哪个来源、每个标签勾哪一行、老节点在渠道与条目读完后才补写来源、按来源给出运行前拦截原因（条目丢失 / 网页版 CLI / 命令未检测到 / 工具不能出这一类 / 网页渠道未开启）。",
       "owns": [
         "当前来源与各标签选中项",
         "老节点补写来源的时机",
@@ -13227,12 +13228,12 @@
       "test": [
         "src/workbenches/canvas/panels/creation/creationSourceState.test.ts"
       ],
-      "budget": 140
+      "budget": 175
     },
     {
       "module": "src/workbenches/canvas/panels/creation/SourceModelMenu.tsx",
       "owner": "canvas-creation-ui",
-      "responsibility": "模型菜单（内嵌来源切换）组件：顶部 API · 工作流 · CLI 三个来源标签加第四枚跟随当前标签的设置动作，只切标签不改节点、点一行才回调切换；空标签一句话加去设置、CLI 状态点、网页版锁住。",
+      "responsibility": "模型菜单（内嵌来源切换）组件：顶部 API · 工作流 · CLI 及方案 B 网页渠道来源标签加末行跟随当前标签的设置动作，只切标签不改节点、点一行才回调切换；空标签一句话加去设置、CLI 状态点、网页版锁住。",
       "owns": [
         "标签切换的本地状态",
         "菜单行渲染",
@@ -13251,7 +13252,7 @@
       "test": [
         "src/workbenches/canvas/panels/creation/SourceModelMenu.test.ts"
       ],
-      "budget": 220
+      "budget": 250
     },
     {
       "module": "src/workbenches/canvas/panels/creation/SourceModelMenu.module.css",
@@ -13310,7 +13311,7 @@
       "test": [
         "src/workbenches/canvas/panels/creation/workflowsPageEntry.test.ts"
       ],
-      "budget": 160
+      "budget": 185
     },
     {
       "module": "src/workbenches/canvas/panels/creation/useCliPanelSources.ts",
@@ -14605,11 +14606,17 @@
       ],
       "publicApi": [
         "PINTEREST_LOGIN_URL",
+        "PINTEREST_BOARDS_URL",
+        "PINTEREST_PINS_URL",
         "PINTEREST_SAVED_URL",
         "PINTEREST_BROWSER_ID",
         "PinterestBrowserSavedOverview",
+        "PINTEREST_BOARDS_EXTRACT_SCRIPT",
+        "PINTEREST_BOARD_DETAIL_EXTRACT_SCRIPT",
         "PINTEREST_SAVED_EXTRACT_SCRIPT",
         "PINTEREST_BOARD_PINS_SCRIPT",
+        "parsePinterestBrowserBoards",
+        "parsePinterestBrowserBoardDetail",
         "parsePinterestBrowserSaved",
         "parsePinterestBrowserPins",
         "loadPinterestBrowserOverview",
@@ -14619,7 +14626,191 @@
       "test": [
         "src/features/shared/pinterest/pinterestBrowserSession.test.ts"
       ],
-      "budget": 280
+      "budget": 350
+    },
+    {
+      "module": "src/domain/shared/webChannels.ts",
+      "owner": "web-channels-domain",
+      "responsibility": "网页登录渠道目录（Google Flow / 豆包及预告站点）、协议名与 web:<siteId>:<modelId> 前缀解析。",
+      "owns": [
+        "网页渠道目录与默认模型能力定义",
+        "web: 前缀与 web-channel: 协议映射解析"
+      ],
+      "doesNotOwn": [
+        "数据库持久化",
+        "浏览器脚本执行"
+      ],
+      "publicApi": [
+        "WebChannelId",
+        "WebChannelCapability",
+        "WebChannelModel",
+        "WebChannelSite",
+        "WEB_MODEL_PREFIX",
+        "WEB_CHANNEL_PROTOCOL_PREFIX",
+        "webModelId",
+        "parseWebModelId",
+        "webChannelProtocol",
+        "siteIdOfWebProtocol",
+        "webCapabilityLabel",
+        "defaultWebChannels",
+        "mergeWebChannels"
+      ],
+      "test": [
+        "src/domain/shared/webChannels.test.ts"
+      ],
+      "budget": 200
+    },
+    {
+      "module": "src/state/project/webChannelStore.ts",
+      "owner": "web-channels-store",
+      "responsibility": "读写 presets 表中的网页渠道启用开关与网址，并向画布双栏菜单广播更新。",
+      "owns": [
+        "网页渠道配置读写与合并",
+        "模块级变更订阅通知"
+      ],
+      "doesNotOwn": [
+        "浏览器登录态探测",
+        "画布节点执行"
+      ],
+      "publicApi": [
+        "subscribeWebChannels",
+        "WebChannelStore",
+        "createWebChannelStore"
+      ],
+      "test": [
+        "src/state/project/webChannelStore.test.ts"
+      ],
+      "budget": 90
+    },
+    {
+      "module": "src/platform/channels/webChannelScripts.ts",
+      "owner": "web-channels-adapter",
+      "responsibility": "Google Flow 与豆包网页渠道的登录态探测脚本和常驻隐藏窗口异步执行脚本拼装。",
+      "owns": [
+        "站点登录态 DOM 探测脚本",
+        "提示词填入、参考图注入与产物回传脚本"
+      ],
+      "doesNotOwn": [
+        "Rust WebView 调度命令",
+        "画布节点数据结构"
+      ],
+      "publicApi": [
+        "WebChannelProbeResult",
+        "WebChannelInputImage",
+        "WebChannelRunPayload",
+        "webChannelWindowId",
+        "webChannelProbeScript",
+        "parseWebChannelProbe",
+        "buildWebChannelRunScript"
+      ],
+      "test": [
+        "src/platform/channels/webChannelAdapter.test.ts"
+      ],
+      "budget": 260
+    },
+    {
+      "module": "src/platform/channels/webChannelAdapter.ts",
+      "owner": "web-channels-adapter",
+      "responsibility": "网页渠道统一 ChannelAdapter：站点单飞串行队列、参考图字节注入、验证/登录弹窗转交与图文视频结果落物。",
+      "owns": [
+        "单站点串行执行队列",
+        "needs-auth / needs-verify 窗口亮出与提示",
+        "网页返回 dataUrl 到 GeneratedAsset / TextResult 转换"
+      ],
+      "doesNotOwn": [
+        "底层 WebView 窗口创建与轮询",
+        "全局设置 UI"
+      ],
+      "publicApi": [
+        "createWebChannelAdapter",
+        "isSupportedWebChannelId"
+      ],
+      "test": [
+        "src/platform/channels/webChannelAdapter.test.ts"
+      ],
+      "budget": 220
+    },
+    {
+      "module": "src/features/settings/WebChannelsPanel.tsx",
+      "owner": "settings-ui",
+      "responsibility": "全局设置「网页渠道」面板：管理 Google Flow / 豆包启用开关、拉起共享登录窗口与检测登录态，展示后续站点规划。",
+      "owns": [
+        "网页渠道设置面板渲染与操作"
+      ],
+      "doesNotOwn": [
+        "渠道表选路",
+        "画布执行循环"
+      ],
+      "publicApi": [
+        "WebChannelsPanel"
+      ],
+      "test": [
+        "src/domain/shared/webChannels.test.ts"
+      ],
+      "budget": 200
+    },
+    {
+      "module": "src/features/settings/WebChannelsPanel.module.css",
+      "owner": "settings-ui",
+      "responsibility": "全局设置「网页渠道」面板的卡片、能力徽章与规划网格样式。",
+      "owns": [
+        "CSS_MODULE:WebChannelsPanel 面板局部样式域"
+      ],
+      "doesNotOwn": [
+        "全局主题颜色令牌"
+      ],
+      "publicApi": [
+        "CSS_MODULE:WebChannelsPanel 面板局部样式域"
+      ],
+      "test": [
+        "src/domain/shared/webChannels.test.ts"
+      ],
+      "budget": 160
+    },
+    {
+      "module": "src/workbenches/canvas/panels/creation/useWebChannelPanelSources.ts",
+      "owner": "canvas-creation-ui",
+      "responsibility": "订阅并读取网页渠道目录供双栏模型菜单方案 B 左栏渲染。",
+      "owns": [
+        "双栏菜单网页渠道状态绑定"
+      ],
+      "doesNotOwn": [
+        "网页渠道持久化",
+        "生成执行"
+      ],
+      "publicApi": [
+        "useWebChannelPanelSources"
+      ],
+      "test": [
+        "src/workbenches/canvas/panels/creation/sourceMenuModel.test.ts"
+      ],
+      "budget": 60
+    },
+    {
+      "module": "src/workbenches/canvas/execution/webChannelRoute.ts",
+      "owner": "canvas-execution",
+      "responsibility": "画布执行层对 web:<siteId>:<model> 任务的预检与合成渠道视图生成。",
+      "owns": [
+        "web: 任务预检拦截",
+        "合成网页渠道视图"
+      ],
+      "doesNotOwn": [
+        "浏览器脚本执行",
+        "API Key 选路"
+      ],
+      "publicApi": [
+        "WebChannelRouteDeps",
+        "webChannelRouteDepsOf",
+        "isWebTaskModel",
+        "webChannelFor",
+        "WebChannelRouteFailure",
+        "WebChannelRouteResult",
+        "routeWebChannelTasks"
+      ],
+      "test": [
+        "src/workbenches/canvas/execution/webChannelRoute.test.ts"
+      ],
+      "budget": 140
     }
   ]
 }

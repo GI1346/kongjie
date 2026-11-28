@@ -2,6 +2,7 @@ import { createElement } from 'react'
 import TestRenderer, { act } from 'react-test-renderer'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { defaultCliTools } from '../../../../domain/shared/cliTools'
+import { defaultWebChannels } from '../../../../domain/shared/webChannels'
 import { SourceModelMenu, type SourceModelMenuProps } from './SourceModelMenu'
 import { buildSourceMenu } from './sourceMenuModel'
 
@@ -171,5 +172,24 @@ describe('模型菜单（内嵌来源切换）', () => {
     const { find } = mount({ source: 'workflow', open: false })
     expect(find('data-source-badge')).toHaveLength(0)
     expect(find('data-param-chip', 'model')).toHaveLength(1)
+  })
+
+  it('方案 B：左栏支持直接切到 Flow / 豆包网页渠道并选中模型', () => {
+    const webTabs = buildSourceMenu({
+      apiModels: [],
+      workflowRows: [],
+      siteOf: () => '国内站',
+      cli: { desktop: true, tools: [] },
+      webChannels: { desktop: true, sites: defaultWebChannels() },
+      wantedCategory: 'image',
+      currentModel: '',
+      currentInstance: 'default',
+    })
+    const { find, onPick } = mount({ tabs: webTabs, source: 'web', activeTabId: 'web:flow', selected: {} })
+    expect(find('data-source-menu')[0]!.props['data-source-menu']).toBe('web:flow')
+    act(() => find('data-source-tab', 'web:doubao')[0]!.props.onClick())
+    expect(find('data-source-menu')[0]!.props['data-source-menu']).toBe('web:doubao')
+    act(() => find('data-source-option', 'web::doubao:seedream')[0]!.props.onClick())
+    expect(onPick.mock.calls[0]![0].pick).toEqual({ source: 'web', model: 'web:doubao:seedream', channelId: 'web:doubao' })
   })
 })

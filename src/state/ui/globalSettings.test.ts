@@ -144,6 +144,7 @@ describe('globalSettings · 全局设置浮层', () => {
     expect(GLOBAL_SETTINGS_SECTIONS.map((s) => s.id)).toEqual([
       'channels',
       'cli',
+      'webChannels',
       'hosting',
       'canvasMcp',
       'storage',
@@ -163,6 +164,7 @@ describe('globalSettings · 全局设置浮层', () => {
     expect(GLOBAL_SETTINGS_SECTIONS.map((s) => s.label)).toEqual([
       '模型服务',
       'CLI',
+      '网页渠道',
       '素材传输',
       'Canvas MCP',
       '存储',
@@ -191,6 +193,7 @@ describe('globalSettings · 全局设置浮层', () => {
     const byId = new Map(GLOBAL_SETTINGS_SECTIONS.map((s) => [s.id, s.group]))
     expect(byId.get('channels')).toBe('连接')
     expect(byId.get('cli')).toBe('连接')
+    expect(byId.get('webChannels')).toBe('连接')
     expect(byId.get('hosting')).toBe('连接')
     expect(byId.get('canvasMcp')).toBe('连接')
     expect(byId.get('storage')).toBe('数据')

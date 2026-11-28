@@ -26,9 +26,10 @@ describe('来源判定（#1133 逻辑 1 / 5）', () => {
     expect(toolIdOfCliModel('jimeng-image')).toBeNull()
   })
 
-  it('只看前缀：workflow: / cli: 可靠，app: 按 API 算（要条目表才判得出）', () => {
+  it('只看前缀：workflow: / cli: / web: 可靠，app: 按 API 算（要条目表才判得出）', () => {
     expect(sourceOfModel('workflow:1')).toBe('workflow')
     expect(sourceOfModel('cli:codex')).toBe('cli')
+    expect(sourceOfModel('web:flow:imagen4')).toBe('web')
     expect(sourceOfModel('app:1')).toBe('api')
     expect(sourceOfModel('GPT Image 2')).toBe('api')
   })
@@ -39,6 +40,7 @@ describe('来源判定（#1133 逻辑 1 / 5）', () => {
     expect(inferSource({ model: 'app:imported', channelId: 'rh' }, { isEntryModel })).toBe('workflow')
     expect(inferSource({ model: 'app:recommended', channelId: 'rh' }, { isEntryModel })).toBe('api')
     expect(inferSource({ model: 'jimeng-image', channelId: 'ch-jimeng-cli' }, { isCliChannel })).toBe('cli')
+    expect(inferSource({ model: 'web:doubao:chat', channelId: 'web:doubao' })).toBe('web')
     expect(inferSource({ model: 'workflow:9', channelId: 'rh' })).toBe('workflow')
   })
 

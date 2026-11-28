@@ -9,6 +9,9 @@ import type { PlatformKit } from '../../../../platform/ports'
 import type { NodeInput } from '../../../../domain/shared/execution/types'
 import type { WorkbenchId } from '../../../../domain/shared/workbench'
 import { resolveUpstreamModel } from '../../../../domain/project/modelMapping'
+import { parseWebModelId } from '../../../../domain/shared/webChannels'
+import { createWebChannelStore } from '../../../../state/project/webChannelStore'
+import { webChannelFor } from '../webChannelRoute'
 import { createId } from '../../../../shared/id'
 import { directTextTrace, runDirectText } from '../../../../state/shared/directRun'
 import { resolveTextRoute } from '../textRoute'
@@ -59,6 +62,43 @@ export async function completeCanvasText(
     inputs,
   } = request
   const signal = ports.linkedSignal()
+  const webParsed = parseWebModelId(model)
+  if (webParsed) {
+    const sites = await createWebChannelStore(ports.storage).load()
+    const site = sites.find((item) => item.id === webParsed.siteId)
+    if (!site || !site.ready || !site.enabled) {
+      throw new ChannelError({ kind: 'validation', field: '网页渠道', reason: `网页渠道「${site?.name ?? webParsed.siteId}」未启用或不可用` })
+    }
+    const channel = webChannelFor(site)
+    const prompt = system ? `${system}\n\n${text}` : text
+    const operationId = createId('op')
+    return runDirectText({
+      storage: ports.storage,
+      trace: directTextTrace({
+        projectId: ports.projectId(),
+        workbench: ports.workbench,
+        subjectId,
+        scopeId: `session:${subjectId}`,
+        operationId,
+        purpose,
+        channelId: channel.id,
+        model: webParsed.modelId,
+        prompt: text,
+        inputs: inputs ?? [],
+        params: { system, requestedModel: model },
+      }),
+      channelId: channel.id,
+      signal,
+      call: async (callSignal) => {
+        const result = await ports.generation.completeText(
+          { channel, model: webParsed.modelId, request: { kind: 'text', prompt, inputs: inputs ?? [], params: {} }, hints: { operationId } },
+          callSignal,
+        )
+        return result.text
+      },
+      onRecordWarning: (warning) => ports.notify(`结果已返回，但运行日志写入失败：${warning}`, 'error'),
+    })
+  }
   const all = ports.channels()
   const route = resolveTextRoute(all, channelId, model)
   if (!route) throw new ChannelError({ kind: 'channel', detail: 'missingModel' })

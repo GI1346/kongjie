@@ -60,14 +60,8 @@ import {
 } from './canvasRunState'
 import { activateCanvasExecutionRuntime, peekCanvasExecutionRuntime } from './canvasExecutionRuntime'
 import { cliRouteDepsOf } from './cliSourceRoute'
-import {
-  adapterKey,
-  canceledRun,
-  CanvasRunPreflightError,
-  prepareCanvasRun,
-  type CanvasRunLaunchResult,
-  type CanvasRunPreflightFailure,
-} from './canvasRunPreflight'
+import { webChannelRouteDepsOf } from './webChannelRoute'
+import { adapterKey, canceledRun, CanvasRunPreflightError, prepareCanvasRun, type CanvasRunLaunchResult, type CanvasRunPreflightFailure } from './canvasRunPreflight'
 import { useCanvasRunRecorder } from './useCanvasRunRecorder'
 import { createCanvasRunCallbacks } from './provider/runCallbacks'
 import { completeCanvasText, type CanvasTextRequest } from './provider/textExecution'
@@ -442,7 +436,7 @@ export function CanvasExecutionProvider({
         currentChannels: () => channels.getState().channels,
         routeStrategy: () => channels.getState().routeStrategy,
         hasLocalCli: platform.cli != null,
-        cli: cliRouteDepsOf(platform),
+        cli: cliRouteDepsOf(platform), webChannels: webChannelRouteDepsOf(platform),
         loadCredential: (credentialRef) => repo.credentials.load(credentialRef),
         planGenerationRoute: (opts) => channels.planGenerationRoute(opts),
         resolveAdapter: async ({

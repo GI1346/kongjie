@@ -126,6 +126,8 @@ export type ChannelDeps = Pick<PlatformKit, 'network' | 'assets'> & {
    * 与一次动辄几十秒的生成相比可以忽略。
    */
   storage?: PlatformKit['storage']
+  /** 桌面壳隐藏浏览器端口：网页登录渠道复用共享登录态执行生成/对话（#1241）。 */
+  agentBrowser?: PlatformKit['agentBrowser']
 }
 
 export interface ChannelAdapter {

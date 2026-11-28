@@ -8,7 +8,8 @@ import {
   type SourceInferenceContext,
 } from '../../../../domain/canvas/model/generationSource'
 import { capabilityLabel, CLI_PROTOCOL_TOOL, type CliCapability } from '../../../../domain/shared/cliTools'
-import type { CliPanelSources, CliPanelTool } from './sourceMenuModel'
+import { parseWebModelId, type WebChannelModel, type WebChannelSite } from '../../../../domain/shared/webChannels'
+import type { CliPanelSources, CliPanelTool, WebChannelPanelSources } from './sourceMenuModel'
 import { findWorkflowSourceRow, type WorkflowPanelSources } from './workflowPanelSources'
 
 /**
@@ -21,6 +22,7 @@ export interface CreationSourceInput {
   /** 全部渠道（判老节点是不是挂在本机 CLI 协议的渠道上）；空 = 渠道店还没读完 */
   channels: readonly { id: string; protocol: string }[]
   cli: CliPanelSources | null
+  webChannels?: WebChannelPanelSources | null
   wantedCategory: CliCapability
   /** API 模型 id → 菜单里那一行的显示名（老数据可能存的是上游 id） */
   apiLabelOf: (model: string) => string
@@ -36,6 +38,9 @@ export interface CreationSourceState {
   selected: Partial<Record<GenerationSource, string>>
   cliToolId: string | null
   cliTool: CliPanelTool | null
+  webTabId: string | null
+  webSite: WebChannelSite | null
+  webModel: WebChannelModel | null
   blockedReason: string | null
 }
 
@@ -84,13 +89,22 @@ export function creationSourceState(input: CreationSourceInput): CreationSourceS
   if (slotTool) selected.cli = `cli::${slotTool}`
   const cliToolId = source === 'cli' ? cliToolIdOf(data, input.channels) : null
   const cliTool = cliToolId ? (input.cli?.tools.find((item) => item.tool.id === cliToolId) ?? null) : null
+  const webSlot = sourceSlotOf(data, 'web', context)
+  const webSlotParsed = parseWebModelId(webSlot?.model)
+  if (webSlotParsed) selected.web = `web::${webSlotParsed.siteId}:${webSlotParsed.modelId}`
+  const webParsed = source === 'web' ? parseWebModelId(data.model) : null
+  const webSite = webParsed ? (input.webChannels?.sites.find((s) => s.id === webParsed.siteId) ?? null) : null
+  const webModel = webSite && webParsed ? (webSite.models.find((m) => m.id === webParsed.modelId) ?? null) : null
   return {
     source,
     adopt: adoptable(input) ? source : null,
     selected,
     cliToolId,
     cliTool,
-    blockedReason: blockedReasonOf(input, source, cliToolId, cliTool),
+    webTabId: webParsed ? `web:${webParsed.siteId}` : null,
+    webSite,
+    webModel,
+    blockedReason: blockedReasonOf(input, source, cliToolId, cliTool, webSite, webModel),
   }
 }
 
@@ -99,6 +113,8 @@ function blockedReasonOf(
   source: GenerationSource,
   toolId: string | null,
   tool: CliPanelTool | null,
+  webSite: WebChannelSite | null,
+  webModel: WebChannelModel | null,
 ): string | null {
   if (source === 'workflow') {
     /** 条目还没读完不拦（否则一打开就闪「已被删除」）；执行端找不到条目仍会报错 */
@@ -106,6 +122,16 @@ function blockedReasonOf(
     return findWorkflowSourceRow(input.workflowSources, input.data.model, input.data.channelId)
       ? null
       : '这个条目已被删除或不在当前渠道，换一个条目再生成'
+  }
+  if (source === 'web') {
+    if (!input.webChannels) return null
+    if (!input.webChannels.desktop) return '网页登录渠道需要桌面版：网页版无法调用共享浏览器'
+    if (!webSite || !webSite.ready) return '该网页渠道尚未接入或配置不存在'
+    if (!webSite.enabled) return `网页渠道「${webSite.name}」已停用，请去全局设置开启`
+    if (!webModel || webModel.category !== input.wantedCategory) {
+      return `「${webSite.name}」当前选中的模型不能${capabilityLabel(input.wantedCategory)}，请换一个模型`
+    }
+    return null
   }
   if (source !== 'cli') return null
   if (!input.cli) return null

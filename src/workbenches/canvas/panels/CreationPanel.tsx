@@ -918,6 +918,8 @@ export function CreationPanel(props: CreationPanelProps) {
           <WorkflowParameterControls data={data} sources={props.workflowSources ?? { channels: [] }} modelPicker={sourceMenu.picker} openPicker={openPicker} onTogglePicker={togglePicker} onClosePicker={closePicker} onEvent={onEvent} disabled={props.disabled} />
         ) : sourceMenu.source === 'cli' ? (
           <>{sourceMenu.picker}<CliParameterControls tool={sourceMenu.cliTool} blockedReason={sourceMenu.blockedReason} open={openPicker === 'cliTemplate'} onToggle={() => togglePicker('cliTemplate')} onClose={closePicker} onOpenCliSettings={sourceMenu.openCliSettings} disabled={props.disabled} /></>
+        ) : sourceMenu.source === 'web' ? (
+          <>{sourceMenu.picker}<button type="button" className={styles.toolBtn} onClick={sourceMenu.openWebChannelSettings}>网页渠道设置</button></>
         ) : (
         <CreationParameterControls
           noPlatform={noPlatform} platformGap={platformGap} categoryLabel={categoryLabel}

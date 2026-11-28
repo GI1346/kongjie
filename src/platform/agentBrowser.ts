@@ -27,6 +27,8 @@ export interface AgentBrowserPort {
   load(id: string, url: string, script: string, options?: AgentBrowserLoadOptions): Promise<string>
   /** 不跳转，在当前页执行脚本。 */
   snapshot(id: string, script: string): Promise<string>
+  /** 在常驻隐藏窗口中执行异步脚本并轮询结果，供网页登录渠道使用（#1241）。 */
+  runAsync?(id: string, url: string, script: string, timeoutMs?: number): Promise<string>
   show(id: string, title?: string): Promise<void>
   hide(id: string): Promise<void>
   close(id: string): Promise<void>

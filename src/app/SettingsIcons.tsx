@@ -21,6 +21,7 @@ import {
   Eye,
   EyeOff,
   Funnel,
+  Globe,
   GripVertical,
   History,
   Icon,
@@ -56,6 +57,11 @@ export function IconChannels({ size = 'md' }: IconProps) {
 /** CLI：终端提示符 */
 export function IconCli({ size = 'md' }: IconProps) {
   return <Icon icon={SquareTerminal} size={size} />
+}
+
+/** 网页渠道：地球图标 */
+export function IconWebChannels({ size = 'md' }: IconProps) {
+  return <Icon icon={Globe} size={size} />
 }
 
 /** 素材传输：云上传 */

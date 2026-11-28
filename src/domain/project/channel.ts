@@ -1,5 +1,6 @@
 import type { ModelCapability } from '../shared/capability'
 import { createId } from '../../shared/id'
+import { WEB_CHANNEL_PROTOCOL_PREFIX } from '../shared/webChannels'
 import type { ModelMap } from './modelMapping'
 import type { RouteStrategy } from './modelRouting'
 import {
@@ -202,7 +203,7 @@ export function protocolNeedsNoToken(
   hasLocalCli: boolean,
   catalog: ProtocolCatalog = BUILTIN_CATALOG,
 ): boolean {
-  if (OFFLINE_PROTOCOLS.includes(protocol)) return true
+  if (OFFLINE_PROTOCOLS.includes(protocol) || protocol.startsWith(WEB_CHANNEL_PROTOCOL_PREFIX)) return true
   const definition = protocolById(protocol, catalog)
   if (hasLocalCli && definition?.family === 'cli-gateway') return true
   return (
