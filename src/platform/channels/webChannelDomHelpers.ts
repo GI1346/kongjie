@@ -16,8 +16,7 @@ export const WEB_CHANNEL_DOM_HELPERS = `
   let lastNetStatus = 0;
   const origFetch = window.fetch.bind(window);
   window.fetch = async (...args) => {
-    const req = args[0];
-    const init = args[1] || {};
+    const [req, init] = args;
     const method = String((init && init.method) || (req && typeof req === 'object' && req.method) || 'GET').toUpperCase();
     if (method === 'POST') netPostCount += 1;
     const resp = await origFetch(...args);
@@ -26,18 +25,12 @@ export const WEB_CHANNEL_DOM_HELPERS = `
   };
   const origXhrOpen = XMLHttpRequest.prototype.open;
   const origXhrSend = XMLHttpRequest.prototype.send;
-  XMLHttpRequest.prototype.open = function (method, ...rest) {
-    this.__qhMethod = String(method || 'GET').toUpperCase();
-    return origXhrOpen.call(this, method, ...rest);
-  };
-  XMLHttpRequest.prototype.send = function (...args) {
-    if (this.__qhMethod === 'POST') netPostCount += 1;
-    return origXhrSend.apply(this, args);
-  };
+  XMLHttpRequest.prototype.open = function (method, ...rest) { this.__qhMethod = String(method || 'GET').toUpperCase(); return origXhrOpen.call(this, method, ...rest); };
+  XMLHttpRequest.prototype.send = function (...args) { if (this.__qhMethod === 'POST') netPostCount += 1; return origXhrSend.apply(this, args); };
   let captureDownloads = false;
   const origAnchorClick = HTMLAnchorElement.prototype.click;
   HTMLAnchorElement.prototype.click = function (...args) {
-    if (captureDownloads && (this.hasAttribute('download') || (this.href && (this.href.startsWith('blob:') || /download|storage\\.googleapis|googleusercontent|byteimg/i.test(this.href))))) {
+    if (captureDownloads && (this.hasAttribute('download') || (this.href && (this.href.startsWith('blob:') || /download|storage[.]googleapis|googleusercontent|byteimg/i.test(this.href))))) {
       capturedDownloads.push({ href: this.href || '', download: this.download || '' });
       return;
     }
@@ -45,10 +38,10 @@ export const WEB_CHANNEL_DOM_HELPERS = `
   };
 
   const blobToDataUrl = (blob) => new Promise((resolve) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ''));
-    reader.onerror = () => resolve('');
-    reader.readAsDataURL(blob);
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result || ''));
+    r.onerror = () => resolve('');
+    r.readAsDataURL(blob);
   });
 
   const fetchAsDataUrl = async (url, credentials) => {
@@ -56,9 +49,7 @@ export const WEB_CHANNEL_DOM_HELPERS = `
       const resp = credentials ? await fetch(url, { credentials }) : await fetch(url);
       if (!resp.ok) return null;
       const blob = await resp.blob();
-      if (blob.type === 'image/svg+xml' || (blob.size > 0 && blob.size < 6000 && !blob.type.includes('gif') && !blob.type.startsWith('video/'))) {
-        return null;
-      }
+      if (blob.type === 'image/svg+xml' || (blob.size > 0 && blob.size < 6000 && !blob.type.includes('gif') && !blob.type.startsWith('video/'))) return null;
       const dataUrl = await blobToDataUrl(blob);
       return dataUrl ? { dataUrl, mime: blob.type || '' } : null;
     } catch { return null; }
@@ -66,29 +57,21 @@ export const WEB_CHANNEL_DOM_HELPERS = `
 
   const isCanvasBlank = (imgEl) => {
     try {
-      const canvas = document.createElement('canvas');
-      canvas.width = 32;
-      canvas.height = 32;
-      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      const c = document.createElement('canvas'); c.width = 32; c.height = 32;
+      const ctx = c.getContext('2d', { willReadFrequently: true });
       if (!ctx) return false;
       ctx.drawImage(imgEl, 0, 0, 32, 32);
       const { data } = ctx.getImageData(0, 0, 32, 32);
       let firstR = -1, firstG = -1, firstB = -1, opaque = 0, varied = false;
       for (let i = 0; i < data.length; i += 16) {
-        const a = data[i + 3];
-        if (a < 10) continue;
+        if (data[i + 3] < 10) continue;
         opaque += 1;
         const r = data[i], g = data[i + 1], b = data[i + 2];
         if (firstR < 0) { firstR = r; firstG = g; firstB = b; }
-        else if (Math.abs(r - firstR) > 3 || Math.abs(g - firstG) > 3 || Math.abs(b - firstB) > 3) {
-          varied = true;
-          break;
-        }
+        else if (Math.abs(r - firstR) > 3 || Math.abs(g - firstG) > 3 || Math.abs(b - firstB) > 3) { varied = true; break; }
       }
       return opaque === 0 || !varied;
-    } catch {
-      return false;
-    }
+    } catch { return false; }
   };
 
   const hasVisibleCaptchaChallenge = () => {
@@ -256,9 +239,11 @@ export const WEB_CHANNEL_DOM_HELPERS = `
     }
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true, cancelable: true }));
     await sleep(180);
-    if (summary && (summary.getAttribute('aria-expanded') === 'true' || summary.getAttribute('data-state') === 'open')) {
-      summary.click();
-      await sleep(180);
+    if (summary && (summary.getAttribute('aria-expanded') === 'true' || summary.getAttribute('data-state') === 'open')) { summary.click(); await sleep(180); }
+    if (document.querySelector('[data-radix-popper-content-wrapper]')) {
+      const bg = document.elementFromPoint(12, 12);
+      if (bg && bg !== summary) bg.click();
+      await sleep(160);
     }
     const ed = pickEditor();
     if (ed) ed.focus();
@@ -406,30 +391,47 @@ export const WEB_CHANNEL_DOM_HELPERS = `
     };
     const allNear = [...new Set([...scopeBtns, ...rowBtns])];
     const diagBtns = allNear.slice(-8).map((b) => (metaOf(b) || b.tagName) + (b.disabled ? '[dis]' : '') + (b.getAttribute('role') === 'switch' ? '[sw]' : '')).join(' | ');
+    const perfLen = () => (performance && performance.getEntriesByType) ? performance.getEntriesByType('resource').length : 0;
     const sendBtn = pickSubmit(scopeBtns) || pickSubmit(rowBtns);
     if (!sendBtn) {
       const form = editor.closest('form');
-      if (form && typeof form.requestSubmit === 'function') { form.requestSubmit(); return { btn: 'form.requestSubmit', diagBtns, postBefore: netPostCount }; }
+      if (form && typeof form.requestSubmit === 'function') { form.requestSubmit(); return { btn: 'form.requestSubmit', diagBtns, postBefore: netPostCount, perfBefore: perfLen(), nativeClicked: false, nativeErr: '', topHit: 'form' }; }
       throw new Error('未找到可点击的网页发送按钮（vis=' + document.visibilityState + '，按钮：' + (diagBtns || '无') + '）');
     }
-    const postBefore = netPostCount;
-    const fireClick = (el) => {
-      el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 1 }));
-      el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
-      el.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerId: 1 }));
-      el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
-      el.click();
+    sendBtn.scrollIntoView({ block: 'center', inline: 'center' });
+    const r0 = sendBtn.getBoundingClientRect();
+    const cx = Math.round(r0.left + r0.width / 2), cy = Math.round(r0.top + r0.height / 2);
+    let hitEl = document.elementFromPoint(cx, cy);
+    if (hitEl && !sendBtn.contains(hitEl) && !hitEl.contains(sendBtn)) {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true, cancelable: true }));
+      const bg = document.elementFromPoint(12, 12); if (bg) bg.click();
+      await sleep(220); hitEl = document.elementFromPoint(cx, cy);
+    }
+    const topHit = hitEl ? (sendBtn.contains(hitEl) || hitEl.contains(sendBtn) ? 'self' : (hitEl.tagName + (hitEl.getAttribute('role') ? '[' + hitEl.getAttribute('role') + ']' : ''))) : 'none';
+    const postBefore = netPostCount, perfBefore = perfLen();
+    const hasNewReq = () => (performance && performance.getEntriesByType) ? performance.getEntriesByType('resource').slice(perfBefore).some((e) => e.initiatorType === 'fetch' || e.initiatorType === 'xmlhttprequest') : false;
+    const sendNative = async (reqObj) => {
+      window.__qhNativeClickDone = false; window.__qhNativeClickErr = ''; window.__qhNeedClick = JSON.stringify(reqObj);
+      const waitEnd = Date.now() + 1400;
+      while (!window.__qhNativeClickDone && Date.now() < waitEnd) await sleep(80);
+      return Boolean(window.__qhNativeClickDone && !window.__qhNativeClickErr);
     };
-    fireClick(sendBtn);
-    await sleep(600);
-    if (netPostCount === postBefore && readVal().includes(promptText)) {
-      const inner = sendBtn.querySelector('svg, span, i');
-      if (inner) fireClick(inner); else fireClick(sendBtn);
-      editor.focus();
-      for (const type of ['keydown', 'keypress', 'keyup']) {
-        editor.dispatchEvent(new KeyboardEvent(type, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+    const nativeClicked = await sendNative({ kind: 'click', x: cx, y: cy });
+    if (nativeClicked) await sleep(550);
+    if (nativeClicked && netPostCount === postBefore && !hasNewReq() && readVal().includes(promptText)) {
+      editor.focus(); await sleep(120); await sendNative({ kind: 'enter' }); await sleep(450);
+    }
+    if (!nativeClicked || (netPostCount === postBefore && !hasNewReq() && readVal().includes(promptText))) {
+      for (const [Ctor, t, extra] of [[PointerEvent, 'pointerdown', { pointerId: 1 }], [MouseEvent, 'mousedown', {}], [PointerEvent, 'pointerup', { pointerId: 1 }], [MouseEvent, 'mouseup', {}]]) {
+        sendBtn.dispatchEvent(new Ctor(t, { bubbles: true, cancelable: true, ...extra }));
+      }
+      sendBtn.click();
+      await sleep(450);
+      if (netPostCount === postBefore && !hasNewReq() && readVal().includes(promptText)) {
+        editor.focus();
+        for (const type of ['keydown', 'keypress', 'keyup']) editor.dispatchEvent(new KeyboardEvent(type, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
       }
     }
-    return { btn: metaOf(sendBtn) || sendBtn.tagName, diagBtns, postBefore };
+    return { btn: metaOf(sendBtn) || sendBtn.tagName, diagBtns, postBefore, perfBefore, nativeClicked, nativeErr: String(window.__qhNativeClickErr || ''), topHit };
   };
 `

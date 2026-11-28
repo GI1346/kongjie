@@ -81,6 +81,7 @@ describe('webChannelAdapter', () => {
     expect(script).toContain('naturalWidth < 512')
     expect(script).toContain('arrow_forward')
     expect(script).toContain('pathOnly')
+    expect(script).toContain('__qhNeedClick')
   })
 
   it('拒绝把 SVG 占位图误当成最终生图产物落库', async () => {

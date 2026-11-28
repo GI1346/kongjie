@@ -321,6 +321,122 @@ async fn wait_webview_ready(view: &Webview, nonce: u64, timeout_ms: u64) -> Resu
     }
 }
 
+#[derive(Debug, Deserialize)]
+struct NativeClickReq {
+    kind: Option<String>,
+    x: Option<f64>,
+    y: Option<f64>,
+}
+
+#[cfg(windows)]
+async fn call_cdp(view: &Webview, method_name: &'static str, params: String) -> Result<(), String> {
+    use webview2_com::CallDevToolsProtocolMethodCompletedHandler;
+    use windows_core::HSTRING;
+
+    let (tx, rx) = tokio::sync::oneshot::channel::<Result<(), String>>();
+    let tx_slot = std::sync::Arc::new(std::sync::Mutex::new(Some(tx)));
+    let tx_err = tx_slot.clone();
+    view.with_webview(move |platform| {
+        let send = |slot: &std::sync::Arc<std::sync::Mutex<Option<tokio::sync::oneshot::Sender<Result<(), String>>>>>, val: Result<(), String>| {
+            if let Ok(mut guard) = slot.lock() {
+                if let Some(sender) = guard.take() {
+                    let _ = sender.send(val);
+                }
+            }
+        };
+        let core = match unsafe { platform.controller().CoreWebView2() } {
+            Ok(c) => c,
+            Err(e) => {
+                send(&tx_err, Err(format!("获取 CoreWebView2 失败：{e}")));
+                return;
+            }
+        };
+        let method = HSTRING::from(method_name);
+        let json = HSTRING::from(params);
+        let tx_cb = tx_slot.clone();
+        let handler = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |hr, _res| {
+            let out = hr.map_err(|e| format!("CDP {method_name} 执行失败：{e}"));
+            send(&tx_cb, out);
+            Ok(())
+        }));
+        if let Err(e) = unsafe { core.CallDevToolsProtocolMethod(&method, &json, &handler) } {
+            send(&tx_err, Err(format!("CDP {method_name} 调用失败：{e}")));
+        }
+    })
+    .map_err(|e| format!("访问原生 WebView 失败：{e}"))?;
+    tokio::time::timeout(Duration::from_secs(2), rx)
+        .await
+        .map_err(|_| format!("CDP {method_name} 响应超时"))?
+        .map_err(|_| format!("CDP {method_name} 通道中断"))?
+}
+
+#[cfg(windows)]
+async fn dispatch_cdp_mouse_event(
+    view: &Webview,
+    event_type: &str,
+    x: f64,
+    y: f64,
+    button: Option<&str>,
+    click_count: i32,
+) -> Result<(), String> {
+    let mut payload = serde_json::json!({
+        "type": event_type,
+        "x": x,
+        "y": y,
+        "modifiers": 0,
+        "pointerType": "mouse",
+    });
+    if let Some(btn) = button {
+        payload["button"] = serde_json::json!(btn);
+        payload["buttons"] = serde_json::json!(if event_type == "mousePressed" { 1 } else { 0 });
+        payload["clickCount"] = serde_json::json!(click_count);
+    }
+    call_cdp(view, "Input.dispatchMouseEvent", payload.to_string()).await
+}
+
+#[cfg(windows)]
+async fn dispatch_trusted_input(view: &Webview, req: NativeClickReq) -> Result<(), String> {
+    if req.kind.as_deref() == Some("enter") {
+        let down = serde_json::json!({
+            "type": "rawKeyDown",
+            "key": "Enter",
+            "code": "Enter",
+            "windowsVirtualKeyCode": 13,
+            "nativeVirtualKeyCode": 13,
+        });
+        let ch = serde_json::json!({ "type": "char", "text": "\r" });
+        let up = serde_json::json!({
+            "type": "keyUp",
+            "key": "Enter",
+            "code": "Enter",
+            "windowsVirtualKeyCode": 13,
+            "nativeVirtualKeyCode": 13,
+        });
+        call_cdp(view, "Input.dispatchKeyEvent", down.to_string()).await?;
+        call_cdp(view, "Input.dispatchKeyEvent", ch.to_string()).await?;
+        tokio::time::sleep(Duration::from_millis(35)).await;
+        call_cdp(view, "Input.dispatchKeyEvent", up.to_string()).await?;
+        return Ok(());
+    }
+    let (Some(x), Some(y)) = (req.x, req.y) else {
+        return Err("原生点击缺少坐标".into());
+    };
+    if !x.is_finite() || !y.is_finite() {
+        return Err("原生点击坐标无效".into());
+    }
+    dispatch_cdp_mouse_event(view, "mouseMoved", x, y, None, 0).await?;
+    tokio::time::sleep(Duration::from_millis(35)).await;
+    dispatch_cdp_mouse_event(view, "mousePressed", x, y, Some("left"), 1).await?;
+    tokio::time::sleep(Duration::from_millis(45)).await;
+    dispatch_cdp_mouse_event(view, "mouseReleased", x, y, Some("left"), 1).await?;
+    Ok(())
+}
+
+#[cfg(not(windows))]
+async fn dispatch_trusted_input(_view: &Webview, _req: NativeClickReq) -> Result<(), String> {
+    Ok(())
+}
+
 /// 在项目浏览器的对应标签页子视图中运行异步网页渠道脚本，轮询 `window.__qhWebAsync` 取回 JSON 结果。
 /// 若标签页视图已打开且仍处于同一站点创作域，则直接复用当前页不重载（保住用户在 Flow/豆包中的上下文）。
 #[tauri::command]
@@ -366,11 +482,31 @@ pub async fn browser_view_run_async(
             created
         }
     };
-    let _ = view.eval("window.__qhWebAsync = null;");
+    let _ = view.eval("window.__qhWebAsync = null; window.__qhNeedClick = null; window.__qhNativeClickDone = false; window.__qhNativeClickErr = '';");
     view.eval(&script)
         .map_err(|e| format!("注入网页渠道脚本失败：{e}"))?;
     let started = Instant::now();
     loop {
+        let click_probe = eval_capture(
+            |callback| view.eval_with_callback("window.__qhNeedClick ?? null", callback),
+            Duration::from_millis(1_000),
+        )
+        .await
+        .unwrap_or_default();
+        if let Ok(click_json) = decode_script_result(&click_probe) {
+            let _ = view.eval("window.__qhNeedClick = null;");
+            if let Ok(req) = serde_json::from_str::<NativeClickReq>(&click_json) {
+                match dispatch_trusted_input(&view, req).await {
+                    Ok(()) => {
+                        let _ = view.eval("window.__qhNativeClickDone = true;");
+                    }
+                    Err(err) => {
+                        let escaped = serde_json::to_string(&err).unwrap_or_else(|_| "\"err\"".into());
+                        let _ = view.eval(&format!("window.__qhNativeClickErr = {escaped}; window.__qhNativeClickDone = true;"));
+                    }
+                }
+            }
+        }
         let probe = eval_capture(
             |callback| view.eval_with_callback("window.__qhWebAsync ?? null", callback),
             Duration::from_millis(1_500),
@@ -378,12 +514,13 @@ pub async fn browser_view_run_async(
         .await
         .unwrap_or_default();
         if let Ok(decoded) = decode_script_result(&probe) {
-            let _ = view.eval("window.__qhWebAsync = null;");
+            let _ = view.eval("window.__qhWebAsync = null; window.__qhNeedClick = null;");
             return Ok(decoded);
         }
         if started.elapsed() >= total {
             return Err("网页渠道响应超时，请打开项目浏览器标签页检查生成状态".into());
         }
-        tokio::time::sleep(Duration::from_millis(350)).await;
+        let poll_ms = if started.elapsed() < Duration::from_secs(6) { 120 } else { 350 };
+        tokio::time::sleep(Duration::from_millis(poll_ms)).await;
     }
 }

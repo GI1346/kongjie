@@ -152,13 +152,16 @@ export function buildWebChannelRunScript(payload: WebChannelRunPayload): string 
           return;
         }
         const curEdText = editor.tagName === 'TEXTAREA' ? editor.value : normText(editor);
-        if (netPostCount > submitInfo.postBefore || !curEdText.includes(cfg.prompt.slice(0, Math.min(6, cfg.prompt.length)))) {
+        const newReqCount = (performance && performance.getEntriesByType)
+          ? performance.getEntriesByType('resource').slice(submitInfo.perfBefore || 0).filter((e) => e.initiatorType === 'fetch' || e.initiatorType === 'xmlhttprequest').length
+          : 0;
+        if (netPostCount > submitInfo.postBefore || newReqCount > 0 || !curEdText.includes(cfg.prompt.slice(0, Math.min(6, cfg.prompt.length)))) {
           sawActivity = true;
         }
-        if (!sawActivity && Date.now() - submittedAt > 10000) {
+        if (!sawActivity && Date.now() - submittedAt > 12000) {
           finish({
             status: 'error',
-            message: '网页未触发提交（vis=' + document.visibilityState + '，已点：' + submitInfo.btn + '，POST=' + (netPostCount - submitInfo.postBefore) + '，候选：' + (submitInfo.diagBtns || '无') + '）',
+            message: '网页未触发提交（vis=' + document.visibilityState + '，native=' + submitInfo.nativeClicked + (submitInfo.nativeErr ? '[' + submitInfo.nativeErr + ']' : '') + '，top=' + submitInfo.topHit + '，已点：' + submitInfo.btn + '，POST=' + (netPostCount - submitInfo.postBefore) + '，RES=' + newReqCount + '，候选：' + (submitInfo.diagBtns || '无') + '）',
           });
           return;
         }
