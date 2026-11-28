@@ -155,11 +155,15 @@ describe('CanvasSkillLibraryHost', () => {
       })
     })
     expect(onSelect).toHaveBeenCalledWith('sk-prompt')
+    expect(renderer.root.find((node) => node.props['data-skill-library-overlay'] !== undefined).props['data-skill-library-closing']).toBe('true')
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 200))
+    })
     expect(renderer.root.findAll((node) => node.props['data-skill-library-overlay'] !== undefined)).toHaveLength(0)
     act(() => renderer.unmount())
   })
 
-  it('再次点击同一个 Skill 按钮时关闭技能库浮层（#1236）', async () => {
+  it('再次点击同一个 Skill 按钮时先播关闭出场动画再卸载（#1236 / #1237）', async () => {
     const { CanvasSkillLibraryHost } = await import('./CanvasSkillLibraryHost')
     const { requestAgentSkillLibrary } = await import('../../features/canvas/agentSkillHandoff')
     let renderer!: ReactTestRenderer
@@ -173,6 +177,10 @@ describe('CanvasSkillLibraryHost', () => {
     expect(renderer.root.findAll((node) => node.props['data-skill-library-overlay'] !== undefined)).toHaveLength(1)
     await act(async () => {
       expect(requestAgentSkillLibrary('toggle-p')).toBe(true)
+    })
+    expect(renderer.root.find((node) => node.props['data-skill-library-overlay'] !== undefined).props['data-skill-library-closing']).toBe('true')
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 200))
     })
     expect(renderer.root.findAll((node) => node.props['data-skill-library-overlay'] !== undefined)).toHaveLength(0)
     act(() => renderer.unmount())

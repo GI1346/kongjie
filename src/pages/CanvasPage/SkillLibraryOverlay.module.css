@@ -114,7 +114,18 @@
   from { opacity: 0; transform: translateY(8px) scale(0.98); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
+@keyframes skillOverlayScrimOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@keyframes skillOverlayDialogOut {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(8px) scale(0.98); }
+}
+
+.layerClosing { pointer-events: none; }
+.layerClosing .backdrop { animation: skillOverlayScrimOut 160ms var(--ease-out) forwards; }
+.layerClosing .dialog { animation: skillOverlayDialogOut 160ms var(--ease-panel) forwards; }
 @media (prefers-reduced-motion: reduce) {
-  .backdrop,
-  .dialog { animation: none; }
+  .backdrop, .dialog, .layerClosing .backdrop, .layerClosing .dialog { animation: none; }
 }

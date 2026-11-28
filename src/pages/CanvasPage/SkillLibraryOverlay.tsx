@@ -17,17 +17,21 @@ import styles from './SkillLibraryOverlay.module.css'
 export function SkillLibraryOverlay({
   projectId,
   target = { kind: 'agent' },
+  closing = false,
   onClose,
   onOpenSkillsPage,
 }: {
   projectId: string
   target?: SkillLibraryTarget
+  closing?: boolean
   onClose: () => void
   /** 新建技能 / 功能预设词仍在完整的技能页里做 */
   onOpenSkillsPage: () => void
 }) {
   const titleId = useId()
   const dialogRef = useRef<HTMLElement>(null)
+  const closingRef = useRef(closing)
+  closingRef.current = closing
   const isPromptTarget = target.kind === 'prompt'
   const addToTarget = useCallback(
     (skill: AgentSkillTarget) => {
@@ -66,7 +70,7 @@ export function SkillLibraryOverlay({
     const search = dialog?.querySelector<HTMLElement>('[data-skills-search]')
     ;(search ?? dialog)?.focus()
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || detailOpenRef.current) return
+      if (event.key !== 'Escape' || detailOpenRef.current || closingRef.current) return
       event.preventDefault()
       onClose()
     }
@@ -78,12 +82,16 @@ export function SkillLibraryOverlay({
   }, [onClose])
 
   return (
-    <div className={styles.layer} data-skill-library-overlay>
+    <div
+      className={closing ? `${styles.layer} ${styles.layerClosing}` : styles.layer}
+      data-skill-library-overlay
+      data-skill-library-closing={closing ? 'true' : undefined}
+    >
       <div
         className={styles.backdrop}
         data-skill-library-backdrop
         onPointerDown={(event) => {
-          if (event.target === event.currentTarget) onClose()
+          if (!closing && event.target === event.currentTarget) onClose()
         }}
       />
       <section
