@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef } from 'react'
-import { sendSkillToAgent } from '../../features/canvas/agentSkillHandoff'
+import { sendSkillToAgent, type SkillLibraryTarget } from '../../features/canvas/agentSkillHandoff'
 import { noticeA11y } from '../../domain/ui/notice'
 import { SkillLibraryView } from '../SkillsPage/SkillLibraryView'
 import type { AgentSkillTarget } from '../SkillsPage/skillAgentResolve'
@@ -16,24 +16,32 @@ import styles from './SkillLibraryOverlay.module.css'
  */
 export function SkillLibraryOverlay({
   projectId,
+  target = { kind: 'agent' },
   onClose,
   onOpenSkillsPage,
 }: {
   projectId: string
+  target?: SkillLibraryTarget
   onClose: () => void
   /** 新建技能 / 功能预设词仍在完整的技能页里做 */
   onOpenSkillsPage: () => void
 }) {
   const titleId = useId()
   const dialogRef = useRef<HTMLElement>(null)
-  const addToAgent = useCallback(
+  const isPromptTarget = target.kind === 'prompt'
+  const addToTarget = useCallback(
     (skill: AgentSkillTarget) => {
+      if (target.kind === 'prompt') {
+        target.onSelect(skill.id)
+        onClose()
+        return `已把「${skill.name}」加入提示词节点。`
+      }
       sendSkillToAgent(projectId, skill.id)
       return `已把「${skill.name}」加入 Agent 输入框，可继续添加。`
     },
-    [projectId],
+    [onClose, projectId, target],
   )
-  const library = useSkillLibraryState(addToAgent)
+  const library = useSkillLibraryState(addToTarget)
   const detailOpen = library.detail !== null
   const detailOpenRef = useRef(detailOpen)
   detailOpenRef.current = detailOpen
@@ -95,7 +103,11 @@ export function SkillLibraryOverlay({
       >
         <header className={styles.head}>
           <h2 id={titleId} className={styles.title}>技能库</h2>
-          <span className={styles.hint}>点「使用」把技能加入当前 Agent 对话，发送时按技能要求生成</span>
+          <span className={styles.hint}>
+            {isPromptTarget
+              ? '点「使用」把技能作为胶囊加入当前提示词节点，发送时按技能要求生成'
+              : '点「使用」把技能加入当前 Agent 对话，发送时按技能要求生成'}
+          </span>
           <button
             type="button"
             className={styles.close}

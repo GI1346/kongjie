@@ -108,7 +108,11 @@ export function ungroupNodes(store: CanvasStore, groupId: string): number {
    * 这里每个子节点一条 reparent、外加删组，命令自带的事务边界各不相同
    * ⇒ 不锁成同一个 planId 就会被拆成好几个撤销单元，用户按一次撤销只退掉一半。
    */
-  const tx = { mode: 'multi-step' as const, planId: `ungroup:${groupId}`, label: '解组' }
+  const tx = {
+    mode: 'multi-step' as const,
+    planId: `ungroup:${groupId}`,
+    label: group.type === 'batch' ? '解除批量' : '解组',
+  }
   for (const id of ordered) store.dispatch({ kind: 'node.reparent', id, toParent: null }, tx)
   /**
    * 子节点这时已经不在组里（上一步逐个 reparent），所以删组不会级联删掉它们。

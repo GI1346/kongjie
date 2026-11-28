@@ -36,28 +36,32 @@ export interface CreationSourceMenuInput {
   onTogglePicker: (key: string) => void
   onClosePicker: () => void
   onEvent: (event: PanelEvent) => void
-  /** 提示词面板不走来源菜单（只能选对话模型） */
+  /** 提示词面板只选 API 对话模型，但复用同一套双栏菜单（对账 #1227） */
+  apiOnly?: boolean
+  onSelectApiModel?: (modelName: string) => void
+  /** 是否启用来源菜单 */
   enabledMenu: boolean
   disabled?: boolean
 }
 
 export function useCreationSourceMenu(input: CreationSourceMenuInput) {
   const { data, workflowSources, enabled, allChannels, onEvent } = input
+  const apiOnly = input.apiOnly === true
   const open = input.openPicker === 'model'
   const openWorkflows = useOpenWorkflowsPage()
   const apiLabelOf = (model: string) => toLogicalName(allChannels, model)
   const peek = creationSourceState({ data, workflowSources, channels: allChannels, cli: null, wantedCategory: input.wantedCategory, apiLabelOf })
-  const cli = useCliPanelSources(input.enabledMenu && (open || peek.source === 'cli'))
+  const cli = useCliPanelSources(input.enabledMenu && !apiOnly && (open || peek.source === 'cli'))
   const state = creationSourceState({ data, workflowSources, channels: allChannels, cli, wantedCategory: input.wantedCategory, apiLabelOf, apiDefault: input.apiLabel })
 
   /** 老节点补写来源：每个节点只发一次（判得准时，见 `creationSourceState.adopt`） */
   const adopted = useRef<string>('')
   const adoptKey = `${data.model}|${data.channelId}|${state.adopt ?? ''}`
   useEffect(() => {
-    if (!input.enabledMenu || !state.adopt || adopted.current === adoptKey) return
+    if (!input.enabledMenu || apiOnly || !state.adopt || adopted.current === adoptKey) return
     adopted.current = adoptKey
     onEvent({ type: 'adoptSource', source: state.adopt })
-  }, [adoptKey, input.enabledMenu, state.adopt, onEvent])
+  }, [adoptKey, apiOnly, input.enabledMenu, state.adopt, onEvent])
 
   const rows = workflowSourceRows(workflowSources)
   const siteOf = (channelId: string) => runninghubSiteOf(workflowSources?.channels.find((channel) => channel.id === channelId)?.baseUrl)
@@ -72,14 +76,19 @@ export function useCreationSourceMenu(input: CreationSourceMenuInput) {
         siteOf,
         cli,
         wantedCategory: input.wantedCategory,
+        apiOnly,
         currentModel: data.model ?? '',
         currentInstance: data.workflowInstance === 'plus' ? 'plus' : 'default',
       }),
     /* rows / siteOf 由 workflowSources 派生，不单列依赖 */
-    [input.globalModelIds, enabled, workflowSources, cli, input.wantedCategory, data.model, data.workflowInstance],
+    [input.globalModelIds, enabled, workflowSources, cli, input.wantedCategory, apiOnly, data.model, data.workflowInstance],
   )
 
   const pick = (row: SourceMenuRow) => {
+    if (apiOnly && row.pick.source === 'api' && input.onSelectApiModel) {
+      input.onSelectApiModel(row.pick.model)
+      return
+    }
     if (row.pick.source !== 'api') {
       onEvent({ type: 'selectSource', pick: row.pick, from: state.source })
       return
@@ -119,10 +128,10 @@ export function useCreationSourceMenu(input: CreationSourceMenuInput) {
     <SourceModelMenu
       tabs={tabs}
       ariaLabel={input.categoryLabel}
-      source={state.source}
+      source={apiOnly ? 'api' : state.source}
       selected={state.selected}
-      label={label}
-      icon={icon}
+      label={apiOnly ? input.apiLabel : label}
+      icon={apiOnly ? input.iconForModel(input.apiLabel) : icon}
       iconFor={(item) => (item.kind === 'model' ? input.iconForModel(item.name) : channelIconFor(item.protocol))}
       open={open}
       onToggle={() => input.onTogglePicker('model')}
@@ -133,12 +142,12 @@ export function useCreationSourceMenu(input: CreationSourceMenuInput) {
     />
   ) : null
 
-  const source: GenerationSource = input.enabledMenu ? state.source : 'api'
+  const source: GenerationSource = input.enabledMenu && !apiOnly ? state.source : 'api'
   return {
     source,
     picker,
-    cliTool: state.cliTool,
-    blockedReason: input.enabledMenu ? state.blockedReason : null,
+    cliTool: apiOnly ? null : state.cliTool,
+    blockedReason: input.enabledMenu && !apiOnly ? state.blockedReason : null,
     openCliSettings: () => openGlobalSettings('cli'),
   }
 }

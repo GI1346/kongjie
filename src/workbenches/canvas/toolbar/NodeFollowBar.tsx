@@ -16,11 +16,11 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react'
 import { useCanvasStore, useGraph, useSelection, useSelectionMode, useViewportStateWhen } from '../storeContext'
-import { toWorldRectInGraph } from '../../../domain/canvas/geometry/coords'
+import { visualWorldRectInGraph } from '../../../domain/canvas/layout/packContainer'
 import { useCanvasExecution } from '../execution/CanvasExecutionProvider'
 import { GROUP_BG_TONES } from '../../../domain/canvas/model/node'
 import type { GroupBgTone, GroupData, NodeSnapshot, NodeType } from '../../../domain/canvas/model/node'
-import { childIdsOf, groupBgOf } from '../../../domain/canvas/nodeSpecs/group'
+import { childIdsOf, childIdsOfNode, groupBgOf } from '../../../domain/canvas/nodeSpecs/group'
 import { ARRANGE_MODES } from '../../../domain/canvas/layout/arrangeModes'
 import { arrangeGroupMembers, refitGroupBox, ungroupNodes } from '../../../features/canvas/ungroupNodes'
 import { useArrangeTools } from '../../../features/canvas/useArrangeTools'
@@ -162,10 +162,11 @@ export function NodeFollowBar({ onClose, onOpenSettings, onDownload }: NodeFollo
   if (!closing && (selectionMode === 'multi' || selection.length !== 1)) return null
   if (!node || !FOLLOW_TYPES.has(node.type)) return null
 
-  // 结果组子节点的父不在 nodes 表，必须走「图内」世界矩形（否则锚点飞到左上角）
-  const rect = toWorldRectInGraph(node, graph)
+  // 批量子节点按容器网格视觉矩形锚定，普通/分组节点与 toWorldRectInGraph 一致（对账 #1229）
+  const rect = visualWorldRectInGraph(node, graph)
   // 锚点几何（含「上方装不下就翻到下方」）由纯函数给出，组件只负责用它
   const anchor = followBarAnchor(rect, viewport)
+  const batchChildCount = node.type === 'batch' ? childIdsOfNode(node, graph).length : 0
 
   const close = onClose ?? (() => store.setSelection([]))
 
@@ -183,6 +184,7 @@ export function NodeFollowBar({ onClose, onOpenSettings, onDownload }: NodeFollo
 
       <NodeActions
         node={node}
+        batchChildCount={batchChildCount}
         running={exec.isRunning}
         onClose={close}
         onOpenSettings={onOpenSettings}
@@ -201,12 +203,14 @@ export function NodeFollowBar({ onClose, onOpenSettings, onDownload }: NodeFollo
  */
 function NodeActions({
   node,
+  batchChildCount,
   running,
   onClose,
   onOpenSettings,
   onDownload,
 }: {
   node: NodeSnapshot
+  batchChildCount: number
   running: boolean
   onClose: () => void
   onOpenSettings?: () => void
@@ -316,6 +320,17 @@ function NodeActions({
           icon={busy ? <IconStop /> : <IconPlay />}
           label={busy ? '取消生成' : '生成'}
           onClick={onRun}
+        />
+      )}
+      {node.type === 'batch' && batchChildCount > 0 && (
+        <FollowButton
+          action="unbatch"
+          icon={<IconUngroup />}
+          label="解除批量"
+          onClick={() => {
+            const count = ungroupNodes(store, node.id)
+            if (count > 0) store.showUndoBar(`已解除批量（${count} 个节点已释放）`)
+          }}
         />
       )}
       {!assetMode && (

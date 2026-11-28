@@ -68,6 +68,12 @@ describe('标签', () => {
       expect(tab.empty.length).toBeGreaterThan(5)
     }
   })
+
+  it('apiOnly（提示词节点 #1227）：只保留 API 标签，沿用同一份双栏模型清单', () => {
+    const tabs = buildSourceMenu(input({ wantedCategory: 'chat', apiOnly: true }))
+    expect(tabs.map((tab) => tab.source)).toEqual(['api'])
+    expect(tabs[0]!.count).toBe(4)
+  })
 })
 
 describe('API 标签', () => {

@@ -3,7 +3,8 @@ import type { NodeSnapshot, GenerationData, GroupData, BatchData, PromptData } f
 import { directUpstream } from '../../../domain/canvas/graph/upstreamOf'
 import { indexNodes } from '../../../domain/canvas/model/graph'
 import { excludedNodeIds } from '../../../domain/canvas/graph/excludedNodes'
-import { toWorldRectInGraph } from '../../../domain/canvas/geometry/coords'
+import { visualWorldRectInGraph } from '../../../domain/canvas/layout/packContainer'
+import { requestAgentSkillLibrary } from '../../../features/canvas/agentSkillHandoff'
 import { childIdsOf } from '../../../domain/canvas/nodeSpecs/group'
 import { batchItemsOf, externalInputsOf } from '../../../domain/canvas/nodeSpecs/batch'
 import { promptSpec } from '../../../domain/canvas/nodeSpecs/prompt'
@@ -191,49 +192,18 @@ const workflowSources = useWorkflowPanelSources()
   const state = exec.nodeStateOf(visibleNode.id)
   const running = state?.kind === 'queued' || state?.kind === 'running'
   const error = state?.kind === 'failed' ? describeError(state.error) : null
-  // 用 `toWorldRectInGraph` 而非 `toWorldRect`：选中的可能是**结果组子节点**，
-  // 它的父不在 nodes 表，直接查会把 local 坐标当世界坐标——面板飞到画布左上角
-  // （M6-25：组内子结果成为可交互节点后，创作面板能力随之打通，§6.9）。
-  const rect = toWorldRectInGraph(visibleNode, graph)
+  // 批量子节点按容器网格视觉矩形锚定，普通/分组节点与 toWorldRectInGraph 一致（对账 #1229）
+  const rect = visualWorldRectInGraph(visibleNode, graph)
   // world → screen：屏幕 = (世界 - 视口平移) × zoom（与画布视口的 transform 互逆）
   const screenX = (rect.x + rect.w / 2 - viewport.x) * viewport.zoom
   const screenY = (rect.y + rect.h - viewport.y) * viewport.zoom + PANEL_GAP
-  /**
-   * 面板可用的竖向空间 = 视口高度 − 锚点位置 − 底部留白（用户 2026-09-24 第 1 条）。
-   *
-   * 为什么不能只给面板写 `max-height: 80svh`：面板是**绝对定位在节点下方**的，
-   * 它的高度上限必须减去「锚点已经在屏幕的哪个位置」。实测：节点靠近屏幕下方时，
-   * 固定 80svh 的面板会直接伸出屏幕，参数行（含生成按钮）整个看不见 ——
-   * 用户连点生成都点不到。
-   *
-   * 于是把「还剩多少空间」算出来，用 CSS 变量交给面板自己约束：
-   * 空间够 → 面板按内容长高（用户要的自适应）；
-   * 空间不够 → 面板停在这个高度，里面滚（生成按钮始终留在可视区内）。
-   *
-   * 下限 220px：再小就没有可用性了，那时宁可让它伸出屏幕，
-   * 也不要压成一个只有两行高的条 —— 用户可以缩小画布或移动节点来腾地方。
-   *
-   * ⚠️ **G23（面板底溢出 3px）的根因与修法**（2026-10-09 定位并修复）：
-   *
-   * 这里原来减的是 `window.innerHeight`，但 `screenY` / `screenX` 是**相对画布表面**
-   * （面板的 `position:absolute` 挂在画布容器里）算出来的 —— 两者**不同坐标系**。
-   * 实测：`screenY = 477`（表面坐标），而面板实际渲染在窗口坐标 **492**，
-   * 差的正是工作区距窗口顶端的那 **15px（`--shell-gap`）**；
-   * 于是预算比真实剩余空间多了 15px，面板底溢出 **3px**（= 15 × 0.75 − 12 × 0.75 的取整）。
-   *
-   * 修法：改成减**画布表面自己的高度**（`[data-canvas-surface]` 的 rect）——
-   * 与 `screenY` 同一套坐标系，`--shell-gap` 自动被算进去，不再需要手工补数。
-   * 取不到表面（SSR / 测试环境）时回落到 `window.innerHeight`，行为与从前一致。
-   */
+  // 面板可用竖向空间 = 画布表面高度 − 锚点位置 − 底部留白（同坐标系，避免 --shell-gap 溢出；下限 220px）
   const surfaceHeight =
     (typeof document === 'undefined'
       ? null
-      : document.querySelector<HTMLElement>('[data-canvas-surface]')?.getBoundingClientRect()
-          .height) ?? (typeof window === 'undefined' ? 800 : window.innerHeight)
-  const availableHeight = Math.max(
-    220,
-    surfaceHeight - screenY - PANEL_GAP,
-  )
+      : document.querySelector<HTMLElement>('[data-canvas-surface]')?.getBoundingClientRect().height) ??
+    (typeof window === 'undefined' ? 800 : window.innerHeight)
+  const availableHeight = Math.max(220, surfaceHeight - screenY - PANEL_GAP)
   return (
     <div
       className="panel-anchor"
@@ -306,7 +276,13 @@ const workflowSources = useWorkflowPanelSources()
          */
         runsDownstream={visibleNode.type === 'batch' && hasRunnableDownstream(visibleNode, graph)}
         promptTools={promptTools}
-        onOpenSkills={onOpenSkills}
+        onOpenSkills={() => {
+          const onSelect = (skillId: string) =>
+            store.dispatch({ kind: 'node.updateData', id: visibleNode.id, patch: { skillId }, transient: false })
+          if (!requestAgentSkillLibrary(graph.projectId, { kind: 'prompt', nodeId: visibleNode.id, onSelect })) {
+            onOpenSkills?.()
+          }
+        }}
         promptImageCount={promptImageInputs.length}
         workflowSources={workflowSources}
       />

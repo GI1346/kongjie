@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { registerAllSpecs } from '../../domain/canvas/nodeSpecs'
 import { createMemoryPlatform } from '../../platform/memory'
 import { createCanvasStore, type CanvasStore } from '../../state/workbenches/canvas/store'
-import { groupNodes } from './groupNodes'
+import { batchNodes, groupNodes } from './groupNodes'
 import { arrangeGroupMembers, ungroupNodes } from './ungroupNodes'
 
 /**
@@ -129,5 +129,28 @@ describe('arrangeGroupMembers · 把组框贴回内容', () => {
     const r = arrangeGroupMembers(s, gid)
     expect(r.ok).toBe(true)
     expect(r.changed).toBe(false)
+  })
+
+  it('解除批量（#1230）：把批量内子节点释放回顶层、删掉批量容器，并支持一步撤销', () => {
+    const s = store()
+    const a = add(s, 100, 100)
+    const b = add(s, 500, 100)
+    const wrapped = batchNodes(s, [a, b])
+    expect(wrapped.ok).toBe(true)
+    if (!wrapped.ok) return
+
+    const released = ungroupNodes(s, wrapped.containerId)
+    expect(released).toBe(2)
+    const gAfter = s.getSnapshot()
+    expect(gAfter.nodes.find((n) => n.id === wrapped.containerId)).toBeUndefined()
+    expect(gAfter.nodes.find((n) => n.id === a)?.parentId).toBeNull()
+    expect(gAfter.nodes.find((n) => n.id === b)?.parentId).toBeNull()
+    expect(s.getSelection()).toEqual([a, b])
+
+    s.undo()
+    const gUndo = s.getSnapshot()
+    expect(gUndo.nodes.find((n) => n.id === wrapped.containerId)?.type).toBe('batch')
+    expect(gUndo.nodes.find((n) => n.id === a)?.parentId).toBe(wrapped.containerId)
+    expect(gUndo.nodes.find((n) => n.id === b)?.parentId).toBe(wrapped.containerId)
   })
 })

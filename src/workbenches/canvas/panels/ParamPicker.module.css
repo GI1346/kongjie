@@ -911,48 +911,48 @@
   }
 }
 
-/* 居中浮层统一入场 / 出场 / 切段动画（保留 translateX(-50%)，对账 #1226）。 */
+/* 居中浮层统一入场 / 出场 / 切段动画（纯透明度 + 位移，避免 zoom 下 scale 引起内容轻移，对账 #1226 / #1228）。 */
 @keyframes menuInkInCentered {
   from {
     opacity: 0;
-    transform: translateX(-50%) translateY(6px) scale(0.975);
+    transform: translateX(-50%) translateY(6px);
   }
   to {
     opacity: 1;
-    transform: translateX(-50%) translateY(0) scale(1);
+    transform: translateX(-50%) translateY(0);
   }
 }
 
 @keyframes menuInkInBelow {
   from {
     opacity: 0;
-    transform: translateX(-50%) translateY(-6px) scale(0.975);
+    transform: translateX(-50%) translateY(-6px);
   }
   to {
     opacity: 1;
-    transform: translateX(-50%) translateY(0) scale(1);
+    transform: translateX(-50%) translateY(0);
   }
 }
 
 @keyframes menuInkOutCentered {
   from {
     opacity: 1;
-    transform: translateX(-50%) translateY(0) scale(1);
+    transform: translateX(-50%) translateY(0);
   }
   to {
     opacity: 0;
-    transform: translateX(-50%) translateY(5px) scale(0.975);
+    transform: translateX(-50%) translateY(5px);
   }
 }
 
 @keyframes menuInkOutBelow {
   from {
     opacity: 1;
-    transform: translateX(-50%) translateY(0) scale(1);
+    transform: translateX(-50%) translateY(0);
   }
   to {
     opacity: 0;
-    transform: translateX(-50%) translateY(-5px) scale(0.975);
+    transform: translateX(-50%) translateY(-5px);
   }
 }
 

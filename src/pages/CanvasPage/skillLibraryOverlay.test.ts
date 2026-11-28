@@ -132,4 +132,30 @@ describe('CanvasSkillLibraryHost', () => {
     act(() => renderer.unmount())
     expect(requestAgentSkillLibrary('host-p')).toBe(false)
   })
+
+  it('提示词节点目标（#1231）：点使用后回调 onSelect 并自动关闭浮层', async () => {
+    const { CanvasSkillLibraryHost } = await import('./CanvasSkillLibraryHost')
+    const { requestAgentSkillLibrary } = await import('../../features/canvas/agentSkillHandoff')
+    const onSelect = vi.fn()
+    let renderer!: ReactTestRenderer
+    act(() => {
+      renderer = TestRenderer.create(createElement(CanvasSkillLibraryHost, { projectId: 'prompt-p' }))
+    })
+    await act(async () => {
+      expect(
+        requestAgentSkillLibrary('prompt-p', { kind: 'prompt', nodeId: 'n1', onSelect }),
+      ).toBe(true)
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    })
+    expect(renderer.root.findAll((node) => node.props['data-skill-library-overlay'] !== undefined)).toHaveLength(1)
+    await act(async () => {
+      ;(viewProps.current!.state as { onAdd: (s: { id: string; name: string }) => string }).onAdd({
+        id: 'sk-prompt',
+        name: '提示词润色',
+      })
+    })
+    expect(onSelect).toHaveBeenCalledWith('sk-prompt')
+    expect(renderer.root.findAll((node) => node.props['data-skill-library-overlay'] !== undefined)).toHaveLength(0)
+    act(() => renderer.unmount())
+  })
 })

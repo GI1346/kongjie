@@ -5,12 +5,16 @@
  * Agent 面板一直挂着、监听同步触发；而 LibTV 条目刚落成「我的技能」时 Agent 那边的
  * 技能列表可能还没刷新 —— 认不出的 id 留在队列里，等列表刷新后再取，不再被丢掉。
  */
+export type SkillLibraryTarget =
+  | { kind: 'agent' }
+  | { kind: 'prompt'; nodeId: string; onSelect: (skillId: string) => void }
+
 const pendingByProject = new Map<string, string[]>()
 const listenersByProject = new Map<
   string,
   Set<(skillId: string) => void>
 >()
-const libraryListenersByProject = new Map<string, Set<() => void>>()
+const libraryListenersByProject = new Map<string, Set<(target: SkillLibraryTarget) => void>>()
 
 export function sendSkillToAgent(
   projectId: string,
@@ -82,16 +86,19 @@ export function clearAgentSkillHandoff(projectId: string): void {
  * Agent 面板由 AppShell 常驻渲染，不在画布页的 React 子树里，所以用按项目的订阅
  * 把「打开技能库」交给画布页。没有订阅者（不在画布页）时返回 false，调用方回落到技能页。
  */
-export function requestAgentSkillLibrary(projectId: string): boolean {
+export function requestAgentSkillLibrary(
+  projectId: string,
+  target: SkillLibraryTarget = { kind: 'agent' },
+): boolean {
   const listeners = libraryListenersByProject.get(projectId)
   if (!projectId || !listeners || listeners.size === 0) return false
-  for (const listener of listeners) listener()
+  for (const listener of listeners) listener(target)
   return true
 }
 
 export function subscribeAgentSkillLibraryRequest(
   projectId: string,
-  listener: () => void,
+  listener: (target: SkillLibraryTarget) => void,
 ): () => void {
   let listeners = libraryListenersByProject.get(projectId)
   if (!listeners) {

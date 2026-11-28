@@ -455,12 +455,12 @@ export function ParamPicker(props: ParamPickerProps) {
     const pop = popRef.current
     if (!wrap || !pop) return
     const anchor = wrap.getBoundingClientRect()
-    const height = pop.getBoundingClientRect().height
+    const scale = wrap.offsetHeight > 0 ? anchor.height / wrap.offsetHeight : 1
+    const height = (pop.offsetHeight > 0 ? pop.offsetHeight * (scale || 1) : pop.getBoundingClientRect().height)
     const roomAbove = anchor.top - POPUP_OFFSET
     const roomBelow = window.innerHeight - anchor.bottom - POPUP_OFFSET
     const flipDown = roomAbove < height + POPUP_EDGE && roomBelow > roomAbove
     setBelow(flipDown)
-    const scale = wrap.offsetHeight > 0 ? anchor.height / wrap.offsetHeight : 1
     const room = Math.max(0, (flipDown ? roomBelow : roomAbove) - POPUP_EDGE)
     const capped = props.capHeight ? Math.min(room, window.innerHeight * props.capHeight) : room
     setMaxHeight(Math.max(MIN_POPUP_H, Math.round(capped / (scale || 1))))

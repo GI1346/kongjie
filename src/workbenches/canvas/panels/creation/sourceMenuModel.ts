@@ -76,6 +76,8 @@ export interface SourceMenuInput {
   cli: CliPanelSources | null
   /** 节点要的类别：CLI 工具报不出这一类时那一行置灰 */
   wantedCategory: CliCapability
+  /** 仅展示 API 模型标签（提示词节点使用同一套两栏菜单但无工作流/CLI，对账 #1227） */
+  apiOnly?: boolean
   /** 当前工作流条目的实例规格（只用来写副标题 24G / 48G） */
   currentModel: string
   currentInstance: 'default' | 'plus'
@@ -194,5 +196,5 @@ function cliTab(input: SourceMenuInput): SourceMenuTab {
 }
 
 export function buildSourceMenu(input: SourceMenuInput): SourceMenuTab[] {
-  return [apiTab(input), workflowTab(input), cliTab(input)]
+  return input.apiOnly ? [apiTab(input)] : [apiTab(input), workflowTab(input), cliTab(input)]
 }

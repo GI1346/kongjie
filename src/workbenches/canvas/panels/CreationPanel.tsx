@@ -319,11 +319,14 @@ export function CreationPanel(props: CreationPanelProps) {
    *    「实际发出去的」（`presetPromptSuffix` 拼的那句）永远同源。
    */
   const onPromptValueChange = (next: string) => {
+    if (promptMode) {
+      const nextSkill = parseMentions(next).find((m) => m.kind === 'skill')?.id ?? null
+      if (nextSkill !== (model.selectedSkillId ?? null)) onEvent({ type: 'selectSkill', skillId: nextSkill })
+    }
     applyPromptValueChange(next, {
       currentPreset: model.preset ?? null,
-      presetIdOf: (value) =>
-        parseMentions(value).find((mention) => mention.kind === 'preset')?.id ?? null,
-      plainTextOf: stripMentionMarkup,
+      presetIdOf: (v) => parseMentions(v).find((m) => m.kind === 'preset')?.id ?? null,
+      plainTextOf: (v) => stripMentionMarkup(promptMode ? v.replace(/@\[[^\]]*\]\(skill:[^)]*\)/g, '') : v),
       setPreset: (preset) => onEvent({ type: 'setPreset', preset }),
       schedulePrompt: onPromptChange,
     })
@@ -354,20 +357,11 @@ export function CreationPanel(props: CreationPanelProps) {
   const [presetOptionsOpen, setPresetOptionsOpen] = useState(false)
   const activePreset = presetById(model.preset)
   const emotionOn = !!model.emotion
-  /**
-   * 预设是**正文里的第一枚 chip**（用户 2026-10-05 第 3 条 + 同日追问
-   * 「预设还是单独放在最前方的第一排的继续改」）。
-   *
-   * 之前把它画在输入框上面单独一行 —— 那是「一个横条」，既不是 chip、也占掉一整行。
-   * 现在它就是一枚普通的引用 chip（kind = `preset`），跟着正文一起流过编辑器；
-   * 「chip 形态 ↔ 纯文本」的转换仍在 `mentionValue.ts` / `MentionEditor` 那两处。
-   */
-  const presetToken =
-    activePreset && !promptMode ? mentionToken('preset', activePreset.id, activePreset.name) : ''
-  const promptValue = useMemo(
-    () => `${presetToken}${expandMentions(promptDraft, mentionCandidates)}`,
-    [presetToken, promptDraft, mentionCandidates],
-  )
+  const { skills } = useSkills()
+  const activeSkill = promptMode && model.selectedSkillId ? (skills.find((s) => s.id === model.selectedSkillId) ?? null) : null
+  const presetToken = activePreset && !promptMode ? mentionToken('preset', activePreset.id, activePreset.name) : ''
+  const skillToken = activeSkill ? mentionToken('skill', activeSkill.id, activeSkill.name) : ''
+  const promptValue = useMemo(() => `${presetToken}${skillToken}${expandMentions(promptDraft, mentionCandidates)}`, [presetToken, skillToken, promptDraft, mentionCandidates])
   const closePresetMenus = () => {
     setPresetOpen(false)
     setPresetOptionsOpen(false)
@@ -388,8 +382,6 @@ export function CreationPanel(props: CreationPanelProps) {
     window.addEventListener('pointerdown', onDown, true)
     return () => window.removeEventListener('pointerdown', onDown, true)
   }, [presetOpen, presetOptionsOpen])
-  /** 技能库（共享的全局单例，设置页改完这里会立刻反映） */
-  const { skills } = useSkills()
   /**
    * 第一部分是否为空（§6.8）。
    *
@@ -521,7 +513,7 @@ export function CreationPanel(props: CreationPanelProps) {
     data, workflowSources: props.workflowSources, enabled, allChannels, globalModelIds, wantedCategory, categoryLabel, ownedChannelId,
     apiLabel: shownLogicalModel || defaultModelLabel, iconForModel: (name) => modelOptions.find((option) => option.value === name)?.icon,
     recipeFor: (overrides) => recipeSnapshot(overrides), openPicker, onTogglePicker: togglePicker, onClosePicker: closePicker,
-    onEvent, enabledMenu: !promptMode, disabled: props.disabled,
+    onEvent, apiOnly: promptMode, onSelectApiModel: selectModel, enabledMenu: true, disabled: props.disabled,
   })
   /** 工作流模式：参数 / 类别 / 预设全由条目决定，生成仍是原来那一枚按钮（不另设「运行」） */
   const workflowMode = sourceMenu.source === 'workflow'
@@ -749,6 +741,10 @@ export function CreationPanel(props: CreationPanelProps) {
     setExpandedNodeId((current) => (current === nodeId ? null : nodeId))
   }
   const onClickPromptChip = (ref: { kind: string; id: string }) => {
+    if (ref.kind === 'skill') {
+      props.onOpenSkills?.()
+      return
+    }
     if (ref.kind !== 'preset') return
     setMentionOpen(false)
     if (presetById(ref.id)?.options) {

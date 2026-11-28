@@ -1,4 +1,5 @@
-import type { Size } from '../geometry/rect'
+import type { Rect, Size } from '../geometry/rect'
+import { toWorldRect, type NodeLike } from '../geometry/coords'
 import {
   CONTAINER_GAP,
   CONTAINER_HEADER,
@@ -154,4 +155,54 @@ export function containerScale(
 ): number {
   const base = containerMinSize(type, childCount)
   return Math.max(1, Math.min(size.w / base.w, size.h / base.h))
+}
+
+export interface VisualRectNodeLike extends NodeLike {
+  type?: string
+  data?: unknown
+}
+
+/**
+ * 节点在画布上的**视觉世界矩形**（对账 #1229）。
+ *
+ * 普通节点与分组子节点直接按 `toWorldRect` 算；但**批量容器的子节点**由
+ * `ContainerBody` 排在等比缩放 `k` 的 3×3 固定单元网格里（200×160），
+ * 节点自身落库的 `w/h` 仍是进批量前的原图尺寸。跟随栏与创作面板按视觉矩形锚定，
+ * 才不会在选中批量子节点时飘出几百像素的空隙。
+ */
+export function visualWorldRectInGraph(
+  node: VisualRectNodeLike,
+  graph: { nodes: readonly VisualRectNodeLike[] },
+): Rect {
+  const parent = node.parentId ? graph.nodes.find((n) => n.id === node.parentId) ?? null : null
+  if (!parent || parent.type !== 'batch') return toWorldRect(node, parent)
+  const siblings = graph.nodes.filter((n) => n.parentId === parent.id)
+  const rawIds = ((parent.data as { childIds?: string[] } | undefined)?.childIds) ?? []
+  const siblingIds = new Set(siblings.map((n) => n.id))
+  const orderedIds: string[] = []
+  const seen = new Set<string>()
+  for (const id of rawIds) {
+    if (siblingIds.has(id) && !seen.has(id)) {
+      orderedIds.push(id)
+      seen.add(id)
+    }
+  }
+  for (const s of siblings) {
+    if (!seen.has(s.id)) {
+      orderedIds.push(s.id)
+      seen.add(s.id)
+    }
+  }
+  const index = orderedIds.indexOf(node.id)
+  if (index < 0) return toWorldRect(node, parent)
+  const packs = packContainerChildren(orderedIds.length, undefined, true)
+  const cell = packs.positions[index]
+  if (!cell) return toWorldRect(node, parent)
+  const k = containerScale('batch', orderedIds.length, { w: parent.w, h: parent.h })
+  return {
+    x: parent.x + cell.x * k,
+    y: parent.y + cell.y * k,
+    w: PACKED_CELL.w * k,
+    h: PACKED_CELL.h * k,
+  }
 }

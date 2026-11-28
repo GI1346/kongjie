@@ -5,6 +5,7 @@ import {
   packedMinSize,
   containerMinSize,
   containerScale,
+  visualWorldRectInGraph,
 } from './packContainer'
 import {
   PACKED_CELL,
@@ -134,6 +135,32 @@ describe('packedCellAt / packedMinSize（§6.11 尺寸）', () => {
       const base = containerMinSize('batch', 2)
       expect(containerScale('batch', 2, { w: base.w * 3, h: base.h })).toBe(1)
       expect(containerScale('batch', 2, { w: base.w * 3, h: base.h * 2 })).toBe(2)
+    })
+  })
+
+  describe('visualWorldRectInGraph（批量子节点按视觉格位锚定，#1229）', () => {
+    it('批量子节点忽略进批量前的原图大尺寸，按容器网格格位 × 缩放系数返回视觉矩形', () => {
+      const base = containerMinSize('batch', 2)
+      const batch = {
+        id: 'b1',
+        type: 'batch',
+        x: 100,
+        y: 200,
+        w: base.w,
+        h: base.h,
+        data: { childIds: ['c1', 'c2'] },
+      }
+      const c1 = { id: 'c1', type: 'generation', parentId: 'b1', x: 10, y: 10, w: 360, h: 480 }
+      const c2 = { id: 'c2', type: 'generation', parentId: 'b1', x: 400, y: 10, w: 360, h: 480 }
+      const graph = { nodes: [batch, c1, c2] }
+      const secondCell = packedCellAt(1, true)
+      expect(visualWorldRectInGraph(c2, graph)).toEqual({
+        x: 100 + secondCell.x,
+        y: 200 + secondCell.y,
+        w: PACKED_CELL.w,
+        h: PACKED_CELL.h,
+      })
+      expect(visualWorldRectInGraph(c2, graph).h).toBe(PACKED_CELL.h)
     })
   })
 })
