@@ -333,25 +333,46 @@ export const WEB_CHANNEL_DOM_HELPERS = `
         editor.dispatchEvent(new InputEvent('input', { bubbles: true, data: promptText, inputType: 'insertText' }));
       }
     }
-    await sleep(300);
+    await sleep(320);
     let container = editor.parentElement;
-    for (let i = 0; i < 6 && container && container.parentElement; i += 1) {
-      const r = container.getBoundingClientRect();
-      if (r.height > 360 || r.width > window.innerWidth * 0.92) break;
-      if (container.querySelectorAll('button, [role="button"]').length >= 2) break;
+    for (let i = 0; i < 8 && container && container.parentElement; i += 1) {
+      const pr = container.parentElement.getBoundingClientRect();
+      if (pr.height > 320 || pr.width > window.innerWidth * 0.95) break;
       container = container.parentElement;
     }
-    const btns = [...(container || document).querySelectorAll('button, [role="button"]')].filter((b) => visible(b) && !b.disabled && b.getAttribute('aria-disabled') !== 'true');
-    let sendBtn = btns.find((b) => /send|submit|generate|create|发送|生成|创作/i.test((b.getAttribute('aria-label') || '') + ' ' + (b.getAttribute('title') || '') + ' ' + (b.getAttribute('data-testid') || '') + ' ' + normText(b)));
+    const edRect = editor.getBoundingClientRect();
+    const isClickableBtn = (b) => visible(b) && !b.disabled && b.getAttribute('aria-disabled') !== 'true';
+    const btns = [...(container || document).querySelectorAll('button, [role="button"]')].filter(isClickableBtn);
+    const metaOf = (b) => ((b.getAttribute('aria-label') || '') + ' ' + (b.getAttribute('title') || '') + ' ' + (b.getAttribute('data-testid') || '') + ' ' + normText(b)).trim();
+    const isIgnoredBtn = (b) => {
+      const m = metaOf(b);
+      return /^(模型|比例|图片生成|视频生成|深度思考|[+]|×|x)$/i.test(normText(b))
+        || /upload|attach|voice|mic|clear|close|remove|delete|新建项目|创建工具|语音|上传|清除|关闭|Nano Banana|Omni|Veo/i.test(m);
+    };
+    let sendBtn = btns.find((b) => !isIgnoredBtn(b) && /send|submit|generate|create|arrow_forward|arrow_upward|发送|生成|创作|创建/i.test(metaOf(b)));
     if (!sendBtn) {
-      const candidates = btns.filter((b) => !/^(模型|比例|图片生成|视频生成|深度思考|\\+|×)/.test(normText(b)) && !/upload|attach|voice|mic|语音|上传/i.test((b.getAttribute('aria-label') || '') + normText(b)));
+      const candidates = btns.filter((b) => !isIgnoredBtn(b));
       sendBtn = candidates.sort((a, b) => b.getBoundingClientRect().right - a.getBoundingClientRect().right)[0] || null;
     }
-    if (sendBtn) sendBtn.click();
-    await sleep(450);
+    if (!sendBtn) {
+      const rowBtns = [...document.querySelectorAll('button, [role="button"]')].filter((b) => {
+        if (!isClickableBtn(b) || isIgnoredBtn(b)) return false;
+        const r = b.getBoundingClientRect();
+        return r.left > edRect.left && r.top >= edRect.top - 50 && r.bottom <= edRect.bottom + 80;
+      });
+      sendBtn = rowBtns.sort((a, b) => b.getBoundingClientRect().right - a.getBoundingClientRect().right)[0] || null;
+    }
+    if (sendBtn) {
+      sendBtn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+      sendBtn.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+      sendBtn.click();
+    }
+    await sleep(500);
     const curVal = editor.tagName === 'TEXTAREA' ? editor.value : normText(editor);
     if (curVal.includes(promptText)) {
+      editor.focus();
       editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+      editor.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
     }
   };
 `
