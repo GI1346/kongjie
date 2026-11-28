@@ -14738,7 +14738,7 @@
       "test": [
         "src/platform/channels/webChannelAdapter.test.ts"
       ],
-      "budget": 350
+      "budget": 370
     },
     {
       "module": "src/platform/channels/webChannelAdapter.ts",

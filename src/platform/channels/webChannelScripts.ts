@@ -97,14 +97,14 @@ export function buildWebChannelRunScript(payload: WebChannelRunPayload): string 
       const host = (location.hostname || '').toLowerCase();
       const path = (location.pathname || '/').toLowerCase();
       if (host.includes('accounts.google') || path.includes('servicelogin') || path.includes('/login') || document.querySelector('input[type="password"]')) {
-        finish({ status: 'needs-auth', message: '网页渠道尚未登录，请在弹出的窗口中完成登录' });
-        return;
-      }
-      if (document.querySelector('iframe[src*="captcha"], iframe[src*="turnstile"], iframe[src*="recaptcha"], [id*="captcha"]')) {
-        finish({ status: 'needs-verify', message: '网页触发人机校验，请在弹出的窗口中完成验证' });
+        finish({ status: 'needs-auth', message: '网页渠道尚未登录，请在项目浏览器标签页完成登录' });
         return;
       }
       ${WEB_CHANNEL_DOM_HELPERS}
+      if (hasVisibleCaptchaChallenge()) {
+        finish({ status: 'needs-verify', message: '网页触发人机校验，请在项目浏览器标签页完成验证' });
+        return;
+      }
       let editor = cfg.siteId === 'flow' ? await ensureFlowProjectEditor() : null;
       if (!editor) {
         for (let i = 0; i < 20; i += 1) { editor = pickEditor(); if (editor) break; await sleep(300); }
@@ -145,7 +145,7 @@ export function buildWebChannelRunScript(payload: WebChannelRunPayload): string 
       const imgStableTicks = new Map();
       while (Date.now() < deadline) {
         await sleep(750);
-        if (document.querySelector('input[type="password"], iframe[src*="captcha"], iframe[src*="turnstile"]')) {
+        if (document.querySelector('input[type="password"]') || hasVisibleCaptchaChallenge()) {
           finish({ status: 'needs-verify', message: '网页请求期间弹出登录或人机验证，请在项目浏览器中完成' });
           return;
         }

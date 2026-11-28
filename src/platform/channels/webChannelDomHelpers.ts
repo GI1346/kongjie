@@ -69,13 +69,30 @@ export const WEB_CHANNEL_DOM_HELPERS = `
     }
   };
 
+  const hasVisibleCaptchaChallenge = () => {
+    const els = document.querySelectorAll('iframe[src*="captcha"], iframe[src*="turnstile"], iframe[src*="recaptcha"], iframe[src*="hcaptcha"], [id*="captcha"]');
+    for (const el of els) {
+      if (el.closest('.grecaptcha-badge, [class*="grecaptcha-badge"]')) continue;
+      const src = (el.getAttribute('src') || '').toLowerCase();
+      // Google Flow 常驻不可见 reCAPTCHA v3/Enterprise anchor iframe，仅可见的 bframe 交互挑战弹窗才算人机校验
+      if (src.includes('recaptcha') && !src.includes('bframe')) continue;
+      const st = window.getComputedStyle(el);
+      if (st.display === 'none' || st.visibility === 'hidden' || parseFloat(st.opacity || '1') < 0.5) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width >= 180 && r.height >= 120) return true;
+    }
+    return false;
+  };
+
   const isFinishedResultImage = (img, seenImgs) => {
-    if (!img || img.closest('nav, header, aside')) return false;
+    if (!img || img.closest('nav, header, aside, footer, [role="dialog"], [role="tooltip"], [class*="modal"], [class*="popover"], [class*="banner"], [class*="guide"], [class*="drag"]')) return false;
     const u = img.currentSrc || img.src || '';
-    if (!u || seenImgs.has(u) || /avatar|favicon|placeholder|skeleton|loading/i.test(u)) return false;
+    if (!u || seenImgs.has(u) || /avatar|favicon|placeholder|skeleton|loading|icon|logo|banner|guide|empty|onboarding|download|upload|web-cdn|[/]static[/]/i.test(u)) return false;
     if (/^data:image[/]svg|[.]svg([?]|#|$)/i.test(u)) return false;
     if (u.startsWith('data:image/') && u.length < 4096) return false;
-    if (!img.complete || img.naturalWidth < 256 || img.naturalHeight < 256) return false;
+    if (!img.complete || img.naturalWidth < 512 || img.naturalHeight < 512) return false;
+    const r = img.getBoundingClientRect();
+    if (r.width < 120 || r.height < 120) return false;
     const st = window.getComputedStyle(img);
     if (st.display === 'none' || st.visibility === 'hidden' || parseFloat(st.opacity || '1') < 0.85) return false;
     if (st.filter && st.filter !== 'none' && /blur/i.test(st.filter)) return false;

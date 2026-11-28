@@ -77,6 +77,8 @@ describe('webChannelAdapter', () => {
     expect(out[0]?.mime).toBe('image/png')
     expect(out[0]?.bytes.byteLength).toBeGreaterThan(0)
     expect(script).toContain('isFinishedResultImage')
+    expect(script).toContain('hasVisibleCaptchaChallenge')
+    expect(script).toContain('naturalWidth < 512')
   })
 
   it('拒绝把 SVG 占位图误当成最终生图产物落库', async () => {
