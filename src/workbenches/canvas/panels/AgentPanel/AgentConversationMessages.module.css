@@ -92,10 +92,10 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
+  justify-content: center;
+  gap: 0;
   min-width: 0;
-  padding: var(--space-3) 0 var(--space-2);
+  padding: var(--space-2) 0 var(--space-5);
   background-image: radial-gradient(var(--canvas-grid-line) 1px, transparent 1px);
   background-size: 18px 18px;
 }
@@ -105,6 +105,7 @@
   flex-direction: column;
   align-items: center;
   gap: var(--space-1);
+  margin-bottom: 24px;
   text-align: center;
 }
 
@@ -159,6 +160,7 @@
   flex-wrap: wrap;
   justify-content: center;
   gap: 6px;
+  margin-bottom: 4px;
 }
 
 .welcomeSceneBtn {
@@ -196,7 +198,9 @@
   position: relative;
   width: calc(100% + var(--space-4) * 2);
   margin: 0 calc(var(--space-4) * -1);
-  height: 268px;
+  height: 288px;
+  padding: 24px 0;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -239,7 +243,6 @@
 }
 
 .welcomeCard[data-card-pos='active']:hover {
-  border-color: var(--stroke-focus);
   transform: translateX(-10px) translateY(-4px) rotate(-1.2deg) scale(1.012);
 }
 
@@ -327,6 +330,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  margin-top: 2px;
 }
 
 .welcomeNavArrow {
@@ -368,18 +372,6 @@
 .welcomeDotOn {
   width: 18px;
   background: var(--text-1);
-}
-
-.welcomeHint {
-  width: 100%;
-  padding: 9px 12px;
-  box-sizing: border-box;
-  border: 1px dashed var(--stroke);
-  border-radius: var(--radius-control);
-  background: var(--bg-subtle);
-  color: var(--text-3);
-  font-size: var(--fs-chip);
-  text-align: center;
 }
 
 @media (prefers-reduced-motion: reduce) {

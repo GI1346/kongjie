@@ -24,6 +24,6 @@ describe('AgentWelcome', () => {
       expect(html).toContain(`data-agent-welcome-suggestion="${card.id}"`)
       expect(html).toContain(card.text)
     }
-    expect(html).toContain('data-agent-welcome-hint')
+    expect(html).not.toContain('data-agent-welcome-hint')
   })
 })

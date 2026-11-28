@@ -80,9 +80,6 @@ export function AgentWelcome({ onUseSuggestion }: { skillCount: number; onUseSug
           <IconChevronRight size={14} />
         </button>
       </div>
-      <div className={styles.welcomeHint} data-agent-welcome-hint>
-        支持直接拖入参考图，或点下方 @ 引用画布素材与 Skill
-      </div>
     </section>
   )
 }
