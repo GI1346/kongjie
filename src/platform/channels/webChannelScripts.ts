@@ -1,4 +1,5 @@
 import type { WebChannelCapability, WebChannelId } from '../../domain/shared/webChannels'
+import type { FlowCardRef } from './webChannelFlowRefs'
 import { WEB_CHANNEL_DOM_HELPERS } from './webChannelDomHelpers'
 import { WEB_CHANNEL_MEDIA_HELPERS } from './webChannelMediaHelpers'
 
@@ -13,6 +14,7 @@ export interface WebChannelInputImage {
   mime: string
   base64: string
   flowCardUrl?: string
+  flowRef?: FlowCardRef
 }
 
 export interface WebChannelRunPayload {
@@ -21,6 +23,7 @@ export interface WebChannelRunPayload {
   modelId: string
   modelLabel: string
   prompt: string
+  preferredProjectUrl?: string
   ratio?: string
   resolution?: string
   size?: string
@@ -108,7 +111,7 @@ export function buildWebChannelRunScript(payload: WebChannelRunPayload): string 
         finish({ status: 'needs-verify', message: '网页触发人机校验，请在项目浏览器标签页完成验证' });
         return;
       }
-      let editor = cfg.siteId === 'flow' ? await ensureFlowProjectEditor() : null;
+      let editor = cfg.siteId === 'flow' ? await ensureFlowProjectEditor(cfg.preferredProjectUrl) : null;
       if (!editor) {
         for (let i = 0; i < 20; i += 1) { editor = pickEditor(); if (editor) break; await sleep(300); }
       }
@@ -126,6 +129,7 @@ export function buildWebChannelRunScript(payload: WebChannelRunPayload): string 
       const seenImgs = new Set([...document.querySelectorAll('img')].map((i) => i.currentSrc || i.src).filter(Boolean));
       const seenVideos = new Set([...document.querySelectorAll('video, video source')].map((v) => v.currentSrc || v.src).filter(Boolean));
       const seenTexts = new Set([...document.querySelectorAll('[data-testid*="message"], article, .markdown-body')].map((n) => (n.textContent || '').trim()).filter(Boolean));
+      const seenFailCount = cfg.siteId === 'flow' ? listFlowFailCards().length : 0;
 
       editor = pickEditor() || editor;
       const submitInfo = await fillAndSubmitPrompt(editor, cfg.prompt);
@@ -143,17 +147,28 @@ export function buildWebChannelRunScript(payload: WebChannelRunPayload): string 
           finish({ status: 'needs-verify', message: '网页请求期间弹出登录或人机验证，请在项目浏览器中完成' });
           return;
         }
+        if (cfg.siteId === 'flow') {
+          const curFails = listFlowFailCards();
+          if (curFails.length > seenFailCount) {
+            const needsRefresh = /异常活动|unusual activity|扩展程序|cookie|会话|session/i.test(curFails[0] || '');
+            finish({
+              status: needsRefresh ? 'needs-verify' : 'error',
+              message: needsRefresh
+                ? 'Google Flow 提示异常活动或 Cookie/会话需刷新（本次不计费），请在项目浏览器刷新页面或重新登录后重试'
+                : 'Google Flow 本次生成失败（不计费），请在项目浏览器标签页查看详情后重试',
+            });
+            return;
+          }
+        }
         const curEdText = editor.tagName === 'TEXTAREA' ? editor.value : normText(editor);
-        const newReqCount = (performance && performance.getEntriesByType)
-          ? performance.getEntriesByType('resource').slice(submitInfo.perfBefore || 0).filter((e) => e.initiatorType === 'fetch' || e.initiatorType === 'xmlhttprequest').length
-          : 0;
-        if (netPostCount > submitInfo.postBefore || newReqCount > 0 || !curEdText.includes(cfg.prompt.slice(0, Math.min(6, cfg.prompt.length)))) {
+        const newReqCount = countPerfReqsSince(submitInfo.perfBefore);
+        if (newReqCount > 0 || !curEdText.includes(cfg.prompt.slice(0, Math.min(6, cfg.prompt.length)))) {
           sawActivity = true;
         }
         if (!sawActivity && Date.now() - submittedAt > 12000) {
           finish({
             status: 'error',
-            message: '网页未触发提交（vis=' + document.visibilityState + '，native=' + submitInfo.nativeClicked + (submitInfo.nativeErr ? '[' + submitInfo.nativeErr + ']' : '') + '，top=' + submitInfo.topHit + '，已点：' + submitInfo.btn + '，POST=' + (netPostCount - submitInfo.postBefore) + '，RES=' + newReqCount + '，候选：' + (submitInfo.diagBtns || '无') + '）',
+            message: '网页未触发提交（vis=' + document.visibilityState + '，native=' + submitInfo.nativeClicked + (submitInfo.nativeErr ? '[' + submitInfo.nativeErr + ']' : '') + '，top=' + submitInfo.topHit + '，已点：' + submitInfo.btn + '，RES=' + newReqCount + '，候选：' + (submitInfo.diagBtns || '无') + '）',
           });
           return;
         }
@@ -196,16 +211,25 @@ export function buildWebChannelRunScript(payload: WebChannelRunPayload): string 
             const picked = (finalImgs.length >= stableImgs.length ? finalImgs : stableImgs).slice(-wantCount);
             const assets = [];
             const needsFlowUpscale = cfg.siteId === 'flow' && (cfg.resolution === '2K' || cfg.resolution === '4K');
+            const galleryImgs = cfg.siteId === 'flow' ? listFlowGalleryImages() : [];
+            const projectUrl = cfg.siteId === 'flow' && /[/]project[/]/i.test(location.pathname || '') ? location.href : undefined;
             for (const img of picked) {
               const cardUrl = img.currentSrc || img.src || '';
+              const domIdx = galleryImgs.indexOf(img);
+              const fromEndIndex = domIdx >= 0 ? (galleryImgs.length - 1 - domIdx) : undefined;
+              const flowMeta = {
+                ...(cardUrl ? { cardUrl } : {}),
+                ...(projectUrl ? { projectUrl } : {}),
+                ...(fromEndIndex !== undefined ? { fromEndIndex } : {}),
+              };
               if (needsFlowUpscale) {
                 const dl = await triggerFlowDownload(img, cfg.resolution, 'image/png');
-                assets.push({ ...dl, ...(cardUrl ? { cardUrl } : {}) });
+                assets.push({ ...dl, ...flowMeta });
               } else {
                 const u = cardUrl;
                 const media = await toDataUrl(u, img);
                 if (media?.dataUrl || (u && /^https?:[/]{2}/i.test(u))) {
-                  assets.push({ url: u, ...(cardUrl ? { cardUrl } : {}), dataUrl: media?.dataUrl || '', mime: media?.mime || 'image/png', width: img.naturalWidth || undefined, height: img.naturalHeight || undefined });
+                  assets.push({ url: u, ...flowMeta, dataUrl: media?.dataUrl || '', mime: media?.mime || 'image/png', width: img.naturalWidth || undefined, height: img.naturalHeight || undefined });
                 }
               }
             }
@@ -225,7 +249,7 @@ export function buildWebChannelRunScript(payload: WebChannelRunPayload): string 
         }
       }
       if (cfg.kind === 'chat' && lastChat) { finish({ status: 'ok', text: lastChat }); return; }
-      finish({ status: 'error', message: '等待网页生成结果超时（已点：' + submitInfo.btn + '，POST=' + (netPostCount - submitInfo.postBefore) + '，HTTP=' + lastNetStatus + '）' });
+      finish({ status: 'error', message: '等待网页生成结果超时（已点：' + submitInfo.btn + '，RES=' + countPerfReqsSince(submitInfo.perfBefore) + '）' });
     } catch (err) {
       finish({ status: 'error', message: String(err && err.message ? err.message : err) });
     }

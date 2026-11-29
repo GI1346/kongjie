@@ -68,32 +68,41 @@ export const WEB_CHANNEL_MEDIA_HELPERS = `
     return true;
   };
 
-  const findFlowCardMedia = (refUrl) => {
-    if (!refUrl) return null;
+  const listFlowGalleryImages = () => [...document.querySelectorAll('img')].filter((img) => {
+    if (!visible(img) || img.closest('[contenteditable], [role="menu"], [role="dialog"]')) return false;
+    const r = img.getBoundingClientRect();
+    return r.width >= 80 && r.height >= 80;
+  });
+
+  const findFlowCardMedia = (ref) => {
+    if (!ref) return null;
+    const refUrl = typeof ref === 'string' ? ref : String(ref.cardUrl || '');
     const stripQuery = (u) => (u && u.startsWith('http') ? u.split('?')[0].split('#')[0] : '');
     const pathKey = stripQuery(refUrl);
     const uuidMatch = refUrl.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
     const uuidToken = uuidMatch ? uuidMatch[0].toLowerCase() : '';
-    const imgs = [...document.querySelectorAll('img')].filter((img) => {
-      if (!visible(img) || img.closest('[contenteditable], [role="menu"], [role="dialog"]')) return false;
-      const r = img.getBoundingClientRect();
-      return r.width >= 80 && r.height >= 80;
-    });
-    const exact = imgs.find((i) => (i.currentSrc || i.src) === refUrl);
-    if (exact) return exact;
-    if (pathKey && pathKey.length > 20) {
-      const byPath = imgs.find((i) => stripQuery(i.currentSrc || i.src || '') === pathKey);
-      if (byPath) return byPath;
+    const imgs = listFlowGalleryImages();
+    if (refUrl) {
+      const exact = imgs.find((i) => (i.currentSrc || i.src) === refUrl);
+      if (exact) return exact;
+      if (pathKey && pathKey.length > 20) {
+        const byPath = imgs.find((i) => stripQuery(i.currentSrc || i.src || '') === pathKey);
+        if (byPath) return byPath;
+      }
+      if (uuidToken) {
+        const byUuid = imgs.find((i) => (i.currentSrc || i.src || '').toLowerCase().includes(uuidToken));
+        if (byUuid) return byUuid;
+      }
     }
-    if (uuidToken) {
-      const byUuid = imgs.find((i) => (i.currentSrc || i.src || '').toLowerCase().includes(uuidToken));
-      if (byUuid) return byUuid;
+    if (typeof ref === 'object' && typeof ref.fromEndIndex === 'number' && ref.fromEndIndex >= 0) {
+      const idx = imgs.length - 1 - ref.fromEndIndex;
+      if (idx >= 0 && idx < imgs.length) return imgs[idx];
     }
     return null;
   };
 
-  const attachFlowCardToPrompt = async (scope, snapCount, refUrl) => {
-    const mediaEl = findFlowCardMedia(refUrl);
+  const attachFlowCardToPrompt = async (scope, snapCount, ref) => {
+    const mediaEl = findFlowCardMedia(ref);
     if (!mediaEl) return false;
     const before = snapCount();
     if (!(await openFlowCardMenu(mediaEl))) return false;
@@ -112,7 +121,7 @@ export const WEB_CHANNEL_MEDIA_HELPERS = `
       await sleep(180);
     }
     await sleep(320);
-    return true;
+    return snapCount() > before;
   };
 
   const attachReferenceInputs = async (editor, inputs, siteId) => {
@@ -123,11 +132,12 @@ export const WEB_CHANNEL_MEDIA_HELPERS = `
       composer = composer.parentElement;
     }
     const scope = composer || document.body;
-    const snapCount = () => scope.querySelectorAll('img, canvas, [data-testid*="attachment"], [data-testid*="asset"], [aria-label*="移除"], [aria-label*="删除"]').length;
+    const snapCount = () => scope.querySelectorAll('img, canvas, [data-testid*="attachment"], [data-testid*="asset"], [aria-label*="移除"], [aria-label*="Remove"], [aria-label*="删除"]').length;
     const toUpload = [];
     if (siteId === 'flow') {
       for (const item of inputs) {
-        if (item.flowCardUrl && await attachFlowCardToPrompt(scope, snapCount, item.flowCardUrl)) continue;
+        const ref = item.flowRef || (item.flowCardUrl ? { cardUrl: item.flowCardUrl } : null);
+        if (ref && await attachFlowCardToPrompt(scope, snapCount, ref)) continue;
         toUpload.push(item);
       }
     } else {
@@ -145,15 +155,7 @@ export const WEB_CHANNEL_MEDIA_HELPERS = `
       return dt;
     };
     const beforeCount = snapCount();
-    const beforePosts = netPostCount;
-    const beforePerf = (performance && performance.getEntriesByType) ? performance.getEntriesByType('resource').length : 0;
-    const hasAttached = () => {
-      if (snapCount() > beforeCount || netPostCount > beforePosts) return true;
-      if (performance && performance.getEntriesByType) {
-        return performance.getEntriesByType('resource').slice(beforePerf).some((e) => e.initiatorType === 'fetch' || e.initiatorType === 'xmlhttprequest');
-      }
-      return false;
-    };
+    const hasAttached = () => snapCount() > beforeCount;
     const feedInput = (inp) => {
       if (!inp) return false;
       const dt = makeDt();
@@ -184,49 +186,46 @@ export const WEB_CHANNEL_MEDIA_HELPERS = `
       return;
     }
 
-    const origInputClick = HTMLInputElement.prototype.click;
-    let interceptedFileInput = null;
-    HTMLInputElement.prototype.click = function (...args) {
-      if (this.type === 'file') {
-        interceptedFileInput = this;
-        feedInput(this);
-        return;
+    const btns = [...scope.querySelectorAll('button, [role="button"]')].filter(visible);
+    const addBtn = btns.find((b) => {
+      const m = ((b.getAttribute('aria-label') || '') + ' ' + (b.getAttribute('title') || '') + ' ' + normText(b)).trim();
+      return /添加素材|添加参考|上传图片|参考图|add_photo|add_circle|^add$|^[+]$|attach|upload/i.test(m);
+    });
+    if (addBtn) {
+      await nativeClickEl(addBtn);
+      await sleep(450);
+      const fresh = pickFileInput();
+      if (fresh && fresh !== existing) {
+        feedInput(fresh);
+        await waitAttach(2400);
       }
-      return origInputClick.apply(this, args);
-    };
-    try {
-      const btns = [...scope.querySelectorAll('button, [role="button"]')].filter(visible);
-      const addBtn = btns.find((b) => {
-        const m = ((b.getAttribute('aria-label') || '') + ' ' + (b.getAttribute('title') || '') + ' ' + normText(b)).trim();
-        return /添加素材|添加参考|上传图片|参考图|add_photo|add_circle|^add$|^[+]$|attach|upload/i.test(m);
-      });
-      if (addBtn) {
-        await nativeClickEl(addBtn);
-        await sleep(450);
-        if (!interceptedFileInput) {
-          const fresh = pickFileInput();
-          if (fresh && fresh !== existing) feedInput(fresh);
-        }
-        if (!interceptedFileInput && !hasAttached()) {
-          const uploadBtn = [...document.querySelectorAll('[role="menuitem"], [role="option"], button, label')].filter(visible).find((el) => {
-            const t = ((el.getAttribute('aria-label') || '') + ' ' + normText(el)).trim();
-            return t.length < 36 && /上传|Upload|从设备|本地图片|选择文件/i.test(t) && !/添加素材/.test(t);
-          });
-          if (uploadBtn) {
+      if (!hasAttached()) {
+        const uploadBtn = [...document.querySelectorAll('[role="menuitem"], [role="option"], button, label')].filter(visible).find((el) => {
+          const t = ((el.getAttribute('aria-label') || '') + ' ' + normText(el)).trim();
+          return t.length < 36 && /上传|Upload|从设备|本地图片|选择文件/i.test(t) && !/添加素材/.test(t);
+        });
+        if (uploadBtn) {
+          const origInputClick = HTMLInputElement.prototype.click;
+          let intercepted = false;
+          HTMLInputElement.prototype.click = function (...args) {
+            if (this.type === 'file') { intercepted = true; feedInput(this); return; }
+            return origInputClick.apply(this, args);
+          };
+          try {
             uploadBtn.click();
             await sleep(450);
-            if (!interceptedFileInput) {
+            if (!intercepted) {
               const afterClick = pickFileInput();
               if (afterClick && afterClick !== existing) feedInput(afterClick);
             }
+          } finally {
+            HTMLInputElement.prototype.click = origInputClick;
           }
+          await waitAttach(2600);
         }
-        await waitAttach(2600);
-        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true, cancelable: true }));
-        await sleep(220);
       }
-    } finally {
-      HTMLInputElement.prototype.click = origInputClick;
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true, cancelable: true }));
+      await sleep(220);
     }
 
     if (!hasAttached()) {
@@ -241,14 +240,30 @@ export const WEB_CHANNEL_MEDIA_HELPERS = `
         await waitAttach(1400);
       }
     }
-    await sleep(1000);
+    if (!hasAttached()) {
+      throw new Error('参考图未能挂入网页输入框，已中止本次生成以防漏带参考图（fileInputs=' + document.querySelectorAll('input[type="file"]').length + '）');
+    }
+    await sleep(900);
   };
 
   const triggerFlowDownload = async (mediaEl, tierValue, fallbackMime) => {
     const tierKey = tierValue === '270p-gif' ? '270p' : tierValue;
-    setCaptureDownloads(true);
-    capturedDownloads.length = 0;
-    const blobSeqBefore = blobSeq.length;
+    const capturedDownloads = [];
+    const capturedBlobs = [];
+    const origAnchorClick = HTMLAnchorElement.prototype.click;
+    const origCreateObjectURL = URL.createObjectURL;
+    HTMLAnchorElement.prototype.click = function (...args) {
+      if (this.hasAttribute('download') || (this.href && (this.href.startsWith('blob:') || /download|storage[.]googleapis|googleusercontent|byteimg/i.test(this.href)))) {
+        capturedDownloads.push({ href: this.href || '', download: this.download || '' });
+        return;
+      }
+      return origAnchorClick.apply(this, args);
+    };
+    URL.createObjectURL = function (obj) {
+      const u = origCreateObjectURL.call(URL, obj);
+      if (obj instanceof Blob) capturedBlobs.push({ url: u, blob: obj });
+      return u;
+    };
     try {
       await openFlowCardMenu(mediaEl);
       const dlTrigger = [...document.querySelectorAll('[role="menuitem"], [role="option"], button, li')]
@@ -291,24 +306,28 @@ export const WEB_CHANNEL_MEDIA_HELPERS = `
       while (Date.now() < dlDeadline) {
         if (capturedDownloads.length > 0) {
           const item = capturedDownloads[capturedDownloads.length - 1];
+          const matchedBlob = capturedBlobs.find((b) => b.url === item.href);
+          if (matchedBlob) {
+            const dataUrl = await blobToDataUrl(matchedBlob.blob);
+            if (dataUrl) return { url: item.href, dataUrl, mime: matchedBlob.blob.type || fallbackMime };
+          }
           const media = await toDataUrl(item.href);
           if (media && media.dataUrl) return { url: item.href, dataUrl: media.dataUrl, mime: media.mime || fallbackMime };
           if (item.href && /^https?:[/]{2}/i.test(item.href)) return { url: item.href, dataUrl: '', mime: fallbackMime };
         }
-        if (blobSeq.length > blobSeqBefore) {
-          for (let i = blobSeq.length - 1; i >= blobSeqBefore; i -= 1) {
-            const entry = blobSeq[i];
-            if (entry && entry.blob && entry.blob.size >= 50000 && (entry.blob.type.startsWith('image/') || entry.blob.type.startsWith('video/') || entry.blob.type === 'application/octet-stream')) {
-              const dataUrl = await blobToDataUrl(entry.blob);
-              if (dataUrl) return { url: entry.url, dataUrl, mime: entry.blob.type || fallbackMime };
-            }
+        for (let i = capturedBlobs.length - 1; i >= 0; i -= 1) {
+          const entry = capturedBlobs[i];
+          if (entry && entry.blob && entry.blob.size >= 50000 && (entry.blob.type.startsWith('image/') || entry.blob.type.startsWith('video/') || entry.blob.type === 'application/octet-stream')) {
+            const dataUrl = await blobToDataUrl(entry.blob);
+            if (dataUrl) return { url: entry.url, dataUrl, mime: entry.blob.type || fallbackMime };
           }
         }
         await sleep(500);
       }
       throw new Error('等待 Google Flow ' + tierValue + ' 重塑下载超时');
     } finally {
-      setCaptureDownloads(false);
+      HTMLAnchorElement.prototype.click = origAnchorClick;
+      URL.createObjectURL = origCreateObjectURL;
     }
   };
 `

@@ -14759,28 +14759,31 @@
       "test": [
         "src/platform/channels/webChannelAdapter.test.ts"
       ],
-      "budget": 330
+      "budget": 355
     },
     {
       "module": "src/platform/channels/webChannelFlowRefs.ts",
       "owner": "web-channels-adapter",
-      "responsibility": "维护画布素材 assetHash 到 Google Flow 站内图片卡片 URL 的内存与持久化映射，用于同站生成图直引「添加到提示」。",
+      "responsibility": "维护画布素材 assetHash 到 Google Flow 站内图片卡片 URL、项目页地址与画廊倒序索引的内存与持久化映射。",
       "owns": [
-        "Flow 站内生成图 assetHash 到卡片 URL 的读写与上限裁剪"
+        "Flow 站内生成图 assetHash 到卡片引用与最近项目地址的读写与上限裁剪"
       ],
       "doesNotOwn": [
         "网页 DOM 操控",
         "文件上传"
       ],
       "publicApi": [
+        "FlowCardRef",
         "rememberFlowCardRef",
         "lookupFlowCardRef",
+        "rememberFlowProjectUrl",
+        "lookupLastFlowProjectUrl",
         "clearMemoryFlowCardRefsForTest"
       ],
       "test": [
         "src/platform/channels/webChannelAdapter.test.ts"
       ],
-      "budget": 80
+      "budget": 150
     },
     {
       "module": "src/platform/channels/webChannelAdapter.ts",
@@ -14802,7 +14805,7 @@
       "test": [
         "src/platform/channels/webChannelAdapter.test.ts"
       ],
-      "budget": 310
+      "budget": 325
     },
     {
       "module": "src/features/settings/WebChannelsPanel.tsx",

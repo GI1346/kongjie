@@ -4,43 +4,17 @@
  * 绝不绕过登录墙或验证码：遇到未登录或人机验证弹窗时立刻中止并交给用户窗口处理。
  */
 export const WEB_CHANNEL_DOM_HELPERS = `
-  const blobUrls = new Map();
-  const blobSeq = [];
-  const capturedDownloads = [];
-  const origCreateObjectURL = URL.createObjectURL.bind(URL);
-  URL.createObjectURL = (obj) => {
-    const u = origCreateObjectURL(obj);
-    if (obj instanceof Blob) {
-      blobUrls.set(u, obj);
-      blobSeq.push({ url: u, blob: obj });
-    }
-    return u;
-  };
-  let netPostCount = 0;
-  let lastNetStatus = 0;
-  const origFetch = window.fetch.bind(window);
-  window.fetch = async (...args) => {
-    const [req, init] = args;
-    const method = String((init && init.method) || (req && typeof req === 'object' && req.method) || 'GET').toUpperCase();
-    if (method === 'POST') netPostCount += 1;
-    const resp = await origFetch(...args);
-    if (method === 'POST') lastNetStatus = resp.status;
-    return resp;
-  };
-  const origXhrOpen = XMLHttpRequest.prototype.open;
-  const origXhrSend = XMLHttpRequest.prototype.send;
-  XMLHttpRequest.prototype.open = function (method, ...rest) { this.__qhMethod = String(method || 'GET').toUpperCase(); return origXhrOpen.call(this, method, ...rest); };
-  XMLHttpRequest.prototype.send = function (...args) { if (this.__qhMethod === 'POST') netPostCount += 1; return origXhrSend.apply(this, args); };
-  let captureDownloads = false;
-  const setCaptureDownloads = (v) => { captureDownloads = Boolean(v); };
-  const origAnchorClick = HTMLAnchorElement.prototype.click;
-  HTMLAnchorElement.prototype.click = function (...args) {
-    if (captureDownloads && (this.hasAttribute('download') || (this.href && (this.href.startsWith('blob:') || /download|storage[.]googleapis|googleusercontent|byteimg/i.test(this.href))))) {
-      capturedDownloads.push({ href: this.href || '', download: this.download || '' });
-      return;
-    }
-    return origAnchorClick.apply(this, args);
-  };
+  const perfLen = () => (performance && performance.getEntriesByType) ? performance.getEntriesByType('resource').length : 0;
+  const countPerfReqsSince = (since) => (performance && performance.getEntriesByType)
+    ? performance.getEntriesByType('resource').slice(since || 0).filter((e) => e.initiatorType === 'fetch' || e.initiatorType === 'xmlhttprequest').length
+    : 0;
+  const listFlowFailCards = () => [...document.querySelectorAll('div, section, article')].filter((el) => {
+    if (!visible(el)) return false;
+    const r = el.getBoundingClientRect();
+    if (r.width < 120 || r.height < 60 || r.height > 620) return false;
+    const t = normText(el);
+    return t.length > 8 && t.length < 240 && /我们发现了一些异常活动|unusual activity|本次生成不计费|won't be charged|not charged/i.test(t);
+  }).map((el) => normText(el));
 
   const blobToDataUrl = (blob) => new Promise((resolve) => {
     const r = new FileReader();
@@ -129,12 +103,6 @@ export const WEB_CHANNEL_DOM_HELPERS = `
         if (/^data:image[/]svg/i.test(url) || url.length < 4096) return null;
         return { dataUrl: url, mime: '' };
       }
-      const cached = blobUrls.get(url);
-      if (cached) {
-        if (cached.type === 'image/svg+xml' || (cached.size > 0 && cached.size < 6000 && !cached.type.includes('gif') && !cached.type.startsWith('video/'))) return null;
-        const dataUrl = await blobToDataUrl(cached);
-        return dataUrl ? { dataUrl, mime: cached.type || '' } : null;
-      }
       const withCreds = await fetchAsDataUrl(url, 'include');
       if (withCreds) return withCreds;
       const noCreds = await fetchAsDataUrl(url, '');
@@ -190,10 +158,13 @@ export const WEB_CHANNEL_DOM_HELPERS = `
     return r.width > 80 && r.height > 18;
   }).sort((a, b) => b.getBoundingClientRect().top - a.getBoundingClientRect().top)[0] || null;
 
-  const ensureFlowProjectEditor = async () => {
+  const ensureFlowProjectEditor = async (preferredProjectUrl) => {
     let ed = pickEditor();
     if (ed) return ed;
-    const card = [...document.querySelectorAll('a[href*="/project/"], [role="link"]')].find(visible);
+    const pidMatch = preferredProjectUrl ? String(preferredProjectUrl).match(/[/]project[/]([a-zA-Z0-9_-]+)/i) : null;
+    const links = [...document.querySelectorAll('a[href*="/project/"], [role="link"]')].filter(visible);
+    const preferredCard = pidMatch ? links.find((a) => (a.getAttribute('href') || '').includes(pidMatch[1])) : null;
+    const card = preferredCard || links[0] || null;
     if (card) card.click();
     else clickText('button, [role="button"]', [/新建项目|新项目|New project|Create project|Get started/i]);
     for (let i = 0; i < 20; i += 1) { await sleep(400); ed = pickEditor(); if (ed) return ed; }
@@ -366,11 +337,10 @@ export const WEB_CHANNEL_DOM_HELPERS = `
     };
     const allNear = [...new Set([...scopeBtns, ...rowBtns])];
     const diagBtns = allNear.slice(-8).map((b) => (metaOf(b) || b.tagName) + (b.disabled ? '[dis]' : '') + (b.getAttribute('role') === 'switch' ? '[sw]' : '')).join(' | ');
-    const perfLen = () => (performance && performance.getEntriesByType) ? performance.getEntriesByType('resource').length : 0;
     const sendBtn = pickSubmit(scopeBtns) || pickSubmit(rowBtns);
     if (!sendBtn) {
       const form = editor.closest('form');
-      if (form && typeof form.requestSubmit === 'function') { form.requestSubmit(); return { btn: 'form.requestSubmit', diagBtns, postBefore: netPostCount, perfBefore: perfLen(), nativeClicked: false, nativeErr: '', topHit: 'form' }; }
+      if (form && typeof form.requestSubmit === 'function') { form.requestSubmit(); return { btn: 'form.requestSubmit', diagBtns, perfBefore: perfLen(), nativeClicked: false, nativeErr: '', topHit: 'form' }; }
       throw new Error('未找到可点击的网页发送按钮（vis=' + document.visibilityState + '，按钮：' + (diagBtns || '无') + '）');
     }
     sendBtn.scrollIntoView({ block: 'center', inline: 'center' });
@@ -383,24 +353,24 @@ export const WEB_CHANNEL_DOM_HELPERS = `
       await sleep(220); hitEl = document.elementFromPoint(cx, cy);
     }
     const topHit = hitEl ? (sendBtn.contains(hitEl) || hitEl.contains(sendBtn) ? 'self' : (hitEl.tagName + (hitEl.getAttribute('role') ? '[' + hitEl.getAttribute('role') + ']' : ''))) : 'none';
-    const postBefore = netPostCount, perfBefore = perfLen();
-    const hasNewReq = () => (performance && performance.getEntriesByType) ? performance.getEntriesByType('resource').slice(perfBefore).some((e) => e.initiatorType === 'fetch' || e.initiatorType === 'xmlhttprequest') : false;
+    const perfBefore = perfLen();
+    const hasNewReq = () => countPerfReqsSince(perfBefore) > 0;
     const nativeClicked = await sendNativeInput({ kind: 'click', x: cx, y: cy });
     if (nativeClicked) await sleep(550);
-    if (nativeClicked && netPostCount === postBefore && !hasNewReq() && readVal().includes(promptText)) {
+    if (nativeClicked && !hasNewReq() && readVal().includes(promptText)) {
       editor.focus(); await sleep(120); await sendNativeInput({ kind: 'enter' }); await sleep(450);
     }
-    if (!nativeClicked || (netPostCount === postBefore && !hasNewReq() && readVal().includes(promptText))) {
+    if (!nativeClicked || (!hasNewReq() && readVal().includes(promptText))) {
       for (const [Ctor, t, extra] of [[PointerEvent, 'pointerdown', { pointerId: 1 }], [MouseEvent, 'mousedown', {}], [PointerEvent, 'pointerup', { pointerId: 1 }], [MouseEvent, 'mouseup', {}]]) {
         sendBtn.dispatchEvent(new Ctor(t, { bubbles: true, cancelable: true, ...extra }));
       }
       sendBtn.click();
       await sleep(450);
-      if (netPostCount === postBefore && !hasNewReq() && readVal().includes(promptText)) {
+      if (!hasNewReq() && readVal().includes(promptText)) {
         editor.focus();
         for (const type of ['keydown', 'keypress', 'keyup']) editor.dispatchEvent(new KeyboardEvent(type, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
       }
     }
-    return { btn: metaOf(sendBtn) || sendBtn.tagName, diagBtns, postBefore, perfBefore, nativeClicked, nativeErr: String(window.__qhNativeClickErr || ''), topHit };
+    return { btn: metaOf(sendBtn) || sendBtn.tagName, diagBtns, perfBefore, nativeClicked, nativeErr: String(window.__qhNativeClickErr || ''), topHit };
   };
 `

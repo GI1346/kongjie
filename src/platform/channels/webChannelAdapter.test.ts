@@ -118,12 +118,13 @@ describe('webChannelAdapter', () => {
     expect(script).toContain('"base64":"iVBORw0KGgoBAgME"')
   })
 
-  it('记住 Flow 生成图的站内卡片地址并在重连下游（含重启后从 storage 恢复）时优先走「添加到提示」', async () => {
+  it('记住 Flow 生成图的站内卡片地址、项目页与倒序索引，重启后恢复且不篡改全局 fetch/XHR 原型', async () => {
     const mem = createMemoryPlatform()
     const cardUrl = 'https://storage.googleapis.com/flow-media/11111111-2222-3333-4444-555555555555.png?sig=v1'
+    const projectUrl = 'https://flow.google.com/project/76575c16-e381-4308-861c-f2e56d9c87db'
     const viewPort = browserViewMock({
       status: 'ok',
-      assets: [{ dataUrl: 'data:image/png;base64,iVBORw0KGgoBAgME', cardUrl, width: 1376, height: 768 }],
+      assets: [{ dataUrl: 'data:image/png;base64,iVBORw0KGgoBAgME', cardUrl, projectUrl, fromEndIndex: 2, width: 1376, height: 768 }],
     })
     const readAsset = vi.fn().mockResolvedValue({
       bytes: new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3, 4]),
@@ -140,7 +141,6 @@ describe('webChannelAdapter', () => {
       new AbortController().signal,
     )
     const generatedHash = first[0]!.hash
-    // 模拟重启清空内存缓存，验证可从 presets 持久层恢复映射
     clearMemoryFlowCardRefsForTest()
     await adapter.generateImage(
       {
@@ -153,9 +153,15 @@ describe('webChannelAdapter', () => {
       },
       new AbortController().signal,
     )
-    const secondScript = (viewPort.runAsync as ReturnType<typeof vi.fn>).mock.calls[1]?.[2] as string
+    const secondCall = (viewPort.runAsync as ReturnType<typeof vi.fn>).mock.calls[1]
+    expect(secondCall?.[1]).toBe(projectUrl)
+    const secondScript = secondCall?.[2] as string
     expect(secondScript).toContain(`"flowCardUrl":"${cardUrl}"`)
+    expect(secondScript).toContain('"fromEndIndex":2')
+    expect(secondScript).toContain(`"preferredProjectUrl":"${projectUrl}"`)
     expect(secondScript).toContain('attachFlowCardToPrompt')
+    expect(secondScript).not.toContain('window.fetch =')
+    expect(secondScript).not.toContain('XMLHttpRequest.prototype.open =')
   })
 
   it('拒绝把 SVG 占位图误当成最终生图产物落库', async () => {

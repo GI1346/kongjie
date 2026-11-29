@@ -22,7 +22,7 @@ import {
   type WebChannelInputImage,
 } from './webChannelScripts'
 import { createWebChannelStore } from '../../state/project/webChannelStore'
-import { lookupFlowCardRef, rememberFlowCardRef } from './webChannelFlowRefs'
+import { lookupFlowCardRef, lookupLastFlowProjectUrl, rememberFlowCardRef } from './webChannelFlowRefs'
 import { fingerprintBytes } from '../../domain/shared/hash'
 
 const PROJECT_BROWSER_OPEN_EVENT = 'qinghua:open-project-browser'
@@ -118,7 +118,7 @@ interface RawAsyncOutput {
   status: 'ok' | 'needs-auth' | 'needs-verify' | 'error'
   message?: string
   text?: string
-  assets?: Array<{ dataUrl?: string; url?: string; cardUrl?: string; mime?: string; width?: number; height?: number }>
+  assets?: Array<{ dataUrl?: string; url?: string; cardUrl?: string; projectUrl?: string; fromEndIndex?: number; mime?: string; width?: number; height?: number }>
 }
 
 function validationError(reason: string): ChannelError {
@@ -159,12 +159,12 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
       if (!asset) continue
       const mime = asset.mime || input.mime || 'image/png'
       const ext = mime.includes('jpeg') || mime.includes('jpg') ? 'jpg' : mime.includes('webp') ? 'webp' : 'png'
-      const flowCardUrl = site.id === 'flow' ? await lookupFlowCardRef(deps.storage, input.assetHash) : undefined
+      const flowRef = site.id === 'flow' ? await lookupFlowCardRef(deps.storage, input.assetHash) : undefined
       imageInputs.push({
         name: `${input.assetHash.slice(0, 8)}.${ext}`,
         mime,
         base64: bytesToBase64(asset.bytes),
-        ...(flowCardUrl ? { flowCardUrl } : {}),
+        ...(flowRef ? { flowRef, ...(flowRef.cardUrl ? { flowCardUrl: flowRef.cardUrl } : {}) } : {}),
       })
     }
 
@@ -183,10 +183,14 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
       ? formatDoubaoImagePrompt(prompt, count)
       : prompt
 
+    const preferredProjectUrl = site.id === 'flow'
+      ? (imageInputs.find((i) => i.flowRef?.projectUrl)?.flowRef?.projectUrl ?? await lookupLastFlowProjectUrl(deps.storage))
+      : undefined
+    const targetUrl = preferredProjectUrl || site.url
     const useProjectView = Boolean(viewRunner)
     const viewId = useProjectView ? webChannelViewId(site.id) : webChannelWindowId(site.id)
     if (useProjectView) {
-      dispatchProjectBrowserEvent({ tabId: viewId, url: site.url, title: site.name, webChannelId: site.id, show: false })
+      dispatchProjectBrowserEvent({ tabId: viewId, url: targetUrl, title: site.name, webChannelId: site.id, show: false })
     }
     const script = buildWebChannelRunScript({
       siteId: site.id,
@@ -194,6 +198,7 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
       modelId: model?.id ?? modelId,
       modelLabel: model?.name ?? modelId,
       prompt: effectivePrompt,
+      ...(preferredProjectUrl ? { preferredProjectUrl } : {}),
       ratio,
       resolution,
       size,
@@ -206,7 +211,7 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
     })
 
     const raw = await enqueueWebChannel(site.id, () =>
-      (viewRunner ?? agentRunner!)(viewId, site.url, script, scriptTimeoutMs + 30_000),
+      (viewRunner ?? agentRunner!)(viewId, targetUrl, script, scriptTimeoutMs + 30_000),
     )
     const parsed = JSON.parse(raw) as RawAsyncOutput
     if (parsed.status === 'needs-auth' || parsed.status === 'needs-verify') {
@@ -223,7 +228,7 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
     return parsed
   }
 
-  const materializeAssets = async (out: RawAsyncOutput, kind: 'image' | 'video', signal: AbortSignal): Promise<GeneratedAsset[]> => {
+  const materializeAssets = async (out: RawAsyncOutput, kind: 'image' | 'video', prompt: string, signal: AbortSignal): Promise<GeneratedAsset[]> => {
     const list = out.assets ?? []
     const result: GeneratedAsset[] = []
     for (const item of list) {
@@ -237,7 +242,12 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
       if (decoded) {
         const hash = await fingerprintBytes(decoded.bytes)
         if (siteId === 'flow') {
-          await rememberFlowCardRef(deps.storage, hash, item.cardUrl || item.url)
+          await rememberFlowCardRef(deps.storage, hash, {
+            cardUrl: item.cardUrl || item.url || '',
+            ...(item.projectUrl ? { projectUrl: item.projectUrl } : {}),
+            ...(item.fromEndIndex !== undefined ? { fromEndIndex: item.fromEndIndex } : {}),
+            ...(prompt ? { prompt } : {}),
+          })
         }
         result.push({
           hash,
@@ -290,11 +300,11 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
     },
     async generateImage(request, signal) {
       const out = await execute('image', request.model, request.prompt, request.params, request.inputs, signal)
-      return materializeAssets(out, 'image', signal)
+      return materializeAssets(out, 'image', request.prompt, signal)
     },
     async generateVideo(request, signal) {
       const out = await execute('video', request.model, request.prompt, request.params, request.inputs, signal)
-      return materializeAssets(out, 'video', signal)
+      return materializeAssets(out, 'video', request.prompt, signal)
     },
     async completeText(request, signal) {
       const out = await execute('chat', request.model, request.prompt, request.params, request.inputs, signal)
