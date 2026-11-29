@@ -1,5 +1,6 @@
 import type { WebChannelCapability, WebChannelId } from '../../domain/shared/webChannels'
 import { WEB_CHANNEL_DOM_HELPERS } from './webChannelDomHelpers'
+import { WEB_CHANNEL_MEDIA_HELPERS } from './webChannelMediaHelpers'
 
 export interface WebChannelProbeResult {
   loggedIn: boolean
@@ -101,6 +102,7 @@ export function buildWebChannelRunScript(payload: WebChannelRunPayload): string 
         return;
       }
       ${WEB_CHANNEL_DOM_HELPERS}
+      ${WEB_CHANNEL_MEDIA_HELPERS}
       if (hasVisibleCaptchaChallenge()) {
         finish({ status: 'needs-verify', message: '网页触发人机校验，请在项目浏览器标签页完成验证' });
         return;
@@ -115,19 +117,8 @@ export function buildWebChannelRunScript(payload: WebChannelRunPayload): string 
       else if (cfg.siteId === 'doubao') await applyDoubaoConfig(cfg);
 
       if (Array.isArray(cfg.inputs) && cfg.inputs.length > 0) {
-        const fileInput = document.querySelector('input[type="file"]');
-        if (fileInput) {
-          const dt = new DataTransfer();
-          for (const item of cfg.inputs) {
-            const bin = atob(item.base64);
-            const arr = new Uint8Array(bin.length);
-            for (let i = 0; i < bin.length; i += 1) arr[i] = bin.charCodeAt(i);
-            dt.items.add(new File([arr], item.name || 'ref.png', { type: item.mime || 'image/png' }));
-          }
-          fileInput.files = dt.files;
-          fileInput.dispatchEvent(new Event('change', { bubbles: true }));
-          await sleep(600);
-        }
+        editor = pickEditor() || editor;
+        await attachReferenceInputs(editor, cfg.inputs);
       }
 
       const wantCount = Math.max(1, Math.min(4, Number(cfg.count) || 1));

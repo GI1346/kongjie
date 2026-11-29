@@ -424,6 +424,9 @@ async fn dispatch_trusted_input(view: &Webview, req: NativeClickReq) -> Result<(
     if !x.is_finite() || !y.is_finite() {
         return Err("原生点击坐标无效".into());
     }
+    if req.kind.as_deref() == Some("move") {
+        return dispatch_cdp_mouse_event(view, "mouseMoved", x, y, None, 0).await;
+    }
     dispatch_cdp_mouse_event(view, "mouseMoved", x, y, None, 0).await?;
     tokio::time::sleep(Duration::from_millis(35)).await;
     dispatch_cdp_mouse_event(view, "mousePressed", x, y, Some("left"), 1).await?;
@@ -487,6 +490,7 @@ pub async fn browser_view_run_async(
         .map_err(|e| format!("注入网页渠道脚本失败：{e}"))?;
     let started = Instant::now();
     loop {
+        let mut handled_input = false;
         let click_probe = eval_capture(
             |callback| view.eval_with_callback("window.__qhNeedClick ?? null", callback),
             Duration::from_millis(1_000),
@@ -494,6 +498,7 @@ pub async fn browser_view_run_async(
         .await
         .unwrap_or_default();
         if let Ok(click_json) = decode_script_result(&click_probe) {
+            handled_input = true;
             let _ = view.eval("window.__qhNeedClick = null;");
             if let Ok(req) = serde_json::from_str::<NativeClickReq>(&click_json) {
                 match dispatch_trusted_input(&view, req).await {
@@ -520,7 +525,7 @@ pub async fn browser_view_run_async(
         if started.elapsed() >= total {
             return Err("网页渠道响应超时，请打开项目浏览器标签页检查生成状态".into());
         }
-        let poll_ms = if started.elapsed() < Duration::from_secs(6) { 120 } else { 350 };
+        let poll_ms = if handled_input || started.elapsed() < Duration::from_secs(6) { 100 } else { 250 };
         tokio::time::sleep(Duration::from_millis(poll_ms)).await;
     }
 }

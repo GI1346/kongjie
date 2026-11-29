@@ -341,6 +341,7 @@ function FlowSurfaceInner({
 
   const onChildPointerDown = useCallback(
     (e: ReactPointerEvent, childId: string) => {
+      if (e.button !== 0) return
       const plan = planChildPointerDown({
         selection: store.getSelection(),
         childId,

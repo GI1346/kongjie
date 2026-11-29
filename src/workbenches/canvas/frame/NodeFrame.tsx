@@ -155,6 +155,7 @@ export function NodeFrame(props: NodeFrameProps) {
   const inContainer = node.parentId !== null
   // 右键菜单「重命名」（§4.1）/ 标题单击进入编辑：store 置 renamingId 时本节点切入编辑态
   const onResizePointerDown = (e: ReactPointerEvent, corner: ResizeCorner) => {
+    if (e.button !== 0) return
     e.stopPropagation()
     const startX = e.clientX
     const startY = e.clientY

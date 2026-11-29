@@ -1,0 +1,253 @@
+/**
+ * 网页渠道注入脚本的原生可信交互、参考图上传与 Google Flow 高清重塑下载辅助片段。
+ *
+ * 与 `WEB_CHANNEL_DOM_HELPERS` 拼入同一 IIFE 作用域：复用 `sleep / visible / normText / escRe / toDataUrl /
+ * blobToDataUrl / blobSeq / capturedDownloads / setCaptureDownloads / netPostCount`。
+ */
+export const WEB_CHANNEL_MEDIA_HELPERS = `
+  const sendNativeInput = async (reqObj) => {
+    window.__qhNativeClickDone = false;
+    window.__qhNativeClickErr = '';
+    window.__qhNeedClick = JSON.stringify(reqObj);
+    const waitEnd = Date.now() + 1600;
+    while (!window.__qhNativeClickDone && Date.now() < waitEnd) await sleep(80);
+    return Boolean(window.__qhNativeClickDone && !window.__qhNativeClickErr);
+  };
+
+  const centerOf = (el) => {
+    const r = el.getBoundingClientRect();
+    return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+  };
+
+  const nativeHoverEl = async (el) => {
+    if (!el || !visible(el)) return false;
+    el.scrollIntoView({ block: 'center', inline: 'center' });
+    const { x, y } = centerOf(el);
+    const ok = await sendNativeInput({ kind: 'move', x, y });
+    el.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, clientX: x, clientY: y }));
+    el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: x, clientY: y }));
+    el.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false, clientX: x, clientY: y }));
+    return ok;
+  };
+
+  const nativeClickEl = async (el) => {
+    if (!el || !visible(el)) return false;
+    el.scrollIntoView({ block: 'center', inline: 'center' });
+    const { x, y } = centerOf(el);
+    const ok = await sendNativeInput({ kind: 'click', x, y });
+    if (!ok) {
+      el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 1 }));
+      el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+      el.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerId: 1 }));
+      el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
+      el.click();
+    }
+    return ok;
+  };
+
+  const attachReferenceInputs = async (editor, inputs) => {
+    if (!Array.isArray(inputs) || inputs.length === 0) return;
+    const makeDt = () => {
+      const dt = new DataTransfer();
+      for (const item of inputs) {
+        const bin = atob(item.base64);
+        const arr = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i += 1) arr[i] = bin.charCodeAt(i);
+        dt.items.add(new File([arr], item.name || 'ref.png', { type: item.mime || 'image/png' }));
+      }
+      return dt;
+    };
+    let composer = editor.parentElement;
+    for (let i = 0; i < 8 && composer && composer.parentElement; i += 1) {
+      if (composer.parentElement.getBoundingClientRect().height > 320) break;
+      composer = composer.parentElement;
+    }
+    const scope = composer || document.body;
+    const snapCount = () => scope.querySelectorAll('img, canvas, [data-testid*="attachment"], [data-testid*="asset"], [aria-label*="移除"], [aria-label*="删除"]').length;
+    const beforeCount = snapCount();
+    const beforePosts = netPostCount;
+    const beforePerf = (performance && performance.getEntriesByType) ? performance.getEntriesByType('resource').length : 0;
+    const hasAttached = () => {
+      if (snapCount() > beforeCount || netPostCount > beforePosts) return true;
+      if (performance && performance.getEntriesByType) {
+        return performance.getEntriesByType('resource').slice(beforePerf).some((e) => e.initiatorType === 'fetch' || e.initiatorType === 'xmlhttprequest');
+      }
+      return false;
+    };
+    const feedInput = (inp) => {
+      if (!inp) return false;
+      const dt = makeDt();
+      try { inp.files = dt.files; } catch {
+        const desc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'files');
+        if (desc && desc.set) desc.set.call(inp, dt.files);
+      }
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+      inp.dispatchEvent(new Event('change', { bubbles: true }));
+      return true;
+    };
+    const pickFileInput = () => {
+      const all = [...document.querySelectorAll('input[type="file"]')];
+      return all.find((i) => /image/i.test(i.accept || '')) || all[all.length - 1] || null;
+    };
+    const waitAttach = async (ms) => {
+      const end = Date.now() + ms;
+      while (Date.now() < end) {
+        if (hasAttached()) return true;
+        await sleep(220);
+      }
+      return hasAttached();
+    };
+
+    const existing = pickFileInput();
+    if (existing && feedInput(existing) && await waitAttach(2000)) {
+      await sleep(900);
+      return;
+    }
+
+    const origInputClick = HTMLInputElement.prototype.click;
+    let interceptedFileInput = null;
+    HTMLInputElement.prototype.click = function (...args) {
+      if (this.type === 'file') {
+        interceptedFileInput = this;
+        feedInput(this);
+        return;
+      }
+      return origInputClick.apply(this, args);
+    };
+    try {
+      const btns = [...scope.querySelectorAll('button, [role="button"]')].filter(visible);
+      const addBtn = btns.find((b) => {
+        const m = ((b.getAttribute('aria-label') || '') + ' ' + (b.getAttribute('title') || '') + ' ' + normText(b)).trim();
+        return /添加素材|添加参考|上传图片|参考图|add_photo|add_circle|^add$|^[+]$|attach|upload/i.test(m);
+      });
+      if (addBtn) {
+        await nativeClickEl(addBtn);
+        await sleep(450);
+        if (!interceptedFileInput) {
+          const fresh = pickFileInput();
+          if (fresh && fresh !== existing) feedInput(fresh);
+        }
+        if (!interceptedFileInput && !hasAttached()) {
+          const uploadBtn = [...document.querySelectorAll('[role="menuitem"], [role="option"], button, label')].filter(visible).find((el) => {
+            const t = ((el.getAttribute('aria-label') || '') + ' ' + normText(el)).trim();
+            return t.length < 36 && /上传|Upload|从设备|本地图片|选择文件/i.test(t) && !/添加素材/.test(t);
+          });
+          if (uploadBtn) {
+            uploadBtn.click();
+            await sleep(450);
+            if (!interceptedFileInput) {
+              const afterClick = pickFileInput();
+              if (afterClick && afterClick !== existing) feedInput(afterClick);
+            }
+          }
+        }
+        await waitAttach(2600);
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true, cancelable: true }));
+        await sleep(220);
+      }
+    } finally {
+      HTMLInputElement.prototype.click = origInputClick;
+    }
+
+    if (!hasAttached()) {
+      editor.focus();
+      const dtPaste = makeDt();
+      editor.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dtPaste }));
+      if (!(await waitAttach(1400))) {
+        const dtDrop = makeDt();
+        scope.dispatchEvent(new DragEvent('dragenter', { bubbles: true, cancelable: true, dataTransfer: dtDrop }));
+        scope.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dtDrop }));
+        scope.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dtDrop }));
+        await waitAttach(1400);
+      }
+    }
+    await sleep(1000);
+  };
+
+  const triggerFlowDownload = async (mediaEl, tierValue, fallbackMime) => {
+    const tierKey = tierValue === '270p-gif' ? '270p' : tierValue;
+    await nativeHoverEl(mediaEl);
+    await sleep(260);
+    let card = mediaEl.parentElement;
+    let more = null;
+    for (let i = 0; i < 6 && card && card !== document.body; i += 1) {
+      const cr = card.getBoundingClientRect();
+      if (cr.width > window.innerWidth * 0.85 && cr.height > window.innerHeight * 0.85) break;
+      const btns = [...card.querySelectorAll('button, [role="button"]')].filter(visible);
+      more = btns.find((b) => /more_vert|更多|more|下载|download|⋯|⋮/i.test(((b.getAttribute('aria-label') || '') + ' ' + normText(b)).trim()));
+      if (more) break;
+      card = card.parentElement;
+    }
+    if (!more && card) {
+      const btns = [...card.querySelectorAll('button, [role="button"]')].filter(visible);
+      more = btns[btns.length - 1] || null;
+    }
+    setCaptureDownloads(true);
+    capturedDownloads.length = 0;
+    const blobSeqBefore = blobSeq.length;
+    try {
+      if (more) {
+        await nativeClickEl(more);
+        await sleep(380);
+      }
+      const dlTrigger = [...document.querySelectorAll('[role="menuitem"], [role="option"], button, li')]
+        .filter((el) => {
+          if (!visible(el)) return false;
+          const t = normText(el);
+          return t.length > 0 && t.length < 32 && /(?:^|[^a-z])(下载|Download)(?:$|[^a-z])/i.test(t) && !/1K|2K|4K|720p|1080p/i.test(t);
+        })
+        .sort((a, b) => normText(a).length - normText(b).length)[0] || null;
+      if (dlTrigger) {
+        await nativeHoverEl(dlTrigger);
+        await sleep(320);
+      }
+      const tierRe = new RegExp('(?:^|[^a-z0-9])' + escRe(tierKey) + '(?:$|[^a-z0-9])', 'i');
+      const startsRe = new RegExp('^' + escRe(tierKey) + '(?:$|[^a-z0-9])', 'i');
+      const findTierOpt = () => {
+        const raw = [...document.querySelectorAll('[role="menuitem"], [role="option"], button, li')].filter((el) => {
+          if (!visible(el)) return false;
+          const r = el.getBoundingClientRect();
+          const t = normText(el);
+          return r.height > 0 && r.height <= 96 && t.length > 0 && t.length < 48 && tierRe.test(t);
+        });
+        const leaves = raw.filter((el) => !raw.some((other) => other !== el && el.contains(other)));
+        const starts = leaves.filter((el) => startsRe.test(normText(el)));
+        return (starts.length ? starts : leaves).sort((a, b) => normText(a).length - normText(b).length)[0] || null;
+      };
+      let opt = findTierOpt();
+      if (!opt && dlTrigger) {
+        await nativeClickEl(dlTrigger);
+        await sleep(380);
+        opt = findTierOpt();
+      }
+      if (!opt) throw new Error('未能打开 Google Flow 的 ' + tierValue + ' 下载菜单，请在项目浏览器标签页确认界面布局');
+      const optText = normText(opt);
+      if (/升级|Upgrade/i.test(optText) || opt.getAttribute('aria-disabled') === 'true' || opt.disabled) {
+        throw new Error('当前 Google Flow 账号未解锁 ' + tierValue + ' 高清重塑下载（需升级会员），请切换至 2K / 720p 或 1K');
+      }
+      await nativeClickEl(opt);
+      const dlDeadline = Date.now() + 90000;
+      while (Date.now() < dlDeadline) {
+        if (capturedDownloads.length > 0) {
+          const item = capturedDownloads[capturedDownloads.length - 1];
+          const media = await toDataUrl(item.href);
+          if (media && media.dataUrl) return { url: item.href, dataUrl: media.dataUrl, mime: media.mime || fallbackMime };
+          if (item.href && /^https?:[/]{2}/i.test(item.href)) return { url: item.href, dataUrl: '', mime: fallbackMime };
+        }
+        if (blobSeq.length > blobSeqBefore) {
+          for (let i = blobSeq.length - 1; i >= blobSeqBefore; i -= 1) {
+            const entry = blobSeq[i];
+            if (entry && entry.blob && entry.blob.size >= 50000 && (entry.blob.type.startsWith('image/') || entry.blob.type.startsWith('video/') || entry.blob.type === 'application/octet-stream')) {
+              const dataUrl = await blobToDataUrl(entry.blob);
+              if (dataUrl) return { url: entry.url, dataUrl, mime: entry.blob.type || fallbackMime };
+            }
+          }
+        }
+        await sleep(500);
+      }
+      throw new Error('等待 Google Flow ' + tierValue + ' 重塑下载超时');
+    } finally {
+      setCaptureDownloads(false);
+    }
+  };
+`

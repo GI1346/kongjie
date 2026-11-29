@@ -5,11 +5,15 @@
  */
 export const WEB_CHANNEL_DOM_HELPERS = `
   const blobUrls = new Map();
+  const blobSeq = [];
   const capturedDownloads = [];
   const origCreateObjectURL = URL.createObjectURL.bind(URL);
   URL.createObjectURL = (obj) => {
     const u = origCreateObjectURL(obj);
-    if (obj instanceof Blob) blobUrls.set(u, obj);
+    if (obj instanceof Blob) {
+      blobUrls.set(u, obj);
+      blobSeq.push({ url: u, blob: obj });
+    }
     return u;
   };
   let netPostCount = 0;
@@ -28,6 +32,7 @@ export const WEB_CHANNEL_DOM_HELPERS = `
   XMLHttpRequest.prototype.open = function (method, ...rest) { this.__qhMethod = String(method || 'GET').toUpperCase(); return origXhrOpen.call(this, method, ...rest); };
   XMLHttpRequest.prototype.send = function (...args) { if (this.__qhMethod === 'POST') netPostCount += 1; return origXhrSend.apply(this, args); };
   let captureDownloads = false;
+  const setCaptureDownloads = (v) => { captureDownloads = Boolean(v); };
   const origAnchorClick = HTMLAnchorElement.prototype.click;
   HTMLAnchorElement.prototype.click = function (...args) {
     if (captureDownloads && (this.hasAttribute('download') || (this.href && (this.href.startsWith('blob:') || /download|storage[.]googleapis|googleusercontent|byteimg/i.test(this.href))))) {
@@ -250,36 +255,6 @@ export const WEB_CHANNEL_DOM_HELPERS = `
     await sleep(150);
   };
 
-  const triggerFlowDownload = async (mediaEl, tierValue, fallbackMime) => {
-    const tierKey = tierValue === '270p-gif' ? '270p' : tierValue;
-    const card = mediaEl.closest('[data-testid], article, figure, section, div') || mediaEl.parentElement;
-    captureDownloads = true;
-    capturedDownloads.length = 0;
-    try {
-      const btns = card ? [...card.querySelectorAll('button, [role="button"]')].filter(visible) : [];
-      const more = btns.find((b) => /下载|download|more|更多|⋯|⋮/i.test((b.getAttribute('aria-label') || '') + ' ' + normText(b))) || btns[btns.length - 1];
-      if (more) { more.click(); await sleep(350); }
-      clickText('[role="menuitem"], button', ['下载', 'Download']);
-      await sleep(300);
-      const opt = [...document.querySelectorAll('[role="menuitem"], [role="option"], button, li, div[tabindex]')].filter(visible).find((el) => new RegExp('\\\\b' + escRe(tierKey) + '\\\\b', 'i').test(normText(el)));
-      if (!opt) throw new Error('未能打开 Google Flow 的 ' + tierValue + ' 下载菜单，请在弹窗页面确认界面布局');
-      if (/升级|Upgrade/i.test(normText(opt)) || opt.getAttribute('aria-disabled') === 'true' || opt.disabled) {
-        throw new Error('当前 Google Flow 账号未解锁 ' + tierValue + ' 高清重塑下载（需升级会员），请切换至 2K / 720p 或 1K');
-      }
-      opt.click();
-      const dlDeadline = Date.now() + 90000;
-      while (Date.now() < dlDeadline) {
-        if (capturedDownloads.length > 0) {
-          const item = capturedDownloads[capturedDownloads.length - 1];
-          const media = await toDataUrl(item.href);
-          if (media && media.dataUrl) return { url: item.href, dataUrl: media.dataUrl, mime: media.mime || fallbackMime };
-        }
-        await sleep(500);
-      }
-      throw new Error('等待 Google Flow ' + tierValue + ' 重塑下载超时');
-    } finally { captureDownloads = false; }
-  };
-
   const findDoubaoChip = (re) => [...document.querySelectorAll('button, [role="button"], div[tabindex], span')].filter((el) => visible(el) && el.getBoundingClientRect().top > window.innerHeight * 0.35 && normText(el).length < 40).find((el) => re.test(normText(el))) || null;
 
   const applyDoubaoConfig = async (cfg) => {
@@ -410,16 +385,10 @@ export const WEB_CHANNEL_DOM_HELPERS = `
     const topHit = hitEl ? (sendBtn.contains(hitEl) || hitEl.contains(sendBtn) ? 'self' : (hitEl.tagName + (hitEl.getAttribute('role') ? '[' + hitEl.getAttribute('role') + ']' : ''))) : 'none';
     const postBefore = netPostCount, perfBefore = perfLen();
     const hasNewReq = () => (performance && performance.getEntriesByType) ? performance.getEntriesByType('resource').slice(perfBefore).some((e) => e.initiatorType === 'fetch' || e.initiatorType === 'xmlhttprequest') : false;
-    const sendNative = async (reqObj) => {
-      window.__qhNativeClickDone = false; window.__qhNativeClickErr = ''; window.__qhNeedClick = JSON.stringify(reqObj);
-      const waitEnd = Date.now() + 1400;
-      while (!window.__qhNativeClickDone && Date.now() < waitEnd) await sleep(80);
-      return Boolean(window.__qhNativeClickDone && !window.__qhNativeClickErr);
-    };
-    const nativeClicked = await sendNative({ kind: 'click', x: cx, y: cy });
+    const nativeClicked = await sendNativeInput({ kind: 'click', x: cx, y: cy });
     if (nativeClicked) await sleep(550);
     if (nativeClicked && netPostCount === postBefore && !hasNewReq() && readVal().includes(promptText)) {
-      editor.focus(); await sleep(120); await sendNative({ kind: 'enter' }); await sleep(450);
+      editor.focus(); await sleep(120); await sendNativeInput({ kind: 'enter' }); await sleep(450);
     }
     if (!nativeClicked || (netPostCount === postBefore && !hasNewReq() && readVal().includes(promptText))) {
       for (const [Ctor, t, extra] of [[PointerEvent, 'pointerdown', { pointerId: 1 }], [MouseEvent, 'mousedown', {}], [PointerEvent, 'pointerup', { pointerId: 1 }], [MouseEvent, 'mouseup', {}]]) {

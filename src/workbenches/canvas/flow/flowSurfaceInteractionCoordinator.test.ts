@@ -133,6 +133,19 @@ describe('FlowSurface interaction coordinator', () => {
       dismissPanel: true,
     })
     expect(nodeRects).not.toHaveBeenCalled()
+    expect(planSurfacePointerDown({ ...base, button: 1, spaceHeld: false, altKey: false })).toEqual({
+      kind: 'none',
+      dismissPanel: false,
+    })
+    expect(planSurfacePointerDown({ ...base, button: 1, spaceHeld: false, altKey: true })).toEqual({
+      kind: 'none',
+      dismissPanel: false,
+    })
+    expect(planSurfacePointerDown({ ...base, button: 2, spaceHeld: false, altKey: false })).toEqual({
+      kind: 'none',
+      dismissPanel: false,
+    })
+    expect(nodeRects).not.toHaveBeenCalled()
   })
 
   it('anchors every selected top-level node from DOM rectangles', () => {

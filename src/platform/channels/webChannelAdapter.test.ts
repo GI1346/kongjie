@@ -82,6 +82,39 @@ describe('webChannelAdapter', () => {
     expect(script).toContain('arrow_forward')
     expect(script).toContain('pathOnly')
     expect(script).toContain('__qhNeedClick')
+    expect(script).toContain('attachReferenceInputs')
+  })
+
+  it('将上游 NodeInput(assetHash) 真实读取字节并作为参考图 base64 注入网页脚本', async () => {
+    const mem = createMemoryPlatform()
+    const refBytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3, 4])
+    const refHash = 'abc1234567890def'
+    const viewPort = browserViewMock({
+      status: 'ok',
+      assets: [{ dataUrl: 'data:image/png;base64,iVBORw0KGgo=', width: 2048, height: 1152 }],
+    })
+    const readAsset = vi.fn().mockResolvedValue({ bytes: refBytes, mime: 'image/png' })
+    const adapter = createWebChannelAdapter(configFor('flow'), {
+      network: mem.network,
+      assets: { ...mem.assets, read: readAsset },
+      browserView: viewPort,
+    })
+    await adapter.generateImage(
+      {
+        kind: 'image',
+        channelId: 'web:flow',
+        model: 'nano-banana-2.1',
+        prompt: '给小猫加一顶草帽',
+        inputs: [{ kind: 'asset', nodeId: 'n1', assetHash: refHash, mime: 'image/png' }],
+        params: { ratio: '16:9', resolution: '2K', count: 1 },
+      },
+      new AbortController().signal,
+    )
+    expect(readAsset).toHaveBeenCalledWith(refHash)
+    const script = (viewPort.runAsync as ReturnType<typeof vi.fn>).mock.calls[0]?.[2] as string
+    expect(script).toContain('"name":"abc12345.png"')
+    expect(script).toContain('"mime":"image/png"')
+    expect(script).toContain('"base64":"iVBORw0KGgoBAgME"')
   })
 
   it('拒绝把 SVG 占位图误当成最终生图产物落库', async () => {

@@ -11,6 +11,7 @@ import {
   type WebChannelSite,
 } from '../../domain/shared/webChannels'
 import type { ModelCapability } from '../../domain/shared/capability'
+import type { NodeInput } from '../../domain/shared/execution/types'
 import type { ResolvedChannelConfig } from './registry'
 import { ChannelError, type ChannelAdapter, type ChannelDeps, type GeneratedAsset } from './types'
 import {
@@ -137,7 +138,7 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
     return { ...fallbackSite, ...(config.baseUrl ? { url: config.baseUrl } : {}) }
   }
 
-  const execute = async (kind: WebChannelCapability, modelId: string, prompt: string, params: Record<string, unknown>, inputs: readonly { kind: string; hash?: string }[], signal: AbortSignal): Promise<RawAsyncOutput> => {
+  const execute = async (kind: WebChannelCapability, modelId: string, prompt: string, params: Record<string, unknown>, inputs: readonly NodeInput[], signal: AbortSignal): Promise<RawAsyncOutput> => {
     if (signal.aborted) throw new DOMException('已取消', 'AbortError')
     const viewRunner = deps.browserView?.runAsync
     const agentRunner = deps.agentBrowser?.runAsync
@@ -151,12 +152,15 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
 
     const imageInputs: WebChannelInputImage[] = []
     for (const input of inputs) {
-      if (input.kind !== 'asset' || !input.hash) continue
-      const asset = await deps.assets.read(input.hash)
+      if (input.kind !== 'asset' || !input.assetHash) continue
+      if (input.mime && !input.mime.startsWith('image/')) continue
+      const asset = await deps.assets.read(input.assetHash)
       if (!asset) continue
+      const mime = asset.mime || input.mime || 'image/png'
+      const ext = mime.includes('jpeg') || mime.includes('jpg') ? 'jpg' : mime.includes('webp') ? 'webp' : 'png'
       imageInputs.push({
-        name: `${input.hash.slice(0, 8)}.png`,
-        mime: asset.mime || 'image/png',
+        name: `${input.assetHash.slice(0, 8)}.${ext}`,
+        mime,
         base64: bytesToBase64(asset.bytes),
       })
     }

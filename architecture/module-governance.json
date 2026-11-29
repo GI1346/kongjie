@@ -14741,6 +14741,27 @@
       "budget": 440
     },
     {
+      "module": "src/platform/channels/webChannelMediaHelpers.ts",
+      "owner": "web-channels-adapter",
+      "responsibility": "提供网页渠道注入脚本中的原生可信交互、参考图上传注入与 Google Flow 高清重塑下载片段。",
+      "owns": [
+        "原生 CDP 点击/悬停桥接助手",
+        "网页端参考图文件注入（input/弹窗拦截/粘贴拖拽）",
+        "Google Flow 2K/4K/1080p 子菜单精确定位与下载捕获"
+      ],
+      "doesNotOwn": [
+        "站点队列控制",
+        "画布数据结构"
+      ],
+      "publicApi": [
+        "WEB_CHANNEL_MEDIA_HELPERS"
+      ],
+      "test": [
+        "src/platform/channels/webChannelAdapter.test.ts"
+      ],
+      "budget": 270
+    },
+    {
       "module": "src/platform/channels/webChannelAdapter.ts",
       "owner": "web-channels-adapter",
       "responsibility": "网页渠道统一 ChannelAdapter：站点单飞串行队列、参考图字节注入、验证/登录弹窗转交与图文视频结果落物。",

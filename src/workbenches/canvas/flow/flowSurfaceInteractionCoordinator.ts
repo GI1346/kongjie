@@ -97,7 +97,7 @@ export function planSurfacePointerDown(input: {
   clientY: number
 }): SurfacePointerDownPlan {
   if (input.button === 0 && input.spaceHeld) return { kind: 'pan' }
-  if (!input.nodeId) return { kind: 'none', dismissPanel: false }
+  if (input.button !== 0 || !input.nodeId) return { kind: 'none', dismissPanel: false }
 
   const topLevelIds = new Set(topLevelNodes(input.graph).map((node) => node.id))
   if (!topLevelIds.has(input.nodeId)) {
