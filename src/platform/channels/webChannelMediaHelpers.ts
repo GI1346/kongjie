@@ -45,18 +45,78 @@ export const WEB_CHANNEL_MEDIA_HELPERS = `
     return ok;
   };
 
-  const attachReferenceInputs = async (editor, inputs) => {
+  const openFlowCardMenu = async (mediaEl) => {
+    await nativeHoverEl(mediaEl);
+    await sleep(260);
+    let card = mediaEl.parentElement;
+    let more = null;
+    for (let i = 0; i < 6 && card && card !== document.body; i += 1) {
+      const cr = card.getBoundingClientRect();
+      if (cr.width > window.innerWidth * 0.85 && cr.height > window.innerHeight * 0.85) break;
+      const btns = [...card.querySelectorAll('button, [role="button"]')].filter(visible);
+      more = btns.find((b) => /more_vert|更多|more|下载|download|⋯|⋮/i.test(((b.getAttribute('aria-label') || '') + ' ' + normText(b)).trim()));
+      if (more) break;
+      card = card.parentElement;
+    }
+    if (!more && card) {
+      const btns = [...card.querySelectorAll('button, [role="button"]')].filter(visible);
+      more = btns[btns.length - 1] || null;
+    }
+    if (!more) return false;
+    await nativeClickEl(more);
+    await sleep(380);
+    return true;
+  };
+
+  const findFlowCardMedia = (refUrl) => {
+    if (!refUrl) return null;
+    const stripQuery = (u) => (u && u.startsWith('http') ? u.split('?')[0].split('#')[0] : '');
+    const pathKey = stripQuery(refUrl);
+    const uuidMatch = refUrl.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
+    const uuidToken = uuidMatch ? uuidMatch[0].toLowerCase() : '';
+    const imgs = [...document.querySelectorAll('img')].filter((img) => {
+      if (!visible(img) || img.closest('[contenteditable], [role="menu"], [role="dialog"]')) return false;
+      const r = img.getBoundingClientRect();
+      return r.width >= 80 && r.height >= 80;
+    });
+    const exact = imgs.find((i) => (i.currentSrc || i.src) === refUrl);
+    if (exact) return exact;
+    if (pathKey && pathKey.length > 20) {
+      const byPath = imgs.find((i) => stripQuery(i.currentSrc || i.src || '') === pathKey);
+      if (byPath) return byPath;
+    }
+    if (uuidToken) {
+      const byUuid = imgs.find((i) => (i.currentSrc || i.src || '').toLowerCase().includes(uuidToken));
+      if (byUuid) return byUuid;
+    }
+    return null;
+  };
+
+  const attachFlowCardToPrompt = async (scope, snapCount, refUrl) => {
+    const mediaEl = findFlowCardMedia(refUrl);
+    if (!mediaEl) return false;
+    const before = snapCount();
+    if (!(await openFlowCardMenu(mediaEl))) return false;
+    const item = [...document.querySelectorAll('[role="menuitem"], [role="option"], button, li')]
+      .filter((el) => visible(el) && normText(el).length > 0 && normText(el).length < 32 && /添加到提示|Add to prompt|Use as ingredient|用作素材/i.test(normText(el)))
+      .sort((a, b) => normText(a).length - normText(b).length)[0] || null;
+    if (!item) {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true, cancelable: true }));
+      await sleep(180);
+      return false;
+    }
+    await nativeClickEl(item);
+    const end = Date.now() + 1800;
+    while (Date.now() < end) {
+      if (snapCount() > before || !visible(item)) break;
+      await sleep(180);
+    }
+    await sleep(320);
+    return true;
+  };
+
+  const attachReferenceInputs = async (editor, inputs, siteId) => {
     if (!Array.isArray(inputs) || inputs.length === 0) return;
-    const makeDt = () => {
-      const dt = new DataTransfer();
-      for (const item of inputs) {
-        const bin = atob(item.base64);
-        const arr = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i += 1) arr[i] = bin.charCodeAt(i);
-        dt.items.add(new File([arr], item.name || 'ref.png', { type: item.mime || 'image/png' }));
-      }
-      return dt;
-    };
     let composer = editor.parentElement;
     for (let i = 0; i < 8 && composer && composer.parentElement; i += 1) {
       if (composer.parentElement.getBoundingClientRect().height > 320) break;
@@ -64,6 +124,26 @@ export const WEB_CHANNEL_MEDIA_HELPERS = `
     }
     const scope = composer || document.body;
     const snapCount = () => scope.querySelectorAll('img, canvas, [data-testid*="attachment"], [data-testid*="asset"], [aria-label*="移除"], [aria-label*="删除"]').length;
+    const toUpload = [];
+    if (siteId === 'flow') {
+      for (const item of inputs) {
+        if (item.flowCardUrl && await attachFlowCardToPrompt(scope, snapCount, item.flowCardUrl)) continue;
+        toUpload.push(item);
+      }
+    } else {
+      toUpload.push(...inputs);
+    }
+    if (toUpload.length === 0) return;
+    const makeDt = () => {
+      const dt = new DataTransfer();
+      for (const item of toUpload) {
+        const bin = atob(item.base64);
+        const arr = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i += 1) arr[i] = bin.charCodeAt(i);
+        dt.items.add(new File([arr], item.name || 'ref.png', { type: item.mime || 'image/png' }));
+      }
+      return dt;
+    };
     const beforeCount = snapCount();
     const beforePosts = netPostCount;
     const beforePerf = (performance && performance.getEntriesByType) ? performance.getEntriesByType('resource').length : 0;
@@ -166,30 +246,11 @@ export const WEB_CHANNEL_MEDIA_HELPERS = `
 
   const triggerFlowDownload = async (mediaEl, tierValue, fallbackMime) => {
     const tierKey = tierValue === '270p-gif' ? '270p' : tierValue;
-    await nativeHoverEl(mediaEl);
-    await sleep(260);
-    let card = mediaEl.parentElement;
-    let more = null;
-    for (let i = 0; i < 6 && card && card !== document.body; i += 1) {
-      const cr = card.getBoundingClientRect();
-      if (cr.width > window.innerWidth * 0.85 && cr.height > window.innerHeight * 0.85) break;
-      const btns = [...card.querySelectorAll('button, [role="button"]')].filter(visible);
-      more = btns.find((b) => /more_vert|更多|more|下载|download|⋯|⋮/i.test(((b.getAttribute('aria-label') || '') + ' ' + normText(b)).trim()));
-      if (more) break;
-      card = card.parentElement;
-    }
-    if (!more && card) {
-      const btns = [...card.querySelectorAll('button, [role="button"]')].filter(visible);
-      more = btns[btns.length - 1] || null;
-    }
     setCaptureDownloads(true);
     capturedDownloads.length = 0;
     const blobSeqBefore = blobSeq.length;
     try {
-      if (more) {
-        await nativeClickEl(more);
-        await sleep(380);
-      }
+      await openFlowCardMenu(mediaEl);
       const dlTrigger = [...document.querySelectorAll('[role="menuitem"], [role="option"], button, li')]
         .filter((el) => {
           if (!visible(el)) return false;

@@ -14759,7 +14759,28 @@
       "test": [
         "src/platform/channels/webChannelAdapter.test.ts"
       ],
-      "budget": 270
+      "budget": 330
+    },
+    {
+      "module": "src/platform/channels/webChannelFlowRefs.ts",
+      "owner": "web-channels-adapter",
+      "responsibility": "维护画布素材 assetHash 到 Google Flow 站内图片卡片 URL 的内存与持久化映射，用于同站生成图直引「添加到提示」。",
+      "owns": [
+        "Flow 站内生成图 assetHash 到卡片 URL 的读写与上限裁剪"
+      ],
+      "doesNotOwn": [
+        "网页 DOM 操控",
+        "文件上传"
+      ],
+      "publicApi": [
+        "rememberFlowCardRef",
+        "lookupFlowCardRef",
+        "clearMemoryFlowCardRefsForTest"
+      ],
+      "test": [
+        "src/platform/channels/webChannelAdapter.test.ts"
+      ],
+      "budget": 80
     },
     {
       "module": "src/platform/channels/webChannelAdapter.ts",

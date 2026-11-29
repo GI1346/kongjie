@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createMemoryPlatform } from '../memory'
 import { createWebChannelAdapter } from './webChannelAdapter'
+import { clearMemoryFlowCardRefsForTest } from './webChannelFlowRefs'
 import type { AgentBrowserPort } from '../agentBrowser'
 import type { BrowserViewPort } from '../browserView'
 import type { ResolvedChannelConfig } from './registry'
@@ -115,6 +116,46 @@ describe('webChannelAdapter', () => {
     expect(script).toContain('"name":"abc12345.png"')
     expect(script).toContain('"mime":"image/png"')
     expect(script).toContain('"base64":"iVBORw0KGgoBAgME"')
+  })
+
+  it('记住 Flow 生成图的站内卡片地址并在重连下游（含重启后从 storage 恢复）时优先走「添加到提示」', async () => {
+    const mem = createMemoryPlatform()
+    const cardUrl = 'https://storage.googleapis.com/flow-media/11111111-2222-3333-4444-555555555555.png?sig=v1'
+    const viewPort = browserViewMock({
+      status: 'ok',
+      assets: [{ dataUrl: 'data:image/png;base64,iVBORw0KGgoBAgME', cardUrl, width: 1376, height: 768 }],
+    })
+    const readAsset = vi.fn().mockResolvedValue({
+      bytes: new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3, 4]),
+      mime: 'image/png',
+    })
+    const adapter = createWebChannelAdapter(configFor('flow'), {
+      network: mem.network,
+      storage: mem.storage,
+      assets: { ...mem.assets, read: readAsset },
+      browserView: viewPort,
+    })
+    const first = await adapter.generateImage(
+      { kind: 'image', channelId: 'web:flow', model: 'nano-banana-2.1', prompt: '小猫钓鱼', inputs: [], params: {} },
+      new AbortController().signal,
+    )
+    const generatedHash = first[0]!.hash
+    // 模拟重启清空内存缓存，验证可从 presets 持久层恢复映射
+    clearMemoryFlowCardRefsForTest()
+    await adapter.generateImage(
+      {
+        kind: 'image',
+        channelId: 'web:flow',
+        model: 'nano-banana-2.1',
+        prompt: '小猫戴草帽',
+        inputs: [{ kind: 'asset', nodeId: 'n1', assetHash: generatedHash, mime: 'image/png' }],
+        params: {},
+      },
+      new AbortController().signal,
+    )
+    const secondScript = (viewPort.runAsync as ReturnType<typeof vi.fn>).mock.calls[1]?.[2] as string
+    expect(secondScript).toContain(`"flowCardUrl":"${cardUrl}"`)
+    expect(secondScript).toContain('attachFlowCardToPrompt')
   })
 
   it('拒绝把 SVG 占位图误当成最终生图产物落库', async () => {

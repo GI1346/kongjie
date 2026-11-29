@@ -12,6 +12,7 @@ export interface WebChannelInputImage {
   name: string
   mime: string
   base64: string
+  flowCardUrl?: string
 }
 
 export interface WebChannelRunPayload {
@@ -118,7 +119,7 @@ export function buildWebChannelRunScript(payload: WebChannelRunPayload): string 
 
       if (Array.isArray(cfg.inputs) && cfg.inputs.length > 0) {
         editor = pickEditor() || editor;
-        await attachReferenceInputs(editor, cfg.inputs);
+        await attachReferenceInputs(editor, cfg.inputs, cfg.siteId);
       }
 
       const wantCount = Math.max(1, Math.min(4, Number(cfg.count) || 1));
@@ -196,14 +197,15 @@ export function buildWebChannelRunScript(payload: WebChannelRunPayload): string 
             const assets = [];
             const needsFlowUpscale = cfg.siteId === 'flow' && (cfg.resolution === '2K' || cfg.resolution === '4K');
             for (const img of picked) {
+              const cardUrl = img.currentSrc || img.src || '';
               if (needsFlowUpscale) {
                 const dl = await triggerFlowDownload(img, cfg.resolution, 'image/png');
-                assets.push(dl);
+                assets.push({ ...dl, ...(cardUrl ? { cardUrl } : {}) });
               } else {
-                const u = img.currentSrc || img.src;
+                const u = cardUrl;
                 const media = await toDataUrl(u, img);
                 if (media?.dataUrl || (u && /^https?:[/]{2}/i.test(u))) {
-                  assets.push({ url: u, dataUrl: media?.dataUrl || '', mime: media?.mime || 'image/png', width: img.naturalWidth || undefined, height: img.naturalHeight || undefined });
+                  assets.push({ url: u, ...(cardUrl ? { cardUrl } : {}), dataUrl: media?.dataUrl || '', mime: media?.mime || 'image/png', width: img.naturalWidth || undefined, height: img.naturalHeight || undefined });
                 }
               }
             }

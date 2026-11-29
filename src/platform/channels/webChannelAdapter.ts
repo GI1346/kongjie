@@ -22,6 +22,7 @@ import {
   type WebChannelInputImage,
 } from './webChannelScripts'
 import { createWebChannelStore } from '../../state/project/webChannelStore'
+import { lookupFlowCardRef, rememberFlowCardRef } from './webChannelFlowRefs'
 import { fingerprintBytes } from '../../domain/shared/hash'
 
 const PROJECT_BROWSER_OPEN_EVENT = 'qinghua:open-project-browser'
@@ -117,7 +118,7 @@ interface RawAsyncOutput {
   status: 'ok' | 'needs-auth' | 'needs-verify' | 'error'
   message?: string
   text?: string
-  assets?: Array<{ dataUrl?: string; url?: string; mime?: string; width?: number; height?: number }>
+  assets?: Array<{ dataUrl?: string; url?: string; cardUrl?: string; mime?: string; width?: number; height?: number }>
 }
 
 function validationError(reason: string): ChannelError {
@@ -158,10 +159,12 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
       if (!asset) continue
       const mime = asset.mime || input.mime || 'image/png'
       const ext = mime.includes('jpeg') || mime.includes('jpg') ? 'jpg' : mime.includes('webp') ? 'webp' : 'png'
+      const flowCardUrl = site.id === 'flow' ? await lookupFlowCardRef(deps.storage, input.assetHash) : undefined
       imageInputs.push({
         name: `${input.assetHash.slice(0, 8)}.${ext}`,
         mime,
         base64: bytesToBase64(asset.bytes),
+        ...(flowCardUrl ? { flowCardUrl } : {}),
       })
     }
 
@@ -232,8 +235,12 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
         if (decoded && kind === 'image' && /^image\/svg/i.test(decoded.mime)) decoded = null
       }
       if (decoded) {
+        const hash = await fingerprintBytes(decoded.bytes)
+        if (siteId === 'flow') {
+          await rememberFlowCardRef(deps.storage, hash, item.cardUrl || item.url)
+        }
         result.push({
-          hash: await fingerprintBytes(decoded.bytes),
+          hash,
           mime: decoded.mime,
           bytes: decoded.bytes,
           ...(item.width ? { width: item.width } : {}),
