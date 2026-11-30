@@ -156,7 +156,7 @@ describe('对话站点运行时（假页面）', () => {
     expect(clicks).toEqual([110, 240])
   })
 
-  it.each(['exact', 'wrong', 'upload'])('Flow 素材详情确认与画布文件上传：%s', async (mode) => {
+  it.each(['exact', 'wrong', 'upload', 'expired'])('Flow 素材详情确认与画布文件上传：%s', async (mode) => {
     const target = 'https://flow.google.com/asb/target'
     const steps: string[] = []
     const bridge = {
@@ -189,11 +189,12 @@ describe('对话站点运行时（假页面）', () => {
     function locate(selector: string, x: number) {
       document.querySelector(selector)!.getBoundingClientRect = () => ({ left: x - 10, top: 0, width: 20, height: 20 } as DOMRect)
     }
-    const item = { name: 'portrait.png', base64: 'cG5n', ...(mode === 'upload' ? {} : { flowRef: { cardUrl: target + '=s512-rw' } }) }
+    const item = { name: 'portrait.png', base64: 'cG5n', ...(mode === 'upload' ? {} : { flowRef: { cardUrl: mode === 'expired' ? target + '-deleted' : target + '=s512-rw' } }) }
     const attach = site.attachInputs(document.querySelector('textarea')!, [item])
     if (mode === 'wrong') await expect(attach).rejects.toThrow('参考图未能挂入')
-    else await attach
-    expect(steps).toEqual([...(mode === 'upload' ? ['上传原文件'] : []), '选图', '确认'])
+    else if (mode === 'upload' || mode === 'expired') await expect(attach).resolves.toMatchObject([{ inputIndex: 0, cardUrl: target + '=s64-rw' }])
+    else await expect(attach).resolves.toEqual([])
+    expect(steps).toEqual([...(mode === 'upload' || mode === 'expired' ? ['上传原文件'] : []), '选图', '确认'])
   })
 
   it.each(['img', 'background'])('Flow 重试时识别提示区已有的 %s 参考图，填写原提示词并提交一次', async (kind) => {

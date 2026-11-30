@@ -14,6 +14,7 @@ const FLOW_LAST_PROJECT_NAME = 'Google Flow 最近项目地址'
 const MAX_PERSISTED_REFS = 300
 
 const memoryRefs = new Map<string, FlowCardRef>()
+let pendingWrite = Promise.resolve()
 let memoryLastProjectUrl: string | undefined
 
 function isPersistableUrl(url: string): boolean {
@@ -58,11 +59,13 @@ export async function rememberFlowCardRef(
   storage: StoragePort | undefined,
   assetHash: string,
   ref: FlowCardRef | undefined,
+  profile?: string,
 ): Promise<void> {
   const norm = normalizeRef(ref)
   if (!assetHash || !norm) return
+  if (profile) assetHash = profile + ':' + assetHash
   memoryRefs.set(assetHash, norm)
-  if (norm.projectUrl) await rememberFlowProjectUrl(storage, norm.projectUrl)
+  if (!profile && norm.projectUrl) await rememberFlowProjectUrl(storage, norm.projectUrl)
   if (!storage) return
   const persistable: FlowCardRef = {
     cardUrl: isPersistableUrl(norm.cardUrl) ? norm.cardUrl : '',
@@ -71,7 +74,7 @@ export async function rememberFlowCardRef(
     ...(norm.prompt ? { prompt: norm.prompt } : {}),
   }
   if (!persistable.cardUrl && persistable.fromEndIndex === undefined) return
-  try {
+  pendingWrite = pendingWrite.then(async () => {
     const map = await readPersistedMap(storage)
     delete map[assetHash]
     map[assetHash] = persistable
@@ -85,16 +88,17 @@ export async function rememberFlowCardRef(
       payload: bounded,
       updatedAt: Date.now(),
     } as never)
-  } catch {
-    // 持久化映射为加速项，失败不影响主流程
-  }
+  }).catch(() => undefined)
+  await pendingWrite
 }
 
 export async function lookupFlowCardRef(
   storage: StoragePort | undefined,
   assetHash: string,
+  profile?: string,
 ): Promise<FlowCardRef | undefined> {
   if (!assetHash) return undefined
+  if (profile) assetHash = profile + ':' + assetHash
   const cached = memoryRefs.get(assetHash)
   if (cached) return cached
   const persisted = await readPersistedMap(storage)

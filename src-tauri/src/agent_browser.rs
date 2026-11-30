@@ -276,6 +276,12 @@ pub(crate) fn same_web_site(cur: &tauri::Url, target: &tauri::Url) -> bool {
     };
     let ch = norm(&cur_host);
     let th = norm(&tgt_host);
+    if ch == "google-flow" && th == ch {
+        if let Some((_, project)) = target.path().split_once("/project/") {
+            let current = cur.path().split_once("/project/").and_then(|(_, id)| id.split('/').next());
+            return current == project.split('/').next();
+        }
+    }
     ch == th || ch.ends_with(&format!(".{th}")) || th.ends_with(&format!(".{ch}"))
 }
 
@@ -359,6 +365,9 @@ mod tests {
         let flow = Url::parse("https://flow.google.com/project/76575c16").unwrap();
         let login = Url::parse("https://accounts.google.com/v3/signin").unwrap();
         assert!(same_web_site(&flow, &target));
+        assert!(same_web_site(&flow, &flow));
+        assert!(!same_web_site(&target, &flow));
+        assert!(!same_web_site(&flow, &Url::parse("https://flow.google.com/project/other").unwrap()));
         assert!(!same_web_site(&login, &target));
     }
 }

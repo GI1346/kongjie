@@ -22,6 +22,7 @@ import {
 } from './webChannelScripts'
 import { createWebChannelStore } from '../../state/project/webChannelStore'
 import { lookupFlowCardRef, lookupLastFlowProjectUrl, rememberFlowCardRef } from './webChannelFlowRefs'
+import { base64ToBytes, bytesToBase64 } from '../../domain/shared/base64'
 import { fingerprintBytes } from '../../domain/shared/hash'
 import { usesSharedProfile } from '../../domain/shared/webChannelAccounts'
 import { resolveWebAccountTarget, runWithWebAccount } from './webChannelAccountRouter'
@@ -39,13 +40,6 @@ function dispatchProjectBrowserEvent(detail: {
   if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
     window.dispatchEvent(new CustomEvent(PROJECT_BROWSER_OPEN_EVENT, { detail }))
   }
-}
-
-function base64ToBytes(payload: string): Uint8Array {
-  const bin = atob(payload)
-  const out = new Uint8Array(bin.length)
-  for (let i = 0; i < bin.length; i += 1) out[i] = bin.charCodeAt(i)
-  return out
 }
 
 async function fetchRemoteMediaBytes(
@@ -72,15 +66,6 @@ async function fetchRemoteMediaBytes(
   } catch {
     return null
   }
-}
-
-function bytesToBase64(bytes: Uint8Array): string {
-  let bin = ''
-  const chunk = 0x8000
-  for (let i = 0; i < bytes.length; i += chunk) {
-    bin += String.fromCharCode(...bytes.subarray(i, i + chunk))
-  }
-  return btoa(bin)
 }
 
 function dataUrlToBytes(dataUrl: string, fallbackMime: string): { mime: string; bytes: Uint8Array } | null {
@@ -112,8 +97,9 @@ interface RawAsyncOutput {
   message?: string
   text?: string
   assets?: Array<{ dataUrl?: string; url?: string; cardUrl?: string; projectUrl?: string; fromEndIndex?: number; mime?: string; width?: number; height?: number }>
-  /** 账号池：false = 跑在账号 2+ 的独立浏览器数据里（Flow 站内引用只记账号 1 的） */
-  sharedProfile?: boolean
+  /** 账号 1 沿用旧素材记录，独立账号使用各自的 profileKey。 */
+  flowProfile?: string
+  inputRefs?: Array<{ inputIndex: number; cardUrl: string; projectUrl: string }>
 }
 
 function validationError(reason: string): ChannelError {
@@ -147,6 +133,7 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
     const defaults = model ? defaultWebModelParams(model) : {}
 
     const imageInputs: WebChannelInputImage[] = []
+    const hashes: string[] = []
     for (const input of inputs) {
       if (input.kind !== 'asset' || !input.assetHash) continue
       if (input.mime && !input.mime.startsWith('image/')) continue
@@ -157,12 +144,11 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
       }
       const mime = asset.mime || input.mime || 'image/png'
       const ext = mime.includes('jpeg') || mime.includes('jpg') ? 'jpg' : mime.includes('webp') ? 'webp' : 'png'
-      const flowRef = site.id === 'flow' ? await lookupFlowCardRef(deps.storage, input.assetHash) : undefined
+      hashes.push(input.assetHash)
       imageInputs.push({
         name: `${input.assetHash.slice(0, 8)}.${ext}`,
         mime,
         base64: bytesToBase64(asset.bytes),
-        ...(flowRef ? { flowRef, ...(flowRef.cardUrl ? { flowCardUrl: flowRef.cardUrl } : {}) } : {}),
       })
     }
 
@@ -180,30 +166,32 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
     const driver = getWebSiteDriver(site.id)
     const effectivePrompt = driver.formatPrompt ? driver.formatPrompt(kind, prompt, { count, ratio }) : prompt
 
-    const preferredProjectUrl = site.id === 'flow'
-      ? (imageInputs.find((i) => i.flowRef?.projectUrl)?.flowRef?.projectUrl ?? await lookupLastFlowProjectUrl(deps.storage))
-      : undefined
     const useProjectView = Boolean(viewRunner)
-    // 账号池钩子：选默认账号 → 该账号的标签页；Flow 站内项目 / 卡片引用只属于账号 1 的共享数据
-    const plainInputs = imageInputs.map((i) => ({ name: i.name, mime: i.mime, base64: i.base64 }))
     const outcome = await runWithWebAccount({
       storage: useProjectView ? deps.storage : undefined,
       siteId: site.id,
       legacyViewId: useProjectView ? webChannelViewId(site.id) : webChannelWindowId(site.id),
       run: async ({ viewId: runViewId, account }) => {
         const shared = !account || usesSharedProfile(account)
+        const profile = shared ? undefined : account.profileKey
+        const resolvedInputs = site.id === 'flow' ? await Promise.all(imageInputs.map(async (item, i) => {
+          const flowRef = await lookupFlowCardRef(deps.storage, hashes[i]!, profile)
+          return { ...item, flowRef, flowCardUrl: flowRef?.cardUrl }
+        })) : imageInputs
+        const referenceProject = resolvedInputs.find((item) => item.flowRef?.projectUrl)?.flowRef?.projectUrl
+        const preferredProjectUrl = referenceProject ?? (shared && site.id === 'flow' ? await lookupLastFlowProjectUrl(deps.storage) : undefined)
         // 对话类站点每次任务都新开一个对话（driver.newChatUrl），Flow 仍复用站内项目
-        const runUrl = driver.newChatUrl || (shared ? preferredProjectUrl : undefined) || site.url
+        const runUrl = driver.newChatUrl || preferredProjectUrl || site.url
         if (useProjectView) {
           dispatchProjectBrowserEvent({ tabId: runViewId, url: runUrl, title: account ? `${site.name} · ${account.name}` : site.name, webChannelId: site.id, show: false })
         }
-        const script = buildWebChannelRunScript({
+        const makeScript = () => buildWebChannelRunScript({
           siteId: site.id,
           kind,
           modelId: model?.id ?? modelId,
           modelLabel: model?.name ?? modelId,
           prompt: effectivePrompt,
-          ...(shared && preferredProjectUrl ? { preferredProjectUrl } : {}),
+          ...(preferredProjectUrl ? { preferredProjectUrl } : {}),
           ratio,
           resolution,
           size,
@@ -211,19 +199,32 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
           thinkingLevel,
           videoMode,
           durationSec,
-          inputs: shared ? imageInputs : plainInputs,
+          inputs: resolvedInputs,
           timeoutMs: scriptTimeoutMs,
           bridgeMode: useProjectView ? 'bridge' : 'legacy',
         })
-        const runOnce = async (fresh: boolean) => JSON.parse(
-          viewRunner
-            ? await (fresh
-              ? viewRunner(runViewId, runUrl, script, scriptTimeoutMs + 30_000, { fresh: true })
-              : driver.newChatUrl
-                ? viewRunner(runViewId, runUrl, script, scriptTimeoutMs + 30_000, { navigate: true })
-                : viewRunner(runViewId, runUrl, script, scriptTimeoutMs + 30_000))
-            : await agentRunner!(runViewId, runUrl, script, scriptTimeoutMs + 30_000),
-        ) as RawAsyncOutput
+        const runOnce = async (fresh: boolean) => {
+          const script = makeScript()
+          const output = JSON.parse(
+            viewRunner
+              ? await (fresh
+                ? viewRunner(runViewId, runUrl, script, scriptTimeoutMs + 30_000, { fresh: true })
+                : driver.newChatUrl
+                  ? viewRunner(runViewId, runUrl, script, scriptTimeoutMs + 30_000, { navigate: true })
+                  : viewRunner(runViewId, runUrl, script, scriptTimeoutMs + 30_000))
+              : await agentRunner!(runViewId, runUrl, script, scriptTimeoutMs + 30_000),
+          ) as RawAsyncOutput
+          if (site.id === 'flow' && Array.isArray(output.inputRefs)) {
+            for (const ref of output.inputRefs) {
+              const hash = hashes[ref?.inputIndex]
+              if (hash && Number.isInteger(ref.inputIndex) && /^https?:[/][/]/i.test(ref.cardUrl)) {
+                resolvedInputs[ref.inputIndex] = { ...resolvedInputs[ref.inputIndex]!, flowRef: ref, flowCardUrl: ref.cardUrl }
+                await rememberFlowCardRef(deps.storage, hash, ref, profile)
+              }
+            }
+          }
+          return output
+        }
         let once = await runOnce(false)
         if (once.status === 'needs-verify' && once.code === FLOW_UNUSUAL_ACTIVITY_CODE && viewRunner && !signal.aborted) {
           // Flow「异常活动」后同一标签页连手动生成都会失败：刷新标签页换一个全新会话，自动重试一次
@@ -232,7 +233,7 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
             once = { ...once, message: 'Google Flow 刷新标签页后仍提示「异常活动」（本次不计费）。请在项目浏览器里手动生成一张确认账号正常，或重新登录 Google 后再试' }
           }
         }
-        return { ...once, sharedProfile: shared }
+        return { ...once, flowProfile: profile }
       },
     })
     const parsed = outcome.result
@@ -264,13 +265,13 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
       }
       if (decoded) {
         const hash = await fingerprintBytes(decoded.bytes)
-        if (siteId === 'flow' && out.sharedProfile !== false) {
+        if (siteId === 'flow') {
           await rememberFlowCardRef(deps.storage, hash, {
             cardUrl: item.cardUrl || item.url || '',
             ...(item.projectUrl ? { projectUrl: item.projectUrl } : {}),
             ...(item.fromEndIndex !== undefined ? { fromEndIndex: item.fromEndIndex } : {}),
             ...(prompt ? { prompt } : {}),
-          })
+          }, out.flowProfile)
         }
         result.push({
           hash,

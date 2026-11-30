@@ -48,19 +48,18 @@ export const FLOW_REFERENCE_INPUTS = `
       return visible(el) && (!layer || layer.contains(current));
     });
   };
+  const attachmentSrc = (el) => el.currentSrc || el.src || (el.style?.backgroundImage || '').match(/^url\\(["']?(.*?)["']?\\)$/)?.[1] || '';
   const hasFlowRef = (attachments, ref) => Boolean(ref?.cardUrl && attachments.some((el) => {
-    const bg = el.style?.backgroundImage || '';
-    const src = el.currentSrc || el.src || bg.match(/^url\\(["']?(.*?)["']?\\)$/)?.[1];
+    const src = attachmentSrc(el);
     return src && flowMediaKey(src) === flowMediaKey(ref.cardUrl);
   }));
   const waitForFlowAttachment = async (editor, before, ref) => {
     for (let i = 0; i < 32; i += 1) {
       const attachments = flowAttachments(editor);
       if (hasFlowRef(attachments, ref)) return;
-      if (attachments.length > before.length && attachments.some((el) => {
-        const src = el.currentSrc || el.src || el.style?.backgroundImage || '';
-        return !before.includes(src) && (!ref?.cardUrl || !src.includes('flow.google.com/asb/'));
-      })) return;
+      const added = attachments.map(attachmentSrc).filter((src) => !before.includes(src));
+      if (attachments.length > before.length && added.length === 1 &&
+          (!ref?.cardUrl || !added[0].includes('flow.google.com/asb/'))) return added[0];
       await sleep(250);
     }
     throw new Error('参考图未能挂入 Google Flow 输入框，已中止本次生成以防漏带参考图');
@@ -72,20 +71,20 @@ export const FLOW_REFERENCE_INPUTS = `
       .filter((el) => visible(el) && /(?:添加|加入|添加为).{0,5}(?:提示|参考|素材)|add to prompt|use as (?:an? )?(?:ingredient|reference)/i.test([normText(el), el.getAttribute('aria-label'), el.title].join(' ')))
       .sort((a, b) => normText(a).length - normText(b).length)[0];
     if (!item) { await tEscape(); await sleep(180); return false; }
-    const before = flowAttachments(editor).map((el) => el.currentSrc || el.src || el.style?.backgroundImage || '');
+    const before = flowAttachments(editor).map((el) => attachmentSrc(el));
     await tClick(item);
     await waitForFlowAttachment(editor, before, ref);
     return true;
   };
 ${FLOW_REFERENCE_PICKER}
-  const attachFlowInputs = async (editor, inputs) => {
-    for (const item of inputs || []) {
+  const attachFlowInputs = async (editor, inputs, cfg, learned = []) => {
+    for (const [inputIndex, item] of (inputs || []).entries()) {
       if (!editor.isConnected) editor = flowPickEditor();
       if (!editor) throw new Error('未找到 Google Flow 提示词输入框');
       const ref = item.flowRef || (item.flowCardUrl ? { cardUrl: item.flowCardUrl } : null);
       if (hasFlowRef(flowAttachments(editor), ref)) continue;
       if (ref && await attachFlowCardToPrompt(editor, ref)) continue;
-      const before = flowAttachments(editor).map((el) => el.currentSrc || el.src || el.style?.backgroundImage || '');
+      const before = flowAttachments(editor).map((el) => attachmentSrc(el));
       const existing = new Set(document.querySelectorAll('img'));
       const addBtn = [...flowComposerScope(editor).querySelectorAll('button.add-ingredient-button')].find(visible) || flowComposerButtons(editor).find((b) =>
         /^([+]|add|add_2|add_circle|添加)$/i.test(normText(b)) ||
@@ -93,6 +92,7 @@ ${FLOW_REFERENCE_PICKER}
       let input = flowFileInput(editor);
       let upload = null;
       let selected = false;
+      let uploadedUrl = '';
       if (addBtn && (ref || !input)) {
         await tClick(addBtn);
         for (let i = 0; i < 12; i += 1) {
@@ -121,26 +121,32 @@ ${FLOW_REFERENCE_PICKER}
         }
         if (!item.base64) throw new Error('缺少这张参考图的画布文件，已停止上传');
         const priorPicker = flowPicker();
-        const priorMatch = priorPicker && uploadedOption(priorPicker, item.name);
+        const uploadItem = priorPicker && uploadedOption(priorPicker, item.name)
+          ? { ...item, name: Date.now() + '-' + item.name } : item;
         if (upload && !input) await bringIntoView(upload);
-        const r = input ? await tSetFiles(input, [item]) : await nativeCall({
-          kind: 'chooseFiles', ...centerOf(upload), files: [{ name: item.name || 'ref.png', base64: item.base64 }],
+        const r = input ? await tSetFiles(input, [uploadItem]) : await nativeCall({
+          kind: 'chooseFiles', ...centerOf(upload), files: [{ name: uploadItem.name || 'ref.png', base64: item.base64 }],
         }, 65000);
         if (!r.ok) throw new Error('参考图上传失败：' + r.err);
         for (let n = 0; n < 100; n++) {
           const picker = flowPicker();
           if (!picker || flowAttachments(editor).length > before.length) break;
-          const uploaded = uploadedOption(picker, item.name);
-          if (uploaded && !priorMatch) {
-            await selectFlowOption(editor, picker, uploaded, null);
+          const uploaded = uploadedOption(picker, uploadItem.name);
+          if (uploaded) {
+            const preview = uploaded.querySelector('img');
+            uploadedUrl = preview ? attachmentSrc(preview) : '';
+            await selectFlowOption(editor, picker, uploaded, uploadedUrl ? { cardUrl: uploadedUrl } : null);
             break;
           }
           await sleep(250);
         }
       }
-      await waitForFlowAttachment(editor, before, selected ? ref : null);
+      const mounted = await waitForFlowAttachment(editor, before, selected ? ref : uploadedUrl ? { cardUrl: uploadedUrl } : null);
+      const cardUrl = [uploadedUrl, mounted].find((url) => /^https?:[/][/]/i.test(url || ''));
+      if (!selected && cardUrl) learned.push({ inputIndex, cardUrl, projectUrl: location.href });
       await flowCloseLayers(null);
     }
+    return learned;
   };
 
 `

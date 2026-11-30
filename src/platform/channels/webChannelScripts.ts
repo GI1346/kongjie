@@ -86,11 +86,13 @@ export function buildWebChannelRunScript(payload: WebChannelRunPayload): string 
     const cfg = ${JSON.stringify(cfg)};
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     ${buildBridgeRuntime({ mode: bridgeMode, strict: driver.strictTrusted })}
+    const inputRefs = [];
+    const complete = (obj) => finish(inputRefs.length ? { ...obj, inputRefs } : obj);
     try {
       const host = (location.hostname || '').toLowerCase();
       const path = (location.pathname || '/').toLowerCase();
       if (host.includes('accounts.google') || path.includes('servicelogin') || path.includes('/login') || document.querySelector('input[type="password"]')) {
-        finish({ status: 'needs-auth', message: '网页渠道尚未登录，请在项目浏览器标签页完成登录' });
+        complete({ status: 'needs-auth', message: '网页渠道尚未登录，请在项目浏览器标签页完成登录' });
         return;
       }
       ${WEB_CHANNEL_DOM_HELPERS}
@@ -98,17 +100,17 @@ export function buildWebChannelRunScript(payload: WebChannelRunPayload): string 
       ${driver.legacyHelpers && !driver.strictTrusted ? WEB_CHANNEL_LEGACY_HELPERS : ''}
       ${driver.runtime}
       if (hasVisibleCaptchaChallenge()) {
-        finish({ status: 'needs-verify', message: '网页触发人机校验，请在项目浏览器标签页完成验证' });
+        complete({ status: 'needs-verify', message: '网页触发人机校验，请在项目浏览器标签页完成验证' });
         return;
       }
       const early = await site.prepare(cfg);
-      if (early) { finish(early); return; }
+      if (early) { complete(early); return; }
       let editor = await site.findEditor(cfg);
-      if (!editor) { finish({ status: 'needs-auth', message: '未检测到网页输入框，请确认已登录并进入创作界面' }); return; }
+      if (!editor) { complete({ status: 'needs-auth', message: '未检测到网页输入框，请确认已登录并进入创作界面' }); return; }
       await site.applyConfig(cfg, editor);
       if (Array.isArray(cfg.inputs) && cfg.inputs.length > 0) {
         editor = (await site.findEditor(cfg)) || editor;
-        await site.attachInputs(editor, cfg.inputs, cfg);
+        await site.attachInputs(editor, cfg.inputs, cfg, inputRefs);
       }
       const snap = site.snapshot(cfg);
       editor = (await site.findEditor(cfg)) || editor;
@@ -119,21 +121,21 @@ export function buildWebChannelRunScript(payload: WebChannelRunPayload): string 
       while (Date.now() < ctx.deadline) {
         await sleep(750);
         if (document.querySelector('input[type="password"]') || hasVisibleCaptchaChallenge()) {
-          finish({ status: 'needs-verify', message: '网页请求期间弹出登录或人机验证，请在项目浏览器中完成' });
+          complete({ status: 'needs-verify', message: '网页请求期间弹出登录或人机验证，请在项目浏览器中完成' });
           return;
         }
         const failed = site.failure(snap, cfg, ctx);
-        if (failed) { finish(failed); return; }
+        if (failed) { complete(failed); return; }
         const out = await site.collect(cfg, snap, ctx);
-        if (out) { finish(out); return; }
+        if (out) { complete(out); return; }
       }
       const late = site.onTimeout(cfg, snap, ctx);
-      if (late) { finish(late); return; }
+      if (late) { complete(late); return; }
       const s = ctx.submitInfo || {};
-      finish({ status: 'error', message: '等待网页生成结果超时（已点：' + s.btn + '，RES=' + countPerfReqsSince(s.perfBefore) + '）' });
+      complete({ status: 'error', message: '等待网页生成结果超时（已点：' + s.btn + '，RES=' + countPerfReqsSince(s.perfBefore) + '）' });
     } catch (err) {
       const status = err && err.qhStatus ? err.qhStatus : 'error';
-      finish({ status, message: String(err && err.message ? err.message : err) });
+      complete({ status, message: String(err && err.message ? err.message : err) });
     }
   })();`
 }

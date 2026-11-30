@@ -14769,7 +14769,7 @@
     {
       "module": "src/platform/channels/webChannelFlowRefs.ts",
       "owner": "web-channels-adapter",
-      "responsibility": "维护画布素材 assetHash 到 Google Flow 站内图片卡片 URL、项目页地址与画廊倒序索引的内存与持久化映射。",
+      "responsibility": "按浏览器账号保存画布素材 assetHash 与已确认的 Flow 参考图或生成图地址，并兼容旧版记录。",
       "owns": [
         "Flow 站内生成图 assetHash 到卡片引用与最近项目地址的读写与上限裁剪"
       ],

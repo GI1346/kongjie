@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { createMemoryPlatform } from '../memory'
 import { createWebChannelAdapter } from './webChannelAdapter'
 import { clearMemoryFlowCardRefsForTest } from './webChannelFlowRefs'
+import { createWebChannelAccountStore } from '../../state/project/webChannelAccountStore'
 import type { AgentBrowserPort } from '../agentBrowser'
 import type { BrowserViewPort } from '../browserView'
 import type { ResolvedChannelConfig } from './registry'
@@ -174,6 +175,33 @@ describe('webChannelAdapter', () => {
     expect(secondScript).toContain('attachFlowCardToPrompt')
     expect(secondScript).not.toContain('window.fetch =')
     expect(secondScript).not.toContain('XMLHttpRequest.prototype.open =')
+  })
+
+  it('本地图上传后即使生成失败也记住准确素材，重启后按账号复用', async () => {
+    const mem = createMemoryPlatform()
+    const store = createWebChannelAccountStore(mem.storage)
+    const { account } = await store.createAccount('flow')
+    await store.setDefault(account.id)
+    const projectUrl = 'https://flow.google.com/project/upload-test'
+    const cardUrl = 'https://flow.google.com/asb/uploaded'
+    const browserView = browserViewMock({ status: 'error', message: '生成失败' })
+    const run = vi.mocked(browserView.runAsync!)
+    run.mockResolvedValueOnce(JSON.stringify({ status: 'error', message: '生成失败', inputRefs: [{ inputIndex: 0, cardUrl, projectUrl }] }))
+    const adapter = createWebChannelAdapter(configFor('flow'), {
+      ...mem, browserView, assets: { ...mem.assets, read: vi.fn().mockResolvedValue({ bytes: new Uint8Array([1]), mime: 'image/png' }) },
+    })
+    const generate = () => adapter.generateImage({
+      kind: 'image', channelId: 'web:flow', model: 'nano-banana-2.1', prompt: '用原图', params: {},
+      inputs: [{ kind: 'asset', nodeId: 'a', assetHash: 'external-photo', mime: 'image/png' }],
+    }, new AbortController().signal)
+    await expect(generate()).rejects.toThrow()
+    clearMemoryFlowCardRefsForTest()
+    await expect(generate()).rejects.toThrow()
+    expect(run.mock.calls[1]?.[1]).toBe(projectUrl)
+    expect(run.mock.calls[1]?.[2]).toContain(JSON.stringify(cardUrl))
+    await store.setDefault('flow-default')
+    await expect(generate()).rejects.toThrow()
+    expect(run.mock.calls[2]?.[2]).not.toContain(JSON.stringify(cardUrl))
   })
 
   it('拒绝把 SVG 占位图误当成最终生图产物落库', async () => {
