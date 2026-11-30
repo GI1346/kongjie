@@ -14788,9 +14788,9 @@
     {
       "module": "src/platform/channels/webChannelAdapter.ts",
       "owner": "web-channels-adapter",
-      "responsibility": "网页渠道统一 ChannelAdapter：站点单飞串行队列、参考图字节注入、验证/登录弹窗转交与图文视频结果落物。",
+      "responsibility": "网页渠道统一 ChannelAdapter：经账号池选路（按账号串行）执行、参考图字节注入、验证/登录弹窗转交与图文视频结果落物。",
       "owns": [
-        "单站点串行执行队列",
+        "经账号池钩子选择执行标签页",
         "needs-auth / needs-verify 窗口亮出与提示",
         "网页返回 dataUrl 与跨源 URL 到 GeneratedAsset / TextResult 转换"
       ],
@@ -14803,14 +14803,15 @@
         "isSupportedWebChannelId"
       ],
       "test": [
-        "src/platform/channels/webChannelAdapter.test.ts"
+        "src/platform/channels/webChannelAdapter.test.ts",
+        "src/platform/channels/webChannelAdapterAccounts.test.ts"
       ],
       "budget": 325
     },
     {
       "module": "src/features/settings/WebChannelsPanel.tsx",
       "owner": "settings-ui",
-      "responsibility": "全局设置「网页渠道」面板：管理 Google Flow / 豆包启用开关、拉起共享登录窗口与检测登录态，展示后续站点规划。",
+      "responsibility": "全局设置「网页渠道」面板：管理 Google Flow / 豆包启用开关、挂载每站账号池列表，展示后续站点规划。",
       "owns": [
         "网页渠道设置面板渲染与操作"
       ],
@@ -14985,6 +14986,152 @@
         "src/state/ui/projectBrowser.test.ts"
       ],
       "budget": 160
+    },
+    {
+      "module": "src/domain/shared/webChannelAccounts.ts",
+      "owner": "web-channels-domain",
+      "responsibility": "网页渠道账号池的纯数据模型：账号记录、老登录迁移成账号 1、默认账号与自动换号候选挑选、运行结果到账号状态的归类。",
+      "owns": [
+        "账号记录结构与读盘整理迁移",
+        "默认账号 / 换号候选选择规则",
+        "账号视图 id 与 profileKey 命名规则"
+      ],
+      "doesNotOwn": [
+        "数据库持久化",
+        "浏览器数据目录的创建与删除"
+      ],
+      "publicApi": [
+        "WebAccountStatus",
+        "WEB_ACCOUNT_STATUS_LABEL",
+        "DEFAULT_PROFILE_KEY",
+        "ACCOUNT_VIEW_PREFIX",
+        "WebChannelAccount",
+        "WebChannelAccountPool",
+        "emptyAccountPool",
+        "isAccountProfileKey",
+        "legacyAccountFor",
+        "webAccountViewId",
+        "usesSharedProfile",
+        "newProfileKey",
+        "nextAccountName",
+        "normalizeAccountPool",
+        "accountsOfSite",
+        "selectDefaultAccount",
+        "selectRotationCandidate",
+        "accountStatusOfRun",
+        "updateAccount",
+        "addAccount",
+        "removeAccount",
+        "setDefaultAccount",
+        "setAutoRotate"
+      ],
+      "test": [
+        "src/domain/shared/webChannelAccounts.test.ts"
+      ],
+      "budget": 290
+    },
+    {
+      "module": "src/state/project/webChannelAccountStore.ts",
+      "owner": "web-channels-store",
+      "responsibility": "把网页渠道账号池存进 presets 表，串行读改写避免设置面板与适配器同时写时互相覆盖，并广播变更。",
+      "owns": [
+        "账号池读写与串行写锁",
+        "账号增删改、默认账号、自动换号开关与状态标记"
+      ],
+      "doesNotOwn": [
+        "浏览器登录态探测",
+        "账号浏览器数据删除"
+      ],
+      "publicApi": [
+        "subscribeWebChannelAccounts",
+        "WebChannelAccountStore",
+        "createWebChannelAccountStore"
+      ],
+      "test": [
+        "src/state/project/webChannelAccountStore.test.ts"
+      ],
+      "budget": 140
+    },
+    {
+      "module": "src/platform/channels/webChannelAccountRouter.ts",
+      "owner": "web-channels-adapter",
+      "responsibility": "网页渠道适配器的账号选路钩子：挑默认账号对应的标签页、按账号串行执行、按结果标记状态并在开启时换号重试一次。",
+      "owns": [
+        "按账号（视图 id）串行队列",
+        "运行结果后的账号状态标记与单次换号重试"
+      ],
+      "doesNotOwn": [
+        "网页脚本拼装",
+        "账号池持久化格式"
+      ],
+      "publicApi": [
+        "enqueueWebChannelRun",
+        "WebAccountRunTarget",
+        "WebAccountRunOutcome",
+        "resolveWebAccountTarget",
+        "runWithWebAccount"
+      ],
+      "test": [
+        "src/platform/channels/webChannelAccountRouter.test.ts"
+      ],
+      "budget": 110
+    },
+    {
+      "module": "src/platform/channels/webChannelAccountProbe.ts",
+      "owner": "web-channels-adapter",
+      "responsibility": "账号池检查状态时读取页面上的账号邮箱或昵称的通用注入脚本与结果解析，读不到时返回空。",
+      "owns": [
+        "账号身份识别脚本与解析"
+      ],
+      "doesNotOwn": [
+        "登录态判断",
+        "站点专用 DOM 操作"
+      ],
+      "publicApi": [
+        "WEB_ACCOUNT_IDENTITY_SCRIPT",
+        "parseWebAccountIdentity"
+      ],
+      "test": [
+        "src/platform/channels/webChannelAccountProbe.test.ts"
+      ],
+      "budget": 60
+    },
+    {
+      "module": "src/features/settings/WebChannelAccountList.tsx",
+      "owner": "settings-ui",
+      "responsibility": "设置里网页渠道每个站点的账号列表：添加账号、重新登录、检查状态、改名、设为默认、停用启用、删除与自动换号开关。",
+      "owns": [
+        "账号池列表渲染与操作交互"
+      ],
+      "doesNotOwn": [
+        "账号池持久化规则",
+        "原生浏览器数据目录删除实现"
+      ],
+      "publicApi": [
+        "WebChannelAccountList"
+      ],
+      "test": [
+        "src/state/project/webChannelAccountStore.test.ts"
+      ],
+      "budget": 230
+    },
+    {
+      "module": "src/features/settings/WebChannelAccountList.module.css",
+      "owner": "settings-ui",
+      "responsibility": "设置里网页渠道账号列表的行、状态徽章、操作按钮与换号开关样式。",
+      "owns": [
+        "CSS_MODULE:WebChannelAccountList 账号列表局部样式域"
+      ],
+      "doesNotOwn": [
+        "全局主题颜色令牌"
+      ],
+      "publicApi": [
+        "CSS_MODULE:WebChannelAccountList 账号列表局部样式域"
+      ],
+      "test": [
+        "src/state/project/webChannelAccountStore.test.ts"
+      ],
+      "budget": 190
     }
   ]
 }
