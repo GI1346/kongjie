@@ -15,7 +15,7 @@ interface FakeSite {
   attachInputs: (editor: Element, inputs: unknown[]) => Promise<void>
   snapshot: () => { count: number; lastText: string }
   collect: (cfg: Record<string, unknown>, snap: unknown, ctx: Record<string, unknown>) => Promise<{ status: string; text?: string; message?: string } | null>
-  findEditor: () => Promise<unknown>
+  findEditor: (cfg?: Record<string, unknown>) => Promise<unknown>
 }
 
 /** 在 linkedom 假页面里跑对话站点运行时（布局全部当作 200×80 可见，原生通道走 legacy = 不可用）。 */
@@ -187,6 +187,74 @@ describe('对话站点运行时（假页面）', () => {
     await site.attachInputs(editor, [{ flowRef: { cardUrl: url + '=s512-rw' } }])
     await site.submit(editor, prompt)
     expect(actions).toEqual(['click', 'type', 'click'])
+  })
+
+  it.each(['toggle', 'menu'])('Flow 项目页从收起的设置开始，按 3:4 参考图提交一次（%s）', async (mode) => {
+    const steps: string[] = []
+    const url = 'https://flow.google.com/asb/portrait'
+    const prompt = '替换比例'
+    const bridge = {
+      done: false,
+      set need(raw: string) {
+        const action = JSON.parse(raw)
+        if (action.kind === 'type') {
+          expect(action.text).toBe(prompt)
+          document.querySelector('textarea')!.value = action.text
+          steps.push('填词')
+        }
+        if (action.kind === 'click') {
+          const id = controls.get(action.x)
+          if (id === 'settings' && !document.querySelector('flow-prompt-box-settings')) {
+            steps.push('展开')
+            queueMicrotask(() => {
+              document.body.insertAdjacentHTML('beforeend', '<flow-prompt-box-settings></flow-prompt-box-settings>')
+              const panel = document.querySelector('flow-prompt-box-settings')!
+              if (mode === 'toggle') {
+                queueMicrotask(() => {
+                  panel.innerHTML = '<flow-toggles aria-label="宽高比"><mat-button-toggle><button>crop_portrait<span>4:5</span></button></mat-button-toggle><mat-button-toggle><button id="ratio" aria-pressed="false">crop_portrait<span>3:4</span></button></mat-button-toggle></flow-toggles>'
+                  locate('ratio', 220)
+                })
+              } else {
+                panel.innerHTML = '<flow-aspect-ratio-menu><button id="picker" aria-label="宽高比：1:1">1:1</button></flow-aspect-ratio-menu>'
+                locate('picker', 200)
+              }
+            })
+          } else if (id === 'picker') {
+            steps.push('比例菜单')
+            document.body.insertAdjacentHTML('beforeend', '<div role="menu"><flow-menu-item><button id="ratio" role="menuitemradio">纵向 3:4</button></flow-menu-item></div>')
+            locate('ratio', 220)
+          } else if (id === 'ratio') {
+            steps.push('3:4')
+            document.querySelector('#ratio')!.setAttribute('aria-pressed', 'true')
+            document.querySelector('[role="menu"]')?.remove()
+          } else if (id === 'settings') {
+            steps.push('收起')
+            document.querySelector('flow-prompt-box-settings')!.remove()
+          } else if (id === 'send') {
+            expect(document.querySelector('textarea')!.value).toBe(prompt)
+            expect(document.querySelector('form img')).toBeTruthy()
+            document.querySelector('textarea')!.value = ''
+            steps.push('提交')
+          } else if (action.x !== 110) throw Error('误点 ' + action.x)
+        }
+        this.done = true
+      },
+    }
+    const { site, document } = loadSite(FLOW_DRIVER.runtime,
+      '<aside><button>图片</button></aside><flow-prompt-box><form><img src="' + url + '=s64-rw"><div><textarea></textarea><button>添加</button><button id="settings" class="settings-trigger-button">Nano Banana 2.1</button><button id="send">arrow_forward</button></div></form></flow-prompt-box>', bridge)
+    const controls = new Map<number, string>()
+    function locate(id: string, x: number) {
+      controls.set(x, id)
+      document.querySelector('#' + id)!.getBoundingClientRect = () => ({ left: x - 20, top: 0, width: 40, height: 40 } as DOMRect)
+    }
+    locate('settings', 150)
+    locate('send', 350)
+    document.elementFromPoint = () => document.querySelector('#send')
+    const editor = await site.findEditor({}) as Element
+    await site.applyConfig({ kind: 'image', modelLabel: 'Nano Banana 2.1', ratio: '3:4' }, editor)
+    await site.attachInputs(editor, [{ flowRef: { cardUrl: url + '=s512-rw' } }])
+    await site.submit(editor, prompt)
+    expect(steps).toEqual(['展开', ...(mode === 'menu' ? ['比例菜单'] : []), '3:4', '收起', '填词', '提交'])
   })
 
   it.each([true, false])('Flow 点击回执超时时核对 1:1 的实际选中态：%s', async (selected) => {

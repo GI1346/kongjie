@@ -90,10 +90,14 @@ const FLOW_RUNTIME = `
   };
   const FLOW_CHIP_RE = /Nano Banana|Imagen|Veo|Omni|\\bx[1-4]\\b|图片|视频|Image|Video|360p|720p/i;
   const flowSettingsChip = (editor) => {
-    const inRow = flowComposerButtons(editor).find((el) => FLOW_CHIP_RE.test(normText(el)));
-    if (inRow) return inRow;
-    const minTop = Math.floor(window.innerHeight * 0.42);
-    return [...document.querySelectorAll('button, [role="button"]')].filter((el) => visible(el) && el.getBoundingClientRect().top >= minTop).find((el) => FLOW_CHIP_RE.test(normText(el))) || null;
+    const label = (el) => [normText(el), el.getAttribute('aria-label'), el.title].join(' ');
+    const model = (el) => /Nano Banana|Imagen|Veo|Omni/i.test(label(el));
+    const trigger = [...(editor.closest('flow-prompt-box') || document).querySelectorAll('button.settings-trigger-button, button[aria-label="设置触发器"]')].find(visible);
+    if (trigger) return trigger;
+    const row = flowComposerButtons(editor);
+    return row.find(model) || [...document.querySelectorAll('button, [role="button"]')]
+      .find((el) => visible(el) && model(el) && el.getBoundingClientRect().top >= window.innerHeight * 0.42)
+      || row.find((el) => el.hasAttribute('aria-haspopup') && FLOW_CHIP_RE.test(label(el))) || null;
   };
   /** 只做「整段文字完全相等」匹配，避免误点同样含有「x1」字样的模型芯片本身。 */
   const flowFindExact = (root, selector, labels, exclude) => {
@@ -101,8 +105,49 @@ const FLOW_RUNTIME = `
     return [...root.querySelectorAll(selector)].filter((el) => visible(el) && el !== exclude && !(exclude && exclude.contains(el)))
       .find((el) => want.includes(normText(el).toLowerCase())) || null;
   };
+  const flowPromptSettings = () => [...document.querySelectorAll('flow-prompt-box-settings')].find(visible);
+  const flowPanel = (chip) => {
+    const settings = flowPromptSettings();
+    if (settings) return settings;
+    const controlled = chip && document.getElementById(chip.getAttribute('aria-controls') || '');
+    if (controlled && visible(controlled)) return controlled;
+    return flowOpenLayer();
+  };
+  const waitFlowControl = async (find) => {
+    for (let i = 0; i < 25; i++) {
+      const el = find();
+      if (el) return el;
+      await sleep(160);
+    }
+    return null;
+  };
+  const ratioControls = 'button, [role="button"], [role="radio"], [role="option"], [role="tab"], [role="menuitem"], [role="menuitemradio"], [data-value], [tabindex], label';
+  const flowRatioOf = (el) => {
+    const labels = [el.querySelector('.toggle-text'), el, ...el.querySelectorAll('[aria-label], [title], [data-value], svg title, i, span')];
+    for (const label of labels.filter(Boolean)) {
+      for (const value of [label.getAttribute('aria-label'), label.getAttribute('title'), label.getAttribute('data-value'), normText(label)]) {
+        const text = (value || '').normalize('NFKC');
+        const match = text.match(/(?:crop_|aspect_ratio_)([0-9]+)_([0-9]+)(?![0-9])/i)
+          || text.match(/(?:^|[^0-9])([0-9]+)\\s*[:∶]\\s*([0-9]+)(?![0-9])/);
+        if (match) return match[1] + ':' + match[2];
+      }
+    }
+    return '';
+  };
+  const findFlowRatio = (root, chip, target) => {
+    if (!root) return null;
+    const group = root.querySelector('flow-toggles[aria-label="宽高比"], flow-toggles[aria-label="Aspect ratio" i]');
+    for (const el of (group || root).querySelectorAll(ratioControls)) {
+      if (!visible(el) || el === chip || chip.contains(el) || el.contains(chip) || el.querySelector(ratioControls)) continue;
+      if (root === document && el.closest('aside, nav, [role="navigation"]')) continue;
+      if (flowRatioOf(el) === target) return el;
+    }
+    return null;
+  };
   const flowPick = async (chip, selector, labels) => {
-    const hit = flowFindExact(flowOpenLayer() || document, selector, labels, chip);
+    const panel = flowPanel(chip);
+    const hit = flowFindExact(panel || document, selector, labels, chip);
+    if (!panel && hit?.closest('aside, nav, [role="navigation"]')) return null;
     if (hit && !isOn(hit)) { await tClick(hit); await sleep(240); }
     return hit;
   };
@@ -122,23 +167,25 @@ const FLOW_RUNTIME = `
     return read() === target;
   };
   const flowCloseLayers = async (chip) => {
+    if (chip && flowPromptSettings()) { await tClick(chip); await sleep(200); }
     for (let i = 0; i < 3 && flowOpenLayer(); i += 1) { await tEscape(); await sleep(200); }
     if (chip && visible(chip) && (chip.getAttribute('aria-expanded') === 'true' || chip.getAttribute('data-state') === 'open')) { await tClick(chip); await sleep(200); }
   };
 
   const applyFlowConfig = async (cfg, editor) => {
-    const chip = flowSettingsChip(editor);
+    const chip = await waitFlowControl(() => flowSettingsChip(editor.isConnected ? editor : flowPickEditor() || editor));
+    if (!chip) throw new Error('未找到 Google Flow 提示框旁的模型设置按钮');
     const settingsOpen = () => chip && (chip.getAttribute('aria-expanded') === 'true' || chip.getAttribute('data-state') === 'open');
-    if (chip && !settingsOpen()) {
+    if (!flowPromptSettings() && !settingsOpen()) {
       try { await tClick(chip); }
       catch (err) {
-        if (!String(err).includes('响应超时') || !settingsOpen()) throw err;
+        if (!String(err).includes('响应超时') || !(settingsOpen() || flowPromptSettings())) throw err;
       }
-      await sleep(420);
+      await waitFlowControl(() => flowPanel(chip) || (cfg.ratio && findFlowRatio(document, chip, cfg.ratio)));
     }
     const opts = 'button, [role="tab"], [role="radio"], [role="option"], [role="menuitem"], [role="menuitemradio"], label, div[tabindex]';
     const btns = 'button, [role="radio"], [role="option"], [role="menuitemradio"], label';
-    const chipText = chip ? normText(chip).toLowerCase() : '';
+    const chipText = normText(chip).toLowerCase();
     const selectModel = async (ddRe) => {
       if (!cfg.modelLabel || chipText.includes(String(cfg.modelLabel).toLowerCase())) return;
       let hit = flowFindExact(flowOpenLayer() || document, opts, [cfg.modelLabel], chip);
@@ -152,16 +199,27 @@ const FLOW_RUNTIME = `
       await flowPick(chip, 'button, [role="tab"], [role="radio"]', ['图片', 'Image']);
       await selectModel(/Nano Banana|Imagen|模型|Model/i);
       if (/^[0-9]+:[0-9]+$/.test(cfg.ratio || '')) {
-        const findRatio = () => [...(flowOpenLayer() || document).querySelectorAll('button, [role="radio"], [role="option"], [role="tab"], [role="menuitemradio"], label')]
-          .filter((el) => visible(el) && el !== chip && !(chip && chip.contains(el)))
-          .find((el) => [el.getAttribute('aria-label'), el.title, normText(el)].some((text) =>
-            (text || '').match(/[0-9]+\\s*:\\s*[0-9]+/g)?.some((ratio) => ratio.replace(/\\s/g, '') === cfg.ratio)));
-        const ratio = findRatio();
+        const findRatio = () => findFlowRatio(flowPanel(chip) || document, chip, cfg.ratio);
+        let ratio = await waitFlowControl(findRatio);
+        if (!ratio) {
+          const panel = flowPanel(chip);
+          const picker = panel && [...panel.querySelectorAll('flow-aspect-ratio-menu button, button.aspect-ratio-menu-trigger, [aria-haspopup], [role="combobox"]')]
+            .find((el) => visible(el) && /比例|宽高比|aspect ratio/i.test([el.getAttribute('aria-label'), el.title, normText(el)].join(' ')) && el.getAttribute('aria-expanded') !== 'true');
+          if (picker) {
+            await tClick(picker);
+            ratio = await waitFlowControl(() => findFlowRatio(flowOpenLayer(), chip, cfg.ratio));
+          }
+        }
         if (!ratio) throw new Error('未在 Google Flow 参数面板找到比例 ' + cfg.ratio);
         if (!isOn(ratio)) {
           try { await tClick(ratio); }
           catch (err) {
-            if (!String(err).includes('响应超时') || !isOn(findRatio())) throw err;
+            if (!String(err).includes('响应超时') || !(isOn(findRatio()) || isOn(ratio))) throw err;
+          }
+          if (ratio.isConnected && ['aria-checked', 'aria-pressed', 'aria-selected'].some((key) => ratio.hasAttribute(key))) {
+            if (!(await waitFlowControl(() => !ratio.isConnected || isOn(findRatio()) || isOn(ratio)))) {
+              throw new Error('Google Flow 未选中比例 ' + cfg.ratio);
+            }
           }
           await sleep(240);
         }
