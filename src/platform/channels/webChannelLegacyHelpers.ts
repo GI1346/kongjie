@@ -1,6 +1,6 @@
 /**
  * 旧版（2026-11-29 及之前）的合成事件交互片段：合成 `.click()`、`execCommand` 填字、合成 Enter、
- * 改 `HTMLInputElement.prototype.click` 拦截文件框、合成 paste / drop 参考图。
+ * 豆包附件提交与缩略图确认。
  *
  * 只拼进**非严格**站点（豆包）的脚本，保持豆包原行为；Google Flow / Gemini 等严格站点的脚本里**完全不含**这段代码
  * （见 webSites/webSites.test.ts 的断言），避免 reCAPTCHA 把会话判为异常活动。
@@ -54,6 +54,7 @@ export const WEB_CHANNEL_LEGACY_HELPERS = `
       }
     }
     await sleep(360);
+    if (squash(readVal()) !== squash(promptText)) throw new Error('豆包输入框未完整接收提示词，已停止发送');
     const { sendBtn, diagBtns, metaOf } = findSendButtonNear(editor);
     if (!sendBtn) {
       const form = editor.closest('form');
@@ -93,110 +94,52 @@ export const WEB_CHANNEL_LEGACY_HELPERS = `
   };
   const attachReferenceInputs = async (editor, inputs) => {
     if (!Array.isArray(inputs) || inputs.length === 0) return;
-    let composer = editor.parentElement;
-    for (let i = 0; i < 8 && composer && composer.parentElement; i += 1) {
-      if (composer.parentElement.getBoundingClientRect().height > 320) break;
-      composer = composer.parentElement;
-    }
-    const scope = composer || document.body;
-    const snapCount = () => scope.querySelectorAll('img, canvas, [data-testid*="attachment"], [data-testid*="asset"], [aria-label*="移除"], [aria-label*="Remove"], [aria-label*="删除"]').length;
-    const toUpload = [...inputs];
-    const makeDt = () => {
+    const composerOf = (ed) => {
+      const form = ed.closest('form, [data-testid="chat-input-container"], [data-testid="chat_input_container"]');
+      if (form) return form;
+      let root = ed.parentElement;
+      while (root?.parentElement && root.parentElement !== document.body) {
+        const parent = root.parentElement;
+        if (parent.getBoundingClientRect().height > Math.max(400, window.innerHeight * 0.5)) break;
+        root = parent;
+      }
+      return root;
+    };
+    const previews = () => {
+      const root = composerOf(pickEditor() || editor);
+      if (!root) return [];
+      return [...root.querySelectorAll('img, [style*="background-image"]')].filter((node) => {
+        const box = node.getBoundingClientRect();
+        if (box.width < 28 || box.height < 28 || node.closest('button[aria-haspopup], [role="menu"], [role="listbox"]')) return false;
+        return node.tagName === 'IMG' ? node.complete && node.naturalWidth > 0
+          : window.getComputedStyle(node).backgroundImage.startsWith('url(');
+      });
+    };
+    if (previews().length) throw new Error('豆包输入框中已有图片，请清空草稿参考图后重试');
+    const input = pickFileInput(composerOf(editor)) || pickFileInput();
+    if (input && BRIDGE_MODE !== 'legacy') {
+      const result = await tSetFiles(input, inputs);
+      if (!result.ok) throw new Error('豆包参考图上传失败：' + result.err);
+    } else {
       const dt = new DataTransfer();
-      for (const item of toUpload) {
-        const bin = atob(item.base64);
-        const arr = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i += 1) arr[i] = bin.charCodeAt(i);
-        dt.items.add(new File([arr], item.name || 'ref.png', { type: item.mime || 'image/png' }));
+      for (const item of inputs) {
+        const bytes = Uint8Array.from(atob(item.base64), (c) => c.charCodeAt(0));
+        dt.items.add(new File([bytes], item.name || 'ref.png', { type: item.mime || 'image/png' }));
       }
-      return dt;
-    };
-    const beforeCount = snapCount();
-    const hasAttached = () => snapCount() > beforeCount;
-    const feedInput = (inp) => {
-      if (!inp) return false;
-      const dt = makeDt();
-      try { inp.files = dt.files; } catch {
-        const desc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'files');
-        if (desc && desc.set) desc.set.call(inp, dt.files);
-      }
-      inp.dispatchEvent(new Event('input', { bubbles: true }));
-      inp.dispatchEvent(new Event('change', { bubbles: true }));
-      return true;
-    };
-    const waitAttach = async (ms) => {
-      const end = Date.now() + ms;
-      while (Date.now() < end) {
-        if (hasAttached()) return true;
-        await sleep(220);
-      }
-      return hasAttached();
-    };
-
-    const existing = pickFileInput();
-    if (existing && feedInput(existing) && await waitAttach(2000)) {
-      await sleep(900);
-      return;
-    }
-
-    const btns = [...scope.querySelectorAll('button, [role="button"]')].filter(visible);
-    const addBtn = btns.find((b) => {
-      const m = ((b.getAttribute('aria-label') || '') + ' ' + (b.getAttribute('title') || '') + ' ' + normText(b)).trim();
-      return /添加素材|添加参考|上传图片|参考图|add_photo|add_circle|^add$|^[+]$|attach|upload/i.test(m);
-    });
-    if (addBtn) {
-      await tClick(addBtn);
-      await sleep(450);
-      const fresh = pickFileInput();
-      if (fresh && fresh !== existing) {
-        feedInput(fresh);
-        await waitAttach(2400);
-      }
-      if (!hasAttached()) {
-        const uploadBtn = [...document.querySelectorAll('[role="menuitem"], [role="option"], button, label')].filter(visible).find((el) => {
-          const t = ((el.getAttribute('aria-label') || '') + ' ' + normText(el)).trim();
-          return t.length < 36 && /上传|Upload|从设备|本地图片|选择文件/i.test(t) && !/添加素材/.test(t);
-        });
-        if (uploadBtn) {
-          const origInputClick = HTMLInputElement.prototype.click;
-          let intercepted = false;
-          HTMLInputElement.prototype.click = function (...args) {
-            if (this.type === 'file') { intercepted = true; feedInput(this); return; }
-            return origInputClick.apply(this, args);
-          };
-          try {
-            uploadBtn.click();
-            await sleep(450);
-            if (!intercepted) {
-              const afterClick = pickFileInput();
-              if (afterClick && afterClick !== existing) feedInput(afterClick);
-            }
-          } finally {
-            HTMLInputElement.prototype.click = origInputClick;
-          }
-          await waitAttach(2600);
-        }
-      }
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true, cancelable: true }));
-      await sleep(220);
-    }
-
-    if (!hasAttached()) {
-      editor.focus();
-      const dtPaste = makeDt();
-      editor.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dtPaste }));
-      if (!(await waitAttach(1400))) {
-        const dtDrop = makeDt();
-        scope.dispatchEvent(new DragEvent('dragenter', { bubbles: true, cancelable: true, dataTransfer: dtDrop }));
-        scope.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dtDrop }));
-        scope.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dtDrop }));
-        await waitAttach(1400);
+      if (input) {
+        input.files = dt.files;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      } else {
+        editor.focus();
+        editor.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dt }));
       }
     }
-    if (!hasAttached()) {
-      throw new Error('参考图未能挂入网页输入框，已中止本次生成以防漏带参考图（fileInputs=' + document.querySelectorAll('input[type="file"]').length + '）');
+    for (let i = 0; i < 160; i += 1) {
+      const count = previews().length;
+      if (count === inputs.length) return;
+      if (count > inputs.length) throw new Error('豆包输入框中的参考图数量超过请求数量，已停止发送');
+      await sleep(250);
     }
-    await sleep(900);
+    throw new Error('已向豆包提交参考图，但未等到全部参考图预览加载完成');
   };
-
 `

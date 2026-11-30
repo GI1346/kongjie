@@ -9,7 +9,6 @@ export const WEB_CHANNEL_MEDIA_HELPERS = `
   const baseSnapshot = () => ({
     seenImgs: new Set([...document.querySelectorAll('img')].map((i) => i.currentSrc || i.src).filter(Boolean)),
     seenVideos: new Set([...document.querySelectorAll('video, video source')].map((v) => v.currentSrc || v.src).filter(Boolean)),
-    seenTexts: new Set([...document.querySelectorAll('[data-testid*="message"], article, .markdown-body')].map((n) => (n.textContent || '').trim()).filter(Boolean)),
   });
 
   /** 提交后 12 秒内页面毫无动静（没有新请求、输入框也没清空）就报「未触发提交」。 */
@@ -54,17 +53,4 @@ export const WEB_CHANNEL_MEDIA_HELPERS = `
     const finalImgs = readFinished();
     return (finalImgs.length >= stableImgs.length ? finalImgs : stableImgs).slice(-wantCount);
   };
-
-  /** 旧版对话结果：新出现的 message / article / markdown 文本连续 3 轮不变即完成。 */
-  const collectLegacyChat = (cfg, snap, ctx) => {
-    const blocks = [...document.querySelectorAll('[data-testid*="message"], article, .markdown-body')].map((n) => (n.textContent || '').trim()).filter((t) => t && !snap.seenTexts.has(t));
-    const candidate = blocks[blocks.length - 1] || '';
-    if (candidate && candidate !== cfg.prompt) {
-      if (candidate === ctx.lastChat) ctx.stableTicks = (ctx.stableTicks || 0) + 1;
-      else { ctx.lastChat = candidate; ctx.stableTicks = 0; }
-      if (ctx.stableTicks >= 3) return { status: 'ok', text: candidate };
-    }
-    return null;
-  };
-
 `

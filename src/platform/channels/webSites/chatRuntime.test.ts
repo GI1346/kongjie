@@ -6,6 +6,8 @@ import { WEB_CHANNEL_MEDIA_HELPERS } from '../webChannelMediaHelpers'
 import { buildChatSiteRuntime, type ChatSiteSpec } from './chatCommon'
 import { CHATGPT_SPEC } from './chatgpt'
 import { DEEPSEEK_SPEC } from './deepseek'
+import { DOUBAO_DRIVER } from './doubao'
+import { WEB_CHANNEL_LEGACY_HELPERS } from '../webChannelLegacyHelpers'
 import { FLOW_DRIVER } from './flow'
 import { FLOW_UNUSUAL_ACTIVITY_CODE } from './types'
 
@@ -50,6 +52,45 @@ const baseCtx = () => ({
 })
 
 describe('对话站点运行时（假页面）', () => {
+  it('豆包回填本轮完整正文，忽略用户消息、免费时间和推荐追问', async () => {
+    const { site, document } = loadSite(DOUBAO_DRIVER.runtime, '<main><article class="flow-markdown-body">旧回答</article></main><textarea></textarea>')
+    const snap = site.snapshot()
+    document.querySelector('main')!.insertAdjacentHTML('beforeend', `
+      <div data-testid="send_message"><div data-testid="message_text_content">写故事</div></div>
+      <div data-testid="receive_message"><div class="flow-markdown-body">有一只小乌龟。<br>它回家了。</div>
+      <div data-testid="message_action">免费今天 23:15</div></div>
+      <div data-testid="message_suggestion"><button>为这个故事取一个合适的标题</button></div>`)
+    const ctx = { ...baseCtx(), editor: document.querySelector('textarea') }
+    let result
+    for (let i = 0; i < 4; i++) result = await site.collect({ kind: 'chat', prompt: '写故事' }, snap, ctx)
+    expect(result?.text).toMatch(/^有一只小乌龟。[\s\S]*它回家了。$/)
+  })
+
+  it.each([true, false])('豆包只上传一次，等待两张参考图都加载（第二张成功=%s）', async (ready) => {
+    let uploads = 0
+    let ticks = 0
+    const bridge = {
+      done: false,
+      set need(value: string) {
+        if (value && JSON.parse(value).kind === 'files') uploads++
+        this.done = true
+      },
+    }
+    const { site, document } = loadSite(WEB_CHANNEL_LEGACY_HELPERS + DOUBAO_DRIVER.runtime,
+      '<main><img src="history"></main><form><textarea></textarea><input type="file"></form>', bridge, () => {
+        if (++ticks === 24 || (ticks === 36 && ready)) {
+          const thumb = document.createElement('img')
+          Object.assign(thumb, { complete: true, naturalWidth: 80 })
+          document.querySelector('form')!.prepend(thumb)
+        }
+      })
+    const attach = site.attachInputs(document.querySelector('textarea')!, [{ name: 'a.png' }, { name: 'b.png' }])
+    if (ready) await expect(attach).resolves.toBeUndefined()
+    else await expect(attach).rejects.toThrow('未等到全部参考图')
+    expect(uploads).toBe(1)
+    expect(ticks).toBeGreaterThan(30)
+  })
+
   it('ChatGPT：等停止按钮消失、文字稳定后返回最后一条助手消息', async () => {
     const { site, document } = loadSite(CHATGPT_SPEC, `
       <main><article><div data-message-author-role="assistant"><div class="markdown">旧回答</div></div></article></main>

@@ -1,12 +1,7 @@
 import { formatDoubaoImagePrompt } from '../../../domain/shared/webChannels'
 import type { WebSiteDriver } from './types'
 
-/**
- * 豆包驱动（从旧版 webChannelDomHelpers / webChannelScripts 原样迁出，行为不变）。
- *
- * 豆包没有 Flow 那样的风控问题，这里仍是「原生点击优先、失败退回合成事件」的旧路径
- * （`strictTrusted = false`）：配置芯片用合成 `.click()`，提交走 `fillAndSubmitPrompt`，参考图走旧版 `attachReferenceInputs`。
- */
+/** 豆包配置、发送与结果回收。 */
 const DOUBAO_PROBE = `
   if (hasPw || path.includes('/login')) {
     return { loggedIn: false, reason: '豆包尚未登录，请先在项目浏览器中完成登录。' };
@@ -75,6 +70,22 @@ const DOUBAO_RUNTIME = `
   };
 
 
+  const replyBodies = () => {
+    const selector = '.flow-markdown-body, .markdown-body, [class*="markdown-body"], [data-testid="message_text_content"], [data-testid="message-text-content"]';
+    const excluded = 'button, [role="button"], [role="toolbar"], [data-testid="send_message"], [data-message-author-role="user"], [data-testid*="suggest"], [data-testid*="action"], [data-testid*="recommend"], aside, nav';
+    return [...document.querySelectorAll(selector)].filter((el) => visible(el) && !el.closest(excluded) && !el.querySelector(selector));
+  };
+  const collectReply = (cfg, snap, ctx) => {
+    const bodies = replyBodies();
+    const last = bodies[bodies.length - 1];
+    if (!last || bodies.length <= snap.replyCount) return null;
+    const text = (last.innerText || last.textContent || '').trim();
+    if (!text || text === cfg.prompt) return null;
+    if (text !== ctx.lastChat) { ctx.lastChat = text; ctx.stableTicks = 0; }
+    if ([...document.querySelectorAll('[data-testid="stop_button"], [aria-label*="停止生成"], [aria-label*="停止回答"]')].some(visible)) return null;
+    ctx.stableTicks += 1;
+    return ctx.stableTicks >= 4 ? { status: 'ok', text } : null;
+  };
   const site = {
     prepare: async () => null,
     findEditor: async () => {
@@ -83,7 +94,7 @@ const DOUBAO_RUNTIME = `
     },
     applyConfig: (cfg) => applyDoubaoConfig(cfg),
     attachInputs: (editor, inputs) => attachReferenceInputs(editor, inputs),
-    snapshot: () => baseSnapshot(),
+    snapshot: () => ({ ...baseSnapshot(), replyCount: replyBodies().length }),
     submit: (editor, prompt) => fillAndSubmitPrompt(editor, prompt),
     failure: () => null,
     collect: async (cfg, snap, ctx) => {
@@ -109,9 +120,9 @@ const DOUBAO_RUNTIME = `
         }
         return assets.length > 0 ? { status: 'ok', assets } : null;
       }
-      return collectLegacyChat(cfg, snap, ctx);
+      return collectReply(cfg, snap, ctx);
     },
-    onTimeout: (cfg, snap, ctx) => (cfg.kind === 'chat' && ctx.lastChat ? { status: 'ok', text: ctx.lastChat } : null),
+    onTimeout: () => null,
   };
 `
 

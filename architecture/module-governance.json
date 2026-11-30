@@ -15168,7 +15168,7 @@
     {
       "module": "src/platform/channels/webChannelLegacyHelpers.ts",
       "owner": "web-channels-adapter",
-      "responsibility": "旧版合成事件交互片段（合成点击、execCommand 填字、改原型拦截文件框、粘贴拖拽参考图），只拼给非严格站点豆包。",
+      "responsibility": "旧版合成事件交互片段（合成点击、execCommand 填字、单次提交参考图并等待预览），只拼给非严格站点豆包。",
       "owns": [
         "豆包旧版提交与参考图注入片段"
       ],
@@ -15280,7 +15280,7 @@
     {
       "module": "src/platform/channels/webSites/doubao.ts",
       "owner": "web-channels-adapter",
-      "responsibility": "豆包站点驱动：沿用旧版配置芯片、合成填字提交与旧版参考图注入，行为与迁移前一致。",
+      "responsibility": "豆包站点驱动：配置芯片、参考图与提示词提交、回复正文提取。",
       "owns": [
         "豆包选择器与配置流程",
         "豆包生图提示词改写"
