@@ -15278,6 +15278,25 @@
       "budget": 100
     },
     {
+      "module": "src/platform/channels/webSites/doubaoControls.ts",
+      "owner": "web-channels-adapter",
+      "responsibility": "豆包网页输入区的模式识别、参数选择和结果回读。",
+      "owns": [
+        "豆包模式入口、模型、比例和时长控件"
+      ],
+      "doesNotOwn": [
+        "参考图上传",
+        "点击发送"
+      ],
+      "publicApi": [
+        "DOUBAO_CONTROLS"
+      ],
+      "test": [
+        "src/platform/channels/webSites/doubaoControls.test.ts"
+      ],
+      "budget": 125
+    },
+    {
       "module": "src/platform/channels/webSites/doubao.ts",
       "owner": "web-channels-adapter",
       "responsibility": "豆包站点驱动：配置芯片、参考图与提示词提交、回复正文提取。",

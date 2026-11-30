@@ -112,6 +112,7 @@ export function buildWebChannelRunScript(payload: WebChannelRunPayload): string 
         editor = (await site.findEditor(cfg)) || editor;
         await site.attachInputs(editor, cfg.inputs, cfg, inputRefs);
       }
+      if (site.afterInputs) await site.afterInputs(cfg);
       const snap = site.snapshot(cfg);
       editor = (await site.findEditor(cfg)) || editor;
       const ctx = { editor, submitInfo: null, submittedAt: 0, sawActivity: false, deadline: 0 };

@@ -7,15 +7,8 @@
  * 依赖同一 IIFE 里的 `sleep / visible / normText / findText / pickFileInput / findSendButtonNear / perfLen / nativeCall / tClick`。
  */
 export const WEB_CHANNEL_LEGACY_HELPERS = `
-  /** 旧路径（合成 .click()）：只给非严格站点（豆包）用。 */
-  const clickText = (selector, patterns, minTop = 0) => {
-    const hit = findText(selector, patterns, minTop);
-    if (hit) hit.click();
-    return hit;
-  };
-  /** 旧提交路径（豆包）：合成填字 + 原生点击优先，失败才退回合成点击 / Enter。行为与 2026-11-29 版一致。 */
-  const fillAndSubmitPrompt = async (editor, promptText, confirmInputs) => {
-    const readVal = () => (editor.tagName === 'TEXTAREA' ? editor.value : normText(editor));
+  const fillDoubaoPrompt = async (editor, promptText) => {
+    const readVal = () => editorText(editor);
     editor.focus();
     if (editor.tagName === 'TEXTAREA') {
       const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')?.set;
@@ -43,9 +36,16 @@ export const WEB_CHANNEL_LEGACY_HELPERS = `
       }
     }
     await sleep(360);
-    if (confirmInputs) await confirmInputs();
+    if (squash(readVal()) !== squash(promptText)) throw new Error('豆包输入框未完整接收提示词');
+  };
+  const submitDoubaoPrompt = async (editor, promptText, confirm) => {
+    const readVal = () => editorText(editor);
+    if (squash(readVal()) !== squash(promptText)) await fillDoubaoPrompt(editor, promptText);
+    await confirm();
     if (!editor.isConnected || squash(readVal()) !== squash(promptText)) throw new Error('豆包输入框未完整接收提示词，已停止发送');
-    const { sendBtn, diagBtns, metaOf } = findSendButtonNear(editor);
+    const { sendBtn: nearby, diagBtns, metaOf } = findSendButtonNear(editor);
+    const sendBtn = editor.closest('[data-testid="chat_input"]')?.querySelector('[data-testid="chat_input_send_button"], [data-chat-action="send"]') || nearby;
+    if (sendBtn && (sendBtn.disabled || sendBtn.getAttribute('aria-disabled') === 'true')) throw new Error('豆包发送按钮尚未就绪');
     if (!sendBtn) {
       const form = editor.closest('form');
       if (form && typeof form.requestSubmit === 'function') { form.requestSubmit(); return { btn: 'form.requestSubmit', diagBtns, perfBefore: perfLen(), nativeClicked: false, nativeErr: '', topHit: 'form' }; }
@@ -85,7 +85,7 @@ export const WEB_CHANNEL_LEGACY_HELPERS = `
   const attachReferenceInputs = async (editor, inputs) => {
     if (!Array.isArray(inputs) || inputs.length === 0) return;
     const composerOf = (ed) => {
-      const form = ed.closest('form, [data-testid="chat-input-container"], [data-testid="chat_input_container"]');
+      const form = ed.closest('[data-testid="chat_input"], form, [data-testid="chat-input-container"], [data-testid="chat_input_container"]');
       if (form) return form;
       let root = ed.parentElement;
       while (root?.parentElement && root.parentElement !== document.body) {

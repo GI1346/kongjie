@@ -62,11 +62,11 @@ describe('网页站点驱动（webSites/*）', () => {
     expect(gemini).not.toContain('dispatchEvent(')
     const doubao = buildWebChannelRunScript(payload('doubao', 'image'))
     expect(doubao).toContain('STRICT_TRUSTED = false')
-    expect(doubao).toContain('fillAndSubmitPrompt')
+    expect(doubao).toContain('submitDoubaoPrompt')
     expect(doubao).toContain('applyDoubaoConfig')
     expect(doubao).toContain(WEB_CHANNEL_LEGACY_HELPERS.trim().slice(0, 40))
     const grok = buildWebChannelRunScript(payload('grok', 'chat'))
-    expect(grok).not.toContain('fillAndSubmitPrompt')
+    expect(grok).not.toContain('submitDoubaoPrompt')
   })
 
   it('结果只写入一个不可枚举的桥接全局；老 Agent 窗口仍写 __qhWebAsync', () => {
