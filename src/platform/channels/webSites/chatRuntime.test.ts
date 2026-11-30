@@ -156,6 +156,46 @@ describe('对话站点运行时（假页面）', () => {
     expect(clicks).toEqual([110, 240])
   })
 
+  it.each(['exact', 'wrong', 'upload'])('Flow 素材详情确认与画布文件上传：%s', async (mode) => {
+    const target = 'https://flow.google.com/asb/target'
+    const steps: string[] = []
+    const bridge = {
+      done: false,
+      set need(raw: string) {
+        const action = JSON.parse(raw)
+        if (action.kind === 'chooseFiles') {
+          expect(action.files).toEqual([{ name: 'portrait.png', base64: 'cG5n' }])
+          expect(action.x).toBe(300)
+          steps.push('上传原文件')
+          document.querySelector('#opt')!.innerHTML = '<span class="asset-title">0-portrait.png</span>'
+        } else if (action.kind === 'click' && action.x === 110) {
+          document.body.insertAdjacentHTML('beforeend', '<flow-add-menu-popover-content><button class="upload-button"></button><flow-add-menu-asset-list><button role="option" id="opt"><img src="' + target + '=s128-rw"></button></flow-add-menu-asset-list><flow-add-menu-detail-pane><button class="detail-add-to-prompt-btn"></button></flow-add-menu-detail-pane></flow-add-menu-popover-content>')
+          locate('#opt', 200)
+          locate('.upload-button', 300)
+          locate('.detail-add-to-prompt-btn', 400)
+        } else if (action.x === 200) {
+          steps.push('选图')
+          document.querySelector('#opt')!.setAttribute('aria-selected', 'true')
+        } else if (action.x === 400) {
+          steps.push('确认')
+          document.querySelector('flow-add-menu-popover-content')!.remove()
+          document.querySelector('form')!.insertAdjacentHTML('afterbegin', '<img src="' + (mode === 'wrong' ? target + '-other' : target) + '=s64-rw">')
+        }
+        this.done = true
+      },
+    }
+    const { site, document } = loadSite(FLOW_DRIVER.runtime,
+      '<form><textarea></textarea><button class="add-ingredient-button">+</button><button>模型</button><button>生成</button></form>', bridge)
+    function locate(selector: string, x: number) {
+      document.querySelector(selector)!.getBoundingClientRect = () => ({ left: x - 10, top: 0, width: 20, height: 20 } as DOMRect)
+    }
+    const item = { name: 'portrait.png', base64: 'cG5n', ...(mode === 'upload' ? {} : { flowRef: { cardUrl: target + '=s512-rw' } }) }
+    const attach = site.attachInputs(document.querySelector('textarea')!, [item])
+    if (mode === 'wrong') await expect(attach).rejects.toThrow('参考图未能挂入')
+    else await attach
+    expect(steps).toEqual([...(mode === 'upload' ? ['上传原文件'] : []), '选图', '确认'])
+  })
+
   it.each(['img', 'background'])('Flow 重试时识别提示区已有的 %s 参考图，填写原提示词并提交一次', async (kind) => {
     const url = 'https://flow.google.com/asb/portrait'
     const prompt = '质感人像街拍，搭配棕色大衣'

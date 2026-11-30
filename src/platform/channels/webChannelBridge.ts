@@ -24,16 +24,17 @@ export type NativeInputRequest =
   | { kind: 'type'; text: string }
   | { kind: 'clear' }
   | { kind: 'files'; files: Array<{ name: string; base64: string }> }
+  | { kind: 'chooseFiles'; x: number; y: number; files: Array<{ name: string; base64: string }> }
   | { kind: 'downloadArm' }
   | { kind: 'downloadTake'; timeoutMs: number }
 
 /** 纯函数：校验并序列化一个原生请求（测试与脚本共用同一套规则）。 */
 export function serializeNativeRequest(req: NativeInputRequest): string {
-  if ((req.kind === 'move' || req.kind === 'click') && (!Number.isFinite(req.x) || !Number.isFinite(req.y) || req.x < 0 || req.y < 0)) {
+  if ((req.kind === 'move' || req.kind === 'click' || req.kind === 'chooseFiles') && (!Number.isFinite(req.x) || !Number.isFinite(req.y) || req.x < 0 || req.y < 0)) {
     throw new Error('原生点击坐标无效')
   }
   if (req.kind === 'type' && !req.text) throw new Error('原生输入文字为空')
-  if (req.kind === 'files' && (req.files.length === 0 || req.files.length > 8)) throw new Error('参考图数量无效（1–8 张）')
+  if ((req.kind === 'files' || req.kind === 'chooseFiles') && (req.files.length === 0 || req.files.length > 8)) throw new Error('参考图数量无效（1–8 张）')
   return JSON.stringify(req)
 }
 

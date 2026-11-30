@@ -15258,6 +15258,16 @@
       "budget": 160
     },
     {
+      "module": "src/platform/channels/webSites/flowReferencePicker.ts",
+      "owner": "web-channels-adapter",
+      "responsibility": "识别 Flow 素材选择器中的目标选项，核对详情并确认加入提示框。",
+      "owns": ["选择器详情确认", "上传文件入口和文件名匹配"],
+      "doesNotOwn": ["原生文件传输", "画布资产存储"],
+      "publicApi": ["FLOW_REFERENCE_PICKER"],
+      "test": ["src/platform/channels/webSites/chatRuntime.test.ts"],
+      "budget": 100
+    },
+    {
       "module": "src/platform/channels/webSites/doubao.ts",
       "owner": "web-channels-adapter",
       "responsibility": "豆包站点驱动：沿用旧版配置芯片、合成填字提交与旧版参考图注入，行为与迁移前一致。",

@@ -20,6 +20,9 @@
 
 #[path = "browser_view_placement.rs"]
 mod placement;
+#[cfg(windows)]
+#[path = "browser_view_file_chooser.rs"]
+mod file_chooser;
 use placement::{Placement, RunGuard, VIEWS};
 use crate::agent_browser::{decode_script_result, eval_capture, same_web_site};
 use crate::agent_browser_rules::{is_ready, mark_script, ready_probe_script, unquote_simple};
@@ -595,7 +598,7 @@ async fn dispatch_trusted_input(
             call_cdp(view, "Input.insertText", payload.to_string(), CDP_FILE_TIMEOUT).await?;
             Ok(None)
         }
-        InputAction::Files { files } => {
+        InputAction::Files { files, chooser } => {
             let dir = webchannel_temp_dir("up");
             std::fs::create_dir_all(&dir).map_err(|e| format!("建上传临时目录失败：{e}"))?;
             state.temp_dirs.push(dir.clone());
@@ -604,6 +607,10 @@ async fn dispatch_trusted_input(
                 let path = dir.join(&file.name);
                 std::fs::write(&path, &file.bytes).map_err(|e| format!("写参考图临时文件失败：{e}"))?;
                 paths.push(path.to_string_lossy().to_string());
+            }
+            if let Some((x, y)) = chooser {
+                file_chooser::upload(view, x, y, &paths).await?;
+                return Ok(None);
             }
             let found = call_cdp(view, "Runtime.evaluate", file_target_eval_payload().to_string(), CDP_INPUT_TIMEOUT).await?;
             let object_id = parse_object_id(&found).ok_or_else(|| "页面没有给出要上传的文件输入框".to_string())?;

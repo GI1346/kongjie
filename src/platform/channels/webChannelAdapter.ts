@@ -151,7 +151,10 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
       if (input.kind !== 'asset' || !input.assetHash) continue
       if (input.mime && !input.mime.startsWith('image/')) continue
       const asset = await deps.assets.read(input.assetHash)
-      if (!asset) continue
+      if (!asset) {
+        if (site.id === 'flow') throw validationError('无法读取画布参考图，请重新关联该图片后再生成')
+        continue
+      }
       const mime = asset.mime || input.mime || 'image/png'
       const ext = mime.includes('jpeg') || mime.includes('jpg') ? 'jpg' : mime.includes('webp') ? 'webp' : 'png'
       const flowRef = site.id === 'flow' ? await lookupFlowCardRef(deps.storage, input.assetHash) : undefined

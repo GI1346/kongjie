@@ -87,6 +87,17 @@ describe('webChannelAdapter', () => {
     expect(script).toContain('attachReferenceInputs')
   })
 
+  it('Flow 参考文件缺失时停止提交', async () => {
+    const mem = createMemoryPlatform()
+    const browserView = browserViewMock({})
+    const adapter = createWebChannelAdapter(configFor('flow'), { network: mem.network, assets: mem.assets, browserView })
+    await expect(adapter.generateImage({
+      kind: 'image', channelId: 'web:flow', model: 'nano-banana-2.1', prompt: '改比例', params: {},
+      inputs: [{ kind: 'asset', nodeId: 'ref', assetHash: 'missing', mime: 'image/png' }],
+    }, new AbortController().signal)).rejects.toMatchObject({ appError: { kind: 'validation', reason: expect.stringContaining('无法读取画布参考图') } })
+    expect(browserView.runAsync).not.toHaveBeenCalled()
+  })
+
   it('将上游 NodeInput(assetHash) 真实读取字节并作为参考图 base64 注入网页脚本', async () => {
     const mem = createMemoryPlatform()
     const refBytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3, 4])
