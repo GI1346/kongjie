@@ -148,6 +148,34 @@ describe('FlowSurface interaction coordinator', () => {
     expect(nodeRects).not.toHaveBeenCalled()
   })
 
+  it('never starts a direct drag from a nodrag target such as the resize handle', () => {
+    const nodeRects = vi.fn(() => new Map([['top', { x: 20, y: 30 }]]))
+    const base = {
+      button: 0,
+      spaceHeld: false,
+      nodeId: 'top',
+      noDrag: true,
+      graph: snapshot,
+      viewport: { x: 0, y: 0, zoom: 1 },
+      surface: { left: 10, top: 20, width: 800, height: 600 },
+      nodeRects,
+      clientX: 50,
+      clientY: 60,
+    }
+    expect(planSurfacePointerDown({ ...base, altKey: false, selection: ['top'] })).toEqual({
+      kind: 'none',
+      dismissPanel: true,
+    })
+    expect(planSurfacePointerDown({ ...base, altKey: true, selection: [] })).toEqual({
+      kind: 'none',
+      dismissPanel: false,
+    })
+    expect(nodeRects).not.toHaveBeenCalled()
+    expect(planSurfacePointerDown({ ...base, noDrag: false, altKey: false, selection: ['top'] }).kind).toBe(
+      'anchor',
+    )
+  })
+
   it('anchors every selected top-level node from DOM rectangles', () => {
     const graph = {
       ...snapshot,
