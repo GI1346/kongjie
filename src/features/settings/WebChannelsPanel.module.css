@@ -4,115 +4,110 @@
   gap: var(--space-3);
 }
 
-.intro,
-.desc,
 .notice {
   margin: 0;
-  color: var(--text-2);
-  font-size: var(--fs-label);
-  line-height: 1.55;
-}
-
-.notice {
-  padding: var(--space-2) var(--space-3);
-  border: 1px dashed var(--stroke);
-  border-radius: var(--radius-control);
-  background: var(--bg-subtle);
-}
-
-.sectionTitle {
-  color: var(--text-2);
+  color: var(--text-3);
   font-size: var(--fs-chip);
-  font-weight: var(--fw-title);
 }
 
 .list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-2);
 }
 
-.card,
-.plannedCard {
+.card {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
   padding: var(--space-3);
   border: 1px solid var(--stroke);
   border-radius: var(--radius-control);
-  background: var(--bg-subtle);
+  background: var(--bg-surface);
 }
 
-.cardHead,
-.plannedHead {
+.cardOff .brand {
+  opacity: 0.55;
+}
+
+.cardHead {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
 }
 
-.cardTitleWrap {
+.brand {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
 }
 
-.cardBrandRow {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.url {
-  color: var(--text-3);
-  font-size: var(--fs-chip);
-  overflow: hidden;
-  text-overflow: ellipsis;
+.name {
+  font-size: var(--fs-label);
   white-space: nowrap;
-}
-
-.switchBtn {
-  height: 30px;
-  padding: 0 var(--space-3);
-  border: 1px solid var(--stroke);
-  border-radius: var(--radius-control);
-  background: var(--bg-surface);
-  color: var(--text-1);
-  font-family: var(--font-sans);
-  font-size: var(--fs-chip);
-  cursor: pointer;
-}
-
-.switchBtnOn {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-text);
-}
-
-.switchBtn:hover:not(.switchBtnOn) {
-  background: var(--bg-hover);
 }
 
 .caps {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px;
+  margin-left: 2px;
 }
 
-.cap,
-.modelTag,
-.plannedBadge {
-  padding: 2px 8px;
-  border: 1px solid var(--stroke);
-  border-radius: var(--radius-pill);
-  background: var(--bg-surface);
-  color: var(--text-2);
+.cap {
+  color: var(--text-3);
   font-size: var(--fs-chip);
 }
 
-.plannedGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+.cap + .cap::before {
+  content: '·';
+  margin-right: 4px;
+}
+
+.toggle {
+  position: relative;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: var(--bg-hover);
+  cursor: pointer;
+}
+
+.toggleOn {
+  background: var(--accent);
+}
+
+.knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--bg-surface);
+  transition: left var(--dur-hover) var(--ease-out);
+}
+
+.toggleOn .knob {
+  left: 19px;
+}
+
+.planned {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-2);
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--fs-chip);
+}
+
+.plannedItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }

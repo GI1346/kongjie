@@ -14,6 +14,7 @@ import { parseWebAccountIdentity, WEB_ACCOUNT_IDENTITY_SCRIPT } from '../../plat
 import { parseWebChannelProbe, webChannelProbeScript } from '../../platform/channels/webChannelScripts'
 import { createWebChannelAccountStore, subscribeWebChannelAccounts } from '../../state/project/webChannelAccountStore'
 import { getProjectBrowserState, openProjectBrowser, removeProjectBrowserTab } from '../../state/ui/projectBrowser'
+import { Ellipsis, Icon } from '../../ui/icon'
 import styles from './WebChannelAccountList.module.css'
 
 const STATUS_CLASS: Record<WebAccountStatus, string> = {
@@ -31,11 +32,11 @@ function formatTime(ts: number | undefined): string {
 
 function deleteConfirmText(account: WebChannelAccount): string {
   return usesSharedProfile(account)
-    ? `删除「${account.name}」的记录？\n\n这个账号用的是和画布浏览器共用的那份浏览器数据，为了不把画布浏览器里其他网站的登录一起清掉，这里只删记录、不清数据。要彻底退出，请先点「重新登录」打开它的标签页，在网页里退出登录。`
-    : `删除「${account.name}」？\n\n会关掉它的标签页，并清除这个账号在本机保存的登录信息（cookie、网页存储、缓存）。以后要用需要重新登录。`
+    ? `删除「${account.name}」？\n\n它和画布浏览器共用登录数据，只删记录。要彻底退出，请在网页里退出登录。`
+    : `删除「${account.name}」？\n\n会同时清除它在本机的登录数据。`
 }
 
-/** 设置 → 网页渠道：某个站点的账号池（添加 / 重新登录 / 检查状态 / 设为默认 / 停用 / 删除 / 自动换号） */
+/** 设置 → 网页渠道：某个站点的账号池。主按钮登录 / 打开，其余（检查、默认、停用、删除）收进「⋯」菜单 */
 export function WebChannelAccountList({ site }: { site: WebChannelSite }) {
   const platform = usePlatform()
   const store = useMemo(() => createWebChannelAccountStore(platform.storage), [platform.storage])
@@ -43,6 +44,7 @@ export function WebChannelAccountList({ site }: { site: WebChannelSite }) {
   const [busy, setBusy] = useState('')
   const [note, setNote] = useState<{ text: string; warn: boolean } | null>(null)
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null)
+  const [menuId, setMenuId] = useState('')
   const viewPort = platform.browserView
   const canProbe = Boolean(viewPort?.extract)
 
@@ -56,6 +58,19 @@ export function WebChannelAccountList({ site }: { site: WebChannelSite }) {
       off()
     }
   }, [store])
+
+  useEffect(() => {
+    if (!menuId) return
+    const close = () => setMenuId('')
+    document.addEventListener('mousedown', close)
+    return () => document.removeEventListener('mousedown', close)
+  }, [menuId])
+
+  useEffect(() => {
+    if (!note || note.warn) return
+    const timer = setTimeout(() => setNote(null), 4000)
+    return () => clearTimeout(timer)
+  }, [note])
 
   const run = useCallback(async (key: string, task: () => Promise<void>) => {
     setBusy(key)
@@ -75,7 +90,7 @@ export function WebChannelAccountList({ site }: { site: WebChannelSite }) {
   const addAccount = () => run('add', async () => {
     const { account } = await store.createAccount(site.id)
     openAccount(account)
-    setNote({ text: `已为「${account.name}」打开一个独立的新标签页（和其他账号互不影响），在里面登录后回来点「检查状态」。`, warn: false })
+    setNote({ text: `已打开「${account.name}」的登录页`, warn: false })
   })
 
   const checkAccount = (account: WebChannelAccount) => run(`check:${account.id}`, async () => {
@@ -96,8 +111,8 @@ export function WebChannelAccountList({ site }: { site: WebChannelSite }) {
       : undefined
     await store.markStatus(account.id, status, { checked: true, ...(identity ? { identity } : {}) })
     setNote(probe.loggedIn
-      ? { text: `「${account.name}」已登录${identity ? `（${identity}）` : ''}。`, warn: false }
-      : { text: `「${account.name}」${WEB_ACCOUNT_STATUS_LABEL[status]}：${probe.reason ?? '请点「重新登录」完成登录'}`, warn: true })
+      ? { text: `「${account.name}」已登录${identity ? `（${identity}）` : ''}`, warn: false }
+      : { text: `「${account.name}」${WEB_ACCOUNT_STATUS_LABEL[status]}`, warn: true })
   })
 
   const deleteAccount = (account: WebChannelAccount) => run(`delete:${account.id}`, async () => {
@@ -109,7 +124,7 @@ export function WebChannelAccountList({ site }: { site: WebChannelSite }) {
       if (viewPort?.deleteProfile) await viewPort.deleteProfile(account.profileKey)
     }
     await store.remove(account.id)
-    setNote({ text: `已删除「${account.name}」。`, warn: false })
+    setNote({ text: `已删除「${account.name}」`, warn: false })
   })
 
   const saveName = () => {
@@ -123,74 +138,97 @@ export function WebChannelAccountList({ site }: { site: WebChannelSite }) {
   const accounts = accountsOfSite(pool, site.id)
   const defaultId = pool.defaults[site.id]
   const autoRotate = pool.autoRotate[site.id] === true
+  const locked = busy !== ''
 
   return (
     <div className={styles.pool} data-web-account-pool={site.id}>
-      <div className={styles.head}>
-        <span className={styles.title}>账号（{accounts.length}）</span>
-        <button type="button" className={styles.btn} disabled={busy !== ''} data-web-account-add={site.id} onClick={() => void addAccount()}>
-          添加账号
-        </button>
-      </div>
-      {accounts.length === 0 ? <p className={styles.empty}>还没有账号，点「添加账号」在独立标签页里登录。</p> : null}
       <ul className={styles.list}>
         {accounts.map((account) => {
           const isDefault = account.id === defaultId
           const isEditing = editing?.id === account.id
+          const checking = busy === `check:${account.id}`
+          const sub = account.identity && account.identity !== account.name
+            ? account.identity
+            : account.lastUsedAt ? `上次使用 ${formatTime(account.lastUsedAt)}` : ''
           return (
             <li key={account.id} className={account.enabled ? styles.row : `${styles.row} ${styles.rowOff}`} data-web-account={account.id}>
+              <span
+                className={`${styles.dot} ${STATUS_CLASS[account.status]}`}
+                title={`${WEB_ACCOUNT_STATUS_LABEL[account.status]} · 上次检查 ${formatTime(account.lastCheckedAt)}`}
+                data-web-account-status={account.status}
+              />
               <div className={styles.info}>
-                <div className={styles.nameRow}>
-                  {isEditing ? (
-                    <input
-                      className={styles.nameInput}
-                      value={editing.name}
-                      maxLength={40}
-                      autoFocus
-                      onChange={(e) => setEditing({ id: account.id, name: e.target.value })}
-                      onBlur={saveName}
-                      onKeyDown={(e) => { if (e.key === 'Enter') saveName(); if (e.key === 'Escape') setEditing(null) }}
-                    />
-                  ) : (
-                    <button type="button" className={styles.name} title="点击改名" onClick={() => setEditing({ id: account.id, name: account.name })}>
-                      {account.name}
-                    </button>
-                  )}
-                  {isDefault ? <span className={styles.badge}>默认</span> : null}
-                  {!account.enabled ? <span className={styles.badge}>已停用</span> : null}
-                  <span className={`${styles.status} ${STATUS_CLASS[account.status]}`}>{WEB_ACCOUNT_STATUS_LABEL[account.status]}</span>
-                </div>
-                <span className={styles.meta}>
-                  {account.identity && account.identity !== account.name ? `${account.identity} · ` : ''}
-                  上次检查 {formatTime(account.lastCheckedAt)} · 上次使用 {formatTime(account.lastUsedAt)}
-                </span>
+                {isEditing ? (
+                  <input
+                    className={styles.nameInput}
+                    value={editing.name}
+                    maxLength={40}
+                    autoFocus
+                    onChange={(e) => setEditing({ id: account.id, name: e.target.value })}
+                    onBlur={saveName}
+                    onKeyDown={(e) => { if (e.key === 'Enter') saveName(); if (e.key === 'Escape') setEditing(null) }}
+                  />
+                ) : (
+                  <button type="button" className={styles.name} title="点击改名" onClick={() => setEditing({ id: account.id, name: account.name })}>
+                    {account.name}
+                  </button>
+                )}
+                {isDefault ? <span className={styles.badge}>默认</span> : null}
+                {!account.enabled ? <span className={styles.badge}>已停用</span> : null}
+                {account.status !== 'logged-in' && account.status !== 'unknown'
+                  ? <span className={`${styles.statusText} ${STATUS_CLASS[account.status]}`}>{WEB_ACCOUNT_STATUS_LABEL[account.status]}</span>
+                  : null}
+                {sub ? <span className={styles.meta}>{sub}</span> : null}
               </div>
               <div className={styles.actions}>
-                <button type="button" className={styles.btn} disabled={busy !== ''} onClick={() => openAccount(account)}>重新登录</button>
-                <button type="button" className={styles.btn} disabled={!canProbe || busy !== ''} onClick={() => void checkAccount(account)}>
-                  {busy === `check:${account.id}` ? '检查中…' : '检查状态'}
+                <button type="button" className={styles.btn} disabled={locked} onClick={() => openAccount(account)}>
+                  {account.status === 'logged-in' ? '打开' : '登录'}
                 </button>
-                <button type="button" className={styles.btn} disabled={isDefault || busy !== ''} onClick={() => void run(`default:${account.id}`, async () => { await store.setDefault(account.id) })}>设为默认</button>
-                <button type="button" className={styles.btn} disabled={busy !== ''} onClick={() => void run(`enable:${account.id}`, async () => { await store.setEnabled(account.id, !account.enabled) })}>
-                  {account.enabled ? '停用' : '启用'}
-                </button>
-                <button type="button" className={`${styles.btn} ${styles.danger}`} disabled={busy !== ''} data-web-account-delete={account.id} onClick={() => void deleteAccount(account)}>删除</button>
+                <div className={styles.menuWrap}>
+                  <button
+                    type="button"
+                    className={styles.more}
+                    aria-label="更多操作"
+                    aria-expanded={menuId === account.id}
+                    disabled={locked}
+                    data-web-account-more={account.id}
+                    onClick={() => setMenuId(menuId === account.id ? '' : account.id)}
+                  >
+                    {checking ? '…' : <Icon icon={Ellipsis} size="sm" />}
+                  </button>
+                  {menuId === account.id ? (
+                    <div className={styles.menu} role="menu" onMouseDown={(e) => e.stopPropagation()}>
+                      <button type="button" role="menuitem" disabled={!canProbe} onClick={() => { setMenuId(''); void checkAccount(account) }}>检查状态</button>
+                      <button type="button" role="menuitem" disabled={isDefault} onClick={() => { setMenuId(''); void run(`default:${account.id}`, async () => { await store.setDefault(account.id) }) }}>设为默认</button>
+                      <button type="button" role="menuitem" onClick={() => { setMenuId(''); void run(`enable:${account.id}`, async () => { await store.setEnabled(account.id, !account.enabled) }) }}>
+                        {account.enabled ? '停用' : '启用'}
+                      </button>
+                      <button type="button" role="menuitem" className={styles.danger} data-web-account-delete={account.id} onClick={() => { setMenuId(''); void deleteAccount(account) }}>删除</button>
+                    </div>
+                  ) : null}
+                </div>
               </div>
             </li>
           )
         })}
       </ul>
-      <label className={styles.rotate}>
-        <input
-          type="checkbox"
-          checked={autoRotate}
-          disabled={busy !== ''}
-          data-web-account-rotate={site.id}
-          onChange={(e) => void run('rotate', async () => { await store.setAutoRotate(site.id, e.target.checked) })}
-        />
-        额度用完或需验证时自动换下一个账号（只换到状态为「已登录」的启用账号，每次任务最多换一次）
-      </label>
-      {!canProbe ? <p className={styles.empty}>检查状态仅桌面版可用。</p> : null}
+      <div className={styles.foot}>
+        <button type="button" className={styles.add} disabled={locked} data-web-account-add={site.id} onClick={() => void addAccount()}>
+          ＋ 添加账号
+        </button>
+        {accounts.length > 1 ? (
+          <label className={styles.rotate} title="当前账号额度用完或需要验证时，换一个已登录的账号重试一次">
+            <input
+              type="checkbox"
+              checked={autoRotate}
+              disabled={locked}
+              data-web-account-rotate={site.id}
+              onChange={(e) => void run('rotate', async () => { await store.setAutoRotate(site.id, e.target.checked) })}
+            />
+            自动换号
+          </label>
+        ) : null}
+      </div>
       {note ? <p className={note.warn ? `${styles.note} ${styles.noteWarn}` : styles.note}>{note.text}</p> : null}
     </div>
   )

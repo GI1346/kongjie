@@ -70,7 +70,7 @@ describe('webChannelAdapter', () => {
       { kind: 'image', channelId: 'web:doubao', model: 'seedream-5.5', prompt: '雪山小猫', inputs: [], params: { ratio: '9:16', count: 3 } },
       new AbortController().signal,
     )
-    expect(viewPort.runAsync).toHaveBeenCalledWith('web-doubao', 'https://www.doubao.com/chat/', expect.any(String), expect.any(Number))
+    expect(viewPort.runAsync).toHaveBeenCalledWith('web-doubao', 'https://www.doubao.com/chat/', expect.any(String), expect.any(Number), { navigate: true })
     const script = (viewPort.runAsync as ReturnType<typeof vi.fn>).mock.calls[0]?.[2] as string
     expect(script).toContain('雪山小猫，生成3张图片')
     expect(remoteReq).toHaveBeenCalledWith(expect.objectContaining({ url: 'https://p3-flow-sign.byteimg.com/mock-image.png', method: 'GET' }), expect.any(AbortSignal))
@@ -82,7 +82,8 @@ describe('webChannelAdapter', () => {
     expect(script).toContain('naturalWidth < 512')
     expect(script).toContain('arrow_forward')
     expect(script).toContain('pathOnly')
-    expect(script).toContain('__qhNeedClick')
+    expect(script).toContain('__qhBridge')
+    expect(script).not.toContain('__qhNeedClick')
     expect(script).toContain('attachReferenceInputs')
   })
 
@@ -334,5 +335,30 @@ describe('webChannelAdapter', () => {
     expect(sdScript).toContain('"modelLabel":"Seedream 5.5"')
     expect(sdScript).toContain('"ratio":"9:16"')
     expect(sdScript).toContain('insertText')
+  })
+
+  it('Flow 提示「异常活动」时自动刷新标签页重试一次；仍失败则给出明确提示', async () => {
+    const mem = createMemoryPlatform()
+    const unusual = JSON.stringify({ status: 'needs-verify', code: 'flow-unusual-activity', message: 'x' })
+    const ok = JSON.stringify({ status: 'ok', assets: [{ dataUrl: 'data:image/png;base64,iVBORw0KGgoBAgME', mime: 'image/png' }] })
+    const viewPort = browserViewMock({})
+    ;(viewPort.runAsync as ReturnType<typeof vi.fn>).mockReset().mockResolvedValueOnce(unusual).mockResolvedValueOnce(ok)
+    const adapter = createWebChannelAdapter(configFor('flow'), { network: mem.network, storage: mem.storage, assets: mem.assets, browserView: viewPort })
+    const out = await adapter.generateImage(
+      { kind: 'image', channelId: 'web:flow', model: 'nano-banana-2.1', prompt: '小猫', inputs: [], params: {} },
+      new AbortController().signal,
+    )
+    expect(out).toHaveLength(1)
+    const calls = (viewPort.runAsync as ReturnType<typeof vi.fn>).mock.calls
+    expect(calls).toHaveLength(2)
+    expect(calls[0]).toHaveLength(4)
+    expect(calls[1]?.[4]).toEqual({ fresh: true })
+
+    ;(viewPort.runAsync as ReturnType<typeof vi.fn>).mockReset().mockResolvedValue(unusual)
+    await expect(adapter.generateImage(
+      { kind: 'image', channelId: 'web:flow', model: 'nano-banana-2.1', prompt: '小猫', inputs: [], params: {} },
+      new AbortController().signal,
+    )).rejects.toMatchObject({ appError: { reason: expect.stringContaining('刷新标签页后仍提示') } })
+    expect((viewPort.runAsync as ReturnType<typeof vi.fn>).mock.calls).toHaveLength(2)
   })
 })

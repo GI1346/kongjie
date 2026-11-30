@@ -37,7 +37,7 @@ export interface WebChannelSite {
   shortLabel: string
   url: string
   enabled: boolean
-  /** 本批已实现真实适配器（Flow / 豆包 = true；DeepSeek / Grok / ChatGPT / Gemini 后续接入）。 */
+  /** 已有站点驱动（webSites/*）。DeepSeek / Grok / ChatGPT / Gemini 2026-11-30 接入但未实测，默认不启用。 */
   ready: boolean
   description: string
   models: WebChannelModel[]
@@ -127,6 +127,9 @@ const LEGACY_MODEL_ALIASES: Record<string, string> = {
   'doubao:seedance': 'seedance-2.0',
   'doubao:seedance-2': 'seedance-2.0',
   'doubao:chat': 'chat-fast',
+  'grok:aurora': 'image',
+  'chatgpt:gpt-image': 'image',
+  'gemini:imagen': 'image',
 }
 
 export function findWebChannelModel(
@@ -195,6 +198,9 @@ const FLOW_VIDEO_SHARED = {
   counts: [1, 2, 3, 4],
   defaultCount: 1,
 } as const
+
+/** 对话类站点没有独立比例开关：比例写进提示词（见 webSites/chatCommon formatChatImagePrompt）。 */
+const CHAT_IMAGE_RATIOS: readonly string[] = ['1:1', '16:9', '9:16', '4:3', '3:4']
 
 const DOUBAO_IMAGE_SHARED = {
   ratios: ['自动', '9:16', '2:3', '3:4', '1:1', '4:3', '3:2', '16:9'],
@@ -283,9 +289,12 @@ export function defaultWebChannels(): WebChannelSite[] {
       shortLabel: 'DeepSeek',
       url: 'https://chat.deepseek.com/',
       enabled: false,
-      ready: false,
-      description: '网页登录对话与提示词生成（后续接入）。',
-      models: [{ id: 'chat', name: 'DeepSeek R1', category: 'chat', hint: '规划接入' }],
+      ready: true,
+      description: '使用项目浏览器里已登录的 DeepSeek 网页版对话（快速 / 深度思考）。驱动已接入但未实测，首次使用请在设置里启用后先试一次。',
+      models: [
+        { id: 'chat', name: '默认模型', category: 'chat', hint: '网页当前默认模型 · 未实测' },
+        { id: 'chat-thinking', name: '深度思考', category: 'chat', hint: '打开网页「深度思考」开关 · 未实测' },
+      ],
     },
     {
       id: 'grok',
@@ -293,11 +302,11 @@ export function defaultWebChannels(): WebChannelSite[] {
       shortLabel: 'Grok',
       url: 'https://grok.com/',
       enabled: false,
-      ready: false,
-      description: 'Grok 网页生图与对话（后续接入）。',
+      ready: true,
+      description: '使用项目浏览器里已登录的 Grok 网页版对话与生图。驱动已接入但未实测，首次使用请在设置里启用后先试一次。',
       models: [
-        { id: 'aurora', name: 'Aurora', category: 'image', hint: '规划接入' },
-        { id: 'chat', name: 'Grok 3', category: 'chat', hint: '规划接入' },
+        { id: 'image', name: '默认生图', category: 'image', hint: '在对话里让 Grok 出图 · 未实测', ratios: CHAT_IMAGE_RATIOS, counts: [1, 2], defaultCount: 1 },
+        { id: 'chat', name: '默认模型', category: 'chat', hint: '网页当前默认模型 · 未实测' },
       ],
     },
     {
@@ -306,24 +315,24 @@ export function defaultWebChannels(): WebChannelSite[] {
       shortLabel: 'GPT',
       url: 'https://chatgpt.com/',
       enabled: false,
-      ready: false,
-      description: 'ChatGPT 网页 GPT Image 生图与对话（后续接入）。',
+      ready: true,
+      description: '使用项目浏览器里已登录的 ChatGPT 网页版对话与生图。驱动已接入但未实测，首次使用请在设置里启用后先试一次。',
       models: [
-        { id: 'gpt-image', name: 'GPT Image', category: 'image', hint: '规划接入' },
-        { id: 'chat', name: 'GPT-4o', category: 'chat', hint: '规划接入' },
+        { id: 'image', name: '默认生图', category: 'image', hint: '在对话里让 ChatGPT 出图 · 未实测', ratios: CHAT_IMAGE_RATIOS, counts: [1], defaultCount: 1 },
+        { id: 'chat', name: '默认模型', category: 'chat', hint: '网页当前默认模型 · 未实测' },
       ],
     },
     {
       id: 'gemini',
       name: 'Gemini',
       shortLabel: 'Gemini',
-      url: 'https://gemini.google.com/',
+      url: 'https://gemini.google.com/app',
       enabled: false,
-      ready: false,
-      description: 'Gemini 网页对话与多模态生成（后续接入）。',
+      ready: true,
+      description: '使用项目浏览器里已登录的 Gemini 网页版对话与生图（只用原生输入）。驱动已接入但未实测，首次使用请在设置里启用后先试一次。',
       models: [
-        { id: 'imagen', name: 'Imagen 4', category: 'image', hint: '规划接入' },
-        { id: 'chat', name: 'Gemini 2.5', category: 'chat', hint: '规划接入' },
+        { id: 'image', name: '默认生图', category: 'image', hint: 'Gemini 内置生图（尽量取原图）· 未实测', ratios: CHAT_IMAGE_RATIOS, counts: [1], defaultCount: 1 },
+        { id: 'chat', name: '默认模型', category: 'chat', hint: '网页当前默认模型 · 未实测' },
       ],
     },
   ]

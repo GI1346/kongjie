@@ -26,7 +26,7 @@ const config = {
   apiKey: null,
 }
 
-const request = { kind: 'chat' as const, channelId: 'web:doubao', model: 'chat-fast', prompt: '你好', inputs: [], params: {} }
+const request = { kind: 'text' as const, channelId: 'web:doubao', model: 'chat-fast', prompt: '你好', inputs: [], params: {} }
 
 describe('webChannelAdapter · 账号池钩子', () => {
   it('默认账号换成账号 2 时，在它自己的 wa-<profileKey> 标签页里执行', async () => {
@@ -38,7 +38,7 @@ describe('webChannelAdapter · 账号池钩子', () => {
     const adapter = createWebChannelAdapter(config, { network: mem.network, assets: mem.assets, storage: mem.storage, browserView: view })
     const out = await adapter.completeText(request, new AbortController().signal)
     expect(out.text).toBe('在的')
-    expect(view.runAsync).toHaveBeenCalledWith(`wa-${account.profileKey}`, 'https://www.doubao.com/chat/', expect.any(String), expect.any(Number))
+    expect(view.runAsync).toHaveBeenCalledWith(`wa-${account.profileKey}`, 'https://www.doubao.com/chat/', expect.any(String), expect.any(Number), { navigate: true })
   })
 
   it('开启自动换号：账号 1 额度用完 → 账号 2 重试成功', async () => {

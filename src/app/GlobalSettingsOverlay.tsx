@@ -145,7 +145,7 @@ const SECTION_ICONS: Record<GlobalSettingsSection, ComponentType<{ size?: IconSi
 const SECTION_INTROS: Record<GlobalSettingsSection, string> = {
   channels: '配置模型服务与密钥。',
   cli: '管理本机 CLI。',
-  webChannels: '通过项目浏览器登录并管理网页渠道（Google Flow、豆包等）。',
+  webChannels: '用网页账号在画布里生成，登录一次自动记住。',
   hosting: '设置素材上传与公网访问。',
   canvasMcp: '连接外部 MCP harness 到当前画布。',
   storage: '管理数据与缓存。',

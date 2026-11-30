@@ -2,7 +2,6 @@ import {
   defaultWebChannels,
   defaultWebModelParams,
   findWebChannelModel,
-  formatDoubaoImagePrompt,
   siteIdOfWebProtocol,
   webCapabilityLabel,
   webChannelViewId,
@@ -26,6 +25,7 @@ import { lookupFlowCardRef, lookupLastFlowProjectUrl, rememberFlowCardRef } from
 import { fingerprintBytes } from '../../domain/shared/hash'
 import { usesSharedProfile } from '../../domain/shared/webChannelAccounts'
 import { resolveWebAccountTarget, runWithWebAccount } from './webChannelAccountRouter'
+import { FLOW_UNUSUAL_ACTIVITY_CODE, getWebSiteDriver } from './webSites'
 
 const PROJECT_BROWSER_OPEN_EVENT = 'qinghua:open-project-browser'
 
@@ -107,6 +107,8 @@ function modelsForSite(site: WebChannelSite): ModelCapability[] {
 
 interface RawAsyncOutput {
   status: 'ok' | 'needs-auth' | 'needs-verify' | 'error'
+  /** 站点驱动给出的细分原因；`flow-unusual-activity` 会触发一次「刷新标签页后自动重试」 */
+  code?: string
   message?: string
   text?: string
   assets?: Array<{ dataUrl?: string; url?: string; cardUrl?: string; projectUrl?: string; fromEndIndex?: number; mime?: string; width?: number; height?: number }>
@@ -172,9 +174,8 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
     const durationSec = typeof params.durationSec === 'number' && params.durationSec > 0 ? params.durationSec : defaults.durationSec
     const needsUpscale = (kind === 'image' && (resolution === '2K' || resolution === '4K')) || (kind === 'video' && (size === '1080p' || size === '4K' || size === '270p-gif'))
     const scriptTimeoutMs = kind === 'video' ? (needsUpscale ? 240_000 : 180_000) : (needsUpscale ? 180_000 : 110_000)
-    const effectivePrompt = site.id === 'doubao' && kind === 'image'
-      ? formatDoubaoImagePrompt(prompt, count)
-      : prompt
+    const driver = getWebSiteDriver(site.id)
+    const effectivePrompt = driver.formatPrompt ? driver.formatPrompt(kind, prompt, { count, ratio }) : prompt
 
     const preferredProjectUrl = site.id === 'flow'
       ? (imageInputs.find((i) => i.flowRef?.projectUrl)?.flowRef?.projectUrl ?? await lookupLastFlowProjectUrl(deps.storage))
@@ -188,7 +189,8 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
       legacyViewId: useProjectView ? webChannelViewId(site.id) : webChannelWindowId(site.id),
       run: async ({ viewId: runViewId, account }) => {
         const shared = !account || usesSharedProfile(account)
-        const runUrl = (shared ? preferredProjectUrl : undefined) || site.url
+        // 对话类站点每次任务都新开一个对话（driver.newChatUrl），Flow 仍复用站内项目
+        const runUrl = driver.newChatUrl || (shared ? preferredProjectUrl : undefined) || site.url
         if (useProjectView) {
           dispatchProjectBrowserEvent({ tabId: runViewId, url: runUrl, title: account ? `${site.name} · ${account.name}` : site.name, webChannelId: site.id, show: false })
         }
@@ -208,9 +210,26 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
           durationSec,
           inputs: shared ? imageInputs : plainInputs,
           timeoutMs: scriptTimeoutMs,
+          bridgeMode: useProjectView ? 'bridge' : 'legacy',
         })
-        const raw = await (viewRunner ?? agentRunner!)(runViewId, runUrl, script, scriptTimeoutMs + 30_000)
-        return { ...(JSON.parse(raw) as RawAsyncOutput), sharedProfile: shared }
+        const runOnce = async (fresh: boolean) => JSON.parse(
+          viewRunner
+            ? await (fresh
+              ? viewRunner(runViewId, runUrl, script, scriptTimeoutMs + 30_000, { fresh: true })
+              : driver.newChatUrl
+                ? viewRunner(runViewId, runUrl, script, scriptTimeoutMs + 30_000, { navigate: true })
+                : viewRunner(runViewId, runUrl, script, scriptTimeoutMs + 30_000))
+            : await agentRunner!(runViewId, runUrl, script, scriptTimeoutMs + 30_000),
+        ) as RawAsyncOutput
+        let once = await runOnce(false)
+        if (once.status === 'needs-verify' && once.code === FLOW_UNUSUAL_ACTIVITY_CODE && viewRunner && !signal.aborted) {
+          // Flow「异常活动」后同一标签页连手动生成都会失败：刷新标签页换一个全新会话，自动重试一次
+          once = await runOnce(true)
+          if (once.status === 'needs-verify' && once.code === FLOW_UNUSUAL_ACTIVITY_CODE) {
+            once = { ...once, message: 'Google Flow 刷新标签页后仍提示「异常活动」（本次不计费）。请在项目浏览器里手动生成一张确认账号正常，或重新登录 Google 后再试' }
+          }
+        }
+        return { ...once, sharedProfile: shared }
       },
     })
     const parsed = outcome.result
