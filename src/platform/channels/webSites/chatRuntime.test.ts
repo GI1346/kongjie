@@ -91,6 +91,35 @@ describe('对话站点运行时（假页面）', () => {
     expect(ticks).toBeGreaterThan(30)
   })
 
+  it.each([true, false])('豆包冷启动分阶段等待上传控件、临时双预览和上传结束（真实多图=%s）', async (extraRemains) => {
+    const steps: string[] = []
+    let ticks = 0
+    const bridge = {
+      done: false,
+      set need(value: string) {
+        if (value && JSON.parse(value).kind === 'files') steps.push('上传')
+        this.done = true
+      },
+    }
+    const { site, document } = loadSite(WEB_CHANNEL_LEGACY_HELPERS + DOUBAO_DRIVER.runtime,
+      '<form><textarea></textarea></form>', bridge, () => {
+        const form = document.querySelector('form')!
+        if (++ticks === 6) form.insertAdjacentHTML('beforeend', '<input type="file">')
+        if (ticks === 12) {
+          form.setAttribute('aria-busy', 'true')
+          form.insertAdjacentHTML('afterbegin', '<div data-file-id="a"><img><img></div><div data-file-id="b"><img></div>')
+          for (const img of form.querySelectorAll('img')) Object.assign(img, { complete: true, naturalWidth: 80 })
+        }
+        if (ticks === 20 && !extraRemains) form.querySelector('[data-file-id="b"]')!.remove()
+        if (ticks === 32) { steps.push('上传完成'); form.removeAttribute('aria-busy') }
+      })
+    const attach = site.attachInputs(document.querySelector('textarea')!, [{ name: 'a.png' }])
+    if (extraRemains) await expect(attach).rejects.toThrow('预期 1，当前 2')
+    else await expect(attach).resolves.toBeUndefined()
+    expect(steps).toEqual(['上传', '上传完成'])
+    expect(ticks).toBeGreaterThan(32)
+  })
+
   it('ChatGPT：等停止按钮消失、文字稳定后返回最后一条助手消息', async () => {
     const { site, document } = loadSite(CHATGPT_SPEC, `
       <main><article><div data-message-author-role="assistant"><div class="markdown">旧回答</div></div></article></main>

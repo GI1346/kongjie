@@ -88,12 +88,12 @@ describe('webChannelAdapter', () => {
     expect(script).toContain('attachReferenceInputs')
   })
 
-  it('Flow 参考文件缺失时停止提交', async () => {
+  it.each(['flow', 'doubao'] as const)('%s 参考文件缺失时停止提交', async (site) => {
     const mem = createMemoryPlatform()
     const browserView = browserViewMock({})
-    const adapter = createWebChannelAdapter(configFor('flow'), { network: mem.network, assets: mem.assets, browserView })
+    const adapter = createWebChannelAdapter(configFor(site), { network: mem.network, assets: mem.assets, browserView })
     await expect(adapter.generateImage({
-      kind: 'image', channelId: 'web:flow', model: 'nano-banana-2.1', prompt: '改比例', params: {},
+      kind: 'image', channelId: `web:${site}`, model: site === 'flow' ? 'nano-banana-2.1' : 'seedream-5.5', prompt: '改比例', params: {},
       inputs: [{ kind: 'asset', nodeId: 'ref', assetHash: 'missing', mime: 'image/png' }],
     }, new AbortController().signal)).rejects.toMatchObject({ appError: { kind: 'validation', reason: expect.stringContaining('无法读取画布参考图') } })
     expect(browserView.runAsync).not.toHaveBeenCalled()

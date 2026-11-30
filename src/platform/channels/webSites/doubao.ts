@@ -86,16 +86,17 @@ const DOUBAO_RUNTIME = `
     ctx.stableTicks += 1;
     return ctx.stableTicks >= 4 ? { status: 'ok', text } : null;
   };
+  let confirmInputs;
   const site = {
     prepare: async () => null,
     findEditor: async () => {
-      for (let i = 0; i < 20; i += 1) { const ed = pickEditor(); if (ed) return ed; await sleep(300); }
-      return null;
+      for (let i = 0; i < 100; i += 1) { const ed = pickEditor(); if (ed && !ed.disabled && !ed.readOnly) return ed; await sleep(300); }
+      throw new Error('豆包页面准备阶段超时：未找到可编辑的输入框，请检查页面加载或登录状态');
     },
     applyConfig: (cfg) => applyDoubaoConfig(cfg),
-    attachInputs: (editor, inputs) => attachReferenceInputs(editor, inputs),
+    attachInputs: async (editor, inputs) => { confirmInputs = await attachReferenceInputs(editor, inputs); },
     snapshot: () => ({ ...baseSnapshot(), replyCount: replyBodies().length }),
-    submit: (editor, prompt) => fillAndSubmitPrompt(editor, prompt),
+    submit: (editor, prompt) => fillAndSubmitPrompt(editor, prompt, confirmInputs),
     failure: () => null,
     collect: async (cfg, snap, ctx) => {
       const notSubmitted = checkSubmitted(cfg, ctx);

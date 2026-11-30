@@ -13,19 +13,8 @@ export const WEB_CHANNEL_LEGACY_HELPERS = `
     if (hit) hit.click();
     return hit;
   };
-  const setRangeInput = (val) => {
-    const sliders = [...document.querySelectorAll('input[type="range"]')].filter(visible);
-    const slider = sliders[sliders.length - 1];
-    if (!slider) return false;
-    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
-    if (setter) setter.call(slider, String(val)); else slider.value = String(val);
-    slider.dispatchEvent(new Event('input', { bubbles: true }));
-    slider.dispatchEvent(new Event('change', { bubbles: true }));
-    return true;
-  };
-
   /** 旧提交路径（豆包）：合成填字 + 原生点击优先，失败才退回合成点击 / Enter。行为与 2026-11-29 版一致。 */
-  const fillAndSubmitPrompt = async (editor, promptText) => {
+  const fillAndSubmitPrompt = async (editor, promptText, confirmInputs) => {
     const readVal = () => (editor.tagName === 'TEXTAREA' ? editor.value : normText(editor));
     editor.focus();
     if (editor.tagName === 'TEXTAREA') {
@@ -54,7 +43,8 @@ export const WEB_CHANNEL_LEGACY_HELPERS = `
       }
     }
     await sleep(360);
-    if (squash(readVal()) !== squash(promptText)) throw new Error('豆包输入框未完整接收提示词，已停止发送');
+    if (confirmInputs) await confirmInputs();
+    if (!editor.isConnected || squash(readVal()) !== squash(promptText)) throw new Error('豆包输入框未完整接收提示词，已停止发送');
     const { sendBtn, diagBtns, metaOf } = findSendButtonNear(editor);
     if (!sendBtn) {
       const form = editor.closest('form');
@@ -105,18 +95,44 @@ export const WEB_CHANNEL_LEGACY_HELPERS = `
       }
       return root;
     };
-    const previews = () => {
-      const root = composerOf(pickEditor() || editor);
-      if (!root) return [];
-      return [...root.querySelectorAll('img, [style*="background-image"]')].filter((node) => {
+    const cardSelector = '[data-testid="attachment-item"], [data-testid="upload-item"], [data-file-id], [data-attachment-id], [class*="upload-item"], [class*="attachment-item"]';
+    const busySelector = '[aria-busy="true"], [role="progressbar"], [data-status="uploading"], [data-state="uploading"]';
+    const backgrounds = new Map();
+    const inspect = () => {
+      const ed = pickEditor();
+      const root = ed && composerOf(ed);
+      const cards = new Map();
+      if (!root) return { cards, busy: true };
+      const editorBox = ed.getBoundingClientRect();
+      const busy = [root, ...root.querySelectorAll(busySelector)].some((el) => el.matches(busySelector) && visible(el));
+      for (const node of root.querySelectorAll('img, [style*="background-image"]')) {
         const box = node.getBoundingClientRect();
-        if (box.width < 28 || box.height < 28 || node.closest('button[aria-haspopup], [role="menu"], [role="listbox"]')) return false;
-        return node.tagName === 'IMG' ? node.complete && node.naturalWidth > 0
-          : window.getComputedStyle(node).backgroundImage.startsWith('url(');
-      });
+        if (box.width < 28 || box.height < 28 || node.closest('nav, aside, [role="menu"], [role="listbox"], [role="toolbar"], [data-testid*="avatar"], [class*="avatar" i], [data-testid="receive_message"], [data-testid="send_message"]')) continue;
+        const card = node.closest(cardSelector);
+        if (!card && (box.bottom < editorBox.top - 180 || box.top > editorBox.bottom + 16 || box.right < editorBox.left - 80 || box.left > editorBox.right + 80)) continue;
+        const outer = card || node.parentElement?.closest('[style*="background-image"]') || node;
+        let ready = node.complete && node.naturalWidth > 0;
+        if (node.tagName !== 'IMG') {
+          const match = /^url[(]["']?(.*?)["']?[)]$/.exec(window.getComputedStyle(node).backgroundImage || '');
+          if (!match) continue;
+          let img = backgrounds.get(match[1]);
+          if (!img) { img = new Image(); img.src = match[1]; backgrounds.set(match[1], img); }
+          ready = img.complete && img.naturalWidth > 0;
+        }
+        cards.set(outer, cards.get(outer) || ready);
+      }
+      return { cards, busy };
     };
-    if (previews().length) throw new Error('豆包输入框中已有图片，请清空草稿参考图后重试');
-    const input = pickFileInput(composerOf(editor)) || pickFileInput();
+    if (inspect().cards.size) throw new Error('豆包输入框中已有图片，请清空草稿参考图后重试');
+    let input;
+    for (let i = 0; i < 32; i += 1) {
+      const ed = pickEditor();
+      input = ed && (pickFileInput(composerOf(ed)) || pickFileInput());
+      if (input) break;
+      await sleep(250);
+    }
+    editor = pickEditor();
+    if (!editor) throw new Error('豆包页面仍在初始化，未能取得参考图输入框');
     if (input && BRIDGE_MODE !== 'legacy') {
       const result = await tSetFiles(input, inputs);
       if (!result.ok) throw new Error('豆包参考图上传失败：' + result.err);
@@ -134,12 +150,18 @@ export const WEB_CHANNEL_LEGACY_HELPERS = `
         editor.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dt }));
       }
     }
-    for (let i = 0; i < 160; i += 1) {
-      const count = previews().length;
-      if (count === inputs.length) return;
-      if (count > inputs.length) throw new Error('豆包输入框中的参考图数量超过请求数量，已停止发送');
-      await sleep(250);
-    }
-    throw new Error('已向豆包提交参考图，但未等到全部参考图预览加载完成');
+    const waitReady = async () => {
+      let steady = 0, count = 0;
+      for (let i = 0; i < 240; i += 1) {
+        const { cards, busy } = inspect();
+        count = cards.size;
+        steady = !busy && count === inputs.length && [...cards.values()].every(Boolean) ? steady + 1 : 0;
+        if (steady >= 4) return;
+        await sleep(250);
+      }
+      throw new Error('豆包参考图上传阶段超时：未等到全部参考图加载完成（预期 ' + inputs.length + '，当前 ' + count + '）');
+    };
+    await waitReady();
+    return waitReady;
   };
 `

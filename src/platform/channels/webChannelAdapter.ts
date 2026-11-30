@@ -139,7 +139,7 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
       if (input.mime && !input.mime.startsWith('image/')) continue
       const asset = await deps.assets.read(input.assetHash)
       if (!asset) {
-        if (site.id === 'flow') throw validationError('无法读取画布参考图，请重新关联该图片后再生成')
+        if (site.id === 'flow' || site.id === 'doubao') throw validationError('无法读取画布参考图，请重新关联该图片后再生成')
         continue
       }
       const mime = asset.mime || input.mime || 'image/png'
@@ -163,7 +163,7 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
     const durationSec = typeof params.durationSec === 'number' && params.durationSec > 0 ? params.durationSec : defaults.durationSec
     const needsUpscale = (kind === 'image' && (resolution === '2K' || resolution === '4K')) || (kind === 'video' && (size === '1080p' || size === '4K' || size === '270p-gif'))
     const scriptTimeoutMs = kind === 'video' ? (needsUpscale ? 240_000 : 180_000) : (needsUpscale ? 180_000 : 110_000)
-    const runTimeoutMs = scriptTimeoutMs + 30_000 + (site.id === 'flow' ? 90_000 * imageInputs.length : 0)
+    const runTimeoutMs = scriptTimeoutMs + 30_000 + (site.id === 'flow' ? 90_000 * imageInputs.length : site.id === 'doubao' && imageInputs.length ? 90_000 : 0)
     const driver = getWebSiteDriver(site.id)
     const effectivePrompt = driver.formatPrompt ? driver.formatPrompt(kind, prompt, { count, ratio }) : prompt
 
