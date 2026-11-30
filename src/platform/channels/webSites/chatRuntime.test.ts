@@ -11,7 +11,7 @@ import { FLOW_UNUSUAL_ACTIVITY_CODE } from './types'
 
 interface FakeSite {
   applyConfig: (cfg: Record<string, unknown>, editor: Element) => Promise<void>
-  submit: (editor: Element, prompt: string) => Promise<unknown>
+  submit: (editor: Element, prompt: string, cfg?: Record<string, unknown>) => Promise<unknown>
   attachInputs: (editor: Element, inputs: unknown[]) => Promise<void>
   snapshot: () => { count: number; lastText: string }
   collect: (cfg: Record<string, unknown>, snap: unknown, ctx: Record<string, unknown>) => Promise<{ status: string; text?: string; message?: string } | null>
@@ -19,7 +19,7 @@ interface FakeSite {
 }
 
 /** 在 linkedom 假页面里跑对话站点运行时（布局全部当作 200×80 可见，原生通道走 legacy = 不可用）。 */
-function loadSite(spec: ChatSiteSpec | string, html: string, nativeBridge?: object): { site: FakeSite; document: Document } {
+function loadSite(spec: ChatSiteSpec | string, html: string, nativeBridge?: object, tick: (ms: number) => void = () => {}): { site: FakeSite; document: Document } {
   const { document, window } = parseHTML(`<!doctype html><html><body>${html}</body></html>`)
   const proto = (window as unknown as { Element: { prototype: Record<string, unknown> } }).Element.prototype
   proto.getBoundingClientRect = () => ({ top: 10, left: 10, right: 210, bottom: 90, width: 200, height: 80 })
@@ -29,15 +29,15 @@ function loadSite(spec: ChatSiteSpec | string, html: string, nativeBridge?: obje
     innerWidth: 1280,
   })
   if (nativeBridge) Object.defineProperty(fakeWindow, '__qhBridge', { value: nativeBridge, configurable: true })
-  const factory = new Function('window', 'document', 'location', 'performance', `
-    const sleep = () => Promise.resolve();
+  const factory = new Function('window', 'document', 'location', 'performance', 'tick', `
+    const sleep = async (ms) => tick(ms);
     ${buildBridgeRuntime({ mode: nativeBridge ? 'bridge' : 'legacy', strict: typeof spec === 'string' })}
     ${WEB_CHANNEL_DOM_HELPERS}
     ${WEB_CHANNEL_MEDIA_HELPERS}
     ${typeof spec === 'string' ? spec : buildChatSiteRuntime(spec)}
     return site;
   `)
-  const site = factory(fakeWindow, document, { hostname: 'x', pathname: '/' }, { getEntriesByType: () => [] }) as FakeSite
+  const site = factory(fakeWindow, document, { hostname: 'x', pathname: '/' }, { getEntriesByType: () => [] }, tick) as FakeSite
   return { site, document: document as unknown as Document }
 }
 
@@ -204,8 +204,17 @@ describe('对话站点运行时（假页面）', () => {
     const src = 'https://flow.google.com/asb/upload-test'
     const actions: string[] = []
     let filename = ''
+    let loadingPolls = 0
     let currentSrc = src
-    const mount = () => document.querySelector('form')!.insertAdjacentHTML('afterbegin', '<flow-ingredient-chip><img src="' + currentSrc + '"></flow-ingredient-chip>')
+    const mount = () => {
+      document.querySelector('form')!.insertAdjacentHTML('afterbegin', '<flow-ingredient-chip><img src="' + currentSrc + '"></flow-ingredient-chip>')
+      Object.assign(document.querySelector('flow-ingredient-chip img')!, { complete: true, naturalWidth: 64 })
+      if (mode === 'direct') {
+        const chip = document.querySelector('flow-ingredient-chip')!
+        chip.setAttribute('aria-busy', 'true')
+        chip.querySelector('img')!.remove()
+      }
+    }
     const bridge = {
       done: false,
       set need(raw: string) {
@@ -228,7 +237,16 @@ describe('对话站点运行时（假页面）', () => {
         this.done = true
       },
     }
-    const { site, document } = loadSite(FLOW_DRIVER.runtime, '<flow-base-prompt-box><form><textarea></textarea><button class="add-ingredient-button">+</button></form></flow-base-prompt-box>', bridge)
+    const { site, document } = loadSite(FLOW_DRIVER.runtime, '<flow-base-prompt-box><form><textarea></textarea><button class="add-ingredient-button">+</button></form></flow-base-prompt-box>', bridge, (ms) => {
+        if (mode !== 'direct' || ms !== 250) return
+        const chip = document.querySelector('flow-ingredient-chip')!
+        loadingPolls++
+        if (loadingPolls === 3) chip.removeAttribute('aria-busy')
+        if (loadingPolls === 16) {
+          chip.insertAdjacentHTML('afterbegin', '<img src="' + currentSrc + '">')
+          Object.assign(chip.querySelector('img')!, { complete: true, naturalWidth: 64 })
+        }
+      })
     const editor = document.querySelector('textarea')!
     document.elementFromPoint = () => editor
     const inputs = [{ name: 'portrait.png', base64: 'cG5n' }]
@@ -238,7 +256,47 @@ describe('对话站点运行时（假页面）', () => {
     else await expect(task).resolves.toMatchObject(inputs.map((_, inputIndex) => ({ inputIndex, cardUrl: inputIndex ? src + '-2' : src })))
     expect(actions.filter((kind) => kind === 'dropFiles')).toHaveLength(inputs.length)
     expect(actions).not.toContain('chooseFiles')
-    if (mode === 'direct') expect(actions).toEqual(['dropFiles'])
+    if (mode === 'direct') {
+      expect(actions).toEqual(['dropFiles'])
+      expect(loadingPolls).toBe(16)
+    }
+  })
+
+  it.each(['ready', 'busy', 'broken', 'disabled', 'no-thumbnail', 'hidden'])('Flow 参考图提交等待加载和解码，且只点一次：%s', async (mode) => {
+    let polls = 0
+    let clicks = 0
+    const bridge = {
+      done: false,
+      set need(raw: string) {
+        const action = JSON.parse(raw)
+        if (action.kind === 'type') editor.value = action.text
+        if (action.kind === 'key' && action.key === 'Enter') throw Error('意外的回车提交')
+        if (action.kind === 'click' && action.x === 350) {
+          expect(polls).toBeGreaterThanOrEqual(9)
+          clicks++
+        }
+        this.done = true
+      },
+    }
+    const { site, document } = loadSite(FLOW_DRIVER.runtime, '<flow-base-prompt-box><textarea></textarea><flow-ingredient-chip><button class="chip-container" aria-busy="true"><img src="ref.png"></button></flow-ingredient-chip><button class="generate-icon-button" disabled>arrow_forward</button></flow-base-prompt-box>', bridge, (ms) => {
+      if (ms !== 250) return
+      polls++
+      if (polls === 3 && mode !== 'busy') chip.setAttribute('aria-busy', 'false')
+      if (polls === 5 && mode !== 'broken') Object.assign(img, { complete: true, naturalWidth: 64 })
+      if (polls === 7 && mode !== 'disabled') send.removeAttribute('disabled')
+    })
+    const editor = document.querySelector('textarea')!
+    const chip = document.querySelector('.chip-container')!
+    const img = document.querySelector('img')!
+    if (mode === 'no-thumbnail') img.remove()
+    if (mode === 'hidden') img.getBoundingClientRect = () => ({ width: 0, height: 0 } as DOMRect)
+    const send = document.querySelector('.generate-icon-button')!
+    send.getBoundingClientRect = () => ({ left: 330, top: 0, width: 40, height: 40 } as DOMRect)
+    document.elementFromPoint = (x) => x === 350 ? send : editor
+    const run = site.submit(editor, '修改背景', { kind: 'image', inputs: [{}] })
+    if (mode === 'ready') await run
+    else await expect(run).rejects.toThrow('已停止提交')
+    expect(clicks).toBe(mode === 'ready' ? 1 : 0)
   })
 
   it.each(['img', 'background'])('Flow 重试时识别提示区已有的 %s 参考图，填写原提示词并提交一次', async (kind) => {

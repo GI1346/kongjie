@@ -1,3 +1,4 @@
+import { FLOW_REFERENCE_READINESS } from './flowReferenceReadiness'
 import { FLOW_REFERENCE_PICKER } from './flowReferencePicker'
 
 /** Flow 站内素材选择与上传，拼入同一个网页驱动作用域。 */
@@ -81,6 +82,7 @@ export const FLOW_REFERENCE_INPUTS = `
     await waitForFlowAttachment(editor, before, ref);
     return true;
   };
+${FLOW_REFERENCE_READINESS}
 ${FLOW_REFERENCE_PICKER}
   const uploadFlowReference = async (editor, addBtn, before, item, cfg) => {
     const dropTarget = editor.closest('flow-base-prompt-box, flow-prompt-box');
@@ -106,13 +108,12 @@ ${FLOW_REFERENCE_PICKER}
       const mounted = mountedFlowImage(editor, before, selectedRef);
       const current = editor.isConnected ? editor : flowPickEditor();
       const scope = current && flowComposerScope(current);
-      const busy = scope && [...scope.querySelectorAll('[role="progressbar"], mat-spinner, mat-progress-spinner')].some(visible);
-      if (busy) { await sleep(250); continue; }
+      if (flowReferencesBusy(scope)) { await sleep(250); continue; }
       const chips = scope?.querySelectorAll('flow-ingredient-chip');
-      const chipReady = chipCount === undefined || chips?.length === chipCount + 1;
+      const chipReady = chipCount === undefined || flowImageChipsReady(scope, chipCount + 1);
+      if (!chipReady && chips?.length > chipCount) { await sleep(250); continue; }
       if (mounted && chipReady) return /^https?:[/][/]/i.test(selectedRef?.cardUrl || '') ? selectedRef.cardUrl : mounted.src;
-      if (chipCount !== undefined && chipReady && !selectedRef)
-        return ''; // Flow can confirm the ingredient before it exposes a reusable thumbnail.
+      if (chipCount !== undefined && chipReady && !selectedRef) return ''; // 已解码的重复缩略图没有新增地址可记。
       const picker = flowPicker();
       if (!picker && !pickerOpened && n >= 12 && current) {
         const button = flowAddButton(current);

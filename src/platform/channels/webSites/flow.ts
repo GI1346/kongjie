@@ -314,24 +314,23 @@ const FLOW_RUNTIME = `
 
   const flowSubmit = async (editor, prompt, cfg) => {
     await tTypeInto(editor, prompt);
-    const box = editor.closest('flow-base-prompt-box, flow-prompt-box');
-    if (cfg?.kind === 'image' && cfg.inputs?.length && box &&
-        box.querySelectorAll('flow-ingredient-chip').length !== cfg.inputs.length)
-      throw new Error('Flow 提示框中的参考图数量与画布不一致，请检查网页草稿');
-    const { sendBtn, diagBtns, metaOf } = findSendButtonNear(editor);
+    const refs = Boolean(cfg?.inputs?.length);
+    const { sendBtn: candidate, diagBtns, metaOf } = findSendButtonNear(editor);
+    const sendBtn = refs ? await waitForFlowReferenceSubmit(editor, cfg) : candidate;
     const perfBefore = perfLen();
     let btn = 'Enter';
     if (sendBtn) {
       const c = centerOf(sendBtn);
       const hit = document.elementFromPoint(c.x, c.y);
-      if (hit && !sendBtn.contains(hit) && !hit.contains(sendBtn)) { await tEscape(); await sleep(220); }
+      if (refs && (!hit || !sendBtn.contains(hit))) throw new Error('Flow 生成按钮已变化，已停止提交');
+      if (!refs && hit && !sendBtn.contains(hit) && !hit.contains(sendBtn)) { await tEscape(); await sleep(220); }
       btn = metaOf(sendBtn) || sendBtn.tagName;
       await tClick(sendBtn);
     } else {
       await tKey('Enter');
     }
     await sleep(700);
-    if (countPerfReqsSince(perfBefore) === 0 && editorHas(editor, prompt)) { await tKey('Enter'); await sleep(500); }
+    if (!refs && countPerfReqsSince(perfBefore) === 0 && editorHas(editor, prompt)) { await tKey('Enter'); await sleep(500); }
     return { btn, diagBtns, perfBefore, nativeClicked: true, nativeErr: '', topHit: 'trusted' };
   };
 

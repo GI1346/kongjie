@@ -15258,6 +15258,16 @@
       "budget": 160
     },
     {
+      "module": "src/platform/channels/webSites/flowReferenceReadiness.ts",
+      "owner": "web-channels-adapter",
+      "responsibility": "核对 Flow 参考素材加载状态与提交按钮可用性。",
+      "owns": ["参考图加载、解码与提交前确认"],
+      "doesNotOwn": ["上传文件", "执行提交"],
+      "publicApi": ["FLOW_REFERENCE_READINESS"],
+      "test": ["src/platform/channels/webSites/chatRuntime.test.ts"],
+      "budget": 80
+    },
+    {
       "module": "src/platform/channels/webSites/flowReferencePicker.ts",
       "owner": "web-channels-adapter",
       "responsibility": "识别 Flow 素材选择器中的目标选项，核对详情并确认加入提示框。",
