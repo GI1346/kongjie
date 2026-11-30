@@ -4,8 +4,9 @@
 //! 这里用系统 WebView（Windows = WebView2，macOS = WKWebView；**不打包 CEF**）
 //! 作为主窗口的**子 webview** 叠在画布浏览器的内容区上：
 //!
-//! - 所有视图共用一份独立数据目录 `<app local data>/browser-profile`（macOS 用固定的
+//! - 默认所有视图共用一份独立数据目录 `<app local data>/browser-profile`（macOS 用固定的
 //!   data store identifier），登录状态跨重启保留；下一步 Agent 的隐藏视图复用同一份。
+//!   例外：网页渠道账号池的 `wa-<profileKey>` 视图各用独立目录（见 `browser_profiles.rs`）。
 //! - 原生层永远画在 DOM 之上：前端负责在 DOM 浮层盖上来时 `browser_view_hide`。
 //! - 远端页面**没有** IPC 权限：`capabilities/default.json` 只授给本地源（没有 `remote`），
 //!   所以这里不需要改 capability；只能由主窗口调这些命令。
@@ -104,9 +105,11 @@ fn builder(
     let title_app = app.clone();
     let popup_app = app.clone();
     let popup_label = label.to_string();
+    // 账号池：`wa-<profileKey>` 视图各用独立数据目录，其余（含账号 1 的 `web-<site>`）用共享默认目录
+    let (data_dir, store_id) = crate::browser_profiles::data_dir_for_label(app, label)?;
     Ok(WebviewBuilder::new(label, WebviewUrl::External(url))
-        .data_directory(profile_dir(app)?)
-        .data_store_identifier(MAC_DATA_STORE_ID)
+        .data_directory(data_dir)
+        .data_store_identifier(store_id)
         .on_navigation(move |url| {
             let allowed = is_allowed_navigation(url.scheme(), url.host_str());
             if !allowed {
