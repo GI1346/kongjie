@@ -10,6 +10,7 @@ import { FLOW_DRIVER } from './flow'
 import { FLOW_UNUSUAL_ACTIVITY_CODE } from './types'
 
 interface FakeSite {
+  submit: (editor: Element, prompt: string) => Promise<unknown>
   attachInputs: (editor: Element, inputs: unknown[]) => Promise<void>
   snapshot: () => { count: number; lastText: string }
   collect: (cfg: Record<string, unknown>, snap: unknown, ctx: Record<string, unknown>) => Promise<{ status: string; text?: string; message?: string } | null>
@@ -137,17 +138,53 @@ describe('对话站点运行时（假页面）', () => {
             document.querySelector('#target')!.getBoundingClientRect = () => ({ left: 200, top: 0, width: 80, height: 80 } as DOMRect)
           } else if (action.x === 240) {
             document.querySelector('[role="listbox"]')!.remove()
-            if (mounted) document.querySelector('form')!.insertAdjacentHTML('afterbegin', '<img src="attached.webp">')
+            if (mounted) {
+              document.querySelector('textarea')!.replaceWith(document.createElement('textarea'))
+              document.querySelector('form')!.insertAdjacentHTML('afterbegin', '<img src="attached.webp">')
+            }
           }
         }
         this.done = true
       },
     }
     const { site, document } = loadSite(FLOW_DRIVER.runtime,
-      '<form><textarea></textarea><button title="添加素材"></button><button>模型</button><button>生成</button></form>', bridge)
+      '<form><div><textarea></textarea><button title="添加素材"></button><button>模型</button><button>生成</button></div></form>', bridge)
     const attach = site.attachInputs(document.querySelector('textarea')!, [{ flowRef: { cardUrl: url + '=s512-rw' } }])
     if (mounted) await attach
     else await expect(attach).rejects.toThrow('参考图未能挂入')
     expect(clicks).toEqual([110, 240])
+  })
+
+  it.each(['img', 'background'])('Flow 重试时识别提示区已有的 %s 参考图，填写原提示词并提交一次', async (kind) => {
+    const url = 'https://flow.google.com/asb/portrait'
+    const prompt = '质感人像街拍，搭配棕色大衣'
+    const actions: string[] = []
+    const bridge = {
+      done: false,
+      set need(raw: string) {
+        const action = JSON.parse(raw)
+        actions.push(action.kind)
+        if (action.kind === 'type') {
+          expect(action.text).toBe(prompt)
+          document.querySelector('textarea')!.value = action.text
+        }
+        if (action.kind === 'click' && actions.includes('type')) {
+          expect(action.x).toBe(350)
+          expect(document.querySelector('textarea')!.value).toBe(prompt)
+          document.querySelector('textarea')!.value = ''
+        }
+        this.done = true
+      },
+    }
+    const thumb = kind === 'img' ? `<img src="${url}=s64-rw">` : `<div style="background-image:url('${url}=s64-rw')"></div>`
+    const { site, document } = loadSite(FLOW_DRIVER.runtime,
+      `<form>${thumb}<div><textarea></textarea><button>add</button><button>模型</button><button id="send">arrow_forward</button></div></form>`, bridge)
+    const send = document.querySelector('#send')!
+    send.getBoundingClientRect = () => ({ left: 330, top: 0, width: 40, height: 40 } as DOMRect)
+    document.elementFromPoint = () => send
+    const editor = document.querySelector('textarea')!
+    await site.attachInputs(editor, [{ flowRef: { cardUrl: url + '=s512-rw' } }])
+    await site.submit(editor, prompt)
+    expect(actions).toEqual(['click', 'type', 'click'])
   })
 })

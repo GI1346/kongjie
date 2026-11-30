@@ -22,18 +22,32 @@ export const FLOW_REFERENCE_INPUTS = `
   };
   const flowComposerScope = (editor) => {
     let composer = editor.parentElement;
-    for (let i = 0; i < 8 && composer && composer.parentElement; i += 1) {
-      if (composer.parentElement === document.body || composer.querySelectorAll('button, [role="button"]').length >= 3) break;
-      if (composer.parentElement.getBoundingClientRect().height > 320) break;
-      composer = composer.parentElement;
+    while (composer && composer.parentElement) {
+      const parent = composer.parentElement;
+      if (parent.matches('body, html, main, [role="main"]') || parent.getBoundingClientRect().height > 320) break;
+      composer = parent;
     }
-    return composer || document.body;
+    return composer;
   };
-  const flowAttachmentCount = (editor) => [...flowComposerScope(editor).querySelectorAll('img, canvas, [data-testid*="attachment"], [aria-label*="移除"], [aria-label*="Remove"], [aria-label*="删除"]')]
-    .filter((el) => visible(el) && !el.closest('[role="dialog"], [role="listbox"], [role="menu"], [data-radix-popper-content-wrapper]')).length;
-  const waitForFlowAttachment = async (editor, before) => {
+  const flowAttachments = (editor) => {
+    const current = editor.isConnected ? editor : flowPickEditor();
+    const scope = current && flowComposerScope(current);
+    if (!scope) return [];
+    const selector = 'img, canvas, [style*="background-image"], [data-testid*="attachment"], [aria-label*="移除"], [aria-label*="Remove"], [aria-label*="删除"]';
+    return [...scope.querySelectorAll(selector)].filter((el) => {
+      const layer = el.closest('[role="dialog"], [role="listbox"], [role="menu"], [data-radix-popper-content-wrapper]');
+      return visible(el) && (!layer || layer.contains(current));
+    });
+  };
+  const hasFlowRef = (attachments, ref) => Boolean(ref?.cardUrl && attachments.some((el) => {
+    const bg = el.style?.backgroundImage || '';
+    const src = el.currentSrc || el.src || bg.match(/^url\\(["']?(.*?)["']?\\)$/)?.[1];
+    return src && flowMediaKey(src) === flowMediaKey(ref.cardUrl);
+  }));
+  const waitForFlowAttachment = async (editor, before, ref) => {
     for (let i = 0; i < 32; i += 1) {
-      if (flowAttachmentCount(editor) > before) return;
+      const attachments = flowAttachments(editor);
+      if (hasFlowRef(attachments, ref) || attachments.length > before) return;
       await sleep(250);
     }
     throw new Error('参考图未能挂入 Google Flow 输入框，已中止本次生成以防漏带参考图');
@@ -45,16 +59,19 @@ export const FLOW_REFERENCE_INPUTS = `
       .filter((el) => visible(el) && /(?:添加|加入|添加为).{0,5}(?:提示|参考|素材)|add to prompt|use as (?:an? )?(?:ingredient|reference)/i.test([normText(el), el.getAttribute('aria-label'), el.title].join(' ')))
       .sort((a, b) => normText(a).length - normText(b).length)[0];
     if (!item) { await tEscape(); await sleep(180); return false; }
-    const before = flowAttachmentCount(editor);
+    const before = flowAttachments(editor).length;
     await tClick(item);
-    await waitForFlowAttachment(editor, before);
+    await waitForFlowAttachment(editor, before, ref);
     return true;
   };
   const attachFlowInputs = async (editor, inputs) => {
     for (const item of inputs || []) {
+      if (!editor.isConnected) editor = flowPickEditor();
+      if (!editor) throw new Error('未找到 Google Flow 提示词输入框');
       const ref = item.flowRef || (item.flowCardUrl ? { cardUrl: item.flowCardUrl } : null);
+      if (hasFlowRef(flowAttachments(editor), ref)) continue;
       if (ref && await attachFlowCardToPrompt(editor, ref)) continue;
-      const before = flowAttachmentCount(editor);
+      const before = flowAttachments(editor).length;
       const existing = new Set(document.querySelectorAll('img'));
       const addBtn = flowComposerButtons(editor).find((b) =>
         /^([+]|add|add_2|add_circle|添加)$/i.test(normText(b)) ||
@@ -85,7 +102,7 @@ export const FLOW_REFERENCE_INPUTS = `
         const r = await tSetFiles(input, [item]);
         if (!r.ok) throw new Error('参考图上传失败：' + r.err);
       }
-      await waitForFlowAttachment(editor, before);
+      await waitForFlowAttachment(editor, before, ref);
       await flowCloseLayers(null);
     }
   };
