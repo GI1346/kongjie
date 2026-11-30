@@ -8,6 +8,13 @@ export const FLOW_REFERENCE_PICKER = `
       || (inputs.length === 1 && acceptsImage(inputs[0]) ? inputs[0] : null);
   };
   const flowPicker = () => [...document.querySelectorAll('flow-add-menu-popover-content')].find(visible);
+  const flowUploadButton = (picker) => picker && [...picker.querySelectorAll('button.upload-button, flow-add-menu-side-nav button')]
+    .find((button) => {
+      if (!visible(button) || button.disabled) return false;
+      if (button.matches('.sidebar-upload-btn, .upload-button')) return true;
+      const label = button.getAttribute('aria-label') || normText(button.querySelector('.upload-text'));
+      return /^(上传媒体|上传文件|upload media|upload files?)$/i.test(label);
+    });
   const selectFlowOption = async (editor, picker, option, ref) => {
     if (option.getAttribute('aria-selected') !== 'true') await tClick(option);
     if (picker) {

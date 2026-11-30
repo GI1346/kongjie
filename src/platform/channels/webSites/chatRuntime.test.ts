@@ -169,9 +169,12 @@ describe('对话站点运行时（假页面）', () => {
           steps.push('上传原文件')
           document.querySelector('#opt')!.innerHTML = '<span class="asset-title">0-portrait.png</span>'
         } else if (action.kind === 'click' && action.x === 110) {
-          document.body.insertAdjacentHTML('beforeend', '<flow-add-menu-popover-content><button class="upload-button"></button><flow-add-menu-asset-list><button role="option" id="opt"><img src="' + target + '=s128-rw"></button></flow-add-menu-asset-list><flow-add-menu-detail-pane><button class="detail-add-to-prompt-btn"></button></flow-add-menu-detail-pane></flow-add-menu-popover-content>')
+          const uploadControl = mode === 'upload'
+            ? '<flow-add-menu-side-nav><div class="sidebar-footer"><button class="sidebar-upload-btn"><mat-icon>upload</mat-icon><span class="upload-text">上传媒体</span></button></div></flow-add-menu-side-nav>'
+            : '<button class="upload-button"></button>'
+          document.body.insertAdjacentHTML('beforeend', '<flow-add-menu-popover-content>' + uploadControl + '<flow-add-menu-asset-list><button role="option" id="opt"><img src="' + target + '=s128-rw"></button></flow-add-menu-asset-list><flow-add-menu-detail-pane><button class="detail-add-to-prompt-btn"></button></flow-add-menu-detail-pane></flow-add-menu-popover-content>')
           locate('#opt', 200)
-          locate('.upload-button', 300)
+          locate('.upload-button, .sidebar-upload-btn', 300)
           locate('.detail-add-to-prompt-btn', 400)
         } else if (action.x === 200) {
           steps.push('选图')

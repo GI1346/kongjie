@@ -109,8 +109,7 @@ ${FLOW_REFERENCE_PICKER}
             break;
           }
           input = flowFileInput(editor);
-          upload = picker && [...picker.querySelectorAll('button.upload-button, flow-add-menu-side-nav button')]
-            .find((el) => visible(el) && !el.disabled && (el.matches('.upload-button') || /^(上传媒体|上传文件|upload media|upload files?)$/i.test(el.getAttribute('aria-label') || '')));
+          upload = flowUploadButton(picker);
           if ((input || upload) && !ref) break;
         }
       }
