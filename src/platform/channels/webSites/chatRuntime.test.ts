@@ -3,15 +3,20 @@ import { parseHTML } from 'linkedom'
 import { buildBridgeRuntime } from '../webChannelBridge'
 import { WEB_CHANNEL_DOM_HELPERS } from '../webChannelDomHelpers'
 import { WEB_CHANNEL_MEDIA_HELPERS } from '../webChannelMediaHelpers'
+import { buildChatSiteRuntime, type ChatSiteSpec } from './chatCommon'
+import { CHATGPT_SPEC } from './chatgpt'
+import { DEEPSEEK_SPEC } from './deepseek'
 import { FLOW_DRIVER } from './flow'
 import { FLOW_UNUSUAL_ACTIVITY_CODE } from './types'
 
 interface FakeSite {
-  snapshot: () => unknown
+  snapshot: () => { count: number; lastText: string }
+  collect: (cfg: Record<string, unknown>, snap: unknown, ctx: Record<string, unknown>) => Promise<{ status: string; text?: string; message?: string } | null>
+  findEditor: () => Promise<unknown>
 }
 
-/** 在 linkedom 假页面里跑站点运行时（布局全部当作 200×80 可见，原生通道走 legacy = 不可用）。 */
-function loadSite(spec: string, html: string): { site: FakeSite; document: Document } {
+/** 在 linkedom 假页面里跑对话站点运行时（布局全部当作 200×80 可见，原生通道走 legacy = 不可用）。 */
+function loadSite(spec: ChatSiteSpec | string, html: string): { site: FakeSite; document: Document } {
   const { document, window } = parseHTML(`<!doctype html><html><body>${html}</body></html>`)
   const proto = (window as unknown as { Element: { prototype: Record<string, unknown> } }).Element.prototype
   proto.getBoundingClientRect = () => ({ top: 10, left: 10, right: 210, bottom: 90, width: 200, height: 80 })
@@ -22,17 +27,68 @@ function loadSite(spec: string, html: string): { site: FakeSite; document: Docum
   })
   const factory = new Function('window', 'document', 'location', 'performance', `
     const sleep = () => Promise.resolve();
-    ${buildBridgeRuntime({ mode: 'legacy', strict: true })}
+    ${buildBridgeRuntime({ mode: 'legacy', strict: typeof spec === 'string' })}
     ${WEB_CHANNEL_DOM_HELPERS}
     ${WEB_CHANNEL_MEDIA_HELPERS}
-    ${spec}
+    ${typeof spec === 'string' ? spec : buildChatSiteRuntime(spec)}
     return site;
   `)
   const site = factory(fakeWindow, document, { hostname: 'x', pathname: '/' }, { getEntriesByType: () => [] }) as FakeSite
   return { site, document: document as unknown as Document }
 }
 
-describe('站点运行时（假页面）', () => {
+const baseCtx = () => ({
+  editor: null as unknown,
+  submitInfo: { perfBefore: 0, btn: 'send', diagBtns: '', nativeClicked: true, nativeErr: '', topHit: 'trusted' },
+  submittedAt: Date.now() - 5000,
+  sawActivity: true,
+  deadline: Date.now() + 60000,
+})
+
+describe('对话站点运行时（假页面）', () => {
+  it('ChatGPT：等停止按钮消失、文字稳定后返回最后一条助手消息', async () => {
+    const { site, document } = loadSite(CHATGPT_SPEC, `
+      <main><article><div data-message-author-role="assistant"><div class="markdown">旧回答</div></div></article></main>
+      <form><div id="prompt-textarea" contenteditable="true"></div><button data-testid="stop-button">stop</button></form>`)
+    const editor = await site.findEditor()
+    const snap = site.snapshot()
+    expect(snap).toMatchObject({ count: 1, lastText: '旧回答' })
+    const ctx = { ...baseCtx(), editor }
+    const art = document.createElement('article')
+    art.innerHTML = '<div data-message-author-role="assistant"><div class="markdown">新的回答</div></div>'
+    document.querySelector('main')!.appendChild(art)
+    const cfg = { kind: 'chat', prompt: '你好', count: 1 }
+    for (let i = 0; i < 4; i += 1) expect(await site.collect(cfg, snap, ctx)).toBeNull()
+    document.querySelector('[data-testid="stop-button"]')!.remove()
+    let out = null
+    for (let i = 0; i < 4 && !out; i += 1) out = await site.collect(cfg, snap, ctx)
+    expect(out).toEqual({ status: 'ok', text: '新的回答' })
+  })
+
+  it('DeepSeek：跳过「深度思考」过程，只取正文', async () => {
+    const { site, document } = loadSite(DEEPSEEK_SPEC, '<div id="list"></div><textarea id="chat-input"></textarea>')
+    const editor = await site.findEditor()
+    const snap = site.snapshot()
+    expect(snap.count).toBe(0)
+    document.querySelector('#list')!.innerHTML = '<div class="ds-message"><div class="ds-think-content"><div class="ds-markdown">思考中……</div></div><div class="ds-markdown">最终答案</div></div>'
+    const ctx = { ...baseCtx(), editor }
+    let out = null
+    for (let i = 0; i < 5 && !out; i += 1) out = await site.collect({ kind: 'chat', prompt: '问题' }, snap, ctx)
+    expect(out).toEqual({ status: 'ok', text: '最终答案' })
+  })
+
+  it('回复里出现限额字样时报错，而不是一直等', async () => {
+    const { site, document } = loadSite(DEEPSEEK_SPEC, '<div id="list"></div><textarea id="chat-input"></textarea>')
+    const editor = await site.findEditor()
+    const snap = site.snapshot()
+    document.querySelector('#list')!.innerHTML = '<div class="ds-message"><div class="ds-markdown">服务器繁忙，请稍后再试。</div></div>'
+    const ctx = { ...baseCtx(), editor }
+    let out = null
+    for (let i = 0; i < 4 && !out; i += 1) out = await site.collect({ kind: 'chat', prompt: '问题' }, snap, ctx)
+    expect(out?.status).toBe('error')
+    expect(out?.message).toContain('服务器繁忙')
+  })
+
   it('Google Flow：只认提交后新出现的「异常活动」卡片（画廊里的旧失败卡不算）', () => {
     const card = '<div class="card">我们发现了一些异常活动。请注意，修改页面的浏览器扩展程序可能会导致问题。本次生成不计费</div>'
     const { site, document } = loadSite(FLOW_DRIVER.runtime, `<main id="grid">${card}</main>`)

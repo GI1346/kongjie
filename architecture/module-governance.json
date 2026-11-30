@@ -14635,7 +14635,7 @@
     {
       "module": "src/domain/shared/webChannels.ts",
       "owner": "web-channels-domain",
-      "responsibility": "网页登录渠道目录（Google Flow / 豆包及预告站点）、协议名与 web:<siteId>:<modelId> 前缀解析。",
+      "responsibility": "网页登录渠道目录（Google Flow / 豆包 / DeepSeek / Grok / ChatGPT / Gemini）、协议名与 web:<siteId>:<modelId> 前缀解析。",
       "owns": [
         "网页渠道目录与默认模型能力定义",
         "web: 前缀与 web-channel: 协议映射解析"
@@ -15119,6 +15119,112 @@
         "src/platform/channels/webChannelAdapter.test.ts"
       ],
       "budget": 140
+    },
+    {
+      "module": "src/platform/channels/webSites/chatCommon.ts",
+      "owner": "web-channels-adapter",
+      "responsibility": "对话类站点驱动骨架：选择器规格校验、登录探测、原生输入提交、流式结束判定与最后一条助手消息 / 原图提取。",
+      "owns": [
+        "ChatSiteSpec 规格与校验",
+        "对话 / 生图结果判定流程",
+        "生图提示词补前缀"
+      ],
+      "doesNotOwn": [
+        "具体站点选择器",
+        "Rust 原生输入实现"
+      ],
+      "publicApi": [
+        "ChatSiteSpec",
+        "ChatSiteHooks",
+        "validateChatSiteSpec",
+        "buildChatSiteRuntime",
+        "buildChatProbe",
+        "formatChatImagePrompt"
+      ],
+      "test": [
+        "src/platform/channels/webSites/webSites.test.ts",
+        "src/platform/channels/webSites/chatRuntime.test.ts"
+      ],
+      "budget": 280
+    },
+    {
+      "module": "src/platform/channels/webSites/gemini.ts",
+      "owner": "web-channels-adapter",
+      "responsibility": "Gemini 站点驱动（对话 + 生图，严格原生输入）：选择器规格、预览图换全尺寸地址与生图提示词。",
+      "owns": [
+        "Gemini 选择器与来源注释"
+      ],
+      "doesNotOwn": [
+        "对话骨架流程"
+      ],
+      "publicApi": [
+        "GEMINI_SPEC",
+        "GEMINI_UPGRADE_IMAGE_JS",
+        "GEMINI_DRIVER"
+      ],
+      "test": [
+        "src/platform/channels/webSites/webSites.test.ts"
+      ],
+      "budget": 60
+    },
+    {
+      "module": "src/platform/channels/webSites/deepseek.ts",
+      "owner": "web-channels-adapter",
+      "responsibility": "DeepSeek 站点驱动（只对话）：选择器规格、思考区排除与深度思考开关。",
+      "owns": [
+        "DeepSeek 选择器与来源注释"
+      ],
+      "doesNotOwn": [
+        "对话骨架流程"
+      ],
+      "publicApi": [
+        "DEEPSEEK_SPEC",
+        "DEEPSEEK_DRIVER"
+      ],
+      "test": [
+        "src/platform/channels/webSites/webSites.test.ts",
+        "src/platform/channels/webSites/chatRuntime.test.ts"
+      ],
+      "budget": 60
+    },
+    {
+      "module": "src/platform/channels/webSites/grok.ts",
+      "owner": "web-channels-adapter",
+      "responsibility": "Grok 站点驱动（对话 + 生图）：Tiptap 输入框、助手消息与未登录注册卡片识别。",
+      "owns": [
+        "Grok 选择器与来源注释"
+      ],
+      "doesNotOwn": [
+        "对话骨架流程"
+      ],
+      "publicApi": [
+        "GROK_SPEC",
+        "GROK_DRIVER"
+      ],
+      "test": [
+        "src/platform/channels/webSites/webSites.test.ts"
+      ],
+      "budget": 60
+    },
+    {
+      "module": "src/platform/channels/webSites/chatgpt.ts",
+      "owner": "web-channels-adapter",
+      "responsibility": "ChatGPT 站点驱动（对话 + 生图）：prompt-textarea、发送 / 停止按钮、助手消息与结果图域名。",
+      "owns": [
+        "ChatGPT 选择器与来源注释"
+      ],
+      "doesNotOwn": [
+        "对话骨架流程"
+      ],
+      "publicApi": [
+        "CHATGPT_SPEC",
+        "CHATGPT_DRIVER"
+      ],
+      "test": [
+        "src/platform/channels/webSites/webSites.test.ts",
+        "src/platform/channels/webSites/chatRuntime.test.ts"
+      ],
+      "budget": 60
     }
   ]
 }

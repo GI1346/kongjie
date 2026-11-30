@@ -3,9 +3,14 @@ import type { WebChannelCapability, WebChannelId } from '../../../domain/shared/
 import { buildWebChannelRunScript, parseWebChannelProbe, webChannelProbeScript, type WebChannelRunPayload } from '../webChannelScripts'
 import { buildBridgeRuntime, serializeNativeRequest, WEB_CHANNEL_BRIDGE_NAME } from '../webChannelBridge'
 import { WEB_CHANNEL_LEGACY_HELPERS } from '../webChannelLegacyHelpers'
+import { buildChatProbe, buildChatSiteRuntime, formatChatImagePrompt, validateChatSiteSpec } from './chatCommon'
+import { CHATGPT_SPEC } from './chatgpt'
+import { DEEPSEEK_SPEC } from './deepseek'
+import { GEMINI_SPEC, GEMINI_UPGRADE_IMAGE_JS } from './gemini'
+import { GROK_SPEC } from './grok'
 import { FLOW_UNUSUAL_ACTIVITY_CODE, getWebSiteDriver } from './index'
 
-const SITES: WebChannelId[] = ['flow', 'doubao']
+const SITES: WebChannelId[] = ['flow', 'doubao', 'gemini', 'deepseek', 'grok', 'chatgpt']
 
 function payload(siteId: WebChannelId, kind: WebChannelCapability, extra: Partial<WebChannelRunPayload> = {}): WebChannelRunPayload {
   return {
@@ -50,21 +55,26 @@ describe('网页站点驱动（webSites/*）', () => {
     expect(script).toContain('您希望创作什么')
   })
 
-  it('豆包保留旧路径（合成兜底 + 旧注入），Flow 不拼旧路径', () => {
+  it('Gemini 也是严格模式；豆包保留旧路径（合成兜底 + 旧注入）', () => {
+    const gemini = buildWebChannelRunScript(payload('gemini', 'chat'))
+    expect(gemini).toContain('STRICT_TRUSTED = true')
+    expect(gemini).not.toContain('execCommand')
+    expect(gemini).not.toContain('dispatchEvent(')
     const doubao = buildWebChannelRunScript(payload('doubao', 'image'))
     expect(doubao).toContain('STRICT_TRUSTED = false')
     expect(doubao).toContain('fillAndSubmitPrompt')
     expect(doubao).toContain('applyDoubaoConfig')
     expect(doubao).toContain(WEB_CHANNEL_LEGACY_HELPERS.trim().slice(0, 40))
-    expect(buildWebChannelRunScript(payload('flow', 'video'))).not.toContain('fillAndSubmitPrompt')
+    const grok = buildWebChannelRunScript(payload('grok', 'chat'))
+    expect(grok).not.toContain('fillAndSubmitPrompt')
   })
 
   it('结果只写入一个不可枚举的桥接全局；老 Agent 窗口仍写 __qhWebAsync', () => {
-    const bridge = buildWebChannelRunScript(payload('doubao', 'chat'))
+    const bridge = buildWebChannelRunScript(payload('chatgpt', 'chat'))
     expect(bridge).toContain(`"${WEB_CHANNEL_BRIDGE_NAME}"`)
     expect(bridge).toContain('enumerable: false')
     expect(bridge).toContain('BRIDGE_MODE = "bridge"')
-    const legacy = buildWebChannelRunScript(payload('doubao', 'chat', { bridgeMode: 'legacy' }))
+    const legacy = buildWebChannelRunScript(payload('chatgpt', 'chat', { bridgeMode: 'legacy' }))
     expect(legacy).toContain('BRIDGE_MODE = "legacy"')
     expect(legacy).not.toContain('"bridgeMode"')
   })
@@ -83,15 +93,40 @@ describe('网页站点驱动（webSites/*）', () => {
     expect(serializeNativeRequest({ kind: 'key', key: 'Escape' })).toContain('Escape')
   })
 
-  it('豆包生图提示词自动拼接张数', () => {
+  it('对话站点规格都合法，且各自带上来源选择器', () => {
+    for (const spec of [GEMINI_SPEC, DEEPSEEK_SPEC, GROK_SPEC, CHATGPT_SPEC]) {
+      expect(validateChatSiteSpec(spec)).toEqual([])
+      assertParses(`(async () => { const sleep = () => 0; ${buildChatSiteRuntime(spec)} })()`)
+      assertParses(`(() => { const host = ''; const path = ''; const hasPw = false; const visibleEl = () => true; const probe = () => { ${buildChatProbe(spec)} }; return probe; })()`)
+    }
+    expect(CHATGPT_SPEC.editor).toContain('#prompt-textarea')
+    expect(CHATGPT_SPEC.send).toContain('button[data-testid="send-button"]')
+    expect(GEMINI_SPEC.editor[0]).toContain('.ql-editor')
+    expect(GROK_SPEC.editor[0]).toContain('ProseMirror')
+    expect(DEEPSEEK_SPEC.strip).toBe('.ds-think-content')
+    expect(validateChatSiteSpec({ ...GROK_SPEC, stopText: '(' })).toContain('stopText 不是合法正则')
+    expect(() => buildChatSiteRuntime({ ...GROK_SPEC, editor: [] })).toThrow()
+  })
+
+  it('Gemini 预览图地址换成全尺寸 =s2048-rj，非 Google 图不动', () => {
+    const upgrade = new Function(`return ${GEMINI_UPGRADE_IMAGE_JS}`)() as (src: string) => string
+    expect(upgrade('https://lh3.googleusercontent.com/gg/abc=s1024-rj')).toBe('https://lh3.googleusercontent.com/gg/abc=s2048-rj')
+    expect(upgrade('https://lh3.googleusercontent.com/gg/abc')).toBe('https://lh3.googleusercontent.com/gg/abc=s2048-rj')
+    expect(upgrade('blob:https://gemini.google.com/123')).toBe('blob:https://gemini.google.com/123')
+  })
+
+  it('生图提示词：缺少「画 / 生成图片」时补前缀，并带上比例与张数', () => {
+    expect(formatChatImagePrompt('一只橘猫', { ratio: '16:9', count: 2 }, '请生成一张图片：')).toBe('请生成一张图片：一只橘猫（画面比例 16:9，生成 2 张）')
+    expect(formatChatImagePrompt('画一只橘猫', {}, '请生成一张图片：')).toBe('画一只橘猫')
+    expect(formatChatImagePrompt('  ', {}, 'x')).toBe('')
     expect(getWebSiteDriver('doubao').formatPrompt?.('image', '雪山小猫', { count: 3 })).toBe('雪山小猫，生成3张图片')
     expect(getWebSiteDriver('doubao').formatPrompt?.('chat', '雪山小猫', { count: 3 })).toBe('雪山小猫')
-    expect(getWebSiteDriver('flow').formatPrompt).toBeUndefined()
+    expect(getWebSiteDriver('deepseek').formatPrompt).toBeUndefined()
   })
 
   it('探测脚本按站点给出登录结论（解析层）', () => {
-    expect(parseWebChannelProbe('{"loggedIn":false,"reason":" 豆包尚未登录 "}')).toEqual({ loggedIn: false, reason: '豆包尚未登录' })
-    expect(webChannelProbeScript('doubao')).toContain('Seedream 5.5')
+    expect(parseWebChannelProbe('{"loggedIn":false,"reason":" Grok 尚未登录 "}')).toEqual({ loggedIn: false, reason: 'Grok 尚未登录' })
+    expect(webChannelProbeScript('grok')).toContain('anon-paywall-sign-up-card')
     expect(webChannelProbeScript('flow')).toContain('Nano Banana 2.1')
   })
 })
