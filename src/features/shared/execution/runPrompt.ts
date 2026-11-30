@@ -16,6 +16,8 @@ export function applyCallOrdinal<T extends RunRequest>(
 ): T {
   const seq = task.seq ?? 0
   if (seq <= 0) return request
+  // 豆包每个出图任务都会打开独立对话；批次序号留在任务记录中。
+  if (request.kind === 'image' && request.channelId === 'web:doubao' && !task.collectionItemId) return request
   const mark = task.collectionItemId ? `第 ${seq + 1} 项` : `第 ${seq + 1} 次`
   return { ...request, prompt: `${request.prompt}（${mark}）` }
 }

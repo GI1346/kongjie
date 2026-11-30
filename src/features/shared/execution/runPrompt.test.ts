@@ -19,6 +19,11 @@ describe('runPrompt', () => {
     )
   })
 
+  it('豆包网页分两轮出图，两轮均保留原始提示词', () => {
+    const doubao = { ...request, channelId: 'web:doubao' }
+    for (const seq of [0, 1]) expect(actualPromptOf({ seq, collectionItemId: null }, doubao)).toBe('生成主图')
+  })
+
   it('applyCallOrdinal 返回新请求，不修改计划里的原请求', () => {
     const applied = applyCallOrdinal({ seq: 1, collectionItemId: null }, request)
     expect(applied.prompt).toBe('生成主图（第 2 次）')

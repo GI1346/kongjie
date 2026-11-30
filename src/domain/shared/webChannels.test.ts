@@ -35,6 +35,7 @@ describe('webChannels', () => {
   })
 
   it('formatDoubaoImagePrompt 为豆包生图提示词自动拼接数量，并避免重复拼接', () => {
+    expect(formatDoubaoImagePrompt('变成短发美女', 1)).toBe('变成短发美女')
     expect(formatDoubaoImagePrompt('  雪山小猫  ', 3)).toBe('雪山小猫，生成3张图片')
     expect(formatDoubaoImagePrompt('雪山小猫，帮我画 2 张', 3)).toBe('雪山小猫，帮我画 2 张')
     expect(formatDoubaoImagePrompt('   ', 2)).toBe('')

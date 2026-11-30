@@ -91,7 +91,7 @@ export function formatDoubaoImagePrompt(prompt: string, count?: number): string 
   if (
     typeof count === 'number' &&
     Number.isInteger(count) &&
-    count >= 1 &&
+    count > 1 &&
     count <= 4 &&
     !/(\d+|[一二两三四五六七八九十])\s*张/.test(trimmed)
   ) {

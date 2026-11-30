@@ -107,7 +107,7 @@ describe('对话站点运行时（假页面）', () => {
         if (++ticks === 6) form.insertAdjacentHTML('beforeend', '<input type="file">')
         if (ticks === 12) {
           form.setAttribute('aria-busy', 'true')
-          form.insertAdjacentHTML('afterbegin', '<div data-file-id="a"><img><img></div><div data-file-id="b"><img></div>')
+          form.insertAdjacentHTML('afterbegin', '<div data-testid="attachment-image-card"><div data-testid="mdbox_image"><span><img></span><span><img></span></div></div><div data-file-id="b"><img></div>')
           for (const img of form.querySelectorAll('img')) Object.assign(img, { complete: true, naturalWidth: 80 })
         }
         if (ticks === 20 && !extraRemains) form.querySelector('[data-file-id="b"]')!.remove()

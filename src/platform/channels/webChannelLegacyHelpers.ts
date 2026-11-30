@@ -95,7 +95,7 @@ export const WEB_CHANNEL_LEGACY_HELPERS = `
       }
       return root;
     };
-    const cardSelector = '[data-testid="attachment-item"], [data-testid="upload-item"], [data-file-id], [data-attachment-id], [class*="upload-item"], [class*="attachment-item"]';
+    const cardSelector = '[data-testid="attachment-image-card"], [data-testid="attachment-item"], [data-testid="upload-item"], [data-file-id], [data-attachment-id], [class*="upload-item"], [class*="attachment-item"]';
     const busySelector = '[aria-busy="true"], [role="progressbar"], [data-status="uploading"], [data-state="uploading"]';
     const backgrounds = new Map();
     const inspect = () => {
