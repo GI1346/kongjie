@@ -14,7 +14,7 @@ describe('WebParameterControls / buildWebImageSections', () => {
     const { label, sections } = buildWebImageSections(
       nb21,
       { ratio: '16:9', resolution: '2K', count: 2, quality: 'high' },
-      { onSelectRatio: noop, onSelectResolution: noop, onSelectQuality: noop, onSelectCount: noop },
+      { onSelectRatio: noop, onSelectResolution: noop, onSelectQuality: noop, onSelectCount: noop, onSelectBackground: noop },
     )
     expect(label).toBe('16:9 · 2K · 2 张 · 高思考')
     expect(sections.map((s) => s.name)).toEqual(['ratio', 'resolution', 'count', 'thinkingLevel'])
@@ -28,7 +28,7 @@ describe('WebParameterControls / buildWebImageSections', () => {
       const { label, sections } = buildWebImageSections(
         m,
         { ratio: '1:1', resolution: '2K', count: 1 },
-        { onSelectRatio: noop, onSelectResolution: noop, onSelectQuality: noop, onSelectCount: noop },
+        { onSelectRatio: noop, onSelectResolution: noop, onSelectQuality: noop, onSelectCount: noop, onSelectBackground: noop },
       )
       expect(label).toBe('1:1 · 2K · 1 张')
       expect(sections.map((s) => s.name)).toEqual(['ratio', 'resolution', 'count'])
@@ -41,11 +41,11 @@ describe('WebParameterControls / buildWebImageSections', () => {
     const { label, sections } = buildWebImageSections(
       sd55,
       { ratio: '9:16', count: 3 },
-      { onSelectRatio: noop, onSelectResolution: noop, onSelectQuality: noop, onSelectCount: noop },
+      { onSelectRatio: noop, onSelectResolution: noop, onSelectQuality: noop, onSelectCount: noop, onSelectBackground: noop },
     )
-    expect(label).toBe('9:16 · 3 张')
-    expect(sections.map((s) => s.name)).toEqual(['ratio', 'count'])
+    expect(label).toBe('9:16 · 默认 · 3 张 · 保留背景')
+    expect(sections.map((s) => s.name)).toEqual(['ratio', 'resolution', 'count', 'background'])
     expect(sections[0]!.options.map((o) => o.value)).toEqual(['自动', '9:16', '2:3', '3:4', '1:1', '4:3', '3:2', '16:9'])
-    expect(sections[1]!.options.map((o) => o.value)).toEqual(['1', '2', '3', '4'])
+    expect(sections[2]!.options.map((o) => o.value)).toEqual(['1', '2', '3', '4'])
   })
 })

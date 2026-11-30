@@ -22,7 +22,7 @@ export interface WebSiteDriver {
    */
   newChatUrl?: string
   /** 画布提示词 → 网站提示词（例如豆包「生成 N 张」、Gemini / ChatGPT 生图前缀） */
-  formatPrompt?: (kind: WebChannelCapability, prompt: string, opts: { count?: number; ratio?: string }) => string
+  formatPrompt?: (kind: WebChannelCapability, prompt: string, opts: { count?: number; ratio?: string; resolution?: string; size?: string; background?: unknown; videoMode?: string }) => string
 }
 
 /** 结果状态里带 code 时，适配器据此决定是否自动恢复（目前只有 Flow 异常活动）。 */

@@ -323,20 +323,11 @@ export function buildRunPlan(
       })
       if (!request) return // 渠道或模型未配置 → 不入 plan
 
-      /**
-       * 「N张」= N 次独立调用（用户 2026-09-17）。
-       *
-       * 面板选 2张 / 4张 / 9张，此前是**一次调用 n=N**：渠道一次吐 N 张，
-       * 挤进一个结果组，下游只铺 1 个承载节点——用户看到的就是
-       * 「选了两张，下游只有一个，后面冒出个结果组」。
-       * 更糟的是图生图时一次调用只带一份参考图，中转对 n>1 的参考处理
-       * 不可控，出现了「有一张没吃到参考图」。
-       *
-       * 现在按 `callsPerRunOf` 把 N 拆成 N 次调用，每次 params.count 强制为 1
-       * （n=1），各自带参考图、各自按空槽规则落一个节点。
-       * 批量集合的展开（expansions）语义不变，两者相乘。
-       */
-      for (let c = 0; c < callsPerRunOf(node); c += 1) {
+      // 每张保留独立落点；豆包图片的一组落点共享一轮网页生成。
+      const count = callsPerRunOf(node)
+      const doubaoImage = request.kind === 'image' && (request.channelId === 'web:doubao' || request.model.startsWith('web:doubao:'))
+      const batchId = doubaoImage && count > 1 ? createId('batch') : null
+      for (let c = 0; c < count; c += 1) {
         /**
          * 容器运行（分组 / 批量的「运行整个容器」）的产物**一律铺新节点**。
          *
@@ -436,7 +427,7 @@ export function buildRunPlan(
           ...request,
           params: {
             ...request.params,
-            count: 1,
+            count: batchId ? count : 1,
             ...(followSource
               ? {
                   ratio: followed
@@ -459,6 +450,7 @@ export function buildRunPlan(
 
         const task: CanvasRunTask = {
           id: createId('task'),
+          ...(batchId ? { outputBatch: { id: batchId, index: c, count } } : {}),
           nodeId: node.id,
           // 指纹仍按**真实收集到的输入**计算，避免刚生成完就把自己标陈旧
           request: { ...singleRequest, inputs: withSourceImage },
@@ -575,7 +567,7 @@ function callCountOf(node: NodeSnapshot, graph: GraphSnapshot): number {
 function callsPerRunOf(node: NodeSnapshot): number {
   if (node.type !== 'generation') return 1
   const data = node.data as Partial<GenerationData>
-  if (data.mode === 'video') return 1
+  if (data.mode === 'video' && data.channelId !== 'web:doubao' && !data.model?.startsWith('web:doubao:')) return 1
   const n = Math.floor(data.count ?? 1)
   return Number.isFinite(n) && n > 1 ? n : 1
 }

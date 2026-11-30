@@ -4,6 +4,7 @@ import { DOUBAO_CONTROLS } from './doubaoControls'
 
 interface Config {
   kind: 'chat' | 'image' | 'video'
+  background?: string
   ratio?: string
   modelLabel?: string
   durationSec?: number
@@ -21,6 +22,10 @@ function fixture(mode: Config['kind'], chipText = '自动比例') {
     const sleep = async () => {};
     const isOn = el => el.getAttribute('aria-selected') === 'true';
     const tClick = async el => { actions.push(normText(el)); el.click(); };
+    const tKey = async key => {
+      const slider = document.querySelector('[role="slider"]');
+      slider.dispatchEvent(new document.defaultView.CustomEvent('step', { detail: key }));
+    };
     const tEscape = async () => {};
     ${DOUBAO_CONTROLS}
     return {modeOf,chooseMode,applyDoubaoConfig};
@@ -58,6 +63,38 @@ describe('豆包节点模式与网页参数', () => {
     await api.applyDoubaoConfig(cfg)
     await api.applyDoubaoConfig(cfg)
     expect(actions).toEqual([kind === 'image' ? '自动比例' : '自动 · 10s', '9:16'])
+  })
+
+  it('保留比例并从同一菜单选择透明背景，发送前再次核对', async () => {
+    const { api, root, document, actions } = fixture('image', '3:4 · 保留背景')
+    const chip = root.querySelector<HTMLButtonElement>('#ratio')!
+    chip.onclick = () => {
+      const opt = document.createElement('button')
+      opt.textContent = '透明背景'
+      document.body.append(opt)
+      opt.onclick = () => { chip.textContent = '3:4 · 透明背景'; opt.remove() }
+    }
+    const cfg = { kind: 'image' as const, ratio: '3:4', background: '透明背景' }
+    await api.applyDoubaoConfig(cfg)
+    await api.applyDoubaoConfig(cfg)
+    expect(actions).toEqual(['3:4 · 保留背景', '透明背景'])
+  })
+
+  it('通过视频滑块选择中间时长并重新读取参数', async () => {
+    const { api, root, document } = fixture('video', '21:9 · 10s')
+    const chip = root.querySelector<HTMLButtonElement>('#ratio')!
+    let seconds = 10
+    chip.onclick = () => {
+      const slider = document.createElement('span')
+      slider.setAttribute('role', 'slider')
+      slider.addEventListener('step', event => {
+        seconds += (event as CustomEvent).detail === 'ArrowLeft' ? -1 : 1
+        chip.textContent = '21:9 · ' + seconds + 's'
+      })
+      document.body.append(slider)
+    }
+    await api.applyDoubaoConfig({ kind: 'video', ratio: '21:9', durationSec: 7 })
+    expect(chip.textContent).toBe('21:9 · 7s')
   })
 
   it('菜单缺少目标比例时忽略历史消息中的同名比例', async () => {

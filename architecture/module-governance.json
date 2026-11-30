@@ -14633,6 +14633,16 @@
       "budget": 350
     },
     {
+      "module": "src/domain/shared/doubaoPrompt.ts",
+      "owner": "web-channels-domain",
+      "responsibility": "将豆包图片张数写入一轮生成提示词。",
+      "owns": ["豆包多图提示词"],
+      "doesNotOwn": ["网页交互"],
+      "publicApi": ["formatDoubaoImagePrompt"],
+      "test": ["src/domain/shared/webChannels.test.ts"],
+      "budget": 80
+    },
+    {
       "module": "src/domain/shared/webChannels.ts",
       "owner": "web-channels-domain",
       "responsibility": "网页登录渠道目录（Google Flow / 豆包 / DeepSeek / Grok / ChatGPT / Gemini）、协议名与 web:<siteId>:<modelId> 前缀解析。",

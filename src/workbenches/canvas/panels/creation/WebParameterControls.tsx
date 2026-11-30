@@ -9,7 +9,7 @@ import { creationStyles } from './creationStyles'
 
 export interface WebParameterControlsProps {
   model: WebChannelModel | null
-  data: Pick<GenerationData, 'ratio' | 'resolution' | 'quality' | 'count' | 'videoMode' | 'size' | 'durationSec'>
+  data: Pick<GenerationData, 'ratio' | 'resolution' | 'quality' | 'background' | 'count' | 'videoMode' | 'size' | 'durationSec'>
   promptMode: boolean
   videoMode: boolean
   blockedReason: string | null
@@ -20,22 +20,21 @@ export interface WebParameterControlsProps {
   disabled?: boolean
 }
 
-/**
- * 纯投影：把当前网页渠道模型 + 节点数据映射成生图参数分区（供组件渲染与单测共享）。
- */
+/** 网页模型的图片参数分区。 */
 export function buildWebImageSections(
   model: WebChannelModel,
-  data: Pick<GenerationData, 'ratio' | 'resolution' | 'quality' | 'count'>,
+  data: Pick<GenerationData, 'ratio' | 'resolution' | 'quality' | 'background' | 'count'>,
   handlers: {
     onSelectRatio: (v: string) => void
     onSelectResolution: (v: string) => void
     onSelectQuality: (v: string) => void
     onSelectCount: (v: string) => void
+    onSelectBackground: (v: string) => void
   },
 ): { label: string; sections: ParamSection[] } {
   const defaults = defaultWebModelParams(model)
   const ratio = data.ratio || defaults.ratio || '16:9'
-  const resolution = data.resolution || defaults.resolution || '1K'
+  const resolution = model.resolutions?.find(r => r.value === data.resolution)?.value ?? defaults.resolution ?? '1K'
   const count = data.count || defaults.count || 1
   const thinking = data.quality || defaults.quality || 'high'
 
@@ -53,7 +52,7 @@ export function buildWebImageSections(
   if (model.resolutions?.length) {
     sections.push({
       name: 'resolution',
-      label: '清晰度（选 2K / 4K 生成后自动重塑并下载）',
+      label: model.promptQuality ? '画质要求（随提示词发送）' : '清晰度（选 2K / 4K 生成后自动重塑并下载）',
       variant: 'pill',
       options: model.resolutions.map((r) => ({ value: r.value, label: r.label, title: r.hint })),
       value: resolution,
@@ -70,6 +69,10 @@ export function buildWebImageSections(
       onSelect: handlers.onSelectCount,
     })
   }
+  const background = model.backgroundOptions?.find(o => o.value === data.background) ?? model.backgroundOptions?.[0]
+  if (background && model.backgroundOptions) {
+    sections.push({ name: 'background', label: '背景', variant: 'pill', options: model.backgroundOptions.map(o => ({ ...o })), value: background.value, onSelect: handlers.onSelectBackground })
+  }
   if (model.thinkingLevels?.length) {
     sections.push({
       name: 'thinkingLevel',
@@ -84,8 +87,9 @@ export function buildWebImageSections(
   const thinkingLabel = model.thinkingLevels?.find((o) => o.value === thinking)?.label
   const parts: string[] = []
   if (model.ratios?.length) parts.push(ratio)
-  if (model.resolutions?.length) parts.push(resolution)
+  if (model.resolutions?.length) parts.push(model.resolutions.find(r => r.value === resolution)?.label ?? resolution)
   if (model.counts && model.counts.length > 1) parts.push(`${count} 张`)
+  if (background) parts.push(background.label)
   if (thinkingLabel) parts.push(`${thinkingLabel}思考`)
   return { label: parts.join(' · ') || '参数', sections }
 }
@@ -117,6 +121,7 @@ export function WebParameterControls({
       onSelectRatio: (ratio) => onEvent({ type: 'setRatio', ratio }),
       onSelectResolution: (resolution) => onEvent({ type: 'setResolution', resolution }),
       onSelectQuality: (quality) => onEvent({ type: 'setQuality', quality }),
+      onSelectBackground: (background) => onEvent({ type: 'setBackground', background }),
       onSelectCount: (v) => onEvent({ type: 'setCount', count: Number(v) || 1 }),
     })
     return (
@@ -150,7 +155,7 @@ export function WebParameterControls({
   const ratioVal = data.ratio || defaults.ratio || '16:9'
   const sizeVal = data.size || defaults.size || '720p'
   const sizeLabel = model?.videoSizes?.find((o) => o.value === sizeVal)?.label || sizeVal
-  const durationVal = String(data.durationSec || defaults.durationSec || 8)
+  const durationVal = String(model?.durations?.find(s => s === data.durationSec) ?? defaults.durationSec ?? 8)
   const countVal = String(data.count || defaults.count || 1)
 
   return (
@@ -191,8 +196,8 @@ export function WebParameterControls({
           {model.videoSizes?.length ? (
             <ParamPicker
               name="size"
-              ariaLabel="视频清晰度"
-              label={sizeLabel}
+              ariaLabel={model.promptQuality ? '视频画质要求（随提示词发送）' : '视频清晰度'}
+              label={model.promptQuality ? sizeLabel + ' 画质要求' : sizeLabel}
               options={model.videoSizes.map((s) => ({ value: s.value, label: s.label, hint: s.hint }))}
               value={sizeVal}
               variant="list"
@@ -202,6 +207,13 @@ export function WebParameterControls({
               onSelect={(size) => onEvent({ type: 'setSize', size })}
               disabled={disabled}
             />
+          ) : null}
+          {model.backgroundOptions?.length ? (
+            <ParamPicker name="background" ariaLabel="视频背景要求（随提示词发送）"
+              label={(model.backgroundOptions.find(o => o.value === data.background)?.label ?? model.backgroundOptions[0]!.label) + '要求'}
+              options={model.backgroundOptions.map(o => ({ ...o }))} value={data.background || 'auto'} variant="pill"
+              open={openPicker === 'background'} onToggle={() => onTogglePicker('background')} onClose={onClosePicker}
+              onSelect={background => onEvent({ type: 'setBackground', background })} disabled={disabled} />
           ) : null}
           {model.durations?.length ? (
             <ParamPicker

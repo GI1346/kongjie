@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
-import { usePlatform } from '../../../../app/providers/PlatformProvider'
+import { usePlatformOptional } from '../../../../app/providers/PlatformProvider'
 import { defaultWebChannels, type WebChannelSite } from '../../../../domain/shared/webChannels'
 import { createWebChannelStore, subscribeWebChannels } from '../../../../state/project/webChannelStore'
 import type { WebChannelPanelSources } from './sourceMenuModel'
 
 export function useWebChannelPanelSources(enabled: boolean): WebChannelPanelSources | null {
-  const platform = usePlatform()
-  const store = useMemo(() => createWebChannelStore(platform.storage), [platform.storage])
+  const platform = usePlatformOptional()
+  const store = useMemo(() => platform && createWebChannelStore(platform.storage), [platform])
   const [sites, setSites] = useState<WebChannelSite[]>(() => defaultWebChannels())
   const [tick, setTick] = useState(0)
 
@@ -16,7 +16,7 @@ export function useWebChannelPanelSources(enabled: boolean): WebChannelPanelSour
   }, [enabled])
 
   useEffect(() => {
-    if (!enabled) return
+    if (!enabled || !store) return
     let alive = true
     void store.load().then((loaded) => {
       if (alive) setSites(loaded)
@@ -26,6 +26,6 @@ export function useWebChannelPanelSources(enabled: boolean): WebChannelPanelSour
     }
   }, [enabled, store, tick])
 
-  if (!enabled) return null
-  return { desktop: Boolean(platform.agentBrowser), sites }
+  if (!enabled || !platform) return null
+  return { desktop: Boolean(platform.browserView || platform.agentBrowser), sites }
 }

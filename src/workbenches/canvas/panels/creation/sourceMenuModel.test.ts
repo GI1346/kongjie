@@ -116,7 +116,7 @@ describe('标签', () => {
       ['Veo 3.1 - Quality', { kind: 'vendor', vendor: 'google' }],
     ])
     expect(videoTabs.find((t) => t.id === 'web:doubao')?.groups[0]!.rows.map((r) => r.label)).toEqual([
-      'Seedance 2.0',
+      'Seedance 2.0 Mini', 'Seedance 2.0 Fast', 'Seedance 2.0',
     ])
 
     const chatTabs = buildSourceMenu(

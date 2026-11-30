@@ -27,6 +27,7 @@ export interface WebChannelRunPayload {
   modelLabel: string
   prompt: string
   preferredProjectUrl?: string
+  background?: string
   ratio?: string
   resolution?: string
   size?: string

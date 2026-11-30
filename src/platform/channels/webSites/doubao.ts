@@ -33,6 +33,27 @@ const DOUBAO_RUNTIME = `
     ctx.stableTicks += 1;
     return ctx.stableTicks >= 4 ? { status: 'ok', text } : null;
   };
+  const replyMedia = '[data-testid="receive_message"], [data-message-author-role="assistant"]';
+  const resultKey = img => (img.currentSrc || img.src || '').split('?')[0].split('/rc_gen_image/')[1]?.split('~')[0];
+  const collectImages = (cfg, snap, ctx) => {
+    const candidates = new Map();
+    for (const img of document.querySelectorAll('img')) {
+      const reply = img.closest(replyMedia);
+      if (!reply || snap.replies.has(reply) || !isFinishedResultImage(img, snap.seenImgs, true)) continue;
+      const url = img.currentSrc || img.src;
+      if (/thumbnail|[~_-]thumb(?:[._-]|$)|[?&](?:w|width|resize)=/i.test(url)) continue;
+      const key = resultKey(img);
+      if (!key || snap.imageKeys.has(key)) continue;
+      const previous = candidates.get(key);
+      if (!previous || previous.naturalWidth < img.naturalWidth) candidates.set(key, img);
+    }
+    const images = [...candidates.values()];
+    const count = cfg.count || 1;
+    if (images.length < count) return null;
+    const signature = images.map(i => i.currentSrc || i.src).join('|');
+    if (ctx.imageSignature !== signature) { ctx.imageSignature = signature; return null; }
+    return images.slice(0, count);
+  };
   let confirmInputs;
   const site = {
     prepare: async () => null,
@@ -49,7 +70,7 @@ const DOUBAO_RUNTIME = `
       await applyDoubaoConfig(cfg);
     },
     attachInputs: async (editor, inputs) => { confirmInputs = await attachReferenceInputs(editor, inputs); },
-    snapshot: () => ({ ...baseSnapshot(), replyCount: replyBodies().length }),
+    snapshot: () => ({ ...baseSnapshot(), replies: new Set(document.querySelectorAll(replyMedia)), imageKeys: new Set([...document.querySelectorAll('img')].map(resultKey).filter(Boolean)), replyCount: replyBodies().length }),
     submit: (editor, prompt, cfg) => submitDoubaoPrompt(editor, prompt, async () => {
       if (confirmInputs) await confirmInputs();
       if (modeOf() !== cfg.kind) throw new Error('豆包发送前模式发生变化，已停止发送');
@@ -60,14 +81,14 @@ const DOUBAO_RUNTIME = `
       const notSubmitted = checkSubmitted(cfg, ctx);
       if (notSubmitted) return notSubmitted;
       if (cfg.kind === 'video') {
-        const target = collectNewVideo(snap);
+        const target = [...document.querySelectorAll('video')].find(v => v.closest(replyMedia) && videoUrlOf(v) && !snap.seenVideos.has(videoUrlOf(v)));
         if (!target) return null;
         const u = videoUrlOf(target);
         const media = await toDataUrl(u);
         return { status: 'ok', assets: [{ url: u, dataUrl: media?.dataUrl || '', mime: media?.mime || 'video/mp4' }] };
       }
       if (cfg.kind === 'image') {
-        const picked = collectStableImages(cfg, snap, ctx);
+        const picked = collectImages(cfg, snap, ctx);
         if (!picked) return null;
         const assets = [];
         for (const img of picked) {
@@ -92,5 +113,13 @@ export const DOUBAO_DRIVER: WebSiteDriver = {
   legacyHelpers: true,
   probe: DOUBAO_PROBE,
   runtime: DOUBAO_RUNTIME,
-  formatPrompt: (kind, prompt, opts) => (kind === 'image' ? formatDoubaoImagePrompt(prompt, opts.count) : prompt),
+  formatPrompt: (kind, prompt, opts) => {
+    if (kind === 'chat') return prompt
+    if (kind === 'image') {
+      const text = formatDoubaoImagePrompt(prompt, opts.count)
+      return opts.resolution === '2K' || opts.resolution === '4K' ? text + '（' + opts.resolution + '画质）' : text
+    }
+    const wishes = [opts.size && opts.size + '画质', opts.background === 'transparent' ? '透明背景' : opts.background === 'auto' ? '保留背景' : '', opts.videoMode].filter(Boolean)
+    return wishes.length ? prompt + '（' + wishes.join('，') + '）' : prompt
+  },
 }

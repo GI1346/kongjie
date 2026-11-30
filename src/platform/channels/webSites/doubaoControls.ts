@@ -101,9 +101,24 @@ export const DOUBAO_CONTROLS = String.raw`
       await setChoice('比例', cfg.ratio, t => /^(?:(?:画面)?比例|自动比例|(?:\d+:\d+|自动)(?:$|\s*[·•]))/.test(t),
         t => { const values = ratios(t); return values.length === 1 && values[0] === cfg.ratio; });
     }
+    if (cfg.kind === 'image' && cfg.background) {
+      await setChoice('背景', cfg.background, t => /(?:保留|透明)背景$/.test(t), t => t === cfg.background || t.split(/[·•]/).at(-1).trim() === cfg.background);
+    }
     if (cfg.kind === 'video' && cfg.durationSec) {
       const duration = new RegExp('(?:^|[·•]\\s*|时长[: ]*)' + cfg.durationSec + '\\s*(?:秒|s)$', 'i');
-      await setChoice('时长', cfg.durationSec + '秒', t => /^时长|(?:^|[·•]\s*)\d+\s*(秒|s)$/i.test(t), t => duration.test(t));
+      const durationChip = () => local().find(el => el.matches('button, [role="button"]') && /(?:^|[·•]\s*)\d+\s*(秒|s)$/i.test(labelOf(el)));
+      const chip = await waitFor(durationChip, '未找到视频时长控件');
+      if (duration.test(labelOf(chip))) return;
+      const from = Number(labelOf(chip).match(/(\d+)\s*(?:秒|s)$/i)[1]);
+      await press(chip);
+      const slider = await waitFor(() => items(document, '[role="slider"]').at(-1), '未找到时长滑块');
+      slider.focus();
+      for (let step = 0; step < Math.abs(cfg.durationSec - from); step++) {
+        await tKey(cfg.durationSec > from ? 'ArrowRight' : 'ArrowLeft');
+        await sleep(50);
+      }
+      await tEscape();
+      await waitFor(() => durationChip() && duration.test(labelOf(durationChip())), '未确认视频时长「' + cfg.durationSec + '秒」');
     }
   };
 `

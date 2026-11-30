@@ -23,6 +23,7 @@ import {
 import { createWebChannelStore } from '../../state/project/webChannelStore'
 import { lookupFlowCardRef, lookupLastFlowProjectUrl, rememberFlowCardRef } from './webChannelFlowRefs'
 import { base64ToBytes, bytesToBase64 } from '../../domain/shared/base64'
+import { imageSizeFromHeader } from '../../domain/shared/imageSize'
 import { fingerprintBytes } from '../../domain/shared/hash'
 import { usesSharedProfile } from '../../domain/shared/webChannelAccounts'
 import { resolveWebAccountTarget, runWithWebAccount } from './webChannelAccountRouter'
@@ -74,10 +75,7 @@ function dataUrlToBytes(dataUrl: string, fallbackMime: string): { mime: string; 
   const mime = m[1] || fallbackMime
   const payload = m[3] || ''
   if (m[2]) {
-    const bin = atob(payload)
-    const out = new Uint8Array(bin.length)
-    for (let i = 0; i < bin.length; i += 1) out[i] = bin.charCodeAt(i)
-    return { mime, bytes: out }
+    return { mime, bytes: base64ToBytes(payload) }
   }
   return { mime, bytes: new TextEncoder().encode(decodeURIComponent(payload)) }
 }
@@ -160,12 +158,12 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
       ? (typeof params.quality === 'string' && params.quality ? params.quality : defaults.quality)
       : undefined
     const videoMode = typeof params.videoMode === 'string' && params.videoMode ? params.videoMode : defaults.videoMode
-    const durationSec = typeof params.durationSec === 'number' && params.durationSec > 0 ? params.durationSec : defaults.durationSec
+    const durationSec = typeof params.durationSec === 'number' && params.durationSec > 0 && (site.id !== 'doubao' || model?.durations?.includes(params.durationSec)) ? params.durationSec : defaults.durationSec
     const needsUpscale = (kind === 'image' && (resolution === '2K' || resolution === '4K')) || (kind === 'video' && (size === '1080p' || size === '4K' || size === '270p-gif'))
     const scriptTimeoutMs = kind === 'video' ? (needsUpscale ? 240_000 : 180_000) : (needsUpscale ? 180_000 : 110_000)
     const runTimeoutMs = scriptTimeoutMs + 30_000 + (site.id === 'flow' ? 90_000 * imageInputs.length : site.id === 'doubao' && imageInputs.length ? 90_000 : 0)
     const driver = getWebSiteDriver(site.id)
-    const effectivePrompt = driver.formatPrompt ? driver.formatPrompt(kind, prompt, { count, ratio }) : prompt
+    const effectivePrompt = driver.formatPrompt?.(kind, prompt, { count, ratio, resolution, size, background: params.background, videoMode: model?.videoModes?.find(o => o.value === videoMode)?.label }) ?? prompt
 
     const useProjectView = Boolean(viewRunner)
     const outcome = await runWithWebAccount({
@@ -194,6 +192,7 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
           prompt: effectivePrompt,
           ...(preferredProjectUrl ? { preferredProjectUrl } : {}),
           ratio,
+          ...(site.id === 'doubao' && kind === 'image' ? { background: params.background === 'transparent' ? '透明背景' : '保留背景' } : {}),
           resolution,
           size,
           count,
@@ -274,12 +273,12 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
             ...(prompt ? { prompt } : {}),
           }, out.flowProfile)
         }
+        const dimensions = kind === 'image' && siteId === 'doubao' ? imageSizeFromHeader(decoded.bytes) : null
         result.push({
           hash,
           mime: decoded.mime,
           bytes: decoded.bytes,
-          ...(item.width ? { width: item.width } : {}),
-          ...(item.height ? { height: item.height } : {}),
+          ...(dimensions ?? { width: item.width, height: item.height }),
         })
       } else if (item.url && kind === 'video') {
         const placeholder = new Uint8Array(0)

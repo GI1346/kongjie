@@ -33,6 +33,7 @@ function loadSite(spec: ChatSiteSpec | string, html: string, nativeBridge?: obje
   if (nativeBridge) Object.defineProperty(fakeWindow, '__qhBridge', { value: nativeBridge, configurable: true })
   const factory = new Function('window', 'document', 'location', 'performance', 'tick', `
     const sleep = async (ms) => tick(ms);
+    const fetch = async () => ({ ok: false });
     ${buildBridgeRuntime({ mode: nativeBridge ? 'bridge' : 'legacy', strict: typeof spec === 'string' })}
     ${WEB_CHANNEL_DOM_HELPERS}
     ${WEB_CHANNEL_MEDIA_HELPERS}
@@ -64,6 +65,33 @@ describe('对话站点运行时（假页面）', () => {
     let result
     for (let i = 0; i < 4; i++) result = await site.collect({ kind: 'chat', prompt: '写故事' }, snap, ctx)
     expect(result?.text).toMatch(/^有一只小乌龟。[\s\S]*它回家了。$/)
+  })
+
+  it('豆包双图只收本轮回复的两个生成素材，排除参考图、历史图和同图缩略图', async () => {
+    const { site, document } = loadSite(DOUBAO_DRIVER.runtime, '<main><div data-testid="receive_message"><img src="https://a/rc_gen_image/old.png"></div></main><textarea></textarea>')
+    const snap = site.snapshot()
+    const add = (role: string, urls: string[]) => {
+      const message = document.createElement('div')
+      message.dataset.testid = role
+      document.querySelector('main')!.append(message)
+      for (const path of urls) {
+        const img = document.createElement('img')
+        img.src = 'https://cdn.example/rc_gen_image/' + path
+        Object.assign(img, { complete: true, naturalWidth: 1152, naturalHeight: 2048 })
+        message.append(img)
+      }
+    }
+    add('send_message', ['reference.png'])
+    add('receive_message', ['one.jpeg~thumb.png', 'one.jpeg~full.png', 'one.jpeg~full.png?sig=2'])
+    const ctx = { ...baseCtx(), editor: document.querySelector('textarea') }
+    const cfg = { kind: 'image', prompt: '两张', count: 2 }
+    expect(await site.collect(cfg, snap, ctx)).toBeNull()
+    add('receive_message', ['two.jpeg~full.png'])
+    expect(await site.collect(cfg, snap, ctx)).toBeNull()
+    expect(await site.collect(cfg, snap, ctx)).toMatchObject({ assets: [
+      { url: 'https://cdn.example/rc_gen_image/one.jpeg~full.png' },
+      { url: 'https://cdn.example/rc_gen_image/two.jpeg~full.png' },
+    ] })
   })
 
   it.each([true, false])('豆包只上传一次，等待两张参考图都加载（第二张成功=%s）', async (ready) => {
