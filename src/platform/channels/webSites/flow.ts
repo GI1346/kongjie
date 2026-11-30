@@ -168,7 +168,7 @@ const FLOW_RUNTIME = `
   };
   const flowCloseLayers = async (chip) => {
     if (chip && flowPromptSettings()) { await tClick(chip); await sleep(200); }
-    for (let i = 0; i < 3 && flowOpenLayer(); i += 1) { await tEscape(); await sleep(200); }
+    for (let i = 0; i < 3 && (flowOpenLayer() || flowPicker()); i += 1) { await tEscape(); await sleep(200); }
     if (chip && visible(chip) && (chip.getAttribute('aria-expanded') === 'true' || chip.getAttribute('data-state') === 'open')) { await tClick(chip); await sleep(200); }
   };
 
@@ -312,8 +312,12 @@ const FLOW_RUNTIME = `
     return { nativeFile: token, url: '', dataUrl: '', mime: fallbackMime };
   };
 
-  const flowSubmit = async (editor, prompt) => {
+  const flowSubmit = async (editor, prompt, cfg) => {
     await tTypeInto(editor, prompt);
+    const box = editor.closest('flow-base-prompt-box, flow-prompt-box');
+    if (cfg?.kind === 'image' && cfg.inputs?.length && box &&
+        box.querySelectorAll('flow-ingredient-chip').length !== cfg.inputs.length)
+      throw new Error('Flow 提示框中的参考图数量与画布不一致，请检查网页草稿');
     const { sendBtn, diagBtns, metaOf } = findSendButtonNear(editor);
     const perfBefore = perfLen();
     let btn = 'Enter';

@@ -163,6 +163,7 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
     const durationSec = typeof params.durationSec === 'number' && params.durationSec > 0 ? params.durationSec : defaults.durationSec
     const needsUpscale = (kind === 'image' && (resolution === '2K' || resolution === '4K')) || (kind === 'video' && (size === '1080p' || size === '4K' || size === '270p-gif'))
     const scriptTimeoutMs = kind === 'video' ? (needsUpscale ? 240_000 : 180_000) : (needsUpscale ? 180_000 : 110_000)
+    const runTimeoutMs = scriptTimeoutMs + 30_000 + (site.id === 'flow' ? 90_000 * imageInputs.length : 0)
     const driver = getWebSiteDriver(site.id)
     const effectivePrompt = driver.formatPrompt ? driver.formatPrompt(kind, prompt, { count, ratio }) : prompt
 
@@ -208,11 +209,11 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
           const output = JSON.parse(
             viewRunner
               ? await (fresh
-                ? viewRunner(runViewId, runUrl, script, scriptTimeoutMs + 30_000, { fresh: true })
+                ? viewRunner(runViewId, runUrl, script, runTimeoutMs, { fresh: true })
                 : driver.newChatUrl
-                  ? viewRunner(runViewId, runUrl, script, scriptTimeoutMs + 30_000, { navigate: true })
-                  : viewRunner(runViewId, runUrl, script, scriptTimeoutMs + 30_000))
-              : await agentRunner!(runViewId, runUrl, script, scriptTimeoutMs + 30_000),
+                  ? viewRunner(runViewId, runUrl, script, runTimeoutMs, { navigate: true })
+                  : viewRunner(runViewId, runUrl, script, runTimeoutMs))
+              : await agentRunner!(runViewId, runUrl, script, runTimeoutMs),
           ) as RawAsyncOutput
           if (site.id === 'flow' && Array.isArray(output.inputRefs)) {
             for (const ref of output.inputRefs) {

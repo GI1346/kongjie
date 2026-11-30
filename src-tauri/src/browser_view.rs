@@ -32,7 +32,7 @@ use crate::browser_view_input::{
 };
 #[cfg(windows)]
 use crate::browser_view_input::{
-    clear_field_payloads, file_target_eval_payload, key_event_payloads, mouse_payload, parse_object_id,
+    clear_field_payloads, file_target_eval_payload, key_event_payloads, mouse_payload, parse_object_id, FileTarget,
 };
 use crate::browser_view_rules::{
     is_allowed_navigation, view_id_of_label, view_label, EVENT_NAME, PROFILE_DIR,
@@ -598,7 +598,7 @@ async fn dispatch_trusted_input(
             call_cdp(view, "Input.insertText", payload.to_string(), CDP_FILE_TIMEOUT).await?;
             Ok(None)
         }
-        InputAction::Files { files, chooser } => {
+        InputAction::Files { files, target } => {
             let dir = webchannel_temp_dir("up");
             std::fs::create_dir_all(&dir).map_err(|e| format!("建上传临时目录失败：{e}"))?;
             state.temp_dirs.push(dir.clone());
@@ -608,9 +608,17 @@ async fn dispatch_trusted_input(
                 std::fs::write(&path, &file.bytes).map_err(|e| format!("写参考图临时文件失败：{e}"))?;
                 paths.push(path.to_string_lossy().to_string());
             }
-            if let Some((x, y)) = chooser {
-                file_chooser::upload(view, x, y, &paths).await?;
-                return Ok(None);
+            match target {
+                FileTarget::Chooser(x, y) => return file_chooser::upload(view, x, y, &paths).await.map(|_| None),
+                FileTarget::Drop(x, y) => {
+                    let data = serde_json::json!({ "items": [], "files": paths, "dragOperationsMask": 1 });
+                    for event in ["dragEnter", "dragOver", "drop"] {
+                        let payload = serde_json::json!({ "type": event, "x": x, "y": y, "data": data });
+                        call_cdp(view, "Input.dispatchDragEvent", payload.to_string(), CDP_FILE_TIMEOUT).await?;
+                    }
+                    return Ok(None);
+                }
+                FileTarget::Input => {}
             }
             let found = call_cdp(view, "Runtime.evaluate", file_target_eval_payload().to_string(), CDP_INPUT_TIMEOUT).await?;
             let object_id = parse_object_id(&found).ok_or_else(|| "页面没有给出要上传的文件输入框".to_string())?;
@@ -739,7 +747,9 @@ pub async fn browser_view_run_async(
 ) -> Result<String, String> {
     let label = view_label(&id)?;
     let target = parse_target(&url)?;
-    let total = Duration::from_millis(timeout_ms.unwrap_or(120_000).clamp(5_000, 300_000));
+    // Flow can confirm up to eight reference uploads before the generation timer starts.
+    let limit_ms = if id == "web-flow" || id.starts_with("wa-flow-") { 1_020_000 } else { 300_000 };
+    let total = Duration::from_millis(timeout_ms.unwrap_or(120_000).clamp(5_000, limit_ms));
     let guard = ensure_run_view(&app, &label, target, fresh.unwrap_or(false), navigate.unwrap_or(false)).await?;
     let view = &guard.0;
     let _ = view.eval(&bridge_init_script());

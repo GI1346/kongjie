@@ -164,10 +164,10 @@ describe('对话站点运行时（假页面）', () => {
       set need(raw: string) {
         const action = JSON.parse(raw)
         if (action.kind === 'chooseFiles') {
-          expect(action.files).toEqual([{ name: 'portrait.png', base64: 'cG5n' }])
+          expect(action.files).toEqual([{ name: expect.stringMatching(/^\d+-portrait\.png$/), base64: 'cG5n' }])
           expect(action.x).toBe(300)
           steps.push('上传原文件')
-          document.querySelector('#opt')!.innerHTML = '<span class="asset-title">0-portrait.png</span>'
+          document.querySelector('#opt')!.innerHTML = '<span class="asset-title">0-' + action.files[0].name + '</span>'
         } else if (action.kind === 'click' && action.x === 110) {
           const uploadControl = mode === 'upload'
             ? '<flow-add-menu-side-nav><div class="sidebar-footer"><button class="sidebar-upload-btn"><mat-icon>upload</mat-icon><span class="upload-text">上传媒体</span></button></div></flow-add-menu-side-nav>'
@@ -198,6 +198,47 @@ describe('对话站点运行时（假页面）', () => {
     else if (mode === 'upload' || mode === 'expired') await expect(attach).resolves.toMatchObject([{ inputIndex: 0, cardUrl: target + '=s64-rw' }])
     else await expect(attach).resolves.toEqual([])
     expect(steps).toEqual([...(mode === 'upload' || mode === 'expired' ? ['上传原文件'] : []), '选图', '确认'])
+  })
+
+  it.each(['direct', 'library', 'missing', 'decoy', 'multiple'])('Flow 桌面拖入原文件并确认：%s', async (mode) => {
+    const src = 'https://flow.google.com/asb/upload-test'
+    const actions: string[] = []
+    let filename = ''
+    let currentSrc = src
+    const mount = () => document.querySelector('form')!.insertAdjacentHTML('afterbegin', '<flow-ingredient-chip><img src="' + currentSrc + '"></flow-ingredient-chip>')
+    const bridge = {
+      done: false,
+      set need(raw: string) {
+        const action = JSON.parse(raw)
+        actions.push(action.kind)
+        if (action.kind === 'dropFiles') {
+          const second = mode === 'multiple' && filename !== ''
+          expect(action.files).toEqual([{ name: expect.stringMatching(second ? /other\.png$/ : /portrait\.png$/), base64: second ? 'Yg==' : 'cG5n' }])
+          filename = action.files[0].name
+          if (second) currentSrc = src + '-2'
+          if (mode === 'direct' || mode === 'multiple') mount()
+          if (mode === 'decoy') document.querySelector('form')!.insertAdjacentHTML('afterbegin', '<img src="unrelated.png">')
+        } else if (action.kind === 'click' && !document.querySelector('flow-add-menu-popover-content')) {
+          document.body.insertAdjacentHTML('beforeend', '<flow-add-menu-popover-content><flow-add-menu-asset-list><button role="option"><span class="asset-title">other.png</span></button></flow-add-menu-asset-list></flow-add-menu-popover-content>')
+          if (mode === 'library') document.querySelector('.asset-title')!.textContent = '0-' + filename
+        } else if (action.kind === 'click') {
+          document.querySelector('flow-add-menu-popover-content')!.remove()
+          mount()
+        }
+        this.done = true
+      },
+    }
+    const { site, document } = loadSite(FLOW_DRIVER.runtime, '<flow-base-prompt-box><form><textarea></textarea><button class="add-ingredient-button">+</button></form></flow-base-prompt-box>', bridge)
+    const editor = document.querySelector('textarea')!
+    document.elementFromPoint = () => editor
+    const inputs = [{ name: 'portrait.png', base64: 'cG5n' }]
+    if (mode === 'multiple') inputs.push({ name: 'other.png', base64: 'Yg==' })
+    const task = site.attachInputs(editor, inputs)
+    if (mode === 'missing' || mode === 'decoy') await expect(task).rejects.toThrow('未在提示框中确认')
+    else await expect(task).resolves.toMatchObject(inputs.map((_, inputIndex) => ({ inputIndex, cardUrl: inputIndex ? src + '-2' : src })))
+    expect(actions.filter((kind) => kind === 'dropFiles')).toHaveLength(inputs.length)
+    expect(actions).not.toContain('chooseFiles')
+    if (mode === 'direct') expect(actions).toEqual(['dropFiles'])
   })
 
   it.each(['img', 'background'])('Flow 重试时识别提示区已有的 %s 参考图，填写原提示词并提交一次', async (kind) => {
