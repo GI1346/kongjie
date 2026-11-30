@@ -57,8 +57,12 @@ export interface BrowserViewPort {
    * 画布浏览器「交给 Agent」用它带上当前网页的图片（#1089）。可选：旧实现 / 测试替身可缺。
    */
   extract?(id: string, script: string): Promise<string>
-  /** 在标签页视图中运行异步网页渠道脚本，轮询 `window.__qhWebAsync` 返回结果 */
-  runAsync?(id: string, url: string, script: string, timeoutMs?: number): Promise<string>
+  /**
+   * 在标签页视图中运行异步网页渠道脚本，轮询 `window.__qhBridge.result` 返回结果；
+   * 期间页面可请 Rust 代发原生可信输入（点击 / 按键 / 打字 / 选文件 / 接管下载）。
+   * `options.fresh`：先刷新当前页（Flow「异常活动」自动恢复用）。
+   */
+  runAsync?(id: string, url: string, script: string, timeoutMs?: number, options?: { fresh?: boolean }): Promise<string>
   /** 订阅某个视图的事件；返回取消函数（同步可调，内部异步解绑） */
   subscribe(id: string, listener: (event: BrowserViewEvent) => void): () => void
 }

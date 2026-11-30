@@ -14697,10 +14697,10 @@
     {
       "module": "src/platform/channels/webChannelScripts.ts",
       "owner": "web-channels-adapter",
-      "responsibility": "Google Flow 与豆包网页渠道的登录态探测脚本和常驻隐藏窗口异步执行脚本拼装。",
+      "responsibility": "网页渠道通用执行流程脚本拼装：登录态探测外壳、桥接运行时 + 通用辅助 + 站点驱动片段，结果回写桥接全局。",
       "owns": [
-        "站点登录态 DOM 探测脚本",
-        "提示词填入、参考图注入与产物回传脚本"
+        "站点无关的探测 / 运行脚本外壳",
+        "提交后轮询、失败识别与超时收尾流程"
       ],
       "doesNotOwn": [
         "Rust WebView 调度命令",
@@ -14716,14 +14716,15 @@
         "buildWebChannelRunScript"
       ],
       "test": [
-        "src/platform/channels/webChannelAdapter.test.ts"
+        "src/platform/channels/webChannelAdapter.test.ts",
+        "src/platform/channels/webSites/webSites.test.ts"
       ],
-      "budget": 260
+      "budget": 150
     },
     {
       "module": "src/platform/channels/webChannelDomHelpers.ts",
       "owner": "web-channels-adapter",
-      "responsibility": "提供网页渠道注入执行脚本中的 DOM 参数选择、下载拦截及 Google Flow / 豆包 UI 操作片段。",
+      "responsibility": "注入页面的通用 DOM 辅助片段：可见性、文字匹配、输入框 / 发送按钮定位、图片取数与人机校验识别。",
       "owns": [
         "下载拦截与 Blob DataURL 读取",
         "Flow / 豆包网页端模型与参数操控片段"
@@ -14736,14 +14737,16 @@
         "WEB_CHANNEL_DOM_HELPERS"
       ],
       "test": [
-        "src/platform/channels/webChannelAdapter.test.ts"
+        "src/platform/channels/webChannelAdapter.test.ts",
+        "src/platform/channels/webSites/webSites.test.ts",
+        "src/platform/channels/webSites/chatRuntime.test.ts"
       ],
-      "budget": 440
+      "budget": 200
     },
     {
       "module": "src/platform/channels/webChannelMediaHelpers.ts",
       "owner": "web-channels-adapter",
-      "responsibility": "提供网页渠道注入脚本中的原生可信交互、参考图上传注入与 Google Flow 高清重塑下载片段。",
+      "responsibility": "注入页面的通用结果收集片段：提交未触发检测、新视频 / 稳定结果图 / 旧版对话文本收集。",
       "owns": [
         "原生 CDP 点击/悬停桥接助手",
         "网页端参考图文件注入（input/弹窗拦截/粘贴拖拽）",
@@ -14757,9 +14760,11 @@
         "WEB_CHANNEL_MEDIA_HELPERS"
       ],
       "test": [
-        "src/platform/channels/webChannelAdapter.test.ts"
+        "src/platform/channels/webChannelAdapter.test.ts",
+        "src/platform/channels/webSites/webSites.test.ts",
+        "src/platform/channels/webSites/chatRuntime.test.ts"
       ],
-      "budget": 355
+      "budget": 80
     },
     {
       "module": "src/platform/channels/webChannelFlowRefs.ts",
@@ -14805,7 +14810,7 @@
       "test": [
         "src/platform/channels/webChannelAdapter.test.ts"
       ],
-      "budget": 325
+      "budget": 345
     },
     {
       "module": "src/features/settings/WebChannelsPanel.tsx",
@@ -14985,6 +14990,135 @@
         "src/state/ui/projectBrowser.test.ts"
       ],
       "budget": 160
+    },
+    {
+      "module": "src/platform/channels/webChannelBridge.ts",
+      "owner": "web-channels-adapter",
+      "responsibility": "页面脚本与 Rust 之间的原生可信输入桥：唯一不可枚举全局、点击 / 按键 / 打字 / 选文件 / 接管下载请求与严格模式报错。",
+      "owns": [
+        "__qhBridge 桥接对象与结果回写",
+        "原生可信输入请求与严格 / 兜底策略"
+      ],
+      "doesNotOwn": [
+        "Rust CDP 调用实现",
+        "站点 DOM 选择器"
+      ],
+      "publicApi": [
+        "WEB_CHANNEL_BRIDGE_NAME",
+        "WebChannelBridgeMode",
+        "WebChannelBridgeOptions",
+        "NativeInputRequest",
+        "serializeNativeRequest",
+        "buildBridgeRuntime"
+      ],
+      "test": [
+        "src/platform/channels/webSites/webSites.test.ts",
+        "src/platform/channels/webSites/chatRuntime.test.ts"
+      ],
+      "budget": 200
+    },
+    {
+      "module": "src/platform/channels/webChannelLegacyHelpers.ts",
+      "owner": "web-channels-adapter",
+      "responsibility": "旧版合成事件交互片段（合成点击、execCommand 填字、改原型拦截文件框、粘贴拖拽参考图），只拼给非严格站点豆包。",
+      "owns": [
+        "豆包旧版提交与参考图注入片段"
+      ],
+      "doesNotOwn": [
+        "Google Flow / Gemini 等严格站点交互",
+        "原生可信输入"
+      ],
+      "publicApi": [
+        "WEB_CHANNEL_LEGACY_HELPERS"
+      ],
+      "test": [
+        "src/platform/channels/webSites/webSites.test.ts",
+        "src/platform/channels/webChannelAdapter.test.ts"
+      ],
+      "budget": 210
+    },
+    {
+      "module": "src/platform/channels/webSites/types.ts",
+      "owner": "web-channels-adapter",
+      "responsibility": "网页站点驱动接口：登录探测片段、运行时片段、严格模式开关与提示词改写钩子，以及 Flow 异常活动结果码。",
+      "owns": [
+        "WebSiteDriver 驱动契约",
+        "站点结果细分码"
+      ],
+      "doesNotOwn": [
+        "具体站点选择器",
+        "脚本拼装流程"
+      ],
+      "publicApi": [
+        "WebSiteDriver",
+        "FLOW_UNUSUAL_ACTIVITY_CODE"
+      ],
+      "test": [
+        "src/platform/channels/webSites/webSites.test.ts"
+      ],
+      "budget": 40
+    },
+    {
+      "module": "src/platform/channels/webSites/index.ts",
+      "owner": "web-channels-adapter",
+      "responsibility": "按站点 id 取网页站点驱动的注册表（每个站点一个文件）。",
+      "owns": [
+        "站点驱动注册表"
+      ],
+      "doesNotOwn": [
+        "驱动实现",
+        "脚本拼装"
+      ],
+      "publicApi": [
+        "WebSiteDriver",
+        "FLOW_UNUSUAL_ACTIVITY_CODE",
+        "getWebSiteDriver"
+      ],
+      "test": [
+        "src/platform/channels/webSites/webSites.test.ts"
+      ],
+      "budget": 40
+    },
+    {
+      "module": "src/platform/channels/webSites/flow.ts",
+      "owner": "web-channels-adapter",
+      "responsibility": "Google Flow 站点驱动：纯原生可信输入的项目进入、新版输入条配置、站内卡片 / 文件框参考图、提交、失败卡识别与 2K/4K 接管下载。",
+      "owns": [
+        "Flow 选择器与交互流程",
+        "Flow 异常活动识别"
+      ],
+      "doesNotOwn": [
+        "Rust 原生输入实现",
+        "画布产物落库"
+      ],
+      "publicApi": [
+        "FLOW_DRIVER"
+      ],
+      "test": [
+        "src/platform/channels/webSites/webSites.test.ts"
+      ],
+      "budget": 400
+    },
+    {
+      "module": "src/platform/channels/webSites/doubao.ts",
+      "owner": "web-channels-adapter",
+      "responsibility": "豆包站点驱动：沿用旧版配置芯片、合成填字提交与旧版参考图注入，行为与迁移前一致。",
+      "owns": [
+        "豆包选择器与配置流程",
+        "豆包生图提示词改写"
+      ],
+      "doesNotOwn": [
+        "旧版合成事件片段本身",
+        "原生输入实现"
+      ],
+      "publicApi": [
+        "DOUBAO_DRIVER"
+      ],
+      "test": [
+        "src/platform/channels/webSites/webSites.test.ts",
+        "src/platform/channels/webChannelAdapter.test.ts"
+      ],
+      "budget": 140
     }
   ]
 }

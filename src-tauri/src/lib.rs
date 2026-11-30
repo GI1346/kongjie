@@ -18,6 +18,7 @@ use tauri_plugin_fs::FsExt;
 mod agent_browser;
 mod agent_browser_rules;
 mod browser_view;
+mod browser_view_input;
 mod browser_view_rules;
 mod canvas_gateway;
 mod clipper_receiver;

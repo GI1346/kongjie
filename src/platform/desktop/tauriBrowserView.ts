@@ -60,9 +60,9 @@ export function createTauriBrowserView(): BrowserViewPort {
       if (!isBrowserViewId(id)) return Promise.reject(new Error(`无效的浏览器视图 id：${id}`))
       return invoke<string>('browser_view_extract', { id, script })
     },
-    runAsync: (id, url, script, timeoutMs) => {
+    runAsync: (id, url, script, timeoutMs, options) => {
       if (!isBrowserViewId(id)) return Promise.reject(new Error(`无效的浏览器视图 id：${id}`))
-      return invoke<string>('browser_view_run_async', { id, url, script, timeoutMs: timeoutMs ?? null })
+      return invoke<string>('browser_view_run_async', { id, url, script, timeoutMs: timeoutMs ?? null, fresh: options?.fresh ?? null })
     },
     subscribe(id, listener) {
       let disposed = false
