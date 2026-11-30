@@ -18,6 +18,9 @@
 //! Windows 上创建 webview 不能在同步命令里做（WebView2 会死锁，见 wry#583），
 //! 所以所有命令都是 `async`。
 
+#[path = "browser_view_placement.rs"]
+mod placement;
+use placement::{Placement, RunGuard, VIEWS};
 use crate::agent_browser::{decode_script_result, eval_capture, same_web_site};
 use crate::agent_browser_rules::{is_ready, mark_script, ready_probe_script, unquote_simple};
 use crate::browser_view_input::{
@@ -180,8 +183,12 @@ pub async fn browser_view_open(
 ) -> Result<(), String> {
     let label = view_label(&id)?;
     let target = parse_target(&url)?;
+    let mut views = VIEWS.lock().unwrap();
+    let state = views.entry(label.clone()).or_default();
+    state.bounds = bounds;
+    state.visible = visible.unwrap_or(true);
     if let Some(existing) = app.get_webview(&label) {
-        existing.set_bounds(bounds.rect()).map_err(|e| e.to_string())?;
+        state.apply(&existing)?;
         let cur_url = existing.url().ok().filter(|u| u.as_str() != "about:blank");
         let keep_current = preserve_if_exists.unwrap_or(false) && cur_url.is_some();
         if let Some(ref cur) = cur_url.filter(|_| keep_current) {
@@ -198,9 +205,6 @@ pub async fn browser_view_open(
             existing.navigate(target).map_err(|e| e.to_string())?;
         }
         apply_zoom(&existing, zoom)?;
-        if visible.unwrap_or(true) {
-            existing.show().map_err(|e| e.to_string())?;
-        }
         return Ok(());
     }
     let window = app
@@ -211,10 +215,7 @@ pub async fn browser_view_open(
         .add_child(builder(&app, &label, target)?, rect.position, rect.size)
         .map_err(|e| format!("打开浏览器视图失败：{e}"))?;
     apply_zoom(&webview, zoom)?;
-    if !visible.unwrap_or(true) {
-        webview.hide().map_err(|e| e.to_string())?;
-    }
-    Ok(())
+    state.apply(&webview)
 }
 
 #[tauri::command]
@@ -267,27 +268,46 @@ pub async fn browser_view_set_bounds(
     id: String,
     bounds: ViewBounds,
 ) -> Result<(), String> {
-    find(&app, &id)?.set_bounds(bounds.rect()).map_err(|e| e.to_string())
+    let mut views = VIEWS.lock().unwrap();
+    let view = find(&app, &id)?;
+    let state = views.entry(view.label().into()).or_default();
+    state.bounds = bounds;
+    state.apply(&view)
 }
 
 #[tauri::command]
 pub async fn browser_view_show(app: AppHandle, id: String) -> Result<(), String> {
-    find(&app, &id)?.show().map_err(|e| e.to_string())
+    let mut views = VIEWS.lock().unwrap();
+    let view = find(&app, &id)?;
+    let state = views.entry(view.label().into()).or_default();
+    state.visible = true;
+    state.apply(&view)
 }
 
 #[tauri::command]
 pub async fn browser_view_hide(app: AppHandle, id: String) -> Result<(), String> {
     // 视图还没建好时隐藏是无害的空操作（前端浮层可能比视图先出现）
+    let mut views = VIEWS.lock().unwrap();
     match app.get_webview(&view_label(&id)?) {
-        Some(view) => view.hide().map_err(|e| e.to_string()),
+        Some(view) => {
+            let state = views.entry(view.label().into()).or_default();
+            state.visible = false;
+            state.apply(&view)
+        }
         None => Ok(()),
     }
 }
 
 #[tauri::command]
 pub async fn browser_view_close(app: AppHandle, id: String) -> Result<(), String> {
-    match app.get_webview(&view_label(&id)?) {
-        Some(view) => view.close().map_err(|e| e.to_string()),
+    let mut views = VIEWS.lock().unwrap();
+    let label = view_label(&id)?;
+    match app.get_webview(&label) {
+        Some(view) => {
+            view.close().map_err(|e| e.to_string())?;
+            views.remove(&label);
+            Ok(())
+        }
         None => Ok(()),
     }
 }
@@ -606,44 +626,53 @@ async fn dispatch_trusted_input(
     Err("当前系统没有原生可信输入通道（仅 Windows 版支持）".into())
 }
 
-async fn ensure_run_view(app: &AppHandle, label: &str, target: Url, fresh: bool, navigate: bool) -> Result<Webview, String> {
-    match app.get_webview(label) {
-        Some(existing) => {
-            let keep_current = existing
-                .url()
-                .map(|cur| same_web_site(&cur, &target))
-                .unwrap_or(false);
-            if !keep_current || fresh || navigate {
-                let nonce = VIEW_NONCE.fetch_add(1, Ordering::Relaxed);
-                let _ = eval_capture(
-                    |callback| existing.eval_with_callback(mark_script(nonce), callback),
-                    Duration::from_millis(1_500),
-                )
-                .await;
-                if keep_current && !navigate {
-                    // 自动恢复：同站点直接刷新当前页（保住 Flow 项目），换一个全新的页面会话
-                    existing.reload().map_err(|e| e.to_string())?;
-                } else {
-                    existing.navigate(target).map_err(|e| e.to_string())?;
-                }
-                wait_webview_ready(&existing, nonce, 30_000).await?;
-            }
-            Ok(existing)
-        }
+fn acquire_run_view(app: &AppHandle, label: &str, target: &Url) -> Result<(RunGuard, bool), String> {
+    let token = VIEW_NONCE.fetch_add(1, Ordering::Relaxed);
+    let mut views = VIEWS.lock().unwrap();
+    let mut state = views.get(label).copied().unwrap_or_else(Placement::default);
+    state.begin(token)?;
+    let (view, created) = match app.get_webview(label) {
+        Some(view) => (view, false),
         None => {
-            let window = app
-                .get_window("main")
-                .ok_or_else(|| "主窗口不存在".to_string())?;
-            let nonce = VIEW_NONCE.fetch_add(1, Ordering::Relaxed);
-            let bounds = ViewBounds { x: 0.0, y: 0.0, width: 1280.0, height: 800.0 }.rect();
-            let created = window
-                .add_child(builder(app, label, target)?, bounds.position, bounds.size)
+            let window = app.get_window("main").ok_or_else(|| "主窗口不存在".to_string())?;
+            let rect = state.rect();
+            let view = window.add_child(builder(app, label, target.clone())?.focused(false), rect.position, rect.size)
                 .map_err(|e| format!("打开浏览器视图失败：{e}"))?;
-            let _ = created.hide();
-            wait_webview_ready(&created, nonce, 30_000).await?;
-            Ok(created)
+            (view, true)
+        }
+    };
+    state.apply(&view)?;
+    views.insert(label.into(), state);
+    Ok((RunGuard(view, token), created))
+}
+
+async fn ensure_run_view(app: &AppHandle, label: &str, target: Url, fresh: bool, navigate: bool) -> Result<RunGuard, String> {
+    let (guard, created) = acquire_run_view(app, label, &target)?;
+    let existing = &guard.0;
+    if created {
+        wait_webview_ready(existing, guard.1, 30_000).await?;
+    } else {
+        let keep_current = existing
+            .url()
+            .map(|cur| same_web_site(&cur, &target))
+            .unwrap_or(false);
+        if !keep_current || fresh || navigate {
+            let nonce = VIEW_NONCE.fetch_add(1, Ordering::Relaxed);
+            let _ = eval_capture(
+                |callback| existing.eval_with_callback(mark_script(nonce), callback),
+                Duration::from_millis(1_500),
+            )
+            .await;
+            if keep_current && !navigate {
+                // 自动恢复：同站点直接刷新当前页（保住 Flow 项目），换一个全新的页面会话
+                existing.reload().map_err(|e| e.to_string())?;
+            } else {
+                existing.navigate(target).map_err(|e| e.to_string())?;
+            }
+            wait_webview_ready(existing, nonce, 30_000).await?;
         }
     }
+    Ok(guard)
 }
 
 async fn poll_run(view: &Webview, total: Duration, state: &mut NativeRunState) -> Result<String, String> {
@@ -704,12 +733,13 @@ pub async fn browser_view_run_async(
     let label = view_label(&id)?;
     let target = parse_target(&url)?;
     let total = Duration::from_millis(timeout_ms.unwrap_or(120_000).clamp(5_000, 300_000));
-    let view = ensure_run_view(&app, &label, target, fresh.unwrap_or(false), navigate.unwrap_or(false)).await?;
+    let guard = ensure_run_view(&app, &label, target, fresh.unwrap_or(false), navigate.unwrap_or(false)).await?;
+    let view = &guard.0;
     let _ = view.eval(&bridge_init_script());
     view.eval(&script)
         .map_err(|e| format!("注入网页渠道脚本失败：{e}"))?;
     let mut state = NativeRunState::default();
-    let result = poll_run(&view, total, &mut state).await;
-    state.cleanup(&view).await;
+    let result = poll_run(view, total, &mut state).await;
+    state.cleanup(view).await;
     result
 }
