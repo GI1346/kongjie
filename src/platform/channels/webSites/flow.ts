@@ -1,3 +1,4 @@
+import { FLOW_REFERENCE_INPUTS } from './flowReferenceInputs'
 import { FLOW_UNUSUAL_ACTIVITY_CODE, type WebSiteDriver } from './types'
 
 /**
@@ -168,46 +169,22 @@ const FLOW_RUNTIME = `
     const r = img.getBoundingClientRect();
     return r.width >= 80 && r.height >= 80;
   });
-  const findFlowCardMedia = (ref) => {
-    if (!ref) return null;
-    const refUrl = typeof ref === 'string' ? ref : String(ref.cardUrl || '');
-    const stripQuery = (u) => (u && u.startsWith('http') ? u.split('?')[0].split('#')[0] : '');
-    const pathKey = stripQuery(refUrl);
-    const uuidMatch = refUrl.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
-    const uuidToken = uuidMatch ? uuidMatch[0].toLowerCase() : '';
-    const imgs = listFlowGalleryImages();
-    if (refUrl) {
-      const exact = imgs.find((i) => (i.currentSrc || i.src) === refUrl);
-      if (exact) return exact;
-      if (pathKey && pathKey.length > 20) {
-        const byPath = imgs.find((i) => stripQuery(i.currentSrc || i.src || '') === pathKey);
-        if (byPath) return byPath;
-      }
-      if (uuidToken) {
-        const byUuid = imgs.find((i) => (i.currentSrc || i.src || '').toLowerCase().includes(uuidToken));
-        if (byUuid) return byUuid;
-      }
-    }
-    if (typeof ref === 'object' && typeof ref.fromEndIndex === 'number' && ref.fromEndIndex >= 0) {
-      const idx = imgs.length - 1 - ref.fromEndIndex;
-      if (idx >= 0 && idx < imgs.length) return imgs[idx];
-    }
-    return null;
-  };
-  const openFlowCardMenu = async (mediaEl) => {
+  const openFlowCardMenu = async (mediaEl, exactMenu = false) => {
     await tMove(mediaEl);
     await sleep(300);
     let card = mediaEl.parentElement;
     let more = null;
     for (let i = 0; i < 6 && card && card !== document.body; i += 1) {
       const cr = card.getBoundingClientRect();
+      if (exactMenu && card.querySelectorAll('img').length > 1) break;
       if (cr.width > window.innerWidth * 0.85 && cr.height > window.innerHeight * 0.85) break;
       const cardBtns = [...card.querySelectorAll('button, [role="button"]')].filter(visible);
-      more = cardBtns.find((b) => /more_vert|更多|more|下载|download|⋯|⋮/i.test(((b.getAttribute('aria-label') || '') + ' ' + normText(b)).trim()));
+      const menuPattern = exactMenu ? /更多|more|⋯|⋮/i : /更多|more|下载|download|⋯|⋮/i;
+      more = cardBtns.find((b) => menuPattern.test([b.getAttribute('aria-label'), b.title, normText(b)].join(' ')));
       if (more) break;
       card = card.parentElement;
     }
-    if (!more && card) {
+    if (!more && card && !exactMenu) {
       const cardBtns = [...card.querySelectorAll('button, [role="button"]')].filter(visible);
       more = cardBtns[cardBtns.length - 1] || null;
     }
@@ -216,58 +193,7 @@ const FLOW_RUNTIME = `
     await sleep(380);
     return true;
   };
-  const flowComposerScope = (editor) => {
-    let composer = editor.parentElement;
-    for (let i = 0; i < 8 && composer && composer.parentElement; i += 1) {
-      if (composer.parentElement.getBoundingClientRect().height > 320) break;
-      composer = composer.parentElement;
-    }
-    return composer || document.body;
-  };
-  const attachFlowCardToPrompt = async (snapCount, ref) => {
-    const mediaEl = findFlowCardMedia(ref);
-    if (!mediaEl) return false;
-    const before = snapCount();
-    if (!(await openFlowCardMenu(mediaEl))) return false;
-    const item = [...document.querySelectorAll('[role="menuitem"], [role="option"], button, li')]
-      .filter((el) => visible(el) && normText(el).length > 0 && normText(el).length < 32 && /添加到提示|Add to prompt|Use as ingredient|用作素材/i.test(normText(el)))
-      .sort((a, b) => normText(a).length - normText(b).length)[0] || null;
-    if (!item) { await tEscape(); await sleep(180); return false; }
-    await tClick(item);
-    const end = Date.now() + 1800;
-    while (Date.now() < end) { if (snapCount() > before || !visible(item)) break; await sleep(180); }
-    await sleep(320);
-    return snapCount() > before;
-  };
-  const attachFlowInputs = async (editor, inputs) => {
-    if (!Array.isArray(inputs) || inputs.length === 0) return;
-    const scope = flowComposerScope(editor);
-    const snapCount = () => scope.querySelectorAll('img, canvas, [data-testid*="attachment"], [data-testid*="asset"], [aria-label*="移除"], [aria-label*="Remove"], [aria-label*="删除"]').length;
-    const toUpload = [];
-    for (const item of inputs) {
-      const ref = item.flowRef || (item.flowCardUrl ? { cardUrl: item.flowCardUrl } : null);
-      if (ref && await attachFlowCardToPrompt(snapCount, ref)) continue;
-      toUpload.push(item);
-    }
-    if (toUpload.length === 0) return;
-    const before = snapCount();
-    let input = pickFileInput();
-    if (!input) {
-      const addBtn = flowComposerButtons(editor).find((b) => /^([+]|add|add_2|add_circle|添加)$/i.test(normText(b)) || /添加|Add|上传|Upload|attach/i.test(b.getAttribute('aria-label') || ''));
-      if (addBtn) { await tClick(addBtn); await sleep(520); input = pickFileInput(); }
-    }
-    if (!input) {
-      await flowCloseLayers(null);
-      throw new Error('Google Flow 页面里没找到图片上传入口（为避免触发异常活动，不会模拟系统选文件），请在项目浏览器里手动把参考图加入提示后重试');
-    }
-    const r = await tSetFiles(input, toUpload);
-    if (!r.ok) throw new Error('参考图上传失败：' + r.err);
-    const end = Date.now() + 8000;
-    while (Date.now() < end) { if (snapCount() > before) break; await sleep(250); }
-    await flowCloseLayers(null);
-    if (snapCount() <= before) throw new Error('参考图未能挂入 Google Flow 输入框，已中止本次生成以防漏带参考图');
-    await sleep(900);
-  };
+  ${FLOW_REFERENCE_INPUTS}
 
   /** 2K/4K、1080p/4K/GIF：原生点开卡片菜单 → 下载 → 档位，WebView2 接管下载文件，Rust 把文件内容填回结果。 */
   const triggerFlowDownload = async (mediaEl, tierValue, fallbackMime) => {

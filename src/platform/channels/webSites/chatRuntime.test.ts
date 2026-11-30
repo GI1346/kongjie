@@ -10,6 +10,7 @@ import { FLOW_DRIVER } from './flow'
 import { FLOW_UNUSUAL_ACTIVITY_CODE } from './types'
 
 interface FakeSite {
+  attachInputs: (editor: Element, inputs: unknown[]) => Promise<void>
   snapshot: () => { count: number; lastText: string }
   collect: (cfg: Record<string, unknown>, snap: unknown, ctx: Record<string, unknown>) => Promise<{ status: string; text?: string; message?: string } | null>
   findEditor: () => Promise<unknown>
@@ -120,5 +121,33 @@ describe('对话站点运行时（假页面）', () => {
     const ctx = baseCtx()
     expect(await site.collect(cfg, snap, ctx)).toBeNull()
     expect(await site.collect(cfg, snap, ctx)).toMatchObject({ status: 'ok', assets: [{ nativeFile: 'dl-original', cardUrl: 'new.webp' }] })
+  })
+
+  it.each([true, false])('Flow 在加号素材选择器按素材路径选图，且仅在提示框确认后继续：%s', async (mounted) => {
+    const clicks: number[] = []
+    const url = 'https://flow.google.com/asb/street-photo'
+    const bridge = {
+      done: false,
+      set need(raw: string) {
+        const action = JSON.parse(raw)
+        if (action.kind === 'click') {
+          clicks.push(action.x)
+          if (action.x === 110) {
+            document.body.insertAdjacentHTML('beforeend', `<div role="listbox"><img src="${url}-other=s128-rw"><img id="target" src="${url}=s128-rw"></div>`)
+            document.querySelector('#target')!.getBoundingClientRect = () => ({ left: 200, top: 0, width: 80, height: 80 } as DOMRect)
+          } else if (action.x === 240) {
+            document.querySelector('[role="listbox"]')!.remove()
+            if (mounted) document.querySelector('form')!.insertAdjacentHTML('afterbegin', '<img src="attached.webp">')
+          }
+        }
+        this.done = true
+      },
+    }
+    const { site, document } = loadSite(FLOW_DRIVER.runtime,
+      '<form><textarea></textarea><button title="添加素材"></button><button>模型</button><button>生成</button></form>', bridge)
+    const attach = site.attachInputs(document.querySelector('textarea')!, [{ flowRef: { cardUrl: url + '=s512-rw' } }])
+    if (mounted) await attach
+    else await expect(attach).rejects.toThrow('参考图未能挂入')
+    expect(clicks).toEqual([110, 240])
   })
 })

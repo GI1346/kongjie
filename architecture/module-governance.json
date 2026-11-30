@@ -15248,6 +15248,16 @@
       "budget": 400
     },
     {
+      "module": "src/platform/channels/webSites/flowReferenceInputs.ts",
+      "owner": "web-channels-adapter",
+      "responsibility": "在 Flow 的项目卡片和素材选择器中匹配参考图，逐张确认图片已挂入提示框。",
+      "owns": ["Flow 站内素材标识匹配", "提示框参考图选择与上传确认"],
+      "doesNotOwn": ["原生文件上传通道实现", "生成提交与结果下载"],
+      "publicApi": ["FLOW_REFERENCE_INPUTS"],
+      "test": ["src/platform/channels/webSites/chatRuntime.test.ts"],
+      "budget": 160
+    },
+    {
       "module": "src/platform/channels/webSites/doubao.ts",
       "owner": "web-channels-adapter",
       "responsibility": "豆包站点驱动：沿用旧版配置芯片、合成填字提交与旧版参考图注入，行为与迁移前一致。",
