@@ -128,7 +128,14 @@ const FLOW_RUNTIME = `
 
   const applyFlowConfig = async (cfg, editor) => {
     const chip = flowSettingsChip(editor);
-    if (chip) { await tClick(chip); await sleep(420); }
+    const settingsOpen = () => chip && (chip.getAttribute('aria-expanded') === 'true' || chip.getAttribute('data-state') === 'open');
+    if (chip && !settingsOpen()) {
+      try { await tClick(chip); }
+      catch (err) {
+        if (!String(err).includes('响应超时') || !settingsOpen()) throw err;
+      }
+      await sleep(420);
+    }
     const opts = 'button, [role="tab"], [role="radio"], [role="option"], [role="menuitem"], [role="menuitemradio"], label, div[tabindex]';
     const btns = 'button, [role="radio"], [role="option"], [role="menuitemradio"], label';
     const chipText = chip ? normText(chip).toLowerCase() : '';
@@ -144,7 +151,21 @@ const FLOW_RUNTIME = `
     if (cfg.kind === 'image') {
       await flowPick(chip, 'button, [role="tab"], [role="radio"]', ['图片', 'Image']);
       await selectModel(/Nano Banana|Imagen|模型|Model/i);
-      if (cfg.ratio) await flowPick(chip, btns, [cfg.ratio]);
+      if (/^[0-9]+:[0-9]+$/.test(cfg.ratio || '')) {
+        const findRatio = () => [...(flowOpenLayer() || document).querySelectorAll('button, [role="radio"], [role="option"], [role="tab"], [role="menuitemradio"], label')]
+          .filter((el) => visible(el) && el !== chip && !(chip && chip.contains(el)))
+          .find((el) => [el.getAttribute('aria-label'), el.title, normText(el)].some((text) =>
+            (text || '').match(/[0-9]+\\s*:\\s*[0-9]+/g)?.some((ratio) => ratio.replace(/\\s/g, '') === cfg.ratio)));
+        const ratio = findRatio();
+        if (!ratio) throw new Error('未在 Google Flow 参数面板找到比例 ' + cfg.ratio);
+        if (!isOn(ratio)) {
+          try { await tClick(ratio); }
+          catch (err) {
+            if (!String(err).includes('响应超时') || !isOn(findRatio())) throw err;
+          }
+          await sleep(240);
+        }
+      }
       if (cfg.count) await flowPick(chip, btns, ['x' + cfg.count]);
       if (cfg.modelId === 'nano-banana-2.1' && cfg.thinkingLevel) {
         const map = { low: ['低', 'Low'], medium: ['中', 'Medium'], high: ['高', 'High'] };

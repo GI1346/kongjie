@@ -10,6 +10,7 @@ import { FLOW_DRIVER } from './flow'
 import { FLOW_UNUSUAL_ACTIVITY_CODE } from './types'
 
 interface FakeSite {
+  applyConfig: (cfg: Record<string, unknown>, editor: Element) => Promise<void>
   submit: (editor: Element, prompt: string) => Promise<unknown>
   attachInputs: (editor: Element, inputs: unknown[]) => Promise<void>
   snapshot: () => { count: number; lastText: string }
@@ -186,5 +187,33 @@ describe('对话站点运行时（假页面）', () => {
     await site.attachInputs(editor, [{ flowRef: { cardUrl: url + '=s512-rw' } }])
     await site.submit(editor, prompt)
     expect(actions).toEqual(['click', 'type', 'click'])
+  })
+
+  it.each([true, false])('Flow 点击回执超时时核对 1:1 的实际选中态：%s', async (selected) => {
+    const clicks: number[] = []
+    const bridge = {
+      done: false, err: '',
+      set need(raw: string) {
+        const action = JSON.parse(raw)
+        if (action.kind === 'click') {
+          clicks.push(action.x)
+          if (clicks.length === 1) {
+            document.querySelector('#chip')!.setAttribute('aria-expanded', 'true')
+            document.body.insertAdjacentHTML('beforeend', '<div role="menu"><button id="ratio" role="menuitemradio" aria-label="比例 1 : 1">crop_square</button></div>')
+          } else if (selected) document.querySelector('#ratio')!.setAttribute('aria-checked', 'true')
+          this.err = 'mouseReleased: CDP Input.dispatchMouseEvent 响应超时'
+        } else if (action.key === 'Escape') {
+          document.querySelector('[role="menu"]')?.remove()
+          document.querySelector('#chip')!.setAttribute('aria-expanded', 'false')
+        }
+        this.done = true
+      },
+    }
+    const { site, document } = loadSite(FLOW_DRIVER.runtime,
+      '<form><textarea></textarea><button>add</button><button id="chip">Nano Banana 2.1</button><button>生成</button></form>', bridge)
+    const config = site.applyConfig({ kind: 'image', ratio: '1:1', resolution: '2K' }, document.querySelector('textarea')!)
+    if (selected) await config
+    else await expect(config).rejects.toThrow('响应超时')
+    expect(clicks).toHaveLength(2)
   })
 })

@@ -84,7 +84,7 @@ export function buildBridgeRuntime(opts: WebChannelBridgeOptions): string {
     if (!el) return false;
     await bringIntoView(el);
     const { x, y } = centerOf(el);
-    const r = await nativeCall({ kind: 'move', x, y });
+    const r = await nativeCall({ kind: 'move', x, y }, 8000);
     if (r.ok) return true;
     if (STRICT_TRUSTED) strictFail('悬停', r.err);
     ${fallback(`el.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, clientX: x, clientY: y }));
@@ -96,7 +96,8 @@ export function buildBridgeRuntime(opts: WebChannelBridgeOptions): string {
     if (!el) return false;
     await bringIntoView(el);
     const { x, y } = centerOf(el);
-    const r = await nativeCall({ kind: 'click', x, y });
+    // 桌面端顺序等待三个鼠标事件，每步最多 5 秒，另留桥接轮询时间。
+    const r = await nativeCall({ kind: 'click', x, y }, 18000);
     if (r.ok) return true;
     if (STRICT_TRUSTED) strictFail('点击', r.err);
     ${fallback(`for (const [Ctor, t] of [[PointerEvent, 'pointerdown'], [MouseEvent, 'mousedown'], [PointerEvent, 'pointerup'], [MouseEvent, 'mouseup']]) {

@@ -455,10 +455,11 @@ async fn cdp_mouse(view: &Webview, event_type: &str, x: f64, y: f64, pressed: bo
         view,
         "Input.dispatchMouseEvent",
         mouse_payload(event_type, x, y, pressed).to_string(),
-        CDP_INPUT_TIMEOUT,
+        Duration::from_secs(5),
     )
     .await
     .map(|_| ())
+    .map_err(|err| format!("{event_type}: {err}"))
 }
 
 /// 用 WebView2 的 DownloadStarting 事件接管下载：文件直接落到临时目录，不弹下载框，也不改页面里的任何原型。
