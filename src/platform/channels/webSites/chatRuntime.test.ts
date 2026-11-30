@@ -16,7 +16,7 @@ interface FakeSite {
 }
 
 /** 在 linkedom 假页面里跑对话站点运行时（布局全部当作 200×80 可见，原生通道走 legacy = 不可用）。 */
-function loadSite(spec: ChatSiteSpec | string, html: string): { site: FakeSite; document: Document } {
+function loadSite(spec: ChatSiteSpec | string, html: string, nativeBridge?: object): { site: FakeSite; document: Document } {
   const { document, window } = parseHTML(`<!doctype html><html><body>${html}</body></html>`)
   const proto = (window as unknown as { Element: { prototype: Record<string, unknown> } }).Element.prototype
   proto.getBoundingClientRect = () => ({ top: 10, left: 10, right: 210, bottom: 90, width: 200, height: 80 })
@@ -25,9 +25,10 @@ function loadSite(spec: ChatSiteSpec | string, html: string): { site: FakeSite; 
     innerHeight: 800,
     innerWidth: 1280,
   })
+  if (nativeBridge) Object.defineProperty(fakeWindow, '__qhBridge', { value: nativeBridge, configurable: true })
   const factory = new Function('window', 'document', 'location', 'performance', `
     const sleep = () => Promise.resolve();
-    ${buildBridgeRuntime({ mode: 'legacy', strict: typeof spec === 'string' })}
+    ${buildBridgeRuntime({ mode: nativeBridge ? 'bridge' : 'legacy', strict: typeof spec === 'string' })}
     ${WEB_CHANNEL_DOM_HELPERS}
     ${WEB_CHANNEL_MEDIA_HELPERS}
     ${typeof spec === 'string' ? spec : buildChatSiteRuntime(spec)}
@@ -97,5 +98,27 @@ describe('对话站点运行时（假页面）', () => {
     expect(fakeSite.failure(snap)).toBeNull()
     document.querySelector('#grid')!.insertAdjacentHTML('afterbegin', card)
     expect(fakeSite.failure(snap)).toMatchObject({ status: 'needs-verify', code: FLOW_UNUSUAL_ACTIVITY_CODE })
+  })
+
+  it.each([[286, 512], [512, 286]])('Flow 从 %i×%i 新预览收取 1K 原图', async (width, height) => {
+    const bridge = {
+      done: false, reply: '',
+      set need(raw: string) {
+        this.reply = JSON.parse(raw).kind === 'downloadTake' ? 'dl-original' : ''
+        this.done = true
+      },
+    }
+    const { site, document } = loadSite(FLOW_DRIVER.runtime, '<main><img id="old" src="old.webp"></main>', bridge)
+    const snap = site.snapshot()
+    document.querySelector('main')!.insertAdjacentHTML('afterbegin',
+      '<article><img src="new.webp"><button>更多</button></article><div role="menuitem">下载</div><div role="menuitem">1K</div>')
+    for (const img of document.querySelectorAll('img')) {
+      Object.assign(img, { complete: true, naturalWidth: width, naturalHeight: height })
+      img.getBoundingClientRect = () => ({ width: 149, height: 266 } as DOMRect)
+    }
+    const cfg = { siteId: 'flow', kind: 'image', resolution: '1K', prompt: '街拍' }
+    const ctx = baseCtx()
+    expect(await site.collect(cfg, snap, ctx)).toBeNull()
+    expect(await site.collect(cfg, snap, ctx)).toMatchObject({ status: 'ok', assets: [{ nativeFile: 'dl-original', cardUrl: 'new.webp' }] })
   })
 })

@@ -61,7 +61,7 @@ export const WEB_CHANNEL_DOM_HELPERS = `
     return false;
   };
 
-  const isFinishedResultImage = (img, seenImgs) => {
+  const isFinishedResultImage = (img, seenImgs, flowGallery) => {
     if (!img || img.closest('nav, header, aside, footer, [role="dialog"], [role="tooltip"], [class*="modal"], [class*="popover"], [class*="banner"], [class*="guide"], [class*="drag"]')) return false;
     const u = img.currentSrc || img.src || '';
     if (!u || seenImgs.has(u)) return false;
@@ -71,9 +71,14 @@ export const WEB_CHANNEL_DOM_HELPERS = `
       const pathOnly = u.split('?')[0] || u;
       if (/(?:^|[/._-])(avatar|favicon|placeholder|skeleton|loading|icon|logo|banner|guide|empty|onboarding|download|upload)(?:[/._-]|$)|web-cdn|[/]static[/]/i.test(pathOnly)) return false;
     }
-    if (!img.complete || img.naturalWidth < 512 || img.naturalHeight < 512) return false;
+    if (!img.complete) return false;
+    if (flowGallery) {
+      if (img.closest('[contenteditable], [role="menu"]')) return false;
+      if (Math.max(img.naturalWidth, img.naturalHeight) < 512 || Math.min(img.naturalWidth, img.naturalHeight) < 240) return false;
+    } else if (img.naturalWidth < 512 || img.naturalHeight < 512) return false;
     const r = img.getBoundingClientRect();
-    if (r.width < 120 || r.height < 120) return false;
+    const minDisplay = flowGallery ? 80 : 120;
+    if (r.width < minDisplay || r.height < minDisplay) return false;
     const st = window.getComputedStyle(img);
     if (st.display === 'none' || st.visibility === 'hidden' || parseFloat(st.opacity || '1') < 0.85) return false;
     if (st.filter && st.filter !== 'none' && /blur/i.test(st.filter)) return false;

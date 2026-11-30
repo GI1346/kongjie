@@ -367,8 +367,8 @@ const FLOW_RUNTIME = `
         const domIdx = galleryImgs.indexOf(img);
         const fromEndIndex = domIdx >= 0 ? (galleryImgs.length - 1 - domIdx) : undefined;
         const flowMeta = { ...(cardUrl ? { cardUrl } : {}), ...(projectUrl ? { projectUrl } : {}), ...(fromEndIndex !== undefined ? { fromEndIndex } : {}) };
-        if (needsUpscale) {
-          assets.push({ ...(await triggerFlowDownload(img, cfg.resolution, 'image/png')), ...flowMeta });
+        if (needsUpscale || Math.max(img.naturalWidth, img.naturalHeight) < 1024) {
+          assets.push({ ...(await triggerFlowDownload(img, needsUpscale ? cfg.resolution : '1K', 'image/png')), ...flowMeta });
           continue;
         }
         const media = await toDataUrl(cardUrl, img);

@@ -36,7 +36,8 @@ export const WEB_CHANNEL_MEDIA_HELPERS = `
   const collectStableImages = (cfg, snap, ctx) => {
     const wantCount = Math.max(1, Math.min(4, Number(cfg.count) || 1));
     if (!ctx.imgStableTicks) ctx.imgStableTicks = new Map();
-    const readyImgs = [...document.querySelectorAll('img')].filter((img) => isFinishedResultImage(img, snap.seenImgs));
+    const readFinished = () => [...document.querySelectorAll('img')].filter((img) => isFinishedResultImage(img, snap.seenImgs, cfg.siteId === 'flow'));
+    const readyImgs = readFinished();
     const readyKeys = new Set();
     const stableImgs = [];
     for (const img of readyImgs) {
@@ -50,7 +51,7 @@ export const WEB_CHANNEL_MEDIA_HELPERS = `
     if (stableImgs.length > 0 && !ctx.firstImgAt) ctx.firstImgAt = Date.now();
     const settledMulti = stableImgs.length > 0 && ctx.firstImgAt > 0 && (Date.now() - ctx.firstImgAt >= 6000 || Date.now() > ctx.deadline - 12000);
     if (stableImgs.length < wantCount && !settledMulti) return null;
-    const finalImgs = [...document.querySelectorAll('img')].filter((img) => isFinishedResultImage(img, snap.seenImgs));
+    const finalImgs = readFinished();
     return (finalImgs.length >= stableImgs.length ? finalImgs : stableImgs).slice(-wantCount);
   };
 
