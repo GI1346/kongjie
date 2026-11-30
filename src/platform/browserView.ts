@@ -59,6 +59,11 @@ export interface BrowserViewPort {
   extract?(id: string, script: string): Promise<string>
   /** 在标签页视图中运行异步网页渠道脚本，轮询 `window.__qhWebAsync` 返回结果 */
   runAsync?(id: string, url: string, script: string, timeoutMs?: number): Promise<string>
+  /**
+   * 网页渠道账号池：删除某个账号的独立浏览器数据（cookie / 存储 / 缓存）。
+   * 会先关掉用这份数据的视图；`profileKey` 形如 `flow-a1b2c3d4`，共享的默认数据不能删。
+   */
+  deleteProfile?(profileKey: string): Promise<void>
   /** 订阅某个视图的事件；返回取消函数（同步可调，内部异步解绑） */
   subscribe(id: string, listener: (event: BrowserViewEvent) => void): () => void
 }

@@ -64,6 +64,7 @@ export function createTauriBrowserView(): BrowserViewPort {
       if (!isBrowserViewId(id)) return Promise.reject(new Error(`无效的浏览器视图 id：${id}`))
       return invoke<string>('browser_view_run_async', { id, url, script, timeoutMs: timeoutMs ?? null })
     },
+    deleteProfile: (profileKey) => invoke<void>('browser_profile_delete', { profileKey }),
     subscribe(id, listener) {
       let disposed = false
       let unlisten: UnlistenFn | null = null

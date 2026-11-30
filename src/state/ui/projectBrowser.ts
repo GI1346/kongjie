@@ -3,7 +3,7 @@ import { CANVAS_BROWSER_VIEW_ID, isBrowserViewId } from '../../platform/browserV
 import { closeGlobalSettings } from './globalSettings'
 
 export interface ProjectBrowserTab {
-  /** 与原生 WebView viewId 一致（`canvas` / `web-flow` / `web-doubao` / `tab-N`） */
+  /** 与原生 WebView viewId 一致（`canvas` / `web-flow` / `web-doubao` / 账号池 `wa-<profileKey>` / `tab-N`） */
   id: string
   title: string
   url: string
@@ -71,7 +71,8 @@ function defaultTitleOf(url: string, fallback = '新标签页'): string {
 function upsertTab(target: OpenProjectBrowserTarget, makeActive: boolean): ProjectBrowserTab {
   const safeId = target.tabId && isBrowserViewId(target.tabId) ? target.tabId : undefined
   const byId = safeId ? state.tabs.find((t) => t.id === safeId) : undefined
-  const byChannel = !byId && target.webChannelId
+  // 指定了标签 id 时只按 id 找：同一站点的多个账号各有自己的标签页，不能按站点合并
+  const byChannel = !byId && !safeId && target.webChannelId
     ? state.tabs.find((t) => t.webChannelId === target.webChannelId)
     : undefined
   const existing = byId ?? byChannel

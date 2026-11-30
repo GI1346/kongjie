@@ -24,6 +24,8 @@ import {
 import { createWebChannelStore } from '../../state/project/webChannelStore'
 import { lookupFlowCardRef, lookupLastFlowProjectUrl, rememberFlowCardRef } from './webChannelFlowRefs'
 import { fingerprintBytes } from '../../domain/shared/hash'
+import { usesSharedProfile } from '../../domain/shared/webChannelAccounts'
+import { resolveWebAccountTarget, runWithWebAccount } from './webChannelAccountRouter'
 
 const PROJECT_BROWSER_OPEN_EVENT = 'qinghua:open-project-browser'
 
@@ -72,17 +74,6 @@ async function fetchRemoteMediaBytes(
   }
 }
 
-const siteQueues = new Map<string, Promise<unknown>>()
-
-function enqueueWebChannel<T>(siteId: string, run: () => Promise<T>): Promise<T> {
-  const prev = siteQueues.get(siteId) ?? Promise.resolve()
-  const next = prev.catch(() => undefined).then(run)
-  siteQueues.set(siteId, next)
-  return next.finally(() => {
-    if (siteQueues.get(siteId) === next) siteQueues.delete(siteId)
-  })
-}
-
 function bytesToBase64(bytes: Uint8Array): string {
   let bin = ''
   const chunk = 0x8000
@@ -119,6 +110,8 @@ interface RawAsyncOutput {
   message?: string
   text?: string
   assets?: Array<{ dataUrl?: string; url?: string; cardUrl?: string; projectUrl?: string; fromEndIndex?: number; mime?: string; width?: number; height?: number }>
+  /** 账号池：false = 跑在账号 2+ 的独立浏览器数据里（Flow 站内引用只记账号 1 的） */
+  sharedProfile?: boolean
 }
 
 function validationError(reason: string): ChannelError {
@@ -186,37 +179,45 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
     const preferredProjectUrl = site.id === 'flow'
       ? (imageInputs.find((i) => i.flowRef?.projectUrl)?.flowRef?.projectUrl ?? await lookupLastFlowProjectUrl(deps.storage))
       : undefined
-    const targetUrl = preferredProjectUrl || site.url
     const useProjectView = Boolean(viewRunner)
-    const viewId = useProjectView ? webChannelViewId(site.id) : webChannelWindowId(site.id)
-    if (useProjectView) {
-      dispatchProjectBrowserEvent({ tabId: viewId, url: targetUrl, title: site.name, webChannelId: site.id, show: false })
-    }
-    const script = buildWebChannelRunScript({
+    // 账号池钩子：选默认账号 → 该账号的标签页；Flow 站内项目 / 卡片引用只属于账号 1 的共享数据
+    const plainInputs = imageInputs.map((i) => ({ name: i.name, mime: i.mime, base64: i.base64 }))
+    const outcome = await runWithWebAccount({
+      storage: useProjectView ? deps.storage : undefined,
       siteId: site.id,
-      kind,
-      modelId: model?.id ?? modelId,
-      modelLabel: model?.name ?? modelId,
-      prompt: effectivePrompt,
-      ...(preferredProjectUrl ? { preferredProjectUrl } : {}),
-      ratio,
-      resolution,
-      size,
-      count,
-      thinkingLevel,
-      videoMode,
-      durationSec,
-      inputs: imageInputs,
-      timeoutMs: scriptTimeoutMs,
+      legacyViewId: useProjectView ? webChannelViewId(site.id) : webChannelWindowId(site.id),
+      run: async ({ viewId: runViewId, account }) => {
+        const shared = !account || usesSharedProfile(account)
+        const runUrl = (shared ? preferredProjectUrl : undefined) || site.url
+        if (useProjectView) {
+          dispatchProjectBrowserEvent({ tabId: runViewId, url: runUrl, title: account ? `${site.name} · ${account.name}` : site.name, webChannelId: site.id, show: false })
+        }
+        const script = buildWebChannelRunScript({
+          siteId: site.id,
+          kind,
+          modelId: model?.id ?? modelId,
+          modelLabel: model?.name ?? modelId,
+          prompt: effectivePrompt,
+          ...(shared && preferredProjectUrl ? { preferredProjectUrl } : {}),
+          ratio,
+          resolution,
+          size,
+          count,
+          thinkingLevel,
+          videoMode,
+          durationSec,
+          inputs: shared ? imageInputs : plainInputs,
+          timeoutMs: scriptTimeoutMs,
+        })
+        const raw = await (viewRunner ?? agentRunner!)(runViewId, runUrl, script, scriptTimeoutMs + 30_000)
+        return { ...(JSON.parse(raw) as RawAsyncOutput), sharedProfile: shared }
+      },
     })
-
-    const raw = await enqueueWebChannel(site.id, () =>
-      (viewRunner ?? agentRunner!)(viewId, targetUrl, script, scriptTimeoutMs + 30_000),
-    )
-    const parsed = JSON.parse(raw) as RawAsyncOutput
+    const parsed = outcome.result
+    const viewId = outcome.viewId
     if (parsed.status === 'needs-auth' || parsed.status === 'needs-verify') {
       if (useProjectView) {
-        dispatchProjectBrowserEvent({ tabId: viewId, url: site.url, title: site.name, webChannelId: site.id, show: true })
+        dispatchProjectBrowserEvent({ tabId: viewId, url: site.url, title: outcome.account ? `${site.name} · ${outcome.account.name}` : site.name, webChannelId: site.id, show: true })
       } else {
         await deps.agentBrowser?.show(viewId, `${site.name} · 请完成登录或验证`).catch(() => undefined)
       }
@@ -241,7 +242,7 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
       }
       if (decoded) {
         const hash = await fingerprintBytes(decoded.bytes)
-        if (siteId === 'flow') {
+        if (siteId === 'flow' && out.sharedProfile !== false) {
           await rememberFlowCardRef(deps.storage, hash, {
             cardUrl: item.cardUrl || item.url || '',
             ...(item.projectUrl ? { projectUrl: item.projectUrl } : {}),
@@ -272,7 +273,8 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
       const script = webChannelProbeScript(site.id)
       let raw: string
       if (deps.browserView?.extract) {
-        const viewId = webChannelViewId(site.id)
+        const legacyViewId = webChannelViewId(site.id)
+        const { viewId } = await resolveWebAccountTarget(deps.storage, site.id, legacyViewId).catch(() => ({ viewId: legacyViewId }))
         try {
           raw = await deps.browserView.extract(viewId, script)
         } catch {
