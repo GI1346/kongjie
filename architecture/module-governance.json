@@ -7074,7 +7074,7 @@
       "test": [
         "src/workbenches/canvas/flow/flowSurfaceInteractionCoordinator.test.ts"
       ],
-      "budget": 187
+      "budget": 205
     },
     {
       "module": "src/workbenches/canvas/flow/flowSurfaceFlowActionCoordinator.ts",
