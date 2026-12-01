@@ -151,9 +151,11 @@ export const WEB_CHANNEL_DOM_HELPERS = `
     if (hit) await tClick(hit);
     return hit;
   };
-  const pickFileInput = (root = document) => {
+  const pickFileInput = (root = document, multi = false) => {
     const all = [...root.querySelectorAll('input[type="file"]')];
-    return all.find((i) => /image/i.test(i.accept || '')) || all[all.length - 1] || null;
+    const isMulti = (i) => Boolean(i.multiple || i.hasAttribute?.('multiple'));
+    const isImage = (i) => /image/i.test(i.accept || '');
+    return all.find((i) => isMulti(i) && isImage(i)) || (multi && all.find(isMulti)) || all.find(isImage) || all[all.length - 1] || null;
   };
   const isOn = (el) => Boolean(el) && (el.getAttribute('aria-checked') === 'true' || el.getAttribute('aria-pressed') === 'true' || el.getAttribute('aria-selected') === 'true' || el.getAttribute('data-state') === 'on' || el.getAttribute('data-state') === 'active' || el.getAttribute('data-state') === 'checked');
   const pickEditor = () => [...document.querySelectorAll('textarea, div[contenteditable="true"], [role="textbox"][contenteditable="true"]')].filter((el) => {

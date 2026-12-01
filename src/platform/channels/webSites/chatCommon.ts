@@ -155,7 +155,9 @@ export function buildChatSiteRuntime(spec: ChatSiteSpec, hooks: ChatSiteHooks = 
       const key = upgradeImageUrl(src);
       if (!src || !key || snap.imgs.has(key)) continue;
       if (HOST_RE && !HOST_RE.test(src) && !/^(blob|data):/i.test(src)) continue;
-      if (img.closest('nav,aside,header,footer,form,[contenteditable="true"],[data-testid*="composer"],[data-testid*="conversation-list"],[data-testid*="attachment"],[class*="avatar" i]')) continue;
+      if (img.closest('nav,aside,header,footer,form,[contenteditable="true"],[data-testid*="composer"],[data-testid*="conversation-list"],[data-testid*="attachment"]')) continue;
+      const avatarHit = img.closest('[class*="avatar" i]');
+      if (avatarHit && avatarHit !== document.body && avatarHit !== document.documentElement) continue;
       if (!img.complete || img.naturalWidth < 256 || img.naturalHeight < 256) continue;
       const st = window.getComputedStyle(img);
       if (st.display === 'none' || st.visibility === 'hidden' || (st.filter && /blur/i.test(st.filter))) continue;
@@ -175,7 +177,7 @@ export function buildChatSiteRuntime(spec: ChatSiteSpec, hooks: ChatSiteHooks = 
     for (const img of picked) {
       const src = img.currentSrc || img.src || '';
       const orig = upgradeImageUrl(src) || src;
-      let media = await toDataUrl(orig, null);
+      let media = await toDataUrl(orig, orig === src ? img : null);
       let used = orig;
       if (!media && orig !== src) { media = await toDataUrl(src, img); used = src; }
       if (media?.dataUrl || /^https?:[/]{2}/i.test(used)) {
@@ -197,7 +199,8 @@ export function buildChatSiteRuntime(spec: ChatSiteSpec, hooks: ChatSiteHooks = 
     if (!Array.isArray(inputs) || inputs.length === 0) return;
     const form = chatComposer(editor);
     if (chatAttachmentState(editor).images.length) throw new Error('参考图校验失败：输入框中存在其他草稿图片');
-    let input = pickFileInput(form) || pickFileInput();
+    const multi = inputs.length > 1;
+    let input = pickFileInput(form, multi) || pickFileInput(document, multi);
     if (input) {
       const r = await tSetFiles(input, inputs);
       if (!r.ok) throw new Error(SPEC.name + ' 参考图上传失败：' + r.err);
@@ -217,7 +220,7 @@ export function buildChatSiteRuntime(spec: ChatSiteSpec, hooks: ChatSiteHooks = 
         await tClick(btn);
       }
       await sleep(350);
-      input = pickFileInput(form) || pickFileInput();
+      input = pickFileInput(form, multi) || pickFileInput(document, multi);
       if (!input && typeof tChooseFiles === 'function') {
         const MENU_RE = /上传图片|上传照片|上传文件|本地上传|添加照片|添加文件|upload\\s*(?:image|photo|file)|add\\s*photos?/i;
         const menuItem = [...document.querySelectorAll('[role="menu"] button, [role="menu"] [role="menuitem"], [role="listbox"] [role="option"], [data-radix-popper-content-wrapper] button, [popover] button')]
@@ -229,7 +232,7 @@ export function buildChatSiteRuntime(spec: ChatSiteSpec, hooks: ChatSiteHooks = 
             return;
           }
           await sleep(300);
-          input = pickFileInput(form) || pickFileInput();
+          input = pickFileInput(form, multi) || pickFileInput(document, multi);
         }
       }
     }

@@ -193,4 +193,70 @@ describe('web submit gate', () => {
     expect(result.ready).toBe(true)
     expect(result.images).toHaveLength(1)
   })
+
+  it('输入框外包内层 chat-input/composer 包装盒时，仍向上取完整 form 里的参考图缩略图（修复 ChatGPT 与 Grok 误报 0 张）', () => {
+    const { document, chatAttachmentState } = load(`
+      <form>
+        <div class="attachments"><img src="https://files.oaiusercontent.com/thumb.png"></div>
+        <div data-testid="chat-input" class="composer-inner">
+          <div id="prompt-textarea" contenteditable="true">变成短发美女</div>
+        </div>
+      </form>`)
+    const img = document.querySelector('img')!
+    Object.assign(img, { complete: true, naturalWidth: 256, naturalHeight: 256 })
+    img.getBoundingClientRect = () => ({ x: 0, y: 0, left: 0, top: 0, right: 64, bottom: 64, width: 64, height: 64 }) as DOMRect
+    const result = chatAttachmentState(document.querySelector('#prompt-textarea')!)
+    expect(result.ready).toBe(true)
+    expect(result.images).toHaveLength(1)
+  })
+
+  it('识别 Gemini Neon 包在 mat-chip-listbox[role="listbox"] 里的 uploader-file-preview 缩略图', () => {
+    const { document, chatAttachmentState } = load(`
+      <input-area-v2>
+        <mat-chip-listbox role="listbox">
+          <uploader-file-preview><gem-media-attachment><img class="gem-attachment-style-img" src="blob:https://gemini.google.com/ref-neon"></gem-media-attachment></uploader-file-preview>
+        </mat-chip-listbox>
+        <rich-textarea><div class="ql-editor" contenteditable="true">请生成图片：变成短发美女</div></rich-textarea>
+      </input-area-v2>`)
+    const img = document.querySelector('img')!
+    Object.assign(img, { complete: true, naturalWidth: 576, naturalHeight: 1024 })
+    img.getBoundingClientRect = () => ({ x: 0, y: 0, left: 0, top: 0, right: 112, bottom: 112, width: 112, height: 112 }) as DOMRect
+    const result = chatAttachmentState(document.querySelector('.ql-editor')!)
+    expect(result.ready).toBe(true)
+    expect(result.images).toHaveLength(1)
+  })
+
+  it('body 带 enable-mweb-header-mavatar 等含 avatar 子串类名时，不误跳过输入框内参考图', () => {
+    const { document, chatAttachmentState } = load(`
+      <input-area-v2>
+        <uploader-file-preview><gem-media-attachment><img class="gem-attachment-style-img" src="blob:https://gemini.google.com/ref-body-avatar"></gem-media-attachment></uploader-file-preview>
+        <rich-textarea><div class="ql-editor" contenteditable="true">请生成图片：变成短发美女</div></rich-textarea>
+      </input-area-v2>`)
+    document.body.className = 'enable-mweb-header-mavatar sidenav-mavatar-migration-enabled'
+    const img = document.querySelector('img')!
+    Object.assign(img, { complete: true, naturalWidth: 576, naturalHeight: 1024 })
+    img.getBoundingClientRect = () => ({ x: 0, y: 0, left: 0, top: 0, right: 112, bottom: 112, width: 112, height: 112 }) as DOMRect
+    const result = chatAttachmentState(document.querySelector('.ql-editor')!)
+    expect(result.ready).toBe(true)
+    expect(result.images).toHaveLength(1)
+  })
+
+  it('同一个 attachments 容器里有多张不同 src 参考图时不合并计数，同源 URL 仍去重为 1 张', () => {
+    const { document, chatAttachmentState } = load(`
+      <form>
+        <div class="attachments">
+          <img src="https://files.oaiusercontent.com/thumb-1.png">
+          <img src="https://files.oaiusercontent.com/thumb-2.png">
+          <img src="https://files.oaiusercontent.com/thumb-2.png">
+        </div>
+        <div id="prompt-textarea" contenteditable="true">变成短发美女</div>
+      </form>`)
+    for (const img of document.querySelectorAll('img')) {
+      Object.assign(img, { complete: true, naturalWidth: 256, naturalHeight: 256 })
+      img.getBoundingClientRect = () => ({ x: 0, y: 0, left: 0, top: 0, right: 64, bottom: 64, width: 64, height: 64 }) as DOMRect
+    }
+    const result = chatAttachmentState(document.querySelector('#prompt-textarea')!)
+    expect(result.ready).toBe(true)
+    expect(result.images).toHaveLength(2)
+  })
 })

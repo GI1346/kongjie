@@ -20,6 +20,8 @@
 
 #[path = "browser_view_placement.rs"]
 mod placement;
+#[path = "browser_view_compat.rs"]
+mod compat;
 #[cfg(windows)]
 #[path = "browser_view_file_chooser.rs"]
 mod file_chooser;
@@ -121,9 +123,15 @@ fn builder(
     let popup_label = label.to_string();
     // 账号池：`wa-<profileKey>` 视图各用独立数据目录，其余（含账号 1 的 `web-<site>`）用共享默认目录
     let (data_dir, store_id) = crate::browser_profiles::data_dir_for_label(app, label)?;
-    Ok(WebviewBuilder::new(label, WebviewUrl::External(url))
+    let yuanbao = compat::is_yuanbao_url(&url);
+    let mut wb = WebviewBuilder::new(label, WebviewUrl::External(url))
         .data_directory(data_dir)
         .data_store_identifier(store_id)
+        .initialization_script(compat::WEB_COMPAT_INIT_SCRIPT);
+    if yuanbao {
+        wb = wb.user_agent(compat::YUANBAO_CHROME_UA);
+    }
+    Ok(wb
         .on_navigation(move |url| {
             let allowed = is_allowed_navigation(url.scheme(), url.host_str());
             if !allowed {
@@ -186,12 +194,23 @@ pub async fn browser_view_open(
 ) -> Result<(), String> {
     let label = view_label(&id)?;
     let target = parse_target(&url)?;
-    let mut views = VIEWS.lock().unwrap();
-    let state = views.entry(label.clone()).or_default();
-    state.bounds = bounds;
-    state.visible = visible.unwrap_or(true);
+    let yuanbao = compat::is_yuanbao_url(&target);
     if let Some(existing) = app.get_webview(&label) {
-        state.apply(&existing)?;
+        if yuanbao {
+            #[cfg(windows)]
+            compat::attach_yuanbao_request_filter(&label, &existing);
+        }
+        {
+            let mut views = VIEWS.lock().unwrap();
+            let state = views.entry(label).or_default();
+            state.bounds = bounds;
+            state.visible = visible.unwrap_or(true);
+            state.apply(&existing)?;
+        }
+        if yuanbao {
+            #[cfg(windows)]
+            compat::apply_yuanbao_cdp_compat(&existing).await;
+        }
         let cur_url = existing.url().ok().filter(|u| u.as_str() != "about:blank");
         let keep_current = preserve_if_exists.unwrap_or(false) && cur_url.is_some();
         if let Some(ref cur) = cur_url.filter(|_| keep_current) {
@@ -217,8 +236,21 @@ pub async fn browser_view_open(
     let webview = window
         .add_child(builder(&app, &label, target)?, rect.position, rect.size)
         .map_err(|e| format!("打开浏览器视图失败：{e}"))?;
-    apply_zoom(&webview, zoom)?;
-    state.apply(&webview)
+    {
+        let mut views = VIEWS.lock().unwrap();
+        let state = views.entry(label).or_default();
+        state.bounds = bounds;
+        state.visible = visible.unwrap_or(true);
+        state.apply(&webview)?;
+    }
+    if yuanbao {
+        #[cfg(windows)]
+        {
+            compat::attach_yuanbao_request_filter(webview.label(), &webview);
+            compat::apply_yuanbao_cdp_compat(&webview).await;
+        }
+    }
+    apply_zoom(&webview, zoom)
 }
 
 #[tauri::command]
@@ -677,11 +709,34 @@ fn acquire_run_view(app: &AppHandle, label: &str, target: &Url) -> Result<(RunGu
 }
 
 async fn ensure_run_view(app: &AppHandle, label: &str, target: Url, fresh: bool, navigate: bool) -> Result<RunGuard, String> {
+    let yuanbao = compat::is_yuanbao_url(&target);
     let (guard, created) = acquire_run_view(app, label, &target)?;
     let existing = &guard.0;
     if created {
         wait_webview_ready(existing, guard.1, 30_000).await?;
+        if yuanbao {
+            #[cfg(windows)]
+            {
+                compat::attach_yuanbao_request_filter(label, existing);
+                compat::apply_yuanbao_cdp_compat(existing).await;
+                let nonce = VIEW_NONCE.fetch_add(1, Ordering::Relaxed);
+                let _ = eval_capture(
+                    |callback| existing.eval_with_callback(mark_script(nonce), callback),
+                    Duration::from_millis(1_500),
+                )
+                .await;
+                reload_bypass_cache(existing).await?;
+                wait_webview_ready(existing, nonce, 30_000).await?;
+            }
+        }
     } else {
+        if yuanbao {
+            #[cfg(windows)]
+            {
+                compat::attach_yuanbao_request_filter(label, existing);
+                compat::apply_yuanbao_cdp_compat(existing).await;
+            }
+        }
         let keep_current = existing
             .url()
             .map(|cur| same_web_site(&cur, &target))

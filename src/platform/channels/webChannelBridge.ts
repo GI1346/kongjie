@@ -136,14 +136,38 @@ export function buildBridgeRuntime(opts: WebChannelBridgeOptions): string {
     if (sel) { const r = document.createRange(); r.selectNodeContents(editor); sel.removeAllRanges(); sel.addRange(r); }
     document.execCommand('insertText', false, text);`)}
   };
+  const moveCaretToEnd = (editor) => {
+    if (!editor || editor.tagName === 'TEXTAREA' || editor.tagName === 'INPUT') {
+      if (editor && typeof editor.setSelectionRange === 'function') {
+        const len = String(editor.value || '').length;
+        editor.setSelectionRange(len, len);
+      }
+      return;
+    }
+    const sel = window.getSelection?.();
+    if (!sel || typeof document.createRange !== 'function') return;
+    const range = document.createRange();
+    range.selectNodeContents(editor);
+    range.collapse(false);
+    sel.removeAllRanges();
+    sel.addRange(range);
+  };
   /** 点进输入框 → Ctrl+A / Backspace 清空 → CDP insertText 整段输入（等同输入法上屏）。 */
   const tTypeInto = async (editor, text, append) => {
+    const targetNorm = squash(text);
+    const currentNorm = squash(editorText(editor));
+    if (append && targetNorm && currentNorm.includes(targetNorm) && currentNorm.indexOf(targetNorm) === currentNorm.lastIndexOf(targetNorm)) {
+      return true;
+    }
     await tClick(editor);
     await sleep(160);
     if (!append && squash(editorText(editor))) {
       const c = await nativeCall({ kind: 'clear' }, 3000);
       if (!c.ok && STRICT_TRUSTED) strictFail('清空输入框', c.err);
       await sleep(120);
+    } else if (append) {
+      moveCaretToEnd(editor);
+      await sleep(40);
     }
     const r = await nativeCall({ kind: 'type', text }, 8000);
     if (!r.ok) {

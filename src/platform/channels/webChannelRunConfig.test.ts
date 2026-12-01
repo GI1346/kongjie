@@ -26,11 +26,12 @@ describe('web channel run config', () => {
     expect(formatWebRunPrompt('doubao', '小猫钓鱼', model, webRunConfig(model, { resolution: '2K', count: 2 }))).toBe('小猫钓鱼，生成2张图片（2K画质）')
   })
 
-  it('元宝生图原生选模型/比例/分辨率，仅当指定非默认张数时注入提示词', () => {
+  it('元宝生图原生选模型/比例/分辨率，仅当指定非默认张数且原句未含张数时注入提示词', () => {
     const yuanbao = site('yuanbao')
     const image = findWebChannelModel(yuanbao, 'hy-image-3.5-preview')!
     expect(formatWebRunPrompt('yuanbao', '生成小猫钓鱼图片', image, webRunConfig(image, { ratio: '3:4', resolution: '2K', count: 4 }))).toBe('生成小猫钓鱼图片')
-    expect(formatWebRunPrompt('yuanbao', '生成一张高级感jk少女', image, webRunConfig(image, { ratio: '3:4', resolution: '2K', count: 1 }))).toBe('生成一张高级感jk少女，生成1张图片')
+    expect(formatWebRunPrompt('yuanbao', '生成一张高级感jk少女', image, webRunConfig(image, { ratio: '3:4', resolution: '2K', count: 1 }))).toBe('生成一张高级感jk少女')
+    expect(formatWebRunPrompt('yuanbao', '变成短发美女', image, webRunConfig(image, { ratio: '9:16', resolution: '1.5K', count: 1 }))).toBe('变成短发美女，生成1张图片')
 
     const chat = findWebChannelModel(yuanbao, 'hy4')!
     expect(formatWebRunPrompt('yuanbao', '解释需求', chat, webRunConfig(chat, { answerMode: '专家模式' }))).toBe('解释需求')
@@ -48,13 +49,13 @@ describe('web channel run config', () => {
     }
   })
 
-  it('Grok 生图把数量与比例自然语言写进提示词，不再拼接无效参数块', () => {
+  it('Grok 首页已支持原生比例与张数菜单，提示词不再重复拼接比例或张数', () => {
     const model = findWebChannelModel(site('grok'), 'image')!
     const cfg = webRunConfig(model, { ratio: '3:2', count: 2, forceNewWebSession: true })
     expect(cfg).toMatchObject({ ratio: '3:2', count: 2, forceNewWebSession: true })
-    expect(formatWebRunPrompt('grok', '一只鸟', model, cfg)).toBe('生成图片：一只鸟（画面比例 3:2，生成 2 张）')
-    expect(formatWebRunPrompt('grok', '画一只鸟', model, cfg)).toBe('画一只鸟（画面比例 3:2，生成 2 张）')
-    expect(formatWebRunPrompt('grok', '变成短发美女', model, webRunConfig(model, { ratio: 'Auto', count: 1 }))).toBe('生成图片：变成短发美女（生成 1 张）')
+    expect(formatWebRunPrompt('grok', '一只鸟', model, cfg)).toBe('生成图片：一只鸟')
+    expect(formatWebRunPrompt('grok', '画一只鸟', model, cfg)).toBe('画一只鸟')
+    expect(formatWebRunPrompt('grok', '变成短发美女', model, webRunConfig(model, { ratio: '9:16', count: 1 }))).toBe('生成图片：变成短发美女')
   })
 
   it('旧节点的未知选项回落到当前模型默认值', () => {

@@ -48,11 +48,37 @@ function labelOf(options: readonly WebChannelOption[] | undefined, value: string
   return options?.find(o => o.value === value)?.label ?? value
 }
 
+const COUNT_ZH = ['一', '二两', '三', '四']
+function hasCountInPrompt(prompt: string, count?: number): boolean {
+  if (!count || !Number.isInteger(count) || count < 1 || count > 4) return false
+  const zh = COUNT_ZH[count - 1]!
+  const re = new RegExp(`(?:[，,。\\s]|^|生成|画|输出)(?:${count}|[${zh}])\\s*张(?:图片|图)?|\\b${count}\\s*images?\\b`, 'i')
+  return re.test(prompt)
+}
+
+function hasRatioInPrompt(prompt: string, ratio?: string): boolean {
+  if (!ratio || !/^\d+:\d+$/.test(ratio)) return false
+  const escaped = ratio.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return new RegExp(`(?:^|[^\\d])${escaped}(?:$|[^\\d])`, 'i').test(prompt.replace(/：/g, ':'))
+}
+
+function hasResolutionInPrompt(prompt: string, res?: string): boolean {
+  if (!res) return false
+  const escaped = res.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return new RegExp(`(?:^|[^\\w])${escaped}(?:$|[^\\w])`, 'i').test(prompt)
+}
+
+function hasQualityInPrompt(prompt: string, quality?: string): boolean {
+  if (!quality) return false
+  const escaped = quality.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return new RegExp(`画质\\s*${escaped}|${escaped}\\s*画质`, 'i').test(prompt)
+}
+
 /**
  * 网页渠道提示词规范化（唯一事实源）：
- * - 网页有原生控件的维度（Flow 全量、豆包模型/比例/背景、元宝模型/比例/分辨率、DeepSeek 双开关）**不污染原提示词**；
+ * - 网页有原生控件的维度（Flow 全量、Grok 比例/张数、豆包模型/比例/背景、元宝模型/比例/分辨率、DeepSeek 双开关）**不污染原提示词**；
  * - 网页无原生控件但提示词可生效的维度（豆包生图张数/2K·4K画质、元宝生图张数、Gemini/ChatGPT 比例与画质），
- *   按站点精确追加一句自然语言要求。
+ *   按站点精确追加一句自然语言要求，并避免重复拼接用户原句中已有的数量/比例/画质词。
  */
 export function formatWebRunPrompt(
   siteId: WebChannelId,
@@ -67,11 +93,13 @@ export function formatWebRunPrompt(
 
   if (siteId === 'doubao') {
     if (model.category === 'image') {
-      const withCount = formatDoubaoImagePrompt(trimmed, cfg.count)
-      return cfg.resolution === '2K' || cfg.resolution === '4K' ? `${withCount}（${cfg.resolution}画质）` : withCount
+      const withCount = hasCountInPrompt(trimmed, cfg.count) ? trimmed : formatDoubaoImagePrompt(trimmed, cfg.count)
+      return (cfg.resolution === '2K' || cfg.resolution === '4K') && !hasResolutionInPrompt(withCount, cfg.resolution)
+        ? `${withCount}（${cfg.resolution}画质）`
+        : withCount
     }
     const wishes = [
-      cfg.size && `${cfg.size}画质`,
+      cfg.size && !hasResolutionInPrompt(trimmed, cfg.size) ? `${cfg.size}画质` : '',
       cfg.background === 'transparent' ? '透明背景' : cfg.background === 'auto' ? '保留背景' : '',
       labelOf(model.videoModes, cfg.videoMode),
     ].filter(Boolean)
@@ -80,29 +108,26 @@ export function formatWebRunPrompt(
 
   if (siteId === 'yuanbao') {
     if (model.category !== 'image') return trimmed
-    // 元宝默认出 4 张，网页无张数控件但提示词里写张数生效；仅当明确指定非空且非默认或用户选了具体张数时引导
-    if (typeof cfg.count === 'number' && cfg.count >= 1 && cfg.count !== 4) {
+    // 元宝默认出 4 张，网页无张数控件但提示词里写张数生效；仅当明确指定非默认张数且原句未写时引导
+    if (typeof cfg.count === 'number' && cfg.count >= 1 && cfg.count !== 4 && !hasCountInPrompt(trimmed, cfg.count)) {
       return `${trimmed}，生成${cfg.count}张图片`
     }
     return trimmed
   }
 
   if (siteId === 'grok') {
-    const base = formatChatImagePrompt(trimmed, {}, '生成图片：')
-    const parts = [
-      cfg.ratio && /^\d+:\d+$/.test(cfg.ratio) ? `画面比例 ${cfg.ratio}` : '',
-      typeof cfg.count === 'number' && cfg.count >= 1 ? `生成 ${cfg.count} 张` : '',
-    ].filter(Boolean)
-    return parts.length ? `${base}（${parts.join('，')}）` : base
+    return formatChatImagePrompt(trimmed, {}, '生成图片：')
   }
 
   if (siteId === 'gemini' || siteId === 'chatgpt') {
     const prefix = siteId === 'gemini' ? '请生成图片：' : '请用图像生成功能绘制：'
     const base = formatChatImagePrompt(trimmed, {}, prefix)
+    const resLabel = labelOf(model.resolutions, cfg.resolution)
+    const qualLabel = labelOf(model.qualities, cfg.quality)
     const parts = [
-      cfg.ratio && /^\d+:\d+$/.test(cfg.ratio) ? `画面比例 ${cfg.ratio}` : '',
-      labelOf(model.resolutions, cfg.resolution) ? `分辨率 ${labelOf(model.resolutions, cfg.resolution)}` : '',
-      labelOf(model.qualities, cfg.quality) ? `画质 ${labelOf(model.qualities, cfg.quality)}` : '',
+      cfg.ratio && /^\d+:\d+$/.test(cfg.ratio) && !hasRatioInPrompt(base, cfg.ratio) ? `画面比例 ${cfg.ratio}` : '',
+      resLabel && !hasResolutionInPrompt(base, resLabel) ? `分辨率 ${resLabel}` : '',
+      qualLabel && !hasQualityInPrompt(base, qualLabel) ? `画质 ${qualLabel}` : '',
     ].filter(Boolean)
     return parts.length ? `${base}（${parts.join('，')}）` : base
   }

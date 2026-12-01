@@ -60,7 +60,17 @@ export const WEB_CHANNEL_LEGACY_HELPERS = `
     const topHit = hitEl ? (sendBtn.contains(hitEl) || hitEl.contains(sendBtn) ? 'self' : (hitEl.tagName + (hitEl.getAttribute('role') ? '[' + hitEl.getAttribute('role') + ']' : ''))) : 'none';
     const perfBefore = perfLen();
     if (topHit !== 'self') throw new Error('豆包发送按钮被遮挡，已停止提交');
+    const sentBefore = document.querySelectorAll('[data-testid="send_message"]').length;
     await tClick(sendBtn);
+    await sleep(700);
+    if (
+      editor.isConnected &&
+      squash(readVal()) === squash(promptText) &&
+      document.querySelectorAll('[data-testid="send_message"]').length === sentBefore &&
+      ![...document.querySelectorAll('[data-testid="stop_button"], [aria-label*="停止生成"]')].some(visible)
+    ) {
+      sendBtn.click();
+    }
     return { btn: metaOf(sendBtn) || sendBtn.tagName, diagBtns, perfBefore, nativeClicked: true, nativeErr: '', topHit, warnings };
   };
   const attachReferenceInputs = async (editor, inputs) => {

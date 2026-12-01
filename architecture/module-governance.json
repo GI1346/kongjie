@@ -14765,7 +14765,7 @@
       "test": [
         "src/platform/channels/webChannelRunConfig.test.ts"
       ],
-      "budget": 125
+      "budget": 160
     },
     {
       "module": "src/platform/channels/webChannelDailyRun.ts",
@@ -14808,7 +14808,7 @@
       "test": [
         "src/platform/channels/webSubmitGate.test.ts"
       ],
-      "budget": 160
+      "budget": 180
     },
     {
       "module": "src/platform/channels/webChannelScripts.ts",
@@ -15339,7 +15339,7 @@
         "src/platform/channels/webSites/webSites.test.ts",
         "src/platform/channels/webSites/chatRuntime.test.ts"
       ],
-      "budget": 200
+      "budget": 230
     },
     {
       "module": "src/platform/channels/webChannelLegacyHelpers.ts",
@@ -15423,7 +15423,7 @@
       "test": [
         "src/platform/channels/webSites/webSites.test.ts"
       ],
-      "budget": 400
+      "budget": 440
     },
     {
       "module": "src/platform/channels/webSites/flowReferenceInputs.ts",
@@ -15495,6 +15495,26 @@
         "src/platform/channels/webSites/dailySession.test.ts"
       ],
       "budget": 440
+    },
+    {
+      "module": "src/platform/channels/webSites/dailyRename.ts",
+      "owner": "web-channels-adapter",
+      "responsibility": "Flow 项目顶栏菜单重命名（跳过侧栏集合按钮）与对话站点条目悬停菜单重命名。",
+      "owns": [
+        "Flow 项目顶栏重命名",
+        "会话条目悬停操作与命名输入框提交"
+      ],
+      "doesNotOwn": [
+        "历史列表滚动扫描",
+        "发送前提示词校验"
+      ],
+      "publicApi": [
+        "DAILY_RENAME_RUNTIME"
+      ],
+      "test": [
+        "src/platform/channels/webSites/dailySession.test.ts"
+      ],
+      "budget": 140
     },
     {
       "module": "src/platform/channels/webSites/flowVerifyConfig.ts",
@@ -15600,7 +15620,7 @@
       "test": [
         "src/platform/channels/webSites/webSites.test.ts"
       ],
-      "budget": 120
+      "budget": 165
     },
     {
       "module": "src/platform/channels/webSites/deepseek.ts",
@@ -15718,7 +15738,7 @@
         "src/platform/channels/webSites/chatNativeControls.test.ts",
         "src/platform/channels/webSites/webSites.test.ts"
       ],
-      "budget": 90
+      "budget": 190
     },
     {
       "module": "src/platform/channels/webSites/chatgpt.ts",
@@ -15739,7 +15759,7 @@
         "src/platform/channels/webSites/webSites.test.ts",
         "src/platform/channels/webSites/chatRuntime.test.ts"
       ],
-      "budget": 100
+      "budget": 120
     }
   ]
 }

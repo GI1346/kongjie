@@ -83,59 +83,81 @@ export const WEB_SUBMIT_GATE = String.raw`
     );
     throw new Error('发送前校验超时：' + (lastBlocker || '参考图预览、上传状态或发送按钮尚未就绪'));
   };
+  const chatMsgScope = '[data-message-author-role],[data-testid="assistant-message"],[data-testid="receive_message"],model-response,.agent-chat__list__item--ai';
+  const chatAttachScope = 'form,input-area-v2,[data-creation-input-area],.agent-chat__input-box,[data-testid="composer"],[data-testid="dropzone"],[data-testid="chat_input"]';
+  const hasAttachMedia = el => Boolean(el && [...el.querySelectorAll('img,input[type="file"],[data-file-id],[data-attachment-id],[data-testid*="attachment" i],[data-testid*="file-preview" i],[data-testid*="image-preview" i]')].some(n => {
+    if (n.tagName === 'INPUT') return true;
+    if (!visible(n)) return false;
+    if (n.tagName === 'IMG') return !/^data:image\/svg|\.svg(?:$|\?)/i.test(n.currentSrc || n.getAttribute('src') || '');
+    return true;
+  }));
   const chatComposer = ed => {
-    const direct = ed.closest('form, [data-testid="composer"], [data-testid="chat-input"], [data-testid="dropzone"], .agent-chat__input-box, input-area-v2, [data-creation-input-area], [class*="composer" i], [class*="input-box" i]');
-    if (direct) return direct;
-    let cur = ed.parentElement;
-    for (let i = 0; i < 6 && cur && !cur.matches('body,main,article'); i++, cur = cur.parentElement) {
-      if (cur.getBoundingClientRect().height > 360) break;
-      if (cur.querySelector('img, input[type="file"], [data-file-id], [data-attachment-id]')) return cur;
+    const form = ed.closest('form');
+    if (form && form.getBoundingClientRect().height <= 620 && !form.querySelector(chatMsgScope)) return form;
+    const direct = ed.closest(chatAttachScope);
+    if (direct && !direct.querySelector(chatMsgScope)) {
+      if (hasAttachMedia(direct)) return direct;
+      let cur = direct.parentElement;
+      for (let i = 0; i < 4 && cur && !cur.matches('body,main,article,[role="main"]'); i++, cur = cur.parentElement) {
+        if (cur.getBoundingClientRect().height > 560 || cur.querySelector(chatMsgScope)) break;
+        if (hasAttachMedia(cur)) return cur;
+      }
+      return direct;
     }
-    return ed.parentElement?.parentElement;
+    let cur = ed.parentElement;
+    for (let i = 0; i < 6 && cur && !cur.matches('body,main,article,[role="main"]'); i++, cur = cur.parentElement) {
+      if (cur.getBoundingClientRect().height > 560 || cur.querySelector(chatMsgScope)) break;
+      if (hasAttachMedia(cur)) return cur;
+    }
+    return ed.closest('[data-testid="chat-input"],[class*="composer" i],[class*="input-box" i]') || ed.parentElement?.parentElement;
   };
   const chatAttachmentState = ed => {
     const scope = chatComposer(ed);
     if (!scope) return { ready: false, images: [] };
     const busy = [scope, ...scope.querySelectorAll('[aria-busy="true"], [role="progressbar"], [data-status="uploading"], [data-state="uploading"], [class*="uploading" i], [class*="spinner" i]')]
       .some(el => el !== scope ? visible(el) : el.getAttribute('aria-busy') === 'true');
-    const images = new Map();
-    const seenUrls = new Set();
+    const mediaMap = new Map();
     const isSvg = src => /^data:image\/svg|\.svg(?:$|\?)/i.test(String(src || ''));
-    const attachContainer = '[data-file-id],[data-attachment-id],[data-creation-reference-tile],[data-creation-reference-image],[data-testid*="attachment" i],[data-testid*="file-preview" i],[data-testid*="image-preview" i],[class*="attachment" i],[class*="preview-image" i],[class*="thumbnail" i]';
+    const attachContainer = 'uploader-file-preview,gem-media-attachment,[data-file-id],[data-attachment-id],[data-creation-reference-tile],[data-creation-reference-image],[data-testid*="attachment" i],[data-testid*="file-preview" i],[data-testid*="image-preview" i],[class*="attachment" i],[class*="preview-image" i],[class*="thumbnail" i]';
+    const withinScope = (el, sel) => {
+      const m = el.closest(sel);
+      return Boolean(m && m !== scope && scope.contains(m));
+    };
+    const skipOverlay = (el, inAttach) => Boolean(
+      withinScope(el, 'nav,aside,[class*="avatar" i],[data-testid*="avatar" i]') ||
+      (!inAttach && !el.closest('uploader-file-preview,gem-media-attachment,mat-chip-listbox') && withinScope(el, '[role="menu"],[role="listbox"]'))
+    );
     const recordMedia = (card, src, decoded) => {
-      if (src) {
-        if (seenUrls.has(src)) {
-          if (images.has(card)) images.set(card, images.get(card) && decoded);
-          return;
-        }
-        seenUrls.add(src);
-      }
-      images.set(card, (images.has(card) ? images.get(card) : true) && decoded);
+      const key = src || card;
+      const prev = mediaMap.get(key);
+      if (prev) prev.ready = prev.ready && decoded;
+      else mediaMap.set(key, { el: card, ready: decoded });
     };
     for (const img of scope.querySelectorAll('img')) {
       if (!visible(img)) continue;
-      if (img.closest('nav,aside,[class*="avatar" i],[data-testid*="avatar" i],[role="menu"],[role="listbox"]')) continue;
+      const inAttach = Boolean(img.closest(attachContainer));
+      if (skipOverlay(img, inAttach)) continue;
       const src = img.currentSrc || img.getAttribute('src') || '';
       if (isSvg(src)) continue;
-      const inAttach = Boolean(img.closest(attachContainer));
       const box = img.getBoundingClientRect();
       if (!inAttach && (box.width < 24 || box.height < 24)) continue;
       const card = img.closest(attachContainer) || img.closest('button') || img;
       recordMedia(card, src, Boolean(img.complete && img.naturalWidth > 0 && img.naturalHeight > 0));
     }
-    for (const tile of scope.querySelectorAll('div, span, button, figure, a')) {
+    for (const tile of scope.querySelectorAll('div, span, button, figure, a, li')) {
       if (!visible(tile) || tile.querySelector('img')) continue;
-      if (tile.closest('nav,aside,[class*="avatar" i],[data-testid*="avatar" i],[role="menu"],[role="listbox"]')) continue;
+      const inAttach = tile.matches(attachContainer) || Boolean(tile.closest(attachContainer));
+      if (skipOverlay(tile, inAttach)) continue;
       const bg = tile.style?.backgroundImage || window.getComputedStyle?.(tile)?.backgroundImage || '';
       const bgMatch = String(bg).match(/url\(["']?(.*?)["']?\)/i);
       const bgUrl = bgMatch?.[1] || '';
       if (!bgUrl || isSvg(bgUrl)) continue;
-      const inAttach = tile.matches(attachContainer) || Boolean(tile.closest(attachContainer));
       const box = tile.getBoundingClientRect();
       if (!inAttach && (box.width < 32 || box.height < 32)) continue;
       const card = tile.closest(attachContainer) || tile.closest('button') || tile;
       recordMedia(card, bgUrl, true);
     }
-    return { ready: !busy && [...images.values()].every(Boolean), images: [...images.keys()] };
+    const entries = [...mediaMap.values()];
+    return { ready: !busy && entries.every(v => v.ready), images: entries.map(v => v.el) };
   };
 `

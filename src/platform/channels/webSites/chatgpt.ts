@@ -34,7 +34,7 @@ export const CHATGPT_DRIVER: WebSiteDriver = {
   strictTrusted: false,
   probe: buildChatProbe(CHATGPT_SPEC),
   runtime: buildChatSiteRuntime(CHATGPT_SPEC, {
-    prepareUploadJs: 'await selectChatgptImageMode(false, editor);',
+    prepareUploadJs: 'await selectChatgptImageMode(false, editor, cfg);',
     controlsJs: String.raw`
       let hadRatioPicker = false;
       const chatgptImageNames = ['创建图像', '创建图片', '生成图片', '图像生成', 'Create image', 'Create images', 'Image generation'];
@@ -46,7 +46,22 @@ export const CHATGPT_DRIVER: WebSiteDriver = {
         return Boolean(root && [...root.querySelectorAll('button, [role="button"]')].some(el =>
           visible(el) && /(移除|取消).{0,4}(图像|图片)|remove.{0,8}image/i.test(el.getAttribute('aria-label') || '')));
       };
-      const selectChatgptImageMode = async (verify, editor) => {
+      const selectChatgptImageMode = async (verify, editor, cfgObj) => {
+        const curEd = chatEditor() || editor;
+        const expectedPrompt = cfgObj && cfgObj.prompt ? cfgObj.prompt : '';
+        if (!verify && curEd && compact(editorText(curEd))) {
+          const curTxt = compact(editorText(curEd));
+          const expectedCompact = compact(expectedPrompt);
+          const isOnlyChip = chatgptImageNames.some(name => compact(name) === curTxt);
+          const dupPrompt = expectedCompact && curTxt.includes(expectedCompact) && curTxt.indexOf(expectedCompact) !== curTxt.lastIndexOf(expectedCompact);
+          if (!isOnlyChip && (!expectedCompact || !curTxt.includes(expectedCompact) || dupPrompt)) {
+            await tClick(curEd);
+            await sleep(100);
+            if (typeof nativeCall === 'function') await nativeCall({ kind: 'clear' }, 3000);
+            else await tTypeInto(curEd, '', false);
+            await sleep(120);
+          }
+        }
         if (chatgptImageMode(editor)) { appendPromptAfterMode = true; return; }
         if (verify) configError('图像模式');
         const root = controlRoot(chatEditor() || editor);
@@ -54,25 +69,34 @@ export const CHATGPT_DRIVER: WebSiteDriver = {
           const text = compact(normText(el));
           return text === compact(name) || text.startsWith(compact(name));
         });
-        const findAction = scope => scope ? [...scope.querySelectorAll('button, [role="button"], [role="menuitem"], [role="option"]')].find(named) : null;
+        const findAction = scope => scope ? [...scope.querySelectorAll('button, [role="button"], [role^="menuitem"], [role="option"]')].find(named) : null;
+        const overlayMenus = () => [...menus(), ...document.querySelectorAll('[data-composer-overlay-floating-ui="true"], .composer-home-top-menu')];
         let action = findAction(root)
-          || [...menus()].map(findAction).find(Boolean)
-          || [...document.querySelectorAll('button, [role="button"]')].filter(el => !el.closest('nav, aside')).find(named)
-          || document.querySelector('a[href="/images"]');
+          || overlayMenus().map(findAction).find(Boolean)
+          || [...document.querySelectorAll('button, [role="button"]')].filter(el => !el.closest('nav, aside')).find(named);
+        let tools = null;
         if (!action && root) {
-          const tools = currentPicker(root, ['工具', '更多工具', 'Tools', '添加', 'Add']);
+          tools = currentPicker(root, ['工具', '更多工具', 'Tools', '添加', 'Add', '添加文件', '添加文件等', '添加文件等内容', 'Add files'])
+            || [...root.querySelectorAll('button, [role="button"]')].find(el =>
+              visible(el) && (
+                el.getAttribute('data-testid') === 'composer-plus-btn' ||
+                compact(normText(el)) === '+' ||
+                /plus|add|attach|工具|添加/i.test((el.getAttribute('aria-label') || '') + ' ' + (el.getAttribute('data-testid') || ''))
+              ) && !/send|voice|mic|语音|发送/i.test((el.getAttribute('aria-label') || '') + ' ' + normText(el)));
           if (tools) {
             await pressControl(tools, '图像模式');
-            action = await waitControl(() => [...menus(), root].map(findAction).find(Boolean));
+            action = await waitControl(() => [...overlayMenus(), root].map(findAction).find(Boolean));
+            if (!action) await tEscape();
           }
         }
+        if (!action && !tools) action = document.querySelector('a[href="/images"]');
         if (!action) configError('图像模式');
         await pressControl(action, '图像模式');
         if (!await waitControl(() => chatgptImageMode(editor))) configError('图像模式');
         appendPromptAfterMode = true;
       };
       const configureChatSite = async (cfg, editor, verify) => {
-        if (cfg.kind === 'image') await selectChatgptImageMode(verify, editor);
+        if (cfg.kind === 'image') await selectChatgptImageMode(verify, editor, cfg);
         if (cfg.kind !== 'image' || !cfg.ratio) return;
         const names = ['Aspect ratio', '画面比例', '宽高比', '比例'];
         const root = () => controlRoot(chatEditor() || editor);

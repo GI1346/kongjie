@@ -364,4 +364,497 @@ describe('按账号、当地日期查找网页会话', () => {
     expect(await f2.runtime.prepare()).toBeNull()
     expect(f2.stored.size).toBe(0)
   })
+
+  it('Flow 项目页重命名只点顶栏 ⋮ → 重命名，绝不误点侧栏「库 +」新建未命名集合', async () => {
+    const clickedLabels: string[] = []
+    const flowHtml = `
+      <aside>
+        <div id="lib-row"><span>库</span><button id="add-collection" aria-label="新建集合">+</button></div>
+      </aside>
+      <main>
+        <span id="project-title">12月 01 - 19:40</span>
+        <button id="header-more" aria-haspopup="menu">more_vert</button>
+      </main>`
+    const { document, window } = parseHTML('<html><body>' + flowHtml + '</body></html>')
+    document.querySelector('#add-collection')!.getBoundingClientRect = () => ({ top: 380, left: 260, width: 28, height: 28, right: 288, bottom: 408 }) as DOMRect
+    document.querySelector('#header-more')!.getBoundingClientRect = () => ({ top: 24, left: 420, width: 32, height: 32, right: 452, bottom: 56 }) as DOMRect
+    document.querySelector('#project-title')!.getBoundingClientRect = () => ({ top: 24, left: 120, width: 120, height: 28, right: 240, bottom: 52 }) as DOMRect
+    const location = new URL(home + 'project/flow-123')
+    const stored = new Map<string, string>()
+    const localStorage = { getItem: (k: string) => stored.get(k), setItem: (k: string, v: string) => stored.set(k, v), removeItem: (k: string) => stored.delete(k) }
+    const complete = vi.fn()
+    const tClick = async (el: HTMLElement) => {
+      clickedLabels.push(el.id || (el.textContent || '').trim())
+      if (el.id === 'add-collection') {
+        throw new Error('误点了侧栏库 + 按钮！')
+      }
+      if (el.id === 'header-more') {
+        document.body.insertAdjacentHTML('beforeend', '<div role="menu"><button id="flow-rename">重命名</button></div>')
+        return
+      }
+      if (el.id === 'flow-rename') {
+        document.body.insertAdjacentHTML('beforeend', '<div role="dialog"><input value="12月 01 - 19:40"><button id="confirm-rename">保存</button></div>')
+        return
+      }
+      if (el.id === 'confirm-rename') {
+        document.querySelector('#project-title')!.textContent = (document.querySelector('[role="dialog"] input') as HTMLInputElement).value
+        document.querySelector('[role="dialog"]')!.remove()
+      }
+    }
+    const rt = new Function('cfg', 'document', 'location', 'localStorage', 'tClick', 'complete', `
+      const sleep = async () => {};
+      const visible = el => !el.hidden && !el.closest('[hidden]');
+      const pickEditor = () => document.querySelector('textarea');
+      const tMove = async () => {};
+      const tTypeInto = async (el, text) => el.value = text;
+      const tKey = async () => {};
+      ${buildDailySessionRuntime('flow')}
+      return { prepare: prepareDailySession, finish: finishDailySession };
+    `)({
+      siteId: 'flow',
+      dailyName: name,
+      dailyAccount: 'profile-2',
+      dailyPage: { action: 'recover-project', url: location.href },
+      prompt,
+    }, document, location, localStorage, tClick, complete)
+    void window
+    expect(await rt.prepare()).toBeNull()
+    await rt.finish()
+    expect(clickedLabels).toEqual(['header-more', 'flow-rename', 'confirm-rename'])
+    expect(document.querySelector('#project-title')!.textContent).toBe(name)
+  })
+
+  it('ChatGPT 侧边栏识别「新聊天」入口完成新建会话准备', async () => {
+    const f = fixture('chatgpt', '<aside><button id="new-chat">新聊天</button><a href="/c/old">旧</a></aside><main><textarea></textarea></main>')
+    f.document.querySelector('#new-chat')!.addEventListener('click', () => {
+      f.document.querySelector('aside a')!.removeAttribute('href')
+    })
+    expect(await f.runtime.prepare()).toBeNull()
+    expect(f.click).toHaveBeenCalledTimes(1)
+  })
+
+  it('兼容 ChatGPT 深层 sidebar-item、豆包 local_ 临时路径升级及快捷键/图标重命名菜单', async () => {
+    const f = fixture('chatgpt', '<aside><button>新聊天</button><div class="sidebar-item"><div><div><div><a href="/c/deep-1">变成短发美女</a></div></div></div><button aria-label="聊天操作"></button></div></aside><main><textarea></textarea></main>')
+    const menuClicks: string[] = []
+    const chatRt = new Function('cfg', 'document', 'location', 'localStorage', 'tClick', 'complete', `
+      const sleep = async () => {};
+      const visible = el => !el.hidden && !el.closest('[hidden]');
+      const pickEditor = () => document.querySelector('textarea');
+      const tMove = async () => {};
+      const tTypeInto = async (el, text) => el.value = text;
+      const tKey = async () => {};
+      ${buildDailySessionRuntime('chatgpt')}
+      return { prepare: prepareDailySession, finish: finishDailySession, arm: armDailySession };
+    `)({ siteId: 'chatgpt', dailyName: name, dailyAccount: 'profile-2', dailyPage: { action: 'index', url: home }, prompt },
+      f.document, f.location,
+      { getItem: (k: string) => f.stored.get(k), setItem: (k: string, v: string) => f.stored.set(k, v), removeItem: (k: string) => f.stored.delete(k) },
+      async (el: HTMLElement) => {
+        menuClicks.push(el.getAttribute('aria-label') || (el.textContent || '').trim())
+        if ((el.textContent || '').trim() === '新聊天') {
+          f.document.querySelector('a[href="/c/deep-1"]')?.removeAttribute('href')
+          setTimeout(() => {}, 0)
+        } else if (el.getAttribute('aria-label') === '聊天操作') {
+          f.document.body.insertAdjacentHTML('beforeend', '<div role="menu"><button role="menuitem">重命名Ctrl+Shift+R</button></div>')
+        } else if (/重命名/.test(el.textContent || '')) {
+          f.document.body.insertAdjacentHTML('beforeend', '<div role="dialog"><input value="旧"><button id="ok">确定</button></div>')
+        } else if (el.id === 'ok') {
+          f.document.querySelector('.sidebar-item a')!.textContent = name
+          f.document.querySelector('[role="dialog"]')!.remove()
+        }
+      }, vi.fn())
+    await chatRt.prepare()
+    f.document.querySelector('.sidebar-item a')!.setAttribute('href', '/c/deep-1')
+    f.location.pathname = '/c/deep-1'
+    chatRt.arm()
+    await chatRt.finish()
+    expect(menuClicks).toContain('聊天操作')
+    expect(f.document.querySelector('a[href="/c/deep-1"]')!.textContent).toBe(name)
+
+    const fDb = fixture('doubao', '<aside><button>新建对话</button><a href="/chat/old-one">旧对话</a></aside><main><textarea></textarea></main>')
+    const storedDb = new Map<string, string>()
+    const writes: string[] = []
+    const rtDb = new Function('cfg', 'document', 'location', 'localStorage', 'tClick', 'complete', `
+      const sleep = async () => {};
+      const visible = el => !el.hidden && !el.closest('[hidden]');
+      const pickEditor = () => document.querySelector('textarea');
+      const tMove = async () => {};
+      const tTypeInto = async (el, text) => el.value = text;
+      const tKey = async () => {};
+      ${buildDailySessionRuntime('doubao')}
+      return { prepare: prepareDailySession, arm: armDailySession, finish: finishDailySession };
+    `)({ siteId: 'doubao', dailyName: name, dailyAccount: 'profile-2', dailyPage: { action: 'index', url: home }, prompt },
+      fDb.document, fDb.location,
+      { getItem: (k: string) => storedDb.get(k), setItem: (k: string, v: string) => { storedDb.set(k, v); writes.push(v) }, removeItem: (k: string) => storedDb.delete(k) },
+      async (el: HTMLElement) => {
+        if ((el.textContent || '').trim() === '新建对话') {
+          fDb.document.querySelector('a[href="/chat/old-one"]')?.removeAttribute('href')
+          return
+        }
+        if (el.getAttribute('aria-label') === '归档对话') throw new Error('误点了归档按钮')
+        if (el.getAttribute('aria-label') === '更多') {
+          fDb.document.body.insertAdjacentHTML('beforeend', '<div role="menu"><div role="menuitem">重命名<span>Ctrl+Shift+R</span></div></div>')
+        } else if (/重命名/.test(el.textContent || '')) {
+          fDb.document.body.insertAdjacentHTML('beforeend', '<div role="dialog"><input value="变成短发美女"><button id="db-ok">确认</button></div>')
+        } else if (el.id === 'db-ok') {
+          fDb.document.querySelector('a[href="/chat/srv-888"]')!.textContent = name
+          fDb.document.querySelector('[role="dialog"]')!.remove()
+        }
+      }, vi.fn())
+    await rtDb.prepare()
+    fDb.location.pathname = '/chat/local_temp123'
+    rtDb.arm()
+    fDb.location.pathname = '/chat/srv-888'
+    fDb.document.querySelector('aside')!.insertAdjacentHTML('beforeend', '<a href="/chat/srv-888"><span>变成短发美女</span><button data-testid="conversation-list-v2-item-hide" aria-label="归档对话"></button><button data-testid="chat_list_item_more_button" aria-label="更多"></button></a>')
+    await rtDb.finish()
+    expect(writes.map((raw) => JSON.parse(raw).path)).toEqual(['/chat/local_temp123', '/chat/srv-888'])
+    expect(fDb.document.querySelector('a[href="/chat/srv-888"]')!.textContent).toBe(name)
+  })
+
+  it('reuse 动作在目标页为空路径（如首页）且当前页为未命名旧会话时不误复用，触发回到首页', async () => {
+    const f = fixture('grok', '<main><textarea></textarea></main>', new Map(), { action: 'reuse', url: home })
+    f.location.pathname = '/c/unrelated-old-chat'
+    expect(await f.runtime.prepare()).toEqual({ status: 'daily-navigation', action: 'index', url: 'https://example.com' })
+  })
+
+  it('Flow 项目页侧栏含同名「库」链接与顶栏搜索框时，仍优先走顶栏菜单改名 .editable-text-input', async () => {
+    const flowHtml = `
+      <aside><a href="/project/flow-99">folder 库 add keyboard_arrow_up</a></aside>
+      <header>
+        <input class="editable-text-input" value="12月 01 - 19:40">
+        <button id="header-more" aria-label="更多项目选项" aria-haspopup="menu">more_vert</button>
+        <input class="search-input" type="search" value="">
+      </header>
+      <main><textarea></textarea></main>`
+    const { document, window } = parseHTML('<html><body>' + flowHtml + '</body></html>')
+    document.querySelector('#header-more')!.getBoundingClientRect = () => ({ top: 18, left: 252, width: 40, height: 40, right: 292, bottom: 58 }) as DOMRect
+    document.querySelector('.editable-text-input')!.getBoundingClientRect = () => ({ top: 25, left: 68, width: 184, height: 26, right: 252, bottom: 51 }) as DOMRect
+    document.querySelector('.search-input')!.getBoundingClientRect = () => ({ top: 25, left: 438, width: 382, height: 26, right: 820, bottom: 51 }) as DOMRect
+    const location = new URL(home + 'project/flow-99')
+    const stored = new Map<string, string>()
+    const localStorage = { getItem: (k: string) => stored.get(k), setItem: (k: string, v: string) => stored.set(k, v), removeItem: (k: string) => stored.delete(k) }
+    const tClick = async (el: HTMLElement) => {
+      if (el.id === 'header-more') {
+        document.body.insertAdjacentHTML('beforeend', '<div role="menu"><button id="flow-ren" role="menuitem">edit 重命名</button></div>')
+      }
+    }
+    const rt = new Function('cfg', 'document', 'location', 'localStorage', 'tClick', 'complete', `
+      const sleep = async () => {};
+      const visible = el => !el.hidden && !el.closest('[hidden]');
+      const pickEditor = () => document.querySelector('textarea');
+      const tMove = async () => {};
+      const tTypeInto = async (el, text) => el.value = text;
+      const tKey = async () => {};
+      ${buildDailySessionRuntime('flow')}
+      return { prepare: prepareDailySession, finish: finishDailySession };
+    `)({ siteId: 'flow', dailyName: name, dailyAccount: 'profile-2', dailyPage: { action: 'recover-project', url: location.href }, prompt }, document, location, localStorage, tClick, vi.fn())
+    void window
+    expect(await rt.prepare()).toBeNull()
+    await rt.finish()
+    expect((document.querySelector('.editable-text-input') as HTMLInputElement).value).toBe(name)
+    expect((document.querySelector('.search-input') as HTMLInputElement).value).toBe('')
+  })
+
+  it('跳过仅含上传 file input 的空菜单并容忍 Grok 已在空白首页且新建按钮被遮挡时不误点遮罩', async () => {
+    const f = fixture('grok', '<aside><button id="new-g">新建聊天 Ctrl J</button></aside><div id="overlay"></div><main><div class="ProseMirror" contenteditable="true"></div></main>')
+    ;(f.document as unknown as { elementFromPoint?: () => Element | null }).elementFromPoint = () => f.document.querySelector('#overlay')
+    const edRt = new Function('cfg', 'document', 'location', 'localStorage', 'tClick', 'complete', `
+      const sleep = async () => {};
+      const visible = el => !el.hidden && !el.closest('[hidden]');
+      const pickEditor = () => document.querySelector('.ProseMirror');
+      const tMove = async () => {};
+      const tTypeInto = async () => {};
+      const tKey = async () => {};
+      ${buildDailySessionRuntime('grok')}
+      return { prepare: prepareDailySession };
+    `)({ siteId: 'grok', dailyName: name, dailyAccount: 'profile-2', dailyPage: { action: 'index', url: home }, prompt },
+      f.document, f.location,
+      { getItem: (k: string) => f.stored.get(k), setItem: (k: string, v: string) => f.stored.set(k, v), removeItem: (k: string) => f.stored.delete(k) },
+      f.click, vi.fn())
+    expect(await edRt.prepare()).toBeNull()
+    expect(f.click).not.toHaveBeenCalled()
+
+    const fDb = fixture('doubao', '<aside><button>新建对话</button><a href="/chat/old">旧</a></aside><div role="menu"><input type="file"></div><main><textarea></textarea></main>')
+    const rtDb = new Function('cfg', 'document', 'location', 'localStorage', 'tClick', 'complete', `
+      const sleep = async () => {};
+      const visible = el => !el.hidden && !el.closest('[hidden]');
+      const pickEditor = () => document.querySelector('textarea');
+      const tMove = async () => {};
+      const tTypeInto = async (el, text) => el.value = text;
+      const tKey = async () => {};
+      ${buildDailySessionRuntime('doubao')}
+      return { prepare: prepareDailySession, arm: armDailySession, finish: finishDailySession };
+    `)({ siteId: 'doubao', dailyName: name, dailyAccount: 'profile-2', dailyPage: { action: 'index', url: home }, prompt },
+      fDb.document, fDb.location,
+      { getItem: (k: string) => fDb.stored.get(k), setItem: (k: string, v: string) => fDb.stored.set(k, v), removeItem: (k: string) => fDb.stored.delete(k) },
+      async (el: HTMLElement) => {
+        if ((el.textContent || '').trim() === '新建对话') {
+          fDb.document.querySelector('a[href="/chat/old"]')?.removeAttribute('href')
+          return
+        }
+        if (el.getAttribute('aria-label') === '更多') {
+          fDb.document.body.insertAdjacentHTML('beforeend', '<div role="menu"><div role="menuitem">重命名<span>Ctrl+Shift+R</span></div></div>')
+        } else if (/重命名/.test(el.textContent || '')) {
+          fDb.document.body.insertAdjacentHTML('beforeend', '<div role="dialog"><input value="新"><button id="ok">确认</button></div>')
+        } else if (el.id === 'ok') {
+          fDb.document.querySelector('a[href="/chat/s2"]')!.textContent = name
+          fDb.document.querySelector('[role="dialog"]')!.remove()
+        }
+      }, vi.fn())
+    await rtDb.prepare()
+    fDb.location.pathname = '/chat/s2'
+    fDb.document.querySelector('aside')!.insertAdjacentHTML('beforeend', '<a href="/chat/s2"><span>新</span><button aria-label="更多"></button></a>')
+    rtDb.arm()
+    await rtDb.finish()
+    expect(fDb.document.querySelector('a[href="/chat/s2"]')!.textContent).toBe(name)
+  })
+
+  it('Grok 读历史期间从首页被重定向到旧 /c/ 会话时，仍点击新建聊天回到空白首页', async () => {
+    const html = `
+      <aside id="app-sidebar">
+        <button id="new-g">新建聊天 Ctrl J</button>
+        <button aria-label="旧聊天 的操作"></button>
+      </aside>
+      <main><div class="ProseMirror" contenteditable="true"></div></main>`
+    const f = fixture('grok', html)
+    let readCount = 0
+    const origQsa = f.document.querySelectorAll.bind(f.document)
+    f.document.querySelectorAll = ((sel: string) => {
+      if (sel.includes('aria-label$="的操作"')) {
+        readCount += 1
+        if (readCount >= 2) f.location.pathname = '/c/old-chat'
+      }
+      return origQsa(sel)
+    }) as typeof f.document.querySelectorAll
+    let clickedNew = false
+    const rt = new Function('cfg', 'document', 'location', 'localStorage', 'tClick', 'complete', `
+      const sleep = async () => {};
+      const visible = el => !el.hidden && !el.closest('[hidden]');
+      const pickEditor = () => document.querySelector('.ProseMirror');
+      const tMove = async () => {};
+      const tTypeInto = async () => {};
+      const tKey = async () => {};
+      ${buildDailySessionRuntime('grok')}
+      return { prepare: prepareDailySession };
+    `)({ siteId: 'grok', dailyName: name, dailyAccount: 'profile-2', dailyPage: { action: 'index', url: home }, prompt },
+      f.document, f.location,
+      { getItem: (k: string) => f.stored.get(k), setItem: (k: string, v: string) => f.stored.set(k, v), removeItem: (k: string) => f.stored.delete(k) },
+      async (el: HTMLElement) => {
+        if (el.id === 'new-g') {
+          clickedNew = true
+          f.location.pathname = '/'
+        }
+      }, vi.fn())
+    expect(await rt.prepare()).toBeNull()
+    expect(clickedNew).toBe(true)
+    expect(f.location.pathname).toBe('/')
+  })
+
+  it('元宝 .yb-recent-conv-list__item 与 Gemini gem-nav-list-item 「的更多选项」完成每日重命名', async () => {
+    const ybHtml = `
+      <aside>
+        <div class="yb-recent-conv-list">
+          <div data-conversation-id="cid-1" class="yb-recent-conv-list__item active">
+            <div class="yb-recent-conv-list__item-name">生成短发美女图片</div>
+            <div class="yb-recent-conv-list__dropdown-trigger" aria-label="更多" role="button"></div>
+          </div>
+        </div>
+      </aside><main><textarea></textarea></main>`
+    const fYb = fixture('yuanbao', ybHtml, new Map([[key('yuanbao'), JSON.stringify({ name, before: [], path: '/chat/naQivTmsDa/cid-1', newSession: true, promptHash: 'h' })]]))
+    fYb.location.pathname = '/chat/naQivTmsDa/cid-1'
+    fYb.document.addEventListener('click', (e) => {
+      const el = e.target as unknown as HTMLElement
+      if (el.getAttribute('aria-label') === '更多') {
+        fYb.document.body.insertAdjacentHTML('beforeend', '<div role="menu"><button>重命名</button></div>')
+      } else if (el.textContent === '重命名') {
+        fYb.document.body.insertAdjacentHTML('beforeend', '<div role="dialog"><input value="生成短发美女图片"><button>保存</button></div>')
+        fYb.document.querySelector('[role="dialog"] button')!.addEventListener('click', () => {
+          fYb.document.querySelector('.yb-recent-conv-list__item-name')!.textContent = (fYb.document.querySelector('[role="dialog"] input') as HTMLInputElement).value
+          fYb.document.querySelector('[role="dialog"]')!.remove()
+        })
+      }
+    })
+    const rtYb = new Function('cfg', 'document', 'location', 'localStorage', 'tClick', 'complete', `
+      const sleep = async () => {};
+      const visible = el => !el.hidden && !el.closest('[hidden]');
+      const pickEditor = () => document.querySelector('textarea');
+      const tMove = async () => {};
+      const tTypeInto = async (el, text) => el.value = text;
+      const tKey = async () => {};
+      ${buildDailySessionRuntime('yuanbao')}
+      return { prepare: prepareDailySession };
+    `)({ siteId: 'yuanbao', dailyName: name, dailyAccount: 'profile-2', dailyPage: { action: 'open', url: home + 'chat/naQivTmsDa/cid-1' }, prompt },
+      fYb.document, fYb.location,
+      { getItem: (k: string) => fYb.stored.get(k), setItem: (k: string, v: string) => fYb.stored.set(k, v), removeItem: (k: string) => fYb.stored.delete(k) },
+      async (el: HTMLElement) => el.click(), vi.fn())
+    expect(await rtYb.prepare()).toBeNull()
+    expect(fYb.document.querySelector('.yb-recent-conv-list__item-name')!.textContent).toBe(name)
+
+    const gemHtml = `
+      <aside>
+        <gem-nav-list-item>
+          <a href="/app/gem-1">亚洲女性短发写真生成</a>
+          <button id="gem-more" aria-label="“亚洲女性短发写真生成”的更多选项"></button>
+        </gem-nav-list-item>
+      </aside><main><textarea></textarea></main>`
+    const fGem = fixture('gemini', gemHtml, new Map([[key('gemini'), JSON.stringify({ name, before: [], path: '/app/gem-1', newSession: true, promptHash: 'h' })]]))
+    fGem.location.pathname = '/app/gem-1'
+    fGem.document.addEventListener('click', (e) => {
+      const el = e.target as unknown as HTMLElement
+      if (el.id === 'gem-more') {
+        fGem.document.body.insertAdjacentHTML('beforeend', '<div role="menu"><button role="menuitem">重命名</button></div>')
+      } else if (el.textContent === '重命名') {
+        fGem.document.body.insertAdjacentHTML('beforeend', '<div role="dialog"><input value="亚洲女性短发写真生成"><button>保存</button></div>')
+        fGem.document.querySelector('[role="dialog"] button')!.addEventListener('click', () => {
+          fGem.document.querySelector('a[href="/app/gem-1"]')!.textContent = (fGem.document.querySelector('[role="dialog"] input') as HTMLInputElement).value
+          fGem.document.querySelector('[role="dialog"]')!.remove()
+        })
+      }
+    })
+    const rtGem = new Function('cfg', 'document', 'location', 'localStorage', 'tClick', 'complete', `
+      const sleep = async () => {};
+      const visible = el => !el.hidden && !el.closest('[hidden]');
+      const pickEditor = () => document.querySelector('textarea');
+      const tMove = async () => {};
+      const tTypeInto = async (el, text) => el.value = text;
+      const tKey = async () => {};
+      ${buildDailySessionRuntime('gemini')}
+      return { prepare: prepareDailySession };
+    `)({ siteId: 'gemini', dailyName: name, dailyAccount: 'profile-2', dailyPage: { action: 'open', url: home + 'app/gem-1' }, prompt },
+      fGem.document, fGem.location,
+      { getItem: (k: string) => fGem.stored.get(k), setItem: (k: string, v: string) => fGem.stored.set(k, v), removeItem: (k: string) => fGem.stored.delete(k) },
+      async (el: HTMLElement) => el.click(), vi.fn())
+    expect(await rtGem.prepare()).toBeNull()
+    expect(fGem.document.querySelector('a[href="/app/gem-1"]')!.textContent).toBe(name)
+  })
+
+  it('元宝真实 .yb-nav + .yb-dropdown li.编辑名称 + .t-dialog textarea 与 Gemini 多 mat-nav-list + .chat-history-list 完成重命名', async () => {
+    const ybHtml = `
+      <div class="yb-nav yb-nav-common">
+        <div class="yb-new-chat-entry"><div>新建对话</div></div>
+        <div class="yb-recent-conv-list">
+          <div data-conversation-id="cid-yb" class="yb-recent-conv-list__item active">
+            <div class="yb-recent-conv-list__item-name">生成短发美女图片</div>
+            <div class="yb-recent-conv-list__dropdown-trigger" aria-label="更多" role="button"></div>
+          </div>
+        </div>
+      </div><main><textarea></textarea></main>`
+    const fYb = fixture('yuanbao', ybHtml, new Map([[key('yuanbao'), JSON.stringify({ name, before: [], path: '/chat/naQivTmsDa/cid-yb', newSession: true, promptHash: 'h' })]]))
+    fYb.location.pathname = '/chat/naQivTmsDa/cid-yb'
+    fYb.document.addEventListener('click', (e) => {
+      const el = e.target as unknown as HTMLElement
+      if (el.getAttribute('aria-label') === '更多') {
+        fYb.document.body.insertAdjacentHTML('beforeend', '<div class="t-popup__content yb-dropdown"><div class="yb-dropdown__menu"><li class="yb-dropdown__item"><span class="yb-dropdown__item-text">编辑名称</span></li></div></div>')
+      } else if (el.closest('.yb-dropdown__item')) {
+        fYb.document.body.insertAdjacentHTML('beforeend', '<div class="t-dialog"><textarea class="t-textarea__inner edit-session-title">生成短发美女图片</textarea><button class="t-btn">确认</button></div>')
+        fYb.document.querySelector('.t-dialog .t-btn')!.addEventListener('click', () => {
+          fYb.document.querySelector('.yb-recent-conv-list__item-name')!.textContent = (fYb.document.querySelector('.edit-session-title') as HTMLTextAreaElement).value
+          fYb.document.querySelector('.t-dialog')!.remove()
+        })
+      }
+    })
+    const rtYb = new Function('cfg', 'document', 'location', 'localStorage', 'tClick', 'complete', `
+      const sleep = async () => {};
+      const visible = el => !el.hidden && !el.closest('[hidden]');
+      const pickEditor = () => document.querySelector('main textarea');
+      const tMove = async () => {};
+      const tTypeInto = async (el, text) => el.value = text;
+      const tKey = async () => {};
+      ${buildDailySessionRuntime('yuanbao')}
+      return { prepare: prepareDailySession };
+    `)({ siteId: 'yuanbao', dailyName: name, dailyAccount: 'profile-2', dailyPage: { action: 'open', url: home + 'chat/naQivTmsDa/cid-yb' }, prompt },
+      fYb.document, fYb.location,
+      { getItem: (k: string) => fYb.stored.get(k), setItem: (k: string, v: string) => fYb.stored.set(k, v), removeItem: (k: string) => fYb.stored.delete(k) },
+      async (el: HTMLElement) => el.click(), vi.fn())
+    expect(await rtYb.prepare()).toBeNull()
+    expect(fYb.document.querySelector('.yb-recent-conv-list__item-name')!.textContent).toBe(name)
+
+    const gemHtml = `
+      <nav role="navigation"><button>发起新对话</button></nav>
+      <div class="chat-history-list">
+        <gem-nav-list-item data-test-id="conversation" data-conversation-id="c_gem2">
+          <a class="is-active">东亚女性短发形象生成</a>
+          <button id="gem-more" aria-label="“东亚女性短发形象生成”的更多选项"></button>
+        </gem-nav-list-item>
+      </div><main><textarea></textarea></main>`
+    const fGem = fixture('gemini', gemHtml, new Map([[key('gemini'), JSON.stringify({ name, before: [], path: '/app/gem2', newSession: true, promptHash: 'h' })]]))
+    fGem.location.pathname = '/app/gem2'
+    fGem.document.addEventListener('click', (e) => {
+      const el = e.target as unknown as HTMLElement
+      if (el.id === 'gem-more') {
+        fGem.document.body.insertAdjacentHTML('beforeend', '<div role="menu"><button role="menuitem">重命名</button></div>')
+      } else if (el.textContent === '重命名') {
+        fGem.document.body.insertAdjacentHTML('beforeend', '<div role="dialog"><input value="东亚女性短发形象生成"><button>保存</button></div>')
+        fGem.document.querySelector('[role="dialog"] button')!.addEventListener('click', () => {
+          fGem.document.querySelector('gem-nav-list-item a')!.textContent = (fGem.document.querySelector('[role="dialog"] input') as HTMLInputElement).value
+          fGem.document.querySelector('[role="dialog"]')!.remove()
+        })
+      }
+    })
+    const rtGem = new Function('cfg', 'document', 'location', 'localStorage', 'tClick', 'complete', `
+      const sleep = async () => {};
+      const visible = el => !el.hidden && !el.closest('[hidden]');
+      const pickEditor = () => document.querySelector('main textarea');
+      const tMove = async () => {};
+      const tTypeInto = async (el, text) => el.value = text;
+      const tKey = async () => {};
+      ${buildDailySessionRuntime('gemini')}
+      return { prepare: prepareDailySession };
+    `)({ siteId: 'gemini', dailyName: name, dailyAccount: 'profile-2', dailyPage: { action: 'open', url: home + 'app/gem2' }, prompt },
+      fGem.document, fGem.location,
+      { getItem: (k: string) => fGem.stored.get(k), setItem: (k: string, v: string) => fGem.stored.set(k, v), removeItem: (k: string) => fGem.stored.delete(k) },
+      async (el: HTMLElement) => el.click(), vi.fn())
+    expect(await rtGem.prepare()).toBeNull()
+    expect(fGem.document.querySelector('gem-nav-list-item a')!.textContent).toBe(name)
+  })
+
+  it('ChatGPT 升级 /c/local-chatgpt 临时路径并跳过置顶旧会话，命中 4 层外框的「聊天操作」完成重命名', async () => {
+    const cgHtml = `
+      <nav>
+        <button>新聊天</button>
+        <div class="group"><a href="/c/pinned-1">置顶旧对话</a><button aria-label="聊天操作"></button></div>
+      </nav><main><textarea></textarea></main>`
+    const writes: string[] = []
+    const f = fixture('chatgpt', cgHtml)
+    const rt = new Function('cfg', 'document', 'location', 'localStorage', 'tClick', 'complete', `
+      const sleep = async () => {};
+      const visible = el => !el.hidden && !el.closest('[hidden]');
+      const pickEditor = () => document.querySelector('main textarea');
+      const tMove = async () => {};
+      const tTypeInto = async (el, text) => el.value = text;
+      const tKey = async () => {};
+      ${buildDailySessionRuntime('chatgpt')}
+      return { prepare: prepareDailySession, arm: armDailySession, finish: finishDailySession };
+    `)({ siteId: 'chatgpt', dailyName: name, dailyAccount: 'profile-2', dailyPage: { action: 'index', url: home }, prompt },
+      f.document, f.location,
+      {
+        getItem: (k: string) => f.stored.get(k),
+        setItem: (k: string, v: string) => { writes.push(v); f.stored.set(k, v) },
+        removeItem: (k: string) => f.stored.delete(k),
+      },
+      async (el: HTMLElement) => {
+        if (el.getAttribute('aria-label') === '聊天操作' && el.closest('.group')?.querySelector('a[href="/c/server-999"]')) {
+          f.document.body.insertAdjacentHTML('beforeend', '<div role="menu"><button role="menuitem">重命名</button></div>')
+        } else if (el.textContent === '重命名') {
+          f.document.body.insertAdjacentHTML('beforeend', '<div role="dialog"><input value="临时"><button>保存</button></div>')
+          f.document.querySelector('[role="dialog"] button')!.addEventListener('click', () => {
+            f.document.querySelector('a[href="/c/server-999"]')!.textContent = (f.document.querySelector('[role="dialog"] input') as HTMLInputElement).value
+            f.document.querySelector('[role="dialog"]')!.remove()
+          })
+        } else {
+          el.click()
+        }
+      }, vi.fn())
+    await rt.prepare()
+    f.location.pathname = '/c/local-chatgpt%3A123'
+    rt.arm()
+    f.location.pathname = '/c/server-999'
+    f.document.querySelector('nav')!.insertAdjacentHTML(
+      'beforeend',
+      '<div class="group"><div><div><div><a href="/c/server-999">临时</a></div></div></div><button aria-label="聊天操作"></button></div>',
+    )
+    await rt.finish()
+    expect(writes.map((raw) => JSON.parse(raw).path)).toEqual(['/c/local-chatgpt%3A123', '/c/server-999'])
+    expect(f.document.querySelector('a[href="/c/server-999"]')!.textContent).toBe(name)
+    expect(f.document.querySelector('a[href="/c/pinned-1"]')!.textContent).toBe('置顶旧对话')
+  })
 })

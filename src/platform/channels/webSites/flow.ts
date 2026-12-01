@@ -371,19 +371,42 @@ const FLOW_RUNTIME = `
       const needsUpscale = cfg.resolution === '2K' || cfg.resolution === '4K';
       const galleryImgs = listFlowGalleryImages();
       const projectUrl = /[/]project[/]/i.test(location.pathname || '') ? location.href : undefined;
+      const upgradeFlowFifeUrl = u => {
+        if (!/googleusercontent[.]com/i.test(String(u || ''))) return u;
+        const eq = u.lastIndexOf('=');
+        const slash = u.lastIndexOf('/');
+        return (eq > slash ? u.slice(0, eq) : u) + '=s0';
+      };
+      const measureDataUrl = dataUrl => new Promise(resolve => {
+        if (!dataUrl) { resolve(null); return; }
+        const probe = new Image();
+        probe.onload = () => resolve({ w: probe.naturalWidth || 0, h: probe.naturalHeight || 0 });
+        probe.onerror = () => resolve(null);
+        probe.src = dataUrl;
+      });
       for (const img of picked) {
         const cardUrl = img.currentSrc || img.src || '';
         const domIdx = galleryImgs.indexOf(img);
         const fromEndIndex = domIdx >= 0 ? (galleryImgs.length - 1 - domIdx) : undefined;
         const flowMeta = { ...(cardUrl ? { cardUrl } : {}), ...(projectUrl ? { projectUrl } : {}), ...(fromEndIndex !== undefined ? { fromEndIndex } : {}) };
-        if (needsUpscale || Math.max(img.naturalWidth, img.naturalHeight) < 1024) {
-          assets.push({ ...(await triggerFlowDownload(img, needsUpscale ? cfg.resolution : '1K', 'image/png')), ...flowMeta });
+        if (!needsUpscale) {
+          const directUrl = upgradeFlowFifeUrl(cardUrl);
+          let media = directUrl !== cardUrl ? await toDataUrl(directUrl, null) : null;
+          let dims = media?.dataUrl ? await measureDataUrl(media.dataUrl) : null;
+          if (!media?.dataUrl || !dims || Math.max(dims.w, dims.h) < 768) {
+            if (Math.max(img.naturalWidth, img.naturalHeight) >= 768) {
+              media = await toDataUrl(cardUrl, img);
+              dims = media?.dataUrl ? await measureDataUrl(media.dataUrl) : { w: img.naturalWidth || 0, h: img.naturalHeight || 0 };
+            }
+          }
+          if (media?.dataUrl && dims && Math.max(dims.w, dims.h) >= 768) {
+            assets.push({ url: directUrl || cardUrl, ...flowMeta, dataUrl: media.dataUrl, mime: media.mime || 'image/png', width: dims.w || img.naturalWidth || undefined, height: dims.h || img.naturalHeight || undefined });
+            continue;
+          }
+          assets.push({ ...(await triggerFlowDownload(img, '1K', 'image/png')), ...flowMeta });
           continue;
         }
-        const media = await toDataUrl(cardUrl, img);
-        if (media?.dataUrl || (cardUrl && /^https?:[/]{2}/i.test(cardUrl))) {
-          assets.push({ url: cardUrl, ...flowMeta, dataUrl: media?.dataUrl || '', mime: media?.mime || 'image/png', width: img.naturalWidth || undefined, height: img.naturalHeight || undefined });
-        }
+        assets.push({ ...(await triggerFlowDownload(img, cfg.resolution, 'image/png')), ...flowMeta });
       }
       return assets.length > 0 ? { status: 'ok', assets } : null;
     },

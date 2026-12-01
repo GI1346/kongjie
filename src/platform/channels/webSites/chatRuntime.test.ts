@@ -707,4 +707,261 @@ describe('对话站点运行时（假页面）', () => {
     expect(actions).toHaveLength(1)
     expect(actions[0]?.kind).toBe('chooseFiles')
   })
+
+  it('ChatGPT 在图像模式草稿已有相同提示词时不二次输入，彻底杜绝双倍提示词', async () => {
+    let typeCalls = 0
+    const bridge = {
+      done: false,
+      set need(raw: string) {
+        const action = JSON.parse(raw)
+        if (action.kind === 'type') typeCalls += 1
+        this.done = true
+      },
+    }
+    const { site, document } = loadSite(
+      CHATGPT_DRIVER.runtime,
+      '<form><div id="prompt-textarea" contenteditable="true">创建图像 请用图像生成功能绘制：变成短发美女</div><button data-testid="send-button">发送</button></form>',
+      bridge,
+    )
+    const editor = document.querySelector('#prompt-textarea')!
+    await site.applyConfig({ kind: 'image', ratio: '9:16', prompt: '请用图像生成功能绘制：变成短发美女' }, editor)
+    expect(typeCalls).toBe(0)
+  })
+
+  it('Grok 首页先点击 + 打开菜单并选「创建图像」，再按新模式准备参考图与生图', async () => {
+    const clicks: string[] = []
+    const bridge = {
+      done: false,
+      set need(raw: string) {
+        const action = JSON.parse(raw)
+        if (action.kind === 'click') {
+          const all = [...document.querySelectorAll('button, [role="menuitem"]')].filter((el) => {
+            const r = el.getBoundingClientRect()
+            return Math.round(r.left + r.width / 2) === action.x
+          })
+          const hit = all[all.length - 1]
+          if (hit) {
+            clicks.push((hit.textContent || hit.getAttribute('aria-label') || '').trim())
+            if (hit.id === 'grok-plus') {
+              document.body.insertAdjacentHTML('beforeend', '<div role="menu"><button id="grok-img" role="menuitem">创建图像</button><button role="menuitem">创建网站</button></div>')
+              document.querySelector('#grok-img')!.getBoundingClientRect = () => ({ left: 260, top: 40, width: 80, height: 30, right: 340, bottom: 70 }) as DOMRect
+            } else if (hit.id === 'grok-img') {
+              document.querySelector('[role="menu"]')?.remove()
+              document.querySelector('form')!.insertAdjacentHTML('beforeend', '<button aria-pressed="true">创建图像</button><button aria-label="Aspect ratio 9:16">9:16</button>')
+            }
+          }
+        } else if (action.kind === 'type') {
+          document.querySelector('.ProseMirror')!.textContent += action.text
+        } else if (action.kind === 'clear') {
+          document.querySelector('.ProseMirror')!.textContent = ''
+        }
+        this.done = true
+      },
+    }
+    const { site, document } = loadSite(
+      GROK_DRIVER.runtime,
+      '<form><div class="tiptap ProseMirror" contenteditable="true"></div><button id="grok-plus" aria-label="添加文件、技能和连接器">+</button></form>',
+      bridge,
+    )
+    document.querySelector('#grok-plus')!.getBoundingClientRect = () => ({ left: 40, top: 40, width: 32, height: 32, right: 72, bottom: 72 }) as DOMRect
+    await site.applyConfig({ kind: 'image', ratio: '9:16', prompt: '生成图片：变成短发美女' }, document.querySelector('.ProseMirror')!)
+    expect(clicks).toContain('+')
+    expect(clicks).toContain('创建图像')
+    expect(document.querySelector('.ProseMirror')!.textContent).toBe('生成图片：变成短发美女')
+  })
+
+  it('Grok 首页通过「创建图像」建议胶囊与 Image options 级联菜单设置比例和张数', async () => {
+    const picked: string[] = []
+    const bridge = {
+      done: false,
+      set need(raw: string) {
+        const action = JSON.parse(raw)
+        if (action.kind === 'click') {
+          const all = [...document.querySelectorAll('button, [role^="menuitem"]')].filter((el) => {
+            const r = el.getBoundingClientRect()
+            return action.x >= r.left && action.x <= r.right && action.y >= r.top && action.y <= r.bottom
+          })
+          const hit = all[all.length - 1]
+          if (hit) {
+            picked.push((hit.textContent || hit.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim())
+            if (hit.id === 'grok-suggest') {
+              hit.remove()
+              document.querySelector('form')!.insertAdjacentHTML('beforeend', '<button id="grok-opts" aria-label="Image options" aria-haspopup="menu"></button>')
+              document.querySelector('#grok-opts')!.getBoundingClientRect = () => ({ left: 100, top: 40, width: 32, height: 32, right: 132, bottom: 72 }) as DOMRect
+            } else if (hit.id === 'grok-opts') {
+              document.body.insertAdjacentHTML('beforeend', '<div id="menu-root" role="menu"><div id="row-ratio" role="menuitem">Aspect ratio Auto</div><div id="row-count" role="menuitem">Counts Auto</div></div>')
+              document.querySelector('#row-ratio')!.getBoundingClientRect = () => ({ left: 100, top: 90, width: 120, height: 30, right: 220, bottom: 120 }) as DOMRect
+              document.querySelector('#row-count')!.getBoundingClientRect = () => ({ left: 100, top: 125, width: 120, height: 30, right: 220, bottom: 155 }) as DOMRect
+            } else if (hit.id === 'row-ratio') {
+              document.body.insertAdjacentHTML('beforeend', '<div id="menu-sub" role="menu"><div id="val-ratio" role="menuitem">9:16</div></div>')
+              document.querySelector('#val-ratio')!.getBoundingClientRect = () => ({ left: 230, top: 90, width: 80, height: 30, right: 310, bottom: 120 }) as DOMRect
+            } else if (hit.id === 'val-ratio') {
+              document.querySelector('#row-ratio')!.textContent = 'Aspect ratio 9:16'
+              document.querySelector('#menu-sub')?.remove()
+            } else if (hit.id === 'row-count') {
+              document.body.insertAdjacentHTML('beforeend', '<div id="menu-sub-c" role="menu"><div id="val-count" role="menuitem">×1</div></div>')
+              document.querySelector('#val-count')!.getBoundingClientRect = () => ({ left: 230, top: 125, width: 80, height: 30, right: 310, bottom: 155 }) as DOMRect
+            } else if (hit.id === 'val-count') {
+              document.querySelector('#row-count')!.textContent = 'Counts ×1'
+              document.querySelectorAll('[role="menu"]').forEach((m) => m.remove())
+            }
+          }
+        } else if (action.kind === 'type') {
+          document.querySelector('.ProseMirror')!.textContent += action.text
+        } else if (action.kind === 'clear') {
+          document.querySelector('.ProseMirror')!.textContent = ''
+        }
+        this.done = true
+      },
+    }
+    const { site, document } = loadSite(
+      GROK_DRIVER.runtime,
+      '<form><div class="tiptap ProseMirror" contenteditable="true"></div></form><button id="grok-suggest" data-slot="composer-suggestion">创建图像</button>',
+      bridge,
+    )
+    document.querySelector('#grok-suggest')!.getBoundingClientRect = () => ({ left: 40, top: 100, width: 80, height: 32, right: 120, bottom: 132 }) as DOMRect
+    await site.applyConfig({ kind: 'image', ratio: '9:16', count: 1, prompt: '生成图片：变成短发美女' }, document.querySelector('.ProseMirror')!)
+    expect(picked).toEqual(expect.arrayContaining(['创建图像', 'Image options', '9:16', '×1']))
+    expect(document.querySelector('.ProseMirror')!.textContent).toBe('生成图片：变成短发美女')
+  })
+
+  it('Gemini 新版 Neon 界面只显示 + 按钮时也能点击 + 打开菜单进入制作图片', async () => {
+    const bridge = {
+      done: false,
+      set need(raw: string) {
+        const action = JSON.parse(raw)
+        if (action.kind === 'click') {
+          if (Math.abs(action.x - 50) <= 5 && !document.querySelector('#gemini-img')) {
+            document.body.insertAdjacentHTML('beforeend', '<div role="menu"><button id="gemini-img" role="menuitemcheckbox">制作图片</button></div>')
+          } else if (document.querySelector('#gemini-img')) {
+            document.querySelector('[role="menu"]')?.remove()
+            document.querySelector('form')!.insertAdjacentHTML('beforeend', '<button aria-label="取消选择制作图片">图片</button><button id="gemini-ratio">宽高比</button>')
+            document.querySelector('#gemini-ratio')!.getBoundingClientRect = () => ({ left: 90, top: 20, width: 60, height: 30, right: 150, bottom: 50 }) as DOMRect
+          } else if (Math.abs(action.x - 120) <= 5) {
+            document.body.insertAdjacentHTML('beforeend', '<div role="menu"><button id="gemini-916" role="menuitemradio">9:16</button></div>')
+            document.querySelector('#gemini-916')!.getBoundingClientRect = () => ({ left: 90, top: 60, width: 60, height: 30, right: 150, bottom: 90 }) as DOMRect
+          } else if (document.querySelector('#gemini-916')) {
+            document.querySelector('#gemini-ratio')!.setAttribute('data-picked', '9:16')
+            document.querySelector('[role="menu"]')?.remove()
+          }
+        } else if (action.kind === 'type') {
+          document.querySelector('.ql-editor')!.textContent += action.text
+        } else if (action.kind === 'clear') {
+          document.querySelector('.ql-editor')!.textContent = ''
+        }
+        this.done = true
+      },
+    }
+    const { site, document } = loadSite(
+      GEMINI_DRIVER.runtime,
+      '<form><rich-textarea><div class="ql-editor" contenteditable="true"></div></rich-textarea><button id="gemini-plus" aria-label="上传和工具">+</button></form>',
+      bridge,
+    )
+    document.querySelector('#gemini-plus')!.getBoundingClientRect = () => ({ left: 30, top: 20, width: 40, height: 40, right: 70, bottom: 60 }) as DOMRect
+    await site.applyConfig({ kind: 'image', ratio: '9:16', prompt: '请生成图片：变成短发美女' }, document.querySelector('.ql-editor')!)
+    expect(document.querySelector('[aria-label="取消选择制作图片"]')).toBeTruthy()
+    expect(document.querySelector('#gemini-ratio')!.getAttribute('data-picked')).toBe('9:16')
+    expect(document.querySelector('.ql-editor')!.textContent).toBe('请生成图片：变成短发美女')
+  })
+
+  it('Gemini body 带 enable-mweb-header-mavatar 且 blob URL fetch 失败时，不误跳过结果图并回退 canvas 取回图片', async () => {
+    const { site, document } = loadSite(GEMINI_DRIVER.runtime, '<form><rich-textarea><div class="ql-editor" contenteditable="true"></div></rich-textarea></form>')
+    document.body.className = 'enable-mweb-header-mavatar'
+    const origCreate = document.createElement.bind(document)
+    ;(document as unknown as { createElement: (t: string) => unknown }).createElement = (tag: string) => {
+      if (tag.toLowerCase() === 'canvas') {
+        return {
+          width: 0,
+          height: 0,
+          getContext: () => ({
+            drawImage: () => {},
+            getImageData: () => ({ data: new Uint8ClampedArray([10, 20, 30, 255, 200, 100, 50, 255, 10, 20, 30, 255, 10, 20, 30, 255, 255, 0, 0, 255]) }),
+          }),
+          toDataURL: () => 'data:image/png;base64,' + 'A'.repeat(4200),
+        }
+      }
+      return origCreate(tag)
+    }
+    const snap = site.snapshot()
+    const mr = origCreate('model-response')
+    const outImg = origCreate('img')
+    outImg.setAttribute('src', 'blob:https://gemini.google.com/gen-1')
+    Object.assign(outImg, { complete: true, naturalWidth: 768, naturalHeight: 1376 })
+    mr.append(outImg)
+    document.body.append(mr)
+    const ctx = baseCtx()
+    let out = null
+    for (let i = 0; i < 4 && !out; i++) out = await site.collect({ kind: 'image', count: 1, prompt: '生成图片' }, snap, ctx)
+    expect(out).toMatchObject({ status: 'ok', assets: [{ url: 'blob:https://gemini.google.com/gen-1', width: 768, height: 1376 }] })
+    expect((out as unknown as { assets: Array<{ dataUrl: string }> }).assets[0]?.dataUrl).toContain('data:image/png;base64,')
+  })
+
+  it('多张参考图上传时跳过 multiple=false 的 input，优先选中 multiple=true 的图片上传控件', async () => {
+    let selectedFiles = 0
+    let targetId = ''
+    const bridge = {
+      done: false,
+      fileTarget: null as Element | null,
+      set need(raw: string) {
+        const action = JSON.parse(raw)
+        if (action.kind === 'files') {
+          selectedFiles = action.files.length
+          targetId = this.fileTarget?.id || ''
+        }
+        this.done = true
+      },
+    }
+    const { site, document } = loadSite(
+      CHATGPT_DRIVER.runtime,
+      '<form><input id="single" type="file" accept="image/*"><input id="multi" type="file" multiple accept="image/*,video/*"><div id="prompt-textarea" contenteditable="true"></div></form>',
+      bridge,
+    )
+    const editor = document.querySelector('#prompt-textarea')!
+    await site.attachInputs(editor, [{ name: '1.png', base64: 'cG5n' }, { name: '2.png', base64: 'cG5n' }])
+    expect(selectedFiles).toBe(2)
+    expect(targetId).toBe('multi')
+  })
+
+  it('ChatGPT 首页同时存在侧栏 /images 链接和输入区 + 按钮时，优先点 + 菜单选创建图像', async () => {
+    const clicked: string[] = []
+    const bridge = {
+      done: false,
+      set need(raw: string) {
+        const action = JSON.parse(raw)
+        if (action.kind === 'click') {
+          const all = [...document.querySelectorAll('a, button, [role^="menuitem"]')].filter((el) => {
+            const r = el.getBoundingClientRect()
+            return action.x >= r.left && action.x <= r.right && action.y >= r.top && action.y <= r.bottom
+          })
+          const hit = all[all.length - 1]
+          if (hit) {
+            clicked.push(hit.id || hit.textContent?.trim() || '')
+            if (hit.id === 'gpt-plus') {
+              document.body.insertAdjacentHTML('beforeend', '<div class="contents"><div data-composer-overlay-floating-ui="true" class="composer-home-top-menu"><button id="gpt-create-img">创建图像\n可视化呈现任何内容</button></div></div>')
+              document.querySelector('#gpt-create-img')!.getBoundingClientRect = () => ({ left: 260, top: 40, width: 100, height: 30, right: 360, bottom: 70 }) as DOMRect
+            } else if (hit.id === 'gpt-create-img') {
+              document.querySelector('[data-composer-overlay-floating-ui="true"]')?.parentElement?.remove()
+              document.querySelector('#prompt-textarea')!.textContent = '创建图像'
+            }
+          }
+        } else if (action.kind === 'type') {
+          document.querySelector('#prompt-textarea')!.textContent += action.text
+        } else if (action.kind === 'clear') {
+          document.querySelector('#prompt-textarea')!.textContent = ''
+        }
+        this.done = true
+      },
+    }
+    const { site, document } = loadSite(
+      CHATGPT_DRIVER.runtime,
+      '<nav><a id="nav-images" href="/images">图像</a></nav><form><div id="prompt-textarea" contenteditable="true"></div><button id="gpt-plus" data-testid="composer-plus-btn" aria-label="添加文件等">+</button></form>',
+      bridge,
+    )
+    document.querySelector('#nav-images')!.getBoundingClientRect = () => ({ left: 10, top: 10, width: 60, height: 24, right: 70, bottom: 34 }) as DOMRect
+    document.querySelector('#gpt-plus')!.getBoundingClientRect = () => ({ left: 120, top: 40, width: 32, height: 32, right: 152, bottom: 72 }) as DOMRect
+    await site.applyConfig({ kind: 'image', ratio: '9:16', prompt: '请用图像生成功能绘制：变成短发美女' }, document.querySelector('#prompt-textarea')!)
+    expect(clicked).toEqual(['gpt-plus', 'gpt-create-img'])
+    expect(clicked).not.toContain('nav-images')
+    expect(document.querySelector('#prompt-textarea')!.textContent).toContain('变成短发美女')
+  })
 })

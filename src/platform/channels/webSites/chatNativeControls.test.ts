@@ -141,11 +141,10 @@ describe('网页渠道参数应用及提交前的第二次读回', () => {
     await expect(site.verifyConfig(cfg, editor)).rejects.toThrow('1:1')
   })
 
-  it('Grok 首页普通输入框没有独立 Image/比例控件时不阻断，有控件时仍严格校验', async () => {
+  it('Grok 首页普通输入框未切入创建图像且无入口时严格中止，避免留在纯对话模式误发', async () => {
     const { site, editor } = fixture('grok', '<form><textarea aria-label="向 Grok 提任何问题"></textarea><button aria-label="发送">发送</button></form>')
     const cfg = { kind: 'image', ratio: '9:16', count: 1 }
-    await expect(site.applyConfig(cfg, editor)).resolves.toBeUndefined()
-    await expect(site.verifyConfig(cfg, editor)).resolves.toBeUndefined()
+    await expect(site.applyConfig(cfg, editor)).rejects.toThrow('创建图像')
   })
 
   it('Gemini 编辑器先挂载后工具栏延迟就绪时，等待后再点击 Tools -> 制作图片', async () => {
@@ -178,5 +177,34 @@ describe('网页渠道参数应用及提交前的第二次读回', () => {
     })
     await expect(site.applyConfig({ kind: 'image', prompt: '生成图片：短发美女' }, editor)).resolves.toBeUndefined()
     expect(ticks).toBeGreaterThanOrEqual(4)
+  })
+
+  it('Grok SPA 在准备阶段跳转到旧 /c/ 会话时，点击「新建聊天」回到首页并切入「创建图像」', async () => {
+    const { document, window } = parseHTML('<html><body><aside><button id="new-chat">新建聊天</button></aside><form><div class="tiptap ProseMirror" contenteditable="true"></div></form><button id="suggest" data-slot="composer-suggestion" style="display:none">创建图像</button></body></html>')
+    window.Element.prototype.getBoundingClientRect = () => ({ x: 0, y: 0, left: 0, top: 0, width: 200, height: 80, right: 200, bottom: 80, toJSON: () => ({}) })
+    const location = new URL('https://grok.com/c/old-session')
+    const clicks: string[] = []
+    const suggest = document.querySelector('#suggest') as HTMLElement
+    suggest.getBoundingClientRect = () => (location.pathname === '/' ? { x: 0, y: 0, left: 0, top: 0, width: 100, height: 32, right: 100, bottom: 32, toJSON: () => ({}) } : { x: 0, y: 0, left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0, toJSON: () => ({}) })
+    const editor = document.querySelector('.ProseMirror')!
+    const site = new Function('document', 'location', 'tClick', `
+      const sleep = async () => {};
+      const tTypeInto = async (el, text) => { el.textContent = text; };
+      const editorText = el => el.textContent || '';
+      ${WEB_CHANNEL_DOM_HELPERS}
+      const tEscape = async () => {};
+      ${getWebSiteDriver('grok').runtime}
+      return site;
+    `)(document, location, async (el: HTMLElement) => {
+      clicks.push(el.id || el.textContent || '')
+      if (el.id === 'new-chat') {
+        location.pathname = '/'
+      } else if (el.id === 'suggest') {
+        editor.textContent = '创建图像 '
+      }
+    })
+    await site.applyConfig({ kind: 'image', ratio: '9:16', prompt: '生成图片：变成短发美女' }, editor)
+    expect(clicks).toEqual(['new-chat', 'suggest'])
+    expect(location.pathname).toBe('/')
   })
 })
