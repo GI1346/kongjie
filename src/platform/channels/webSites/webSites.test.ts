@@ -8,9 +8,10 @@ import { CHATGPT_SPEC } from './chatgpt'
 import { DEEPSEEK_SPEC } from './deepseek'
 import { GEMINI_SPEC, GEMINI_UPGRADE_IMAGE_JS } from './gemini'
 import { GROK_SPEC } from './grok'
-import { FLOW_UNUSUAL_ACTIVITY_CODE, getWebSiteDriver } from './index'
+import { YUANBAO_SPEC } from './yuanbao'
+import { FLOW_UNUSUAL_ACTIVITY_CODE } from './index'
 
-const SITES: WebChannelId[] = ['flow', 'doubao', 'gemini', 'deepseek', 'grok', 'chatgpt']
+const SITES: WebChannelId[] = ['flow', 'doubao', 'gemini', 'deepseek', 'grok', 'chatgpt', 'yuanbao']
 
 function payload(siteId: WebChannelId, kind: WebChannelCapability, extra: Partial<WebChannelRunPayload> = {}): WebChannelRunPayload {
   return {
@@ -94,7 +95,7 @@ describe('网页站点驱动（webSites/*）', () => {
   })
 
   it('对话站点规格都合法，且各自带上来源选择器', () => {
-    for (const spec of [GEMINI_SPEC, DEEPSEEK_SPEC, GROK_SPEC, CHATGPT_SPEC]) {
+    for (const spec of [GEMINI_SPEC, DEEPSEEK_SPEC, GROK_SPEC, CHATGPT_SPEC, YUANBAO_SPEC]) {
       expect(validateChatSiteSpec(spec)).toEqual([])
       assertParses(`(async () => { const sleep = () => 0; ${buildChatSiteRuntime(spec)} })()`)
       assertParses(`(() => { const host = ''; const path = ''; const hasPw = false; const visibleEl = () => true; const probe = () => { ${buildChatProbe(spec)} }; return probe; })()`)
@@ -119,9 +120,6 @@ describe('网页站点驱动（webSites/*）', () => {
     expect(formatChatImagePrompt('一只橘猫', { ratio: '16:9', count: 2 }, '请生成一张图片：')).toBe('请生成一张图片：一只橘猫（画面比例 16:9，生成 2 张）')
     expect(formatChatImagePrompt('画一只橘猫', {}, '请生成一张图片：')).toBe('画一只橘猫')
     expect(formatChatImagePrompt('  ', {}, 'x')).toBe('')
-    expect(getWebSiteDriver('doubao').formatPrompt?.('image', '雪山小猫', { count: 3 })).toBe('雪山小猫，生成3张图片')
-    expect(getWebSiteDriver('doubao').formatPrompt?.('chat', '雪山小猫', { count: 3 })).toBe('雪山小猫')
-    expect(getWebSiteDriver('deepseek').formatPrompt).toBeUndefined()
   })
 
   it('探测脚本按站点给出登录结论（解析层）', () => {
@@ -131,12 +129,3 @@ describe('网页站点驱动（webSites/*）', () => {
   })
 })
 
-describe('对话类站点每次任务新开对话', () => {
-  it('豆包 / DeepSeek / Grok / ChatGPT / Gemini 都有 newChatUrl，Flow 没有', async () => {
-    const { getWebSiteDriver } = await import('./index')
-    for (const id of ['doubao', 'deepseek', 'grok', 'chatgpt', 'gemini'] as const) {
-      expect(getWebSiteDriver(id).newChatUrl).toMatch(/^https:\/\//)
-    }
-    expect(getWebSiteDriver('flow').newChatUrl).toBeUndefined()
-  })
-})

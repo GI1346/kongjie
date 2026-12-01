@@ -1,4 +1,6 @@
 import {
+  lazy,
+  Suspense,
   useEffect,
   useRef,
   useSyncExternalStore,
@@ -30,6 +32,18 @@ import { ProjectRuntimeRecoveryNotice } from './ProjectRuntimeRecoveryNotice'
 import { subscribeProjectRuntimeCompleted } from './ProjectRuntimeRegistry'
 import { finalizeCommittedProjectRuntimes } from './deletedProjectState'
 import { preloadAssetsPage } from './routes'
+import { closeProjectBrowser, getProjectBrowserState, subscribeProjectBrowser } from '../state/ui/projectBrowser'
+
+const AccountBrowser = lazy(() => import('../pages/CanvasPage/browser/CanvasBrowserLayer').then((m) => ({ default: m.CanvasBrowserLayer })))
+
+function AccountBrowserOutsideCanvas() {
+  const open = useSyncExternalStore(
+    subscribeProjectBrowser,
+    () => getProjectBrowserState().open,
+    () => false,
+  )
+  return open ? <Suspense fallback={null}><AccountBrowser onClose={closeProjectBrowser} /></Suspense> : null
+}
 
 /**
  * 应用壳（产品文档 §2.1 / §2.2；架构文档 §5.10）。
@@ -147,6 +161,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         */}
         <main className={styles.workspace} data-app-workspace>
           {children}
+          {!/^\/canvas\/[^/]+\/?$/.test(location.pathname) && <AccountBrowserOutsideCanvas />}
         </main>
         {/*
           Agent 壳层插槽：常驻 renderer 把 AgentPanel portal 到这里。

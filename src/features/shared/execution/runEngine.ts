@@ -435,10 +435,22 @@ export async function runEngine<TTask extends RunTask, TCommand>(
             batches.set(key, pending)
           }
           const outputs = await pending
-          if (outputs.length !== count || new Set(outputs.map(a => a.hash)).size !== count) {
-            throw new ChannelError({ kind: 'validation', field: '生成数量', reason: '本轮未返回请求数量的独立成图' })
+          const uniqueOutputs: GeneratedAsset[] = []
+          const seenHashes = new Set<string>()
+          for (const out of outputs) {
+            if (!seenHashes.has(out.hash)) {
+              seenHashes.add(out.hash)
+              uniqueOutputs.push(out)
+            }
           }
-          assets = [outputs[index]!]
+          if (uniqueOutputs.length < count) {
+            throw new ChannelError({
+              kind: 'validation',
+              field: '生成数量',
+              reason: `请求生成 ${count} 张独立成图，实际仅返回 ${uniqueOutputs.length} 张`,
+            })
+          }
+          assets = [uniqueOutputs[index]!]
         } else {
           assets = await callChannel(adapter, callRequest, deps.signal)
         }

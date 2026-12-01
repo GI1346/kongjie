@@ -87,4 +87,11 @@ describe('resolveTextRoute', () => {
       model: 'Deepseek 4.1 Flash',
     })
   })
+
+  it('网页模型保留站点前缀，交给网页渠道执行器', () => {
+    expect(resolveTextRoute([], 'web:deepseek', 'web:deepseek:chat-thinking')).toEqual({
+      channelId: 'web:deepseek',
+      model: 'web:deepseek:chat-thinking',
+    })
+  })
 })

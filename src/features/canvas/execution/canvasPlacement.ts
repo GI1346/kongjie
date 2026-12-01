@@ -15,12 +15,13 @@ import type { RunRecord as CanvasRunRecord } from '../../../domain/canvas/model/
 import type { Command } from '../../../state/commands'
 import { assetNodeSize, ratioNodeSize } from '../../../domain/canvas/layout/assetNodeSize'
 import type { GenerationData } from '../../../domain/canvas/model/node'
-import { isGenericGenerationTitle } from '../../../domain/canvas/naming/autoTitle'
+import { generatedNodeTitle, isGenericGenerationTitle } from '../../../domain/canvas/naming/autoTitle'
 import { createId } from '../../../shared/id'
 import type { ExecutionPlacement } from '../../shared/execution/placement'
 import { actualPromptOf } from '../../shared/execution/runPrompt'
 import type { CanvasRunTask } from './buildRunPlan'
 import { rememberFreshAsset } from '../../../platform/freshAssets'
+import type { GeneratedAsset } from '../../../platform/channels/types'
 
 /** 新建承载节点与源节点的水平间距（用户 2026-09-16：新节点落在源节点右侧） */
 const NEW_NODE_GAP_X = 72
@@ -173,15 +174,17 @@ export function createCanvasPlacement(getProjectId: () => string): ExecutionPlac
           new Blob([asset.bytes as unknown as BlobPart], { type: asset.mime }),
         )
       }
+      const splitMulti = task.dynamicMultiOutput === true && assets.length > 1
       const natural =
         first && first.width && first.height ? { width: first.width, height: first.height } : undefined
+      const promptText = actualPromptOf(task, task.request)
       const patch: Record<string, unknown> = {
         assetHash: first?.hash ?? null,
         assetMime: first?.mime ?? null,
-        thumbOrder: assets.map((a) => a.hash),
+        thumbOrder: splitMulti && first ? [first.hash] : assets.map((a) => a.hash),
         naturalSize: natural,
-        prompt: actualPromptOf(task, task.request),
-        lastRunPrompt: actualPromptOf(task, task.request),
+        prompt: promptText,
+        lastRunPrompt: promptText,
       }
       /**
        * **一律按产物真实比例定尺寸**（用户 2026-09-17 报「白框」）。
@@ -233,6 +236,9 @@ export function createCanvasPlacement(getProjectId: () => string): ExecutionPlac
         task.autoTitle !== task.targetTitle
           ? [{ kind: 'node.rename' as const, id: targetId, title: task.autoTitle }]
           : []
+      const extraCommands = splitMulti
+        ? expandDynamicMultiNodes(getProjectId(), task, targetId, assets, size, promptText)
+        : []
       const resultHashes = assets.map((asset) => asset.hash)
       const childPreview =
         task.collectionItemType === 'generation' &&
@@ -270,6 +276,7 @@ export function createCanvasPlacement(getProjectId: () => string): ExecutionPlac
           // reducer 的 updateData 以 cmd.transient 决定 silent 事务。
           transient: true,
         },
+        ...extraCommands,
         ...(childPreview ? [childPreview] : []),
         ...(batchPreview ? [batchPreview] : []),
       ]
@@ -361,6 +368,118 @@ function columnsForCarrier(count: number): number {
 /** §6.9 间距 / 内边距 */
 const GAP = 16
 const PAD = 16
+
+/**
+ * 动态多图落位：单次网页调用返回多张图时，第 0 张留在 `targetId`，
+ * 其余每张各建一个独立节点并从源节点连线，按真实尺寸网格排布且保证零重叠。
+ */
+function expandDynamicMultiNodes(
+  projectId: string,
+  task: CanvasRunTask,
+  targetId: string,
+  assets: readonly GeneratedAsset[],
+  firstSize: { w: number; h: number } | null,
+  promptText: string,
+): Command[] {
+  const commands: Command[] = []
+  const follow = (task.request.params as { followSourceSize?: { width: number; height: number } } | undefined)
+    ?.followSourceSize
+  const requestedRatio = follow
+    ? `${Math.round(follow.width)}:${Math.round(follow.height)}`
+    : ((task.sourceData as GenerationData | undefined)?.ratio ?? undefined)
+  const fallbackCell = ratioNodeSize(requestedRatio)
+  const connectFrom = task.slot.kind === 'new' ? task.slot.connectFrom : task.nodeId
+  const reuseSelf = task.slot.kind === 'reuse' && targetId === task.nodeId
+  const reuseOther = task.slot.kind === 'reuse' && targetId !== task.nodeId
+  const cell0 = carrierCellAt(task.sourceRect, 0, 1, requestedRatio)
+  const baseX = cell0.x
+  const baseY = reuseSelf
+    ? task.sourceRect.y
+    : reuseOther
+      ? task.sourceRect.y + Math.max(task.sourceRect.h, fallbackCell.h) + GAP
+      : cell0.y
+  const totalSlots = reuseSelf || reuseOther ? assets.length - 1 : assets.length
+  const cols = columnsForCarrier(totalSlots)
+  const sizeOf = (asset: GeneratedAsset) =>
+    asset.width && asset.height
+      ? assetNodeSize({ width: asset.width, height: asset.height })
+      : fallbackCell
+
+  const slotSizes: Array<{ w: number; h: number }> = reuseSelf || reuseOther
+    ? assets.slice(1).map(sizeOf)
+    : [firstSize ?? fallbackCell, ...assets.slice(1).map(sizeOf)]
+  const rowCount = Math.ceil(slotSizes.length / cols)
+  const colWidths = Array.from({ length: cols }, () => 0)
+  const rowHeights = Array.from({ length: rowCount }, () => 0)
+  slotSizes.forEach((sz, slotIdx) => {
+    const col = slotIdx % cols
+    const row = Math.floor(slotIdx / cols)
+    colWidths[col] = Math.max(colWidths[col]!, sz.w)
+    rowHeights[row] = Math.max(rowHeights[row]!, sz.h)
+  })
+  const colX: number[] = []
+  let curX = baseX
+  for (let c = 0; c < cols; c += 1) {
+    colX.push(curX)
+    curX += colWidths[c]! + GAP
+  }
+  const rowY: number[] = []
+  let curY = baseY
+  for (let r = 0; r < rowCount; r += 1) {
+    rowY.push(curY)
+    curY += rowHeights[r]! + GAP
+  }
+
+  const assignedTitles = [...task.existingTitles, task.autoTitle]
+  assets.slice(1).forEach((asset, extraIndex) => {
+    const slotIdx = reuseSelf || reuseOther ? extraIndex : extraIndex + 1
+    const col = slotIdx % cols
+    const row = Math.floor(slotIdx / cols)
+    const nodeSize = slotSizes[slotIdx]!
+    const extraId = createId('node')
+    const title = generatedNodeTitle({
+      prompt: promptText,
+      mode: task.request.kind === 'video' ? 'video' : 'image',
+      slotKind: 'new',
+      sourceTitle: task.sourceTitle,
+      targetTitle: `${task.sourceTitle}的输出`,
+      materialTitle: task.materialTitle,
+      presetName: task.presetName,
+      existingTitles: assignedTitles,
+      index: extraIndex + 1,
+      total: assets.length,
+    })
+    assignedTitles.push(title)
+    const data = structuredClone(task.sourceData) as unknown as Record<string, unknown>
+    data.prompt = promptText
+    data.lastRunPrompt = promptText
+    data.assetHash = asset.hash
+    data.assetMime = asset.mime
+    if (asset.width && asset.height) {
+      data.naturalSize = { width: asset.width, height: asset.height }
+    } else {
+      delete data.naturalSize
+    }
+    data.thumbOrder = [asset.hash]
+    data.__carrierOf = task.nodeId
+
+    commands.push({
+      kind: 'node.create',
+      projectId,
+      type: 'generation',
+      at: { x: colX[col]!, y: rowY[row]! },
+      id: extraId,
+      title,
+      data,
+      ...(task.containerId ? { parentId: task.containerId } : {}),
+      size: nodeSize,
+    })
+    if (connectFrom) {
+      commands.push({ kind: 'edge.connect', source: connectFrom, target: extraId })
+    }
+  })
+  return commands
+}
 
 /** 画布落位适配器类型别名（供宿主与测试显式标注） */
 export type CanvasPlacement = ExecutionPlacement<CanvasRunTask, Command>

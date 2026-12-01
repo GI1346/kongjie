@@ -33,6 +33,7 @@ export interface CanvasTextRequest {
   system: string
   text: string
   inputs?: NodeInput[]
+  params?: Record<string, unknown>
   signal: AbortSignal
 }
 
@@ -85,13 +86,13 @@ export async function completeCanvasText(
         model: webParsed.modelId,
         prompt: text,
         inputs: inputs ?? [],
-        params: { system, requestedModel: model },
+        params: { ...request.params, system, requestedModel: model },
       }),
       channelId: channel.id,
       signal,
       call: async (callSignal) => {
         const result = await ports.generation.completeText(
-          { channel, model: webParsed.modelId, request: { kind: 'text', prompt, inputs: inputs ?? [], params: {} }, hints: { operationId } },
+          { channel, model: webParsed.modelId, request: { kind: 'text', prompt, inputs: inputs ?? [], params: request.params ?? {} }, hints: { operationId } },
           callSignal,
         )
         return result.text

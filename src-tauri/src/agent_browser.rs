@@ -293,17 +293,18 @@ pub async fn agent_browser_run_async(
     url: String,
     script: String,
     timeout_ms: Option<u64>,
+    navigate: Option<bool>,
 ) -> Result<String, String> {
     let label = agent_label(&id)?;
     let target = parse_target(&url)?;
-    let total = Duration::from_millis(timeout_ms.unwrap_or(120_000).clamp(5_000, 300_000));
+    let total = Duration::from_millis(crate::browser_view_rules::channel_timeout_ms(&id, timeout_ms));
     let window = match app.get_webview_window(&label) {
         Some(window) => {
             let keep_current = window
                 .url()
                 .map(|cur| same_web_site(&cur, &target))
                 .unwrap_or(false);
-            if !keep_current {
+            if !keep_current || navigate.unwrap_or(false) {
                 let nonce = NONCE.fetch_add(1, Ordering::Relaxed);
                 let _ = eval_capture(
                     |callback| window.eval_with_callback(mark_script(nonce), callback),
@@ -329,7 +330,7 @@ pub async fn agent_browser_run_async(
     let started = Instant::now();
     loop {
         let probe = eval_capture(
-            |callback| window.eval_with_callback("window.__qhWebAsync ?? null", callback),
+            |callback| window.eval_with_callback("typeof window.__qhWebAsync==='undefined' ? JSON.stringify({status:'web-document-changed',url:location.href}) : window.__qhWebAsync", callback),
             Duration::from_millis(1_500),
         )
         .await

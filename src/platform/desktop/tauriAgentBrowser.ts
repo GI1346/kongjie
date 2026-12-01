@@ -23,8 +23,8 @@ export function createTauriAgentBrowser(): AgentBrowserPort {
   return {
     load: (id, url, script, options) => call<string>('agent_browser_load', id, { url, script, options: options ?? null }),
     snapshot: (id, script) => call<string>('agent_browser_snapshot', id, { script }),
-    runAsync: (id, url, script, timeoutMs) =>
-      call<string>('agent_browser_run_async', id, { url, script, timeoutMs: timeoutMs ?? null }),
+    runAsync: (id, url, script, timeoutMs, options) =>
+      call<string>('agent_browser_run_async', id, { url, script, timeoutMs: timeoutMs ?? null, navigate: options?.navigate ?? false }),
     show: (id, title) => call<void>('agent_browser_show', id, { title: title ?? null }),
     hide: (id) => call<void>('agent_browser_hide', id),
     close: (id) => call<void>('agent_browser_close', id),

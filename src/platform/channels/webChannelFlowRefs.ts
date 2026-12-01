@@ -9,13 +9,10 @@ export interface FlowCardRef {
 
 const FLOW_REF_PRESET_ID = 'web-flow-card-refs-v1'
 const FLOW_REF_PRESET_NAME = 'Google Flow 站内引用映射'
-const FLOW_LAST_PROJECT_ID = 'web-flow-last-project-v1'
-const FLOW_LAST_PROJECT_NAME = 'Google Flow 最近项目地址'
 const MAX_PERSISTED_REFS = 300
 
 const memoryRefs = new Map<string, FlowCardRef>()
 let pendingWrite = Promise.resolve()
-let memoryLastProjectUrl: string | undefined
 
 function isPersistableUrl(url: string): boolean {
   return /^https?:\/\//i.test(url)
@@ -55,6 +52,31 @@ async function readPersistedMap(storage?: StoragePort): Promise<Record<string, F
   }
 }
 
+export async function rememberFlowProjectUrl(
+  storage: StoragePort | undefined,
+  projectId: string,
+  projectUrl: string,
+): Promise<void> {
+  if (!projectId || !isPersistableUrl(projectUrl)) return
+  await rememberFlowCardRef(storage, `project:${projectId}`, { cardUrl: '', projectUrl })
+}
+
+export async function lookupLastFlowProjectUrl(
+  storage: StoragePort | undefined,
+): Promise<string | undefined> {
+  try {
+    const rows = await storage?.query('presets', { id: FLOW_REF_PRESET_ID }) ?? []
+    const payload = (rows[0] as { payload?: unknown } | undefined)?.payload
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return undefined
+    const refs = Object.values(payload as Record<string, unknown>)
+      .map(normalizeRef)
+      .filter((ref): ref is FlowCardRef => Boolean(ref?.projectUrl))
+    return refs.at(-1)?.projectUrl
+  } catch {
+    return undefined
+  }
+}
+
 export async function rememberFlowCardRef(
   storage: StoragePort | undefined,
   assetHash: string,
@@ -65,7 +87,6 @@ export async function rememberFlowCardRef(
   if (!assetHash || !norm) return
   if (profile) assetHash = profile + ':' + assetHash
   memoryRefs.set(assetHash, norm)
-  if (!profile && norm.projectUrl) await rememberFlowProjectUrl(storage, norm.projectUrl)
   if (!storage) return
   const persistable: FlowCardRef = {
     cardUrl: isPersistableUrl(norm.cardUrl) ? norm.cardUrl : '',
@@ -107,43 +128,6 @@ export async function lookupFlowCardRef(
   return hit
 }
 
-export async function rememberFlowProjectUrl(
-  storage: StoragePort | undefined,
-  projectUrl: string | undefined,
-): Promise<void> {
-  const trimmed = projectUrl?.trim()
-  if (!trimmed || !isPersistableUrl(trimmed) || !/\/project\//i.test(trimmed)) return
-  memoryLastProjectUrl = trimmed
-  if (!storage) return
-  try {
-    await storage.put('presets', {
-      id: FLOW_LAST_PROJECT_ID,
-      name: FLOW_LAST_PROJECT_NAME,
-      payload: { url: trimmed },
-      updatedAt: Date.now(),
-    } as never)
-  } catch {
-    // 忽略持久化失败
-  }
-}
-
-export async function lookupLastFlowProjectUrl(storage?: StoragePort): Promise<string | undefined> {
-  if (memoryLastProjectUrl) return memoryLastProjectUrl
-  if (!storage) return undefined
-  try {
-    const rows = await storage.query('presets', { id: FLOW_LAST_PROJECT_ID })
-    const raw = (rows[0] as { payload?: { url?: unknown } } | undefined)?.payload?.url
-    if (typeof raw === 'string' && isPersistableUrl(raw.trim()) && /\/project\//i.test(raw)) {
-      memoryLastProjectUrl = raw.trim()
-      return memoryLastProjectUrl
-    }
-  } catch {
-    // 忽略读取失败
-  }
-  return undefined
-}
-
 export function clearMemoryFlowCardRefsForTest(): void {
   memoryRefs.clear()
-  memoryLastProjectUrl = undefined
 }

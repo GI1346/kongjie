@@ -33,6 +33,7 @@ import {
   IconItalic,
   IconOrderedList,
   IconParagraph,
+  IconSettings,
 } from '../toolbar/icons'
 import styles from './FormatToolbar.module.css'
 
@@ -50,6 +51,8 @@ export interface FormatToolbarProps {
   onAction: (action: FormatAction) => void
   /** 灯箱右上角那个「切换」按钮；节点栏上不传则不渲染 */
   onToggleFullscreen?: () => void
+  /** 提示词节点的渠道设置入口。 */
+  onOpenSettings?: () => void
   /** 全屏态时按钮显示为「退出」 */
   fullscreen?: boolean
   /** 点了不该丢画布焦点（节点栏用；灯箱里不需要） */
@@ -70,6 +73,7 @@ export function FormatToolbar({
   activeInline,
   onAction,
   onToggleFullscreen,
+  onOpenSettings,
   fullscreen,
   keepFocus,
 }: FormatToolbarProps) {
@@ -114,6 +118,7 @@ export function FormatToolbar({
       {btn('divider', <IconDivider size={ICON} />, '分隔线', () => onAction({ kind: 'divider' }))}
       <span className={styles.divider} />
       {btn('copy', <IconCopyText size={ICON} />, '复制', () => onAction({ kind: 'copy' }))}
+      {onOpenSettings && btn('settings', <IconSettings size={ICON} />, '渠道设置', onOpenSettings)}
       {onToggleFullscreen &&
         btn(
           'fullscreen',

@@ -10,8 +10,7 @@ import {
   type WebChannelAccountPool,
 } from '../../domain/shared/webChannelAccounts'
 import type { WebChannelSite } from '../../domain/shared/webChannels'
-import { parseWebAccountIdentity, WEB_ACCOUNT_IDENTITY_SCRIPT } from '../../platform/channels/webChannelAccountProbe'
-import { parseWebChannelProbe, webChannelProbeScript } from '../../platform/channels/webChannelScripts'
+import { refreshWebAccount } from './webAccountSession'
 import { createWebChannelAccountStore, subscribeWebChannelAccounts } from '../../state/project/webChannelAccountStore'
 import { getProjectBrowserState, openProjectBrowser, removeProjectBrowserTab } from '../../state/ui/projectBrowser'
 import { Ellipsis, Icon } from '../../ui/icon'
@@ -95,22 +94,8 @@ export function WebChannelAccountList({ site }: { site: WebChannelSite }) {
 
   const checkAccount = (account: WebChannelAccount) => run(`check:${account.id}`, async () => {
     if (!viewPort?.extract) return
-    const viewId = webAccountViewId(account)
-    let raw: string
-    try {
-      raw = await viewPort.extract(viewId, webChannelProbeScript(site.id))
-    } catch {
-      await viewPort.open(viewId, { url: site.url, bounds: { x: 0, y: 0, width: 1280, height: 800 }, visible: false, preserveIfExists: true })
-      await new Promise((r) => setTimeout(r, 900))
-      raw = await viewPort.extract(viewId, webChannelProbeScript(site.id))
-    }
-    const probe = parseWebChannelProbe(raw)
-    const status: WebAccountStatus = probe.loggedIn ? 'logged-in' : /验证|captcha|verify/i.test(probe.reason ?? '') ? 'needs-verify' : 'logged-out'
-    const identity = probe.loggedIn
-      ? await viewPort.extract(viewId, WEB_ACCOUNT_IDENTITY_SCRIPT).then(parseWebAccountIdentity).catch(() => undefined)
-      : undefined
-    await store.markStatus(account.id, status, { checked: true, ...(identity ? { identity } : {}) })
-    setNote(probe.loggedIn
+    const { status, identity } = await refreshWebAccount(platform, site, account, true)
+    setNote(status === 'logged-in'
       ? { text: `「${account.name}」已登录${identity ? `（${identity}）` : ''}`, warn: false }
       : { text: `「${account.name}」${WEB_ACCOUNT_STATUS_LABEL[status]}`, warn: true })
   })

@@ -1,3 +1,5 @@
+import { CHAT_NATIVE_CONTROLS } from './chatNativeControls'
+
 /**
  * 对话类站点（Gemini / DeepSeek / Grok / ChatGPT）共用的驱动骨架。
  *
@@ -41,8 +43,10 @@ export interface ChatSiteSpec {
 }
 
 export interface ChatSiteHooks {
-  /** 应用配置的 JS 函数体（参数 `cfg, editor`，可 await），例如 DeepSeek 深度思考开关 */
-  applyConfigJs?: string
+  /** 在上传文件前只切换网页所需模式，完整参数仍由 applyConfig 负责。 */
+  prepareUploadJs?: string
+  /** 定义 configureChatSite(cfg, editor, verifyOnly)，读取实时控件状态或应用配置。 */
+  controlsJs?: string
   /** 图片地址 → 原图地址的 JS 函数表达式 `(src) => string` */
   upgradeImageUrlJs?: string
 }
@@ -77,15 +81,19 @@ export function buildChatSiteRuntime(spec: ChatSiteSpec, hooks: ChatSiteHooks = 
   const HOST_RE = reOf(SPEC.imageHost);
   const SIGNIN_RE = reOf(SPEC.signInText);
   const upgradeImageUrl = ${hooks.upgradeImageUrlJs || '(src) => src'};
+  let appendPromptAfterMode = false;
   const usable = (el) => { const r = el.getBoundingClientRect(); return r.width > 60 && r.height > 10 && el.getAttribute('aria-hidden') !== 'true'; };
   const chatEditor = () => {
     for (const sel of SPEC.editor) { const hit = [...document.querySelectorAll(sel)].find(usable); if (hit) return hit; }
     return null;
   };
-  const enabledBtn = (b) => visible(b) && !b.disabled && b.getAttribute('aria-disabled') !== 'true';
+  const enabledBtn = canSend;
   const chatSendButton = (editor) => {
     for (const sel of SPEC.send) { const hit = [...document.querySelectorAll(sel)].filter(enabledBtn).pop(); if (hit) return hit; }
-    if (SPEC.sendFallback && editor) return findSendButtonNear(editor, reOf(SPEC.sendIgnore)).sendBtn;
+    if (SPEC.sendFallback && editor) {
+      const candidate = findSendButtonNear(editor, reOf(SPEC.sendIgnore)).sendBtn;
+      if (candidate?.matches('[type="submit"]') || /发送|send|submit/i.test(candidate?.getAttribute('aria-label') || '')) return candidate;
+    }
     return null;
   };
   const chatBusy = () => SPEC.busy.some((sel) => [...document.querySelectorAll(sel)].some(visible))
@@ -127,14 +135,50 @@ export function buildChatSiteRuntime(spec: ChatSiteSpec, hooks: ChatSiteHooks = 
     const seen = new Set();
     return [...scope.querySelectorAll('img')].filter((img) => {
       const src = img.currentSrc || img.src || '';
-      if (!src || seen.has(src) || snap.imgs.has(src)) return false;
+      const key = upgradeImageUrl(src);
+      if (!src || seen.has(key) || snap.imgs.has(key)) return false;
       if (HOST_RE && !HOST_RE.test(src) && !/^(blob|data):/i.test(src)) return false;
       if (!img.complete || img.naturalWidth < 256 || img.naturalHeight < 256) return false;
       const st = window.getComputedStyle(img);
       if (st.display === 'none' || st.visibility === 'hidden' || (st.filter && /blur/i.test(st.filter))) return false;
-      seen.add(src);
+      seen.add(key);
       return true;
     });
+  };
+  /** 图片回复不一定创建新的 assistant 文本节点，图片也可以全局扫描最近的 chat 主区域。 */
+  const chatImagesNew = (snap) => {
+    const byKey = new Map();
+    for (const img of document.querySelectorAll('img')) {
+      const src = img.currentSrc || img.src || '';
+      const key = upgradeImageUrl(src);
+      if (!src || !key || snap.imgs.has(key)) continue;
+      if (HOST_RE && !HOST_RE.test(src) && !/^(blob|data):/i.test(src)) continue;
+      if (img.closest('nav,aside,header,footer,form,[contenteditable="true"],[data-testid*="composer"],[data-testid*="conversation-list"],[data-testid*="attachment"],[class*="avatar" i]')) continue;
+      if (!img.complete || img.naturalWidth < 256 || img.naturalHeight < 256) continue;
+      const st = window.getComputedStyle(img);
+      if (st.display === 'none' || st.visibility === 'hidden' || (st.filter && /blur/i.test(st.filter))) continue;
+      const previous = byKey.get(key);
+      if (!previous || previous.naturalWidth < img.naturalWidth) byKey.set(key, img);
+    }
+    return [...byKey.values()];
+  };
+  const chatImageAssets = async (images, cfg, allowPartial = false) => {
+    const want = Number(cfg.count) > 0 ? Number(cfg.count) : images.length;
+    if (!allowPartial && images.length < want) return [];
+    const picked = Number(cfg.count) > 0 ? images.slice(-Math.min(want, images.length)) : images;
+    const assets = [];
+    for (const img of picked) {
+      const src = img.currentSrc || img.src || '';
+      const orig = upgradeImageUrl(src) || src;
+      let media = await toDataUrl(orig, null);
+      let used = orig;
+      if (!media && orig !== src) { media = await toDataUrl(src, img); used = src; }
+      if (media?.dataUrl || /^https?:[/]{2}/i.test(used)) {
+        assets.push({ url: used, dataUrl: media?.dataUrl || '', mime: media?.mime || 'image/png', width: img.naturalWidth || undefined, height: img.naturalHeight || undefined });
+      }
+    }
+    if (!assets.length) return [];
+    return allowPartial ? assets : (assets.length === picked.length ? assets : []);
   };
   const newAssistant = (snap) => {
     const list = chatAssistants();
@@ -146,9 +190,8 @@ export function buildChatSiteRuntime(spec: ChatSiteSpec, hooks: ChatSiteHooks = 
   };
   const attachChatInputs = async (editor, inputs) => {
     if (!Array.isArray(inputs) || inputs.length === 0) return;
-    const form = editor.closest('form') || editor.parentElement?.parentElement?.parentElement || document.body;
-    const count = () => form.querySelectorAll('img, [aria-label*="Remove"], [aria-label*="移除"], [aria-label*="删除"]').length;
-    const before = count();
+    const form = chatComposer(editor);
+    if (chatAttachmentState(editor).images.length) throw new Error('参考图校验失败：输入框中存在其他草稿图片');
     let input = pickFileInput(form) || pickFileInput();
     const ATTACH_RE = reOf(SPEC.attachLabel);
     if (!input && ATTACH_RE) {
@@ -158,39 +201,41 @@ export function buildChatSiteRuntime(spec: ChatSiteSpec, hooks: ChatSiteHooks = 
     if (!input) throw new Error(SPEC.name + ' 页面里没找到图片上传入口（不会模拟系统选文件），请在项目浏览器里手动添加参考图后重试');
     const r = await tSetFiles(input, inputs);
     if (!r.ok) throw new Error(SPEC.name + ' 参考图上传失败：' + r.err);
-    const end = Date.now() + 10000;
-    while (Date.now() < end) { if (count() > before) break; await sleep(250); }
-    if (document.querySelector('[role="menu"]')) { await tEscape(); await sleep(150); }
-    if (count() <= before) throw new Error('参考图未能挂入 ' + SPEC.name + ' 输入框，已中止本次生成以防漏带参考图');
-    await sleep(600);
+    if (document.querySelector('[role="menu"]')) await tEscape();
   };
+  ${hooks.controlsJs ? CHAT_NATIVE_CONTROLS + hooks.controlsJs : ''}
   const site = {
-    prepare: async () => (chatSignedOut() && !chatEditor() ? { status: 'needs-auth', message: SPEC.name + ' 尚未登录，请在项目浏览器标签页完成登录' } : null),
+    prepare: async () => (chatSignedOut() ? { status: 'needs-auth', message: SPEC.name + ' 尚未登录，请在项目浏览器标签页完成登录' } : null),
     findEditor: async () => {
       for (let i = 0; i < 30; i += 1) { const ed = chatEditor(); if (ed) return ed; await sleep(300); }
       return null;
     },
+    ${hooks.prepareUploadJs ? `prepareUpload: async (cfg, editor) => { ${hooks.prepareUploadJs} },` : 'prepareUpload: async () => null,'}
     applyConfig: async (cfg, editor) => {
       if (chatSignedOut()) throw Object.assign(new Error(SPEC.name + ' 尚未登录，请在项目浏览器标签页完成登录'), { qhStatus: 'needs-auth' });
-      ${hooks.applyConfigJs || ''}
+      ${hooks.controlsJs ? 'await configureChatSite(cfg, editor, false);' : ''}
+      await tTypeInto(chatEditor() || editor, cfg.prompt, appendPromptAfterMode);
     },
+    ${hooks.controlsJs ? 'verifyConfig: (cfg, editor) => configureChatSite(cfg, editor, true),' : ''}
     attachInputs: attachChatInputs,
     snapshot: () => {
       const list = chatAssistants();
-      return { count: list.length, lastText: list.length ? chatTextOf(list[list.length - 1]) : '', imgs: new Set([...document.querySelectorAll('img')].map((i) => i.currentSrc || i.src).filter(Boolean)) };
+      return { count: list.length, lastText: list.length ? chatTextOf(list[list.length - 1]) : '', imgs: new Set([...document.querySelectorAll('img')].map((i) => upgradeImageUrl(i.currentSrc || i.src)).filter(Boolean)) };
     },
     submit: async (editor, prompt, cfg) => {
-      await tTypeInto(editor, prompt);
+      const current = chatEditor() || editor;
+      if (!promptState(editorText(current), prompt).core) await tTypeInto(current, prompt, appendPromptAfterMode);
+      const expected = cfg.inputs?.length ?? 0;
+      const verified = await verifyWebSubmission(chatEditor, prompt, chatSendButton,
+        () => site.verifyConfig?.(cfg, chatEditor()), ed => {
+          const attachments = chatAttachmentState(ed);
+          return attachments.ready && attachments.images.length === expected;
+        });
+      const { send, warnings } = verified;
       const perfBefore = perfLen();
-      let send = null;
-      const end = Date.now() + (cfg.inputs && cfg.inputs.length ? 20000 : 4000);
-      while (Date.now() < end) { send = chatSendButton(editor); if (send) break; await sleep(250); }
-      let btn = 'Enter';
-      if (send) { btn = send.getAttribute('aria-label') || send.getAttribute('data-testid') || 'send'; await tClick(send); }
-      else await tKey('Enter');
-      await sleep(900);
-      if (editorHas(editor, prompt) && !chatBusy() && countPerfReqsSince(perfBefore) === 0) { await tKey('Enter'); await sleep(500); }
-      return { btn, diagBtns: '', perfBefore, nativeClicked: true, nativeErr: '', topHit: 'trusted' };
+      const btn = send.getAttribute('aria-label') || send.getAttribute('data-testid') || 'send';
+      await tClick(send);
+      return { btn, diagBtns: '', perfBefore, nativeClicked: true, nativeErr: '', topHit: 'trusted', warnings };
     },
     failure: () => null,
     collect: async (cfg, snap, ctx) => {
@@ -198,28 +243,33 @@ export function buildChatSiteRuntime(spec: ChatSiteSpec, hooks: ChatSiteHooks = 
       if (notSubmitted) return notSubmitted;
       const busy = chatBusy();
       const node = newAssistant(snap);
-      if (!node) return null;
-      const text = chatTextOf(node);
+      const text = node ? chatTextOf(node) : '';
       if (text && text === ctx.lastChat) ctx.stableTicks = (ctx.stableTicks || 0) + 1;
       else { ctx.lastChat = text; ctx.stableTicks = 0; }
-      if (!busy && ERROR_RE && text && ERROR_RE.test(text) && ctx.stableTicks >= 1) return { status: 'error', message: SPEC.name + ' 回复：' + text.slice(0, 160) };
+      if (!busy && ERROR_RE && text && ERROR_RE.test(text) && ctx.stableTicks >= 1) {
+        return {
+          status: 'error',
+          ...(/当前版本过低/.test(text) ? { code: 'yuanbao-stale-bundle' } : {}),
+          message: SPEC.name + ' 回复：' + text.slice(0, 160),
+        };
+      }
       if (cfg.kind === 'image') {
-        const imgs = chatImagesIn(node, snap);
-        const key = imgs.map((i) => i.currentSrc || i.src).join('|');
+        if (node && !busy) {
+          const scope = (SPEC.turn && node.closest(SPEC.turn)) || node;
+          for (const pending of scope.querySelectorAll('img')) {
+            if (!pending.complete || pending.naturalWidth === 0) pending.scrollIntoView?.({ inline: 'nearest', block: 'nearest' });
+          }
+        }
+        const imgs = node ? chatImagesIn(node, snap) : [];
+        for (const img of chatImagesNew(snap)) {
+          const key = upgradeImageUrl(img.currentSrc || img.src);
+          if (!imgs.some((item) => upgradeImageUrl(item.currentSrc || item.src) === key)) imgs.push(img);
+        }
+        const key = imgs.map((i) => upgradeImageUrl(i.currentSrc || i.src)).join('|');
         if (key && key === ctx.lastImgKey) ctx.imgTicks = (ctx.imgTicks || 0) + 1; else { ctx.lastImgKey = key; ctx.imgTicks = 0; }
         if (imgs.length && !busy && ctx.imgTicks >= 2) {
-          const want = Math.max(1, Math.min(4, Number(cfg.count) || imgs.length));
-          const assets = [];
-          for (const img of imgs.slice(-want)) {
-            const src = img.currentSrc || img.src || '';
-            const orig = upgradeImageUrl(src) || src;
-            let media = await toDataUrl(orig, null);
-            let used = orig;
-            if (!media && orig !== src) { media = await toDataUrl(src, img); used = src; }
-            if (media?.dataUrl || /^https?:[/]{2}/i.test(used)) {
-              assets.push({ url: used, dataUrl: media?.dataUrl || '', mime: media?.mime || 'image/png', width: img.naturalWidth || undefined, height: img.naturalHeight || undefined });
-            }
-          }
+          let assets = await chatImageAssets(imgs, cfg, false);
+          if (!assets.length && ctx.imgTicks >= 6) assets = await chatImageAssets(imgs, cfg, true);
           if (assets.length) return { status: 'ok', assets };
         }
         if (!imgs.length && !busy && text && ctx.stableTicks >= 8) return { status: 'error', message: SPEC.name + ' 没有生成图片，网站回复：' + text.slice(0, 160) };
@@ -229,7 +279,14 @@ export function buildChatSiteRuntime(spec: ChatSiteSpec, hooks: ChatSiteHooks = 
       if (!busy && ctx.stableTicks >= 2 && Date.now() - ctx.submittedAt > 2500) return { status: 'ok', text };
       return null;
     },
-    onTimeout: (cfg, snap, ctx) => (cfg.kind === 'chat' && ctx.lastChat ? { status: 'ok', text: ctx.lastChat } : null),
+    onTimeout: async (cfg, snap, ctx) => {
+      if (cfg.kind === 'image') {
+        const assets = await chatImageAssets(chatImagesNew(snap), cfg, true);
+        if (assets.length) return { status: 'ok', assets };
+        return null;
+      }
+      return cfg.kind === 'chat' && ctx.lastChat ? { status: 'ok', text: ctx.lastChat } : null;
+    },
   };
 `
 }

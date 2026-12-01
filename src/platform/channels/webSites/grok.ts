@@ -1,4 +1,4 @@
-import { buildChatProbe, buildChatSiteRuntime, formatChatImagePrompt, type ChatSiteSpec } from './chatCommon'
+import { buildChatProbe, buildChatSiteRuntime, type ChatSiteSpec } from './chatCommon'
 import type { WebSiteDriver } from './types'
 
 /**
@@ -16,7 +16,9 @@ import type { WebSiteDriver } from './types'
 export const GROK_SPEC: ChatSiteSpec = {
   name: 'Grok',
   editor: ['.tiptap.ProseMirror[contenteditable="true"]', '[data-testid="chat-input"] [contenteditable="true"]', '.ProseMirror[contenteditable="true"]', 'textarea[aria-label*="Grok"]:not([aria-hidden="true"])'],
-  send: ['button[data-testid="chat-submit"]', 'button[aria-label="Submit"]', 'button[aria-label="提交"]', 'form button[type="submit"]'],
+  send: ['button[data-testid="chat-submit"]', 'button[aria-label="Submit"]', 'button[aria-label="提交"]', 'button[aria-label*="Send" i]', 'button[aria-label*="发送"]', 'button[aria-label*="Generate" i]', 'button[aria-label*="生成"]', 'form button[type="submit"]'],
+  sendFallback: true,
+  sendIgnore: 'attach|附加|upload|上传|model|模型|image|图片|ratio|比例|voice|语音|mic|麦克风|search|搜索|deepsearch|think|思考',
   busy: ['button[aria-label*="Stop"]', 'button[aria-label*="停止"]'],
   stopText: '^(stop|停止|停止生成)$',
   assistant: ['[data-testid="assistant-message"]', 'div.message-bubble'],
@@ -30,9 +32,40 @@ export const GROK_SPEC: ChatSiteSpec = {
 
 export const GROK_DRIVER: WebSiteDriver = {
   id: 'grok',
-  newChatUrl: 'https://grok.com/',
   strictTrusted: false,
   probe: buildChatProbe(GROK_SPEC),
-  runtime: buildChatSiteRuntime(GROK_SPEC),
-  formatPrompt: (kind, prompt, opts) => (kind === 'image' ? formatChatImagePrompt(prompt, opts, '生成图片：') : prompt),
+  runtime: buildChatSiteRuntime(GROK_SPEC, {
+    prepareUploadJs: `
+      if (cfg.kind === 'image') {
+        const modeNames = ['Image', '图片', '生成图片', 'Create images', 'Create Image'];
+        const root = () => controlRoot(chatEditor() || editor);
+        const fields = names => currentPicker(root(), names) || configGroup(root(), names);
+        const imageMode = () => active(labelledButton(root(), modeNames)) ||
+          Boolean(fields(['Aspect ratio', '画面比例', '宽高比', '比例']));
+        await selectImageMode(root, modeNames, imageMode, false);
+      }
+    `,
+    controlsJs: String.raw`
+    const configureChatSite = async (cfg, editor, verify) => {
+      const root = () => controlRoot(chatEditor() || editor);
+      const ratio = ['Aspect ratio', '画面比例', '宽高比', '比例'];
+      const modeNames = ['Image', '图片', '生成图片', 'Create images', 'Create Image'];
+      const fields = names => currentPicker(root(), names) || configGroup(root(), names);
+      const imageMode = () => active(labelledButton(root(), modeNames)) || Boolean(fields(ratio));
+      if (cfg.kind !== 'image') {
+        if (imageMode()) await selectImageMode(root, ['Chat', '对话'], () => !imageMode(), verify);
+        return;
+      }
+      await selectImageMode(root, modeNames, imageMode, verify);
+      const wantAuto = !cfg.ratio || cfg.ratio === 'Auto';
+      await pickerValue({
+        root,
+        names: ratio,
+        values: wantAuto ? ['Auto', '自动'] : [cfg.ratio],
+        group: () => configGroup(root(), ratio),
+        verify,
+        optional: wantAuto,
+      });
+    };
+  ` }),
 }

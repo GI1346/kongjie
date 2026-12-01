@@ -1,6 +1,5 @@
 import { buildChatProbe, buildChatSiteRuntime, type ChatSiteSpec } from './chatCommon'
 import type { WebSiteDriver } from './types'
-
 /**
  * DeepSeek（chat.deepseek.com）驱动：只做对话（快速 / 深度思考）。未在真实账号上实测。
  *
@@ -29,20 +28,33 @@ export const DEEPSEEK_SPEC: ChatSiteSpec = {
   attachLabel: '附件|上传|attach|upload',
 }
 
-/** 深度思考开关：模型选「深度思考」时打开，否则关闭（开关状态读 aria / class，未实测）。 */
-const DEEPSEEK_APPLY_CONFIG = `
-      const wantThink = cfg.modelId === 'chat-thinking';
-      const thinkBtn = [...document.querySelectorAll('.ds-toggle-button, [role="button"], button')].filter(visible).find((b) => /深度思考|DeepThink/i.test(normText(b)));
-      if (thinkBtn) {
-        const on = isOn(thinkBtn) || /selected|active|checked/i.test(String(thinkBtn.className || ''));
-        if (on !== wantThink) { await tClick(thinkBtn); await sleep(260); }
-      }
+const DEEPSEEK_CONTROLS = String.raw`
+  const configureChatSite = async (cfg, editor, verify) => {
+    for (const [names, want] of [
+      [['深度思考', 'DeepThink', 'DeepThink (R1)'], cfg.deepThinking ?? cfg.modelId === 'chat-thinking'],
+      [['智能搜索', '联网搜索', '搜索', 'Search', 'Web search'], cfg.smartSearch ?? false],
+    ]) {
+      const control = () => labelledButton(controlRoot(chatEditor() || editor), names);
+      const btn = await waitControl(control);
+      if (!btn) configError(names[0]);
+      const state = () => {
+        const item = control();
+        if (!item) return null;
+        if (active(item)) return true;
+        // DeepSeek 的非 ARIA 版同一个 ds-toggle-button，开启时额外带 --selected 类。
+        if (item.matches('.ds-toggle-button,[aria-pressed],[aria-selected],[aria-checked],[data-state]')) return false;
+        return null;
+      };
+      if (state() === want) continue;
+      if (!verify && state() !== null) await pressControl(btn, names[0]);
+      if (!await waitControl(() => state() === want)) configError(names[0]);
+    }
+  };
 `
 
 export const DEEPSEEK_DRIVER: WebSiteDriver = {
   id: 'deepseek',
-  newChatUrl: 'https://chat.deepseek.com/',
   strictTrusted: false,
   probe: buildChatProbe(DEEPSEEK_SPEC),
-  runtime: buildChatSiteRuntime(DEEPSEEK_SPEC, { applyConfigJs: DEEPSEEK_APPLY_CONFIG }),
+  runtime: buildChatSiteRuntime(DEEPSEEK_SPEC, { controlsJs: DEEPSEEK_CONTROLS }),
 }

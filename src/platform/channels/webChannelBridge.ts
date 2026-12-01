@@ -125,8 +125,9 @@ export function buildBridgeRuntime(opts: WebChannelBridgeOptions): string {
   };
   const legacyFill = (editor, text) => {
     ${fallback(`editor.focus();
-    if (editor.tagName === 'TEXTAREA') {
-      const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')?.set;
+    if (editor.tagName === 'TEXTAREA' || editor.tagName === 'INPUT') {
+      const fieldType = editor.tagName === 'TEXTAREA' ? window.HTMLTextAreaElement : window.HTMLInputElement;
+      const setter = Object.getOwnPropertyDescriptor(fieldType.prototype, 'value')?.set;
       if (setter) setter.call(editor, text); else editor.value = text;
       editor.dispatchEvent(new Event('input', { bubbles: true }));
       return;
@@ -136,10 +137,10 @@ export function buildBridgeRuntime(opts: WebChannelBridgeOptions): string {
     document.execCommand('insertText', false, text);`)}
   };
   /** 点进输入框 → Ctrl+A / Backspace 清空 → CDP insertText 整段输入（等同输入法上屏）。 */
-  const tTypeInto = async (editor, text) => {
+  const tTypeInto = async (editor, text, append) => {
     await tClick(editor);
     await sleep(160);
-    if (squash(editorText(editor))) {
+    if (!append && squash(editorText(editor))) {
       const c = await nativeCall({ kind: 'clear' }, 3000);
       if (!c.ok && STRICT_TRUSTED) strictFail('清空输入框', c.err);
       await sleep(120);

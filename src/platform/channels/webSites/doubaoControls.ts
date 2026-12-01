@@ -1,15 +1,13 @@
 /** 豆包网页输入区的模式和参数选择。挂图与发送期间重新读取同一输入区。 */
 export const DOUBAO_CONTROLS = String.raw`
-  const modeNames = { chat: '对话', image: '图片生成', video: '视频生成' };
-  const controls = 'button, [role="button"], [role="tab"], [role="combobox"], [tabindex], [data-testid], label, span, div';
+  const modeNames = { chat: '对话', image: '图片生成', video: '视频生成' }, controls = 'button, [role="button"], [role="tab"], [role="combobox"], [tabindex], [data-testid], label, span, div';
   const popup = '[role="menu"], [role="listbox"], [role="dialog"], [data-radix-popper-content-wrapper], [class*="popover-content"]';
   const composer = () => {
     const ed = pickEditor();
     return ed?.closest('[data-testid="chat_input"], form, [data-testid="chat-input-container"], [data-testid="chat_input_container"]') || ed?.parentElement?.parentElement;
   };
   const labelOf = el => (normText(el) || el.getAttribute('aria-label') || el.title || '').trim().replace(/：/g, ':').replace(/\s*:\s*/g, ':');
-  const items = (root, selector = controls) => [...(root?.querySelectorAll(selector) || [])].filter(visible);
-  const local = () => items(composer()).filter(el => !el.closest(popup) && !el.closest('textarea, [contenteditable="true"], [role="textbox"]'));
+  const items = (root, selector = controls) => [...(root?.querySelectorAll(selector) || [])].filter(visible), local = () => items(composer()).filter(el => !el.closest(popup) && !el.closest('textarea, [contenteditable="true"], [role="textbox"]'));
   const smallest = (list, test) => list.filter(test).find(el => !list.some(other => other !== el && el.contains(other) && test(other)));
   const press = el => tClick(el.closest('button, [role="button"], [role="option"], [role="menuitem"], [role="tab"]') || el);
   const waitFor = async (read, reason) => {
@@ -88,7 +86,10 @@ export const DOUBAO_CONTROLS = String.raw`
   const applyDoubaoConfig = async cfg => {
     if (cfg.kind === 'chat') {
       const think = local().find(el => el.matches('button, [role="switch"]') && /深度思考|Think/i.test(labelOf(el)));
-      if (think && (isOn(think) || /active|checked|selected/i.test(think.className)) !== (cfg.modelId === 'chat-thinking')) await press(think);
+      const enabled = () => Boolean(think && (isOn(think) || /(?:^|[ _-])(?:active|checked|selected)(?:$|[ _-])/i.test(think.className)));
+      const want = cfg.modelId === 'chat-thinking';
+      if (think && enabled() !== want) await press(think);
+      if (enabled() !== want) throw new Error('豆包未确认对话思考模式，已停止发送');
       return;
     }
     if (cfg.modelLabel) {

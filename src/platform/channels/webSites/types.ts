@@ -1,4 +1,4 @@
-import type { WebChannelCapability, WebChannelId } from '../../../domain/shared/webChannels'
+import type { WebChannelId } from '../../../domain/shared/webChannels'
 
 /**
  * 每个网页站点一个「驱动」：登录探测、配置应用、输入框 / 发送按钮定位、结果提取、失败 / 校验识别。
@@ -16,14 +16,8 @@ export interface WebSiteDriver {
   runtime: string
   /** 是否拼入旧版合成事件片段（`webChannelLegacyHelpers`）；只有豆包需要，严格站点绝不能开 */
   legacyHelpers?: boolean
-  /**
-   * 对话类站点的「新对话」地址：每次任务都先打开它（即使标签页已在该站点），
-   * 让每个任务各自在一个全新对话里跑，不会多个任务挤进同一个对话、互相带上上下文。Flow 不设。
-   */
-  newChatUrl?: string
-  /** 画布提示词 → 网站提示词（例如豆包「生成 N 张」、Gemini / ChatGPT 生图前缀） */
-  formatPrompt?: (kind: WebChannelCapability, prompt: string, opts: { count?: number; ratio?: string; resolution?: string; size?: string; background?: unknown; videoMode?: string }) => string
 }
 
-/** 结果状态里带 code 时，适配器据此决定是否自动恢复（目前只有 Flow 异常活动）。 */
+/** 结果状态里带 code 时，适配器据此决定是否自动恢复。 */
 export const FLOW_UNUSUAL_ACTIVITY_CODE = 'flow-unusual-activity'
+export const YUANBAO_STALE_BUNDLE_CODE = 'yuanbao-stale-bundle'

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { createMemoryPlatform } from '../memory'
 import { createWebChannelAccountStore } from '../../state/project/webChannelAccountStore'
 import { createWebChannelAdapter } from './webChannelAdapter'
+import { enqueueWebChannelRun } from './webChannelAccountRouter'
 import type { BrowserViewPort } from '../browserView'
 
 function viewMock(replies: unknown[]): BrowserViewPort {
@@ -29,10 +30,37 @@ const config = {
 const request = { kind: 'text' as const, channelId: 'web:doubao', model: 'chat-fast', prompt: '你好', inputs: [], params: {} }
 
 describe('webChannelAdapter · 账号池钩子', () => {
+  it('同一账号视图串行执行，不同账号视图可以并行开始', async () => {
+    const events: string[] = []
+    let releaseFirst!: () => void
+    const gate = new Promise<void>((resolve) => { releaseFirst = resolve })
+    const first = enqueueWebChannelRun('wa-gemini-a', async () => {
+      events.push('a:start')
+      await gate
+      events.push('a:end')
+    })
+    const second = enqueueWebChannelRun('wa-gemini-a', async () => {
+      events.push('a2:start')
+      events.push('a2:end')
+    })
+    const other = enqueueWebChannelRun('wa-doubao-b', async () => {
+      events.push('b:start')
+      events.push('b:end')
+    })
+    await other
+    expect(events).toContain('b:end')
+    expect(events).not.toContain('a2:start')
+    releaseFirst()
+    await Promise.all([first, second])
+    expect(events.filter((event) => event.startsWith('a:'))).toEqual(['a:start', 'a:end'])
+    expect(events.indexOf('a2:start')).toBeGreaterThan(events.indexOf('a:end'))
+  })
+
   it('默认账号换成账号 2 时，在它自己的 wa-<profileKey> 标签页里执行', async () => {
     const mem = createMemoryPlatform()
     const store = createWebChannelAccountStore(mem.storage)
     const { account } = await store.createAccount('doubao')
+    await store.markStatus(account.id, 'logged-in')
     await store.setDefault(account.id)
     const view = viewMock([{ status: 'ok', text: '在的' }])
     const adapter = createWebChannelAdapter(config, { network: mem.network, assets: mem.assets, storage: mem.storage, browserView: view })

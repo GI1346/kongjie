@@ -1,3 +1,5 @@
+// @ts-expect-error -- tests read source CSS without adding Node types to the app
+import fs from 'node:fs'
 import { createElement } from 'react'
 import TestRenderer, { act } from 'react-test-renderer'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -191,5 +193,25 @@ describe('模型菜单（内嵌来源切换）', () => {
     expect(find('data-source-menu')[0]!.props['data-source-menu']).toBe('web:doubao')
     act(() => find('data-source-option', 'web::doubao:seedream-5.5')[0]!.props.onClick())
     expect(onPick.mock.calls[0]![0].pick).toMatchObject({ source: 'web', model: 'web:doubao:seedream-5.5', channelId: 'web:doubao' })
+  })
+
+  it('★ 9 个以上标签时左栏保持固定高度内滚动，底部设置按钮不被挤出裁切', () => {
+    const allSites = defaultWebChannels().map((s) => ({ ...s, enabled: true }))
+    const webTabs = buildSourceMenu({
+      apiModels: [],
+      workflowRows: [],
+      siteOf: () => '国内站',
+      cli: { desktop: true, tools: [] },
+      webChannels: { desktop: true, sites: allSites },
+      wantedCategory: 'image',
+      currentModel: '',
+      currentInstance: 'default',
+    })
+    const { find } = mount({ tabs: webTabs, source: 'web', activeTabId: 'web:flow', selected: {} })
+    expect(find('data-source-tab').length).toBeGreaterThanOrEqual(8)
+    expect(find('data-source-settings')).toHaveLength(1)
+    const css = fs.readFileSync(new URL('./SourceModelMenu.module.css', import.meta.url), 'utf8')
+    expect(css).toMatch(/\.tabs\s*\{[^}]*min-height:\s*0;[^}]*overflow:\s*hidden;/s)
+    expect(css).toMatch(/\.railFooter\s*\{[^}]*flex:\s*0\s+0\s+auto;/s)
   })
 })

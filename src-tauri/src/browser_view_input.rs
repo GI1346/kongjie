@@ -307,7 +307,7 @@ pub(crate) fn bridge_take_need_script() -> String {
 
 /// 取走页面的最终结果。
 pub(crate) fn bridge_take_result_script() -> String {
-    format!("(function(){{var b=window.{BRIDGE};if(!b||!b.result)return null;var r=b.result;b.result=null;b.need=null;return r}})()")
+    format!("(function(){{var b=window.{BRIDGE};if(!b)return JSON.stringify({{status:'web-document-changed',url:location.href}});if(!b.result)return null;var r=b.result;b.result=null;b.need=null;return r}})()")
 }
 
 /// 回写原生动作的完成状态（err 为空表示成功；reply 是给页面的附加值，例如下载令牌）。
@@ -435,6 +435,7 @@ mod tests {
         assert!(init.contains(BRIDGE));
         assert!(!init.contains("__qhNeedClick"));
         assert!(bridge_take_need_script().contains("b.need=null"));
+        assert!(bridge_take_result_script().contains("web-document-changed"));
         assert!(bridge_done_script(Some("坏了"), Some("dl-1")).contains("\"dl-1\""));
     }
 }

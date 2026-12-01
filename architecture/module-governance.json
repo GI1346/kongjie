@@ -14643,6 +14643,25 @@
       "budget": 80
     },
     {
+      "module": "src/domain/shared/webChannelChatParams.ts",
+      "owner": "web-channels-domain",
+      "responsibility": "只提取提示词节点上的网页对话参数，避免运行日志和请求携带无关画布字段。",
+      "owns": [
+        "网页对话参数投影"
+      ],
+      "doesNotOwn": [
+        "模型目录",
+        "网页 DOM 操控"
+      ],
+      "publicApi": [
+        "webChatParamsOf"
+      ],
+      "test": [
+        "src/domain/shared/webChannelChatParams.test.ts"
+      ],
+      "budget": 30
+    },
+    {
       "module": "src/domain/shared/webChannels.ts",
       "owner": "web-channels-domain",
       "responsibility": "网页登录渠道目录（Google Flow / 豆包 / DeepSeek / Grok / ChatGPT / Gemini）、协议名与 web:<siteId>:<modelId> 前缀解析。",
@@ -14703,6 +14722,93 @@
         "src/state/project/webChannelStore.test.ts"
       ],
       "budget": 90
+    },
+    {
+      "module": "src/platform/channels/webChannelRunScript.ts",
+      "owner": "web-channels-adapter",
+      "responsibility": "把登录检查、每日会话导航、站点准备、发送前门禁和结果轮询拼成项目浏览器执行脚本。",
+      "owns": [
+        "网页渠道异步脚本外壳",
+        "执行脚本的公共阶段顺序"
+      ],
+      "doesNotOwn": [
+        "站点选择器实现",
+        "原生 WebView 调度"
+      ],
+      "publicApi": [
+        "WebChannelInputImage",
+        "WebChannelRunPayload",
+        "webChannelWindowId",
+        "buildWebChannelRunScript"
+      ],
+      "test": [
+        "src/platform/channels/webSites/webSites.test.ts"
+      ],
+      "budget": 160
+    },
+    {
+      "module": "src/platform/channels/webChannelRunConfig.ts",
+      "owner": "web-channels-adapter",
+      "responsibility": "将节点参数与渠道目录求交，生成网页驱动配置和无控件渠道的提示词兜底参数。",
+      "owns": [
+        "网页运行参数规范化",
+        "节点参数提示词格式"
+      ],
+      "doesNotOwn": [
+        "节点数据持久化",
+        "站点参数控件点击"
+      ],
+      "publicApi": [
+        "webRunConfig",
+        "formatWebRunPrompt"
+      ],
+      "test": [
+        "src/platform/channels/webChannelRunConfig.test.ts"
+      ],
+      "budget": 125
+    },
+    {
+      "module": "src/platform/channels/webChannelDailyRun.ts",
+      "owner": "web-channels-adapter",
+      "responsibility": "生成按本地自然日命名的网页会话名，并在整页导航边界上有限次恢复每日会话。",
+      "owns": [
+        "每日会话命名",
+        "跨整页导航的会话恢复"
+      ],
+      "doesNotOwn": [
+        "网页历史列表 DOM",
+        "账号选择"
+      ],
+      "publicApi": [
+        "dailyWebSessionName",
+        "DailyPage",
+        "runDailyWebPages"
+      ],
+      "test": [
+        "src/platform/channels/webChannelDailyRun.test.ts",
+        "src/platform/channels/webSites/dailySession.test.ts"
+      ],
+      "budget": 90
+    },
+    {
+      "module": "src/platform/channels/webSubmitGate.ts",
+      "owner": "web-channels-adapter",
+      "responsibility": "所有网页站点共用的发送前门禁：等待附件、逐字核对提示词与参数，并在状态变化后重新定位发送按钮。",
+      "owns": [
+        "发送前附件与正文一致性校验",
+        "参数回读后的二次校验"
+      ],
+      "doesNotOwn": [
+        "站点上传实现",
+        "站点参数选择实现"
+      ],
+      "publicApi": [
+        "WEB_SUBMIT_GATE"
+      ],
+      "test": [
+        "src/platform/channels/webSubmitGate.test.ts"
+      ],
+      "budget": 125
     },
     {
       "module": "src/platform/channels/webChannelScripts.ts",
@@ -14822,7 +14928,7 @@
         "src/platform/channels/webChannelAdapter.test.ts",
         "src/platform/channels/webChannelAdapterAccounts.test.ts"
       ],
-      "budget": 345
+      "budget": 370
     },
     {
       "module": "src/features/settings/WebChannelsPanel.tsx",
@@ -14905,6 +15011,45 @@
         "src/workbenches/canvas/execution/webChannelRoute.test.ts"
       ],
       "budget": 140
+    },
+    {
+      "module": "src/workbenches/canvas/panels/creation/WebChatParameterControls.tsx",
+      "owner": "canvas-creation-ui",
+      "responsibility": "渲染网页对话模型的双开关与回答模式控件。",
+      "owns": [
+        "DeepSeek 深度思考与智能搜索控件",
+        "元宝回答模式控件"
+      ],
+      "doesNotOwn": [
+        "网页参数执行",
+        "节点事务"
+      ],
+      "publicApi": [
+        "WebChatParameterControls"
+      ],
+      "test": [
+        "src/workbenches/canvas/panels/creation/WebParameterControls.test.ts"
+      ],
+      "budget": 100
+    },
+    {
+      "module": "src/workbenches/canvas/panels/creation/WebVideoParameterControls.tsx",
+      "owner": "canvas-creation-ui",
+      "responsibility": "渲染网页视频的模式、比例、清晰度、背景、时长和数量控件。",
+      "owns": [
+        "网页视频参数行"
+      ],
+      "doesNotOwn": [
+        "网页参数执行",
+        "节点事务"
+      ],
+      "publicApi": [
+        "WebVideoParameterControls"
+      ],
+      "test": [
+        "src/workbenches/canvas/panels/creation/WebParameterControls.test.ts"
+      ],
+      "budget": 180
     },
     {
       "module": "src/workbenches/canvas/panels/creation/WebParameterControls.tsx",
@@ -15095,22 +15240,43 @@
     {
       "module": "src/platform/channels/webChannelAccountProbe.ts",
       "owner": "web-channels-adapter",
-      "responsibility": "账号池检查状态时读取页面上的账号邮箱或昵称的通用注入脚本与结果解析，读不到时返回空。",
+      "responsibility": "在各站点当前账号入口提取昵称、邮箱或手机号，排除正文与其他用户的资料。",
       "owns": [
         "账号身份识别脚本与解析"
       ],
       "doesNotOwn": [
         "登录态判断",
-        "站点专用 DOM 操作"
+        "网页的登录交互与账号池存储"
       ],
       "publicApi": [
-        "WEB_ACCOUNT_IDENTITY_SCRIPT",
+        "webAccountIdentityExpression",
         "parseWebAccountIdentity"
       ],
       "test": [
         "src/platform/channels/webChannelAccountProbe.test.ts"
       ],
-      "budget": 60
+      "budget": 88
+    },
+    {
+      "module": "src/features/settings/webAccountSession.ts",
+      "owner": "settings-web-channels",
+      "responsibility": "对账号专属原生标签主动探测，在登录、切换或关闭视图时同步账号池。",
+      "owns": [
+        "手动状态检查与冷启动就绪等待",
+        "登录标签生命周期与原生文档加载订阅"
+      ],
+      "doesNotOwn": [
+        "站点账号身份的页面结构解析",
+        "原生浏览器视图的关闭和展示"
+      ],
+      "publicApi": [
+        "refreshWebAccount",
+        "watchWebAccountView"
+      ],
+      "test": [
+        "src/features/settings/webAccountSession.test.ts"
+      ],
+      "budget": 120
     },
     {
       "module": "src/features/settings/WebChannelAccountList.tsx",
@@ -15209,7 +15375,8 @@
       ],
       "publicApi": [
         "WebSiteDriver",
-        "FLOW_UNUSUAL_ACTIVITY_CODE"
+        "FLOW_UNUSUAL_ACTIVITY_CODE",
+        "YUANBAO_STALE_BUNDLE_CODE"
       ],
       "test": [
         "src/platform/channels/webSites/webSites.test.ts"
@@ -15230,6 +15397,7 @@
       "publicApi": [
         "WebSiteDriver",
         "FLOW_UNUSUAL_ACTIVITY_CODE",
+        "YUANBAO_STALE_BUNDLE_CODE",
         "getWebSiteDriver"
       ],
       "test": [
@@ -15288,6 +15456,66 @@
       "budget": 100
     },
     {
+      "module": "src/platform/channels/webSites/dailyQuota.ts",
+      "owner": "web-channels-adapter",
+      "responsibility": "维护每日网页会话的 20 轮上限、账号隔离计数和强制新会话命名。",
+      "owns": [
+        "每日会话轮次计数",
+        "每日会话顺延序号"
+      ],
+      "doesNotOwn": [
+        "网页历史列表扫描",
+        "浏览器账号选择"
+      ],
+      "publicApi": [
+        "dailySessionQuota"
+      ],
+      "test": [
+        "src/platform/channels/webSites/dailySession.test.ts"
+      ],
+      "budget": 80
+    },
+    {
+      "module": "src/platform/channels/webSites/dailySession.ts",
+      "owner": "web-channels-adapter",
+      "responsibility": "在各网页渠道的历史列表或项目列表中查找、创建、切换并命名当天会话，提交成功后补做首发命名。",
+      "owns": [
+        "每日会话历史扫描",
+        "新建会话身份恢复",
+        "会话重命名与提交后补命名"
+      ],
+      "doesNotOwn": [
+        "站点参数控件",
+        "发送按钮点击"
+      ],
+      "publicApi": [
+        "buildDailySessionRuntime"
+      ],
+      "test": [
+        "src/platform/channels/webSites/dailySession.test.ts"
+      ],
+      "budget": 400
+    },
+    {
+      "module": "src/platform/channels/webSites/flowVerifyConfig.ts",
+      "owner": "web-channels-adapter",
+      "responsibility": "发送前重新打开 Flow 参数面板并回读模型、模式、比例、数量、思考等级、视频模式、清晰度和时长。",
+      "owns": [
+        "Flow 参数选中态回读"
+      ],
+      "doesNotOwn": [
+        "Flow 参数点击"
+      ],
+      "publicApi": [
+        "FLOW_VERIFY_CONFIG"
+      ],
+      "test": [
+        "src/platform/channels/webSites/webSites.test.ts",
+        "src/platform/channels/webSites/flowVerifyConfig.test.ts"
+      ],
+      "budget": 80
+    },
+    {
       "module": "src/platform/channels/webSites/doubaoControls.ts",
       "owner": "web-channels-adapter",
       "responsibility": "豆包网页输入区的模式识别、参数选择和结果回读。",
@@ -15325,7 +15553,7 @@
         "src/platform/channels/webSites/webSites.test.ts",
         "src/platform/channels/webChannelAdapter.test.ts"
       ],
-      "budget": 140
+      "budget": 165
     },
     {
       "module": "src/platform/channels/webSites/chatCommon.ts",
@@ -15352,7 +15580,7 @@
         "src/platform/channels/webSites/webSites.test.ts",
         "src/platform/channels/webSites/chatRuntime.test.ts"
       ],
-      "budget": 280
+      "budget": 340
     },
     {
       "module": "src/platform/channels/webSites/gemini.ts",
@@ -15372,7 +15600,7 @@
       "test": [
         "src/platform/channels/webSites/webSites.test.ts"
       ],
-      "budget": 60
+      "budget": 100
     },
     {
       "module": "src/platform/channels/webSites/deepseek.ts",
@@ -15389,10 +15617,88 @@
         "DEEPSEEK_DRIVER"
       ],
       "test": [
+        "src/platform/channels/webSites/chatNativeControls.test.ts",
         "src/platform/channels/webSites/webSites.test.ts",
         "src/platform/channels/webSites/chatRuntime.test.ts"
       ],
       "budget": 60
+    },
+    {
+      "module": "src/domain/shared/modelParams/imageFallback.ts",
+      "owner": "canvas-model-params",
+      "responsibility": "未声明静态规格的图片模型的通用画布参数，供 API 与网页渠道共用。",
+      "owns": [
+        "通用比例、数量、分辨率与画质选项"
+      ],
+      "doesNotOwn": [
+        "节点参数的实际选择状态"
+      ],
+      "publicApi": [
+        "COUNT_OPTIONS",
+        "QUALITY_OPTIONS",
+        "RATIO_OPTIONS",
+        "RESOLUTION_OPTIONS"
+      ],
+      "test": [
+        "src/domain/shared/webChannels.test.ts"
+      ],
+      "budget": 50
+    },
+    {
+      "module": "src/domain/shared/webChatCatalog.ts",
+      "owner": "web-channels-domain",
+      "responsibility": "对话类网页渠道的模型及输入参数目录，按上游能力引用共享规格。",
+      "owns": [
+        "元宝、Grok、DeepSeek、Gemini、ChatGPT 模型默认值与可选值"
+      ],
+      "doesNotOwn": [
+        "网页原生按钮与登录状态探测"
+      ],
+      "publicApi": [
+        "chatWebChannels"
+      ],
+      "test": [
+        "src/domain/shared/webChannels.test.ts"
+      ],
+      "budget": 115
+    },
+    {
+      "module": "src/platform/channels/webSites/chatNativeControls.ts",
+      "owner": "web-channels-adapter",
+      "responsibility": "对话网页编辑区内查找原生设置、切换并读取最终选中值。",
+      "owns": [
+        "原生参数按钮、所属参数组及关联菜单范围"
+      ],
+      "doesNotOwn": [
+        "各站点模型和控件文案"
+      ],
+      "publicApi": [
+        "CHAT_NATIVE_CONTROLS"
+      ],
+      "test": [
+        "src/platform/channels/webSites/chatNativeControls.test.ts"
+      ],
+      "budget": 150
+    },
+    {
+      "module": "src/platform/channels/webSites/yuanbao.ts",
+      "owner": "web-channels-adapter",
+      "responsibility": "腾讯元宝网页驱动，匹配 Quill 编辑器、对话模型二级菜单及 AI 生图工具。",
+      "owns": [
+        "元宝登录入口、模型、回答模式、生图模型、比例和分辨率的真实控件"
+      ],
+      "doesNotOwn": [
+        "共用的文本输入与图片上传门禁"
+      ],
+      "publicApi": [
+        "YUANBAO_SPEC",
+        "YUANBAO_DRIVER"
+      ],
+      "test": [
+        "src/platform/channels/webSites/chatNativeControls.test.ts",
+        "src/platform/channels/webSites/webSites.test.ts"
+      ],
+      "budget": 125
     },
     {
       "module": "src/platform/channels/webSites/grok.ts",
@@ -15409,9 +15715,10 @@
         "GROK_DRIVER"
       ],
       "test": [
+        "src/platform/channels/webSites/chatNativeControls.test.ts",
         "src/platform/channels/webSites/webSites.test.ts"
       ],
-      "budget": 60
+      "budget": 90
     },
     {
       "module": "src/platform/channels/webSites/chatgpt.ts",
@@ -15428,10 +15735,11 @@
         "CHATGPT_DRIVER"
       ],
       "test": [
+        "src/platform/channels/webSites/chatNativeControls.test.ts",
         "src/platform/channels/webSites/webSites.test.ts",
         "src/platform/channels/webSites/chatRuntime.test.ts"
       ],
-      "budget": 60
+      "budget": 100
     }
   ]
 }

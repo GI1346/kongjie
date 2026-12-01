@@ -12,6 +12,15 @@ import { domBrowserOccluder } from './browserOcclusion'
 const openedViewIds = new Set<string>()
 const loadedUrlByView = new Map<string, string>()
 
+export function shouldRestoreLoadedBrowserView(
+  phase: BrowserNavState['phase'],
+  action: 'go' | 'back' | 'forward' | 'reload',
+  url: string,
+  loadedUrl: string | undefined,
+): boolean {
+  return phase === 'loading' && action === 'go' && Boolean(url) && loadedUrl === url
+}
+
 /**
  * 把项目浏览器的当前激活标签内容区交给原生子 WebView（支持多标签页与跨开关保活）。
  */
@@ -86,9 +95,13 @@ export function useNativeBrowserView({
       })
       return
     }
+    const action = lastActionRef.current
+    if (shouldRestoreLoadedBrowserView(state.phase, action, url, loadedUrlByView.get(viewId))) {
+      dispatch({ type: 'loaded', url })
+      return
+    }
     if (state.phase !== 'loading' || revisionRef.current === state.revision) return
     revisionRef.current = state.revision
-    const action = lastActionRef.current
     lastActionRef.current = 'go'
     const run = action === 'back'
       ? port.back(viewId)

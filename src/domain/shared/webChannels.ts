@@ -1,8 +1,10 @@
-export type WebChannelId = 'flow' | 'doubao' | 'deepseek' | 'grok' | 'chatgpt' | 'gemini'
+import { chatWebChannels } from './webChatCatalog'
+
+export type WebChannelId = 'flow' | 'doubao' | 'deepseek' | 'grok' | 'chatgpt' | 'gemini' | 'yuanbao'
 
 export type WebChannelCapability = 'image' | 'video' | 'chat'
 
-export type WebChannelVendor = 'google' | 'doubao' | 'deepseek' | 'xai' | 'openai'
+export type WebChannelVendor = 'google' | 'doubao' | 'deepseek' | 'xai' | 'openai' | 'tencent'
 
 export interface WebChannelOption {
   value: string
@@ -15,6 +17,11 @@ export interface WebChannelModel {
   name: string
   category: WebChannelCapability
   hint: string
+  vendor?: WebChannelVendor
+  deepSeekToggles?: boolean
+  answerModes?: readonly WebChannelOption[]
+  defaultAnswerMode?: string
+  qualities?: readonly WebChannelOption[]
   ratios?: readonly string[]
   defaultRatio?: string
   backgroundOptions?: readonly WebChannelOption[]
@@ -55,6 +62,7 @@ const SITE_VENDOR: Record<WebChannelId, WebChannelVendor> = {
   grok: 'xai',
   chatgpt: 'openai',
   gemini: 'google',
+  yuanbao: 'tencent',
 }
 
 export function webChannelVendor(siteId: WebChannelId): WebChannelVendor {
@@ -136,7 +144,10 @@ export interface WebModelDefaultParams {
   ratio?: string
   resolution?: string
   count?: number
-  quality?: 'low' | 'medium' | 'high'
+  quality?: 'auto' | 'low' | 'medium' | 'high'
+  answerMode?: string
+  deepThinking?: boolean
+  smartSearch?: boolean
   videoMode?: string
   size?: string
   durationSec?: number
@@ -144,6 +155,9 @@ export interface WebModelDefaultParams {
 
 export function defaultWebModelParams(model: WebChannelModel): WebModelDefaultParams {
   return {
+    ...(model.deepSeekToggles ? { deepThinking: model.id === 'chat-thinking', smartSearch: false } : {}),
+    ...(model.defaultAnswerMode ? { answerMode: model.defaultAnswerMode } : {}),
+    ...(model.qualities?.length ? { quality: 'auto' as const } : {}),
     ...(model.defaultRatio ? { ratio: model.defaultRatio } : {}),
     ...(model.defaultResolution ? { resolution: model.defaultResolution } : {}),
     ...(model.defaultCount !== undefined ? { count: model.defaultCount } : {}),
@@ -186,9 +200,6 @@ const FLOW_VIDEO_SHARED = {
   counts: [1, 2, 3, 4],
   defaultCount: 1,
 } as const
-
-/** 对话类站点没有独立比例开关：比例写进提示词（见 webSites/chatCommon formatChatImagePrompt）。 */
-const CHAT_IMAGE_RATIOS: readonly string[] = ['1:1', '16:9', '9:16', '4:3', '3:4']
 
 const DOUBAO_BACKGROUNDS = [{ value: 'auto', label: '保留背景' }, { value: 'transparent', label: '透明背景' }] as const
 const DOUBAO_IMAGE_SHARED = {
@@ -278,58 +289,7 @@ export function defaultWebChannels(): WebChannelSite[] {
         { id: 'chat-thinking', name: '深度思考', category: 'chat', hint: '深度推理 · 复杂分镜与脚本策划' },
       ],
     },
-    {
-      id: 'deepseek',
-      name: 'DeepSeek',
-      shortLabel: 'DeepSeek',
-      url: 'https://chat.deepseek.com/',
-      enabled: false,
-      ready: true,
-      description: '使用项目浏览器里已登录的 DeepSeek 网页版对话（快速 / 深度思考）。驱动已接入但未实测，首次使用请在设置里启用后先试一次。',
-      models: [
-        { id: 'chat', name: '默认模型', category: 'chat', hint: '网页当前默认模型 · 未实测' },
-        { id: 'chat-thinking', name: '深度思考', category: 'chat', hint: '打开网页「深度思考」开关 · 未实测' },
-      ],
-    },
-    {
-      id: 'grok',
-      name: 'Grok',
-      shortLabel: 'Grok',
-      url: 'https://grok.com/',
-      enabled: false,
-      ready: true,
-      description: '使用项目浏览器里已登录的 Grok 网页版对话与生图。驱动已接入但未实测，首次使用请在设置里启用后先试一次。',
-      models: [
-        { id: 'image', name: '默认生图', category: 'image', hint: '在对话里让 Grok 出图 · 未实测', ratios: CHAT_IMAGE_RATIOS, counts: [1, 2], defaultCount: 1 },
-        { id: 'chat', name: '默认模型', category: 'chat', hint: '网页当前默认模型 · 未实测' },
-      ],
-    },
-    {
-      id: 'chatgpt',
-      name: 'ChatGPT',
-      shortLabel: 'GPT',
-      url: 'https://chatgpt.com/',
-      enabled: false,
-      ready: true,
-      description: '使用项目浏览器里已登录的 ChatGPT 网页版对话与生图。驱动已接入但未实测，首次使用请在设置里启用后先试一次。',
-      models: [
-        { id: 'image', name: '默认生图', category: 'image', hint: '在对话里让 ChatGPT 出图 · 未实测', ratios: CHAT_IMAGE_RATIOS, counts: [1], defaultCount: 1 },
-        { id: 'chat', name: '默认模型', category: 'chat', hint: '网页当前默认模型 · 未实测' },
-      ],
-    },
-    {
-      id: 'gemini',
-      name: 'Gemini',
-      shortLabel: 'Gemini',
-      url: 'https://gemini.google.com/app',
-      enabled: false,
-      ready: true,
-      description: '使用项目浏览器里已登录的 Gemini 网页版对话与生图（只用原生输入）。驱动已接入但未实测，首次使用请在设置里启用后先试一次。',
-      models: [
-        { id: 'image', name: '默认生图', category: 'image', hint: 'Gemini 内置生图（尽量取原图）· 未实测', ratios: CHAT_IMAGE_RATIOS, counts: [1], defaultCount: 1 },
-        { id: 'chat', name: '默认模型', category: 'chat', hint: '网页当前默认模型 · 未实测' },
-      ],
-    },
+    ...chatWebChannels(),
   ]
 }
 

@@ -1,6 +1,5 @@
 import {
   defaultWebChannels,
-  defaultWebModelParams,
   findWebChannelModel,
   siteIdOfWebProtocol,
   webCapabilityLabel,
@@ -20,16 +19,19 @@ import {
   webChannelWindowId,
   type WebChannelInputImage,
 } from './webChannelScripts'
+import { formatWebRunPrompt, webRunConfig } from './webChannelRunConfig'
 import { createWebChannelStore } from '../../state/project/webChannelStore'
-import { lookupFlowCardRef, lookupLastFlowProjectUrl, rememberFlowCardRef } from './webChannelFlowRefs'
+import { lookupFlowCardRef, rememberFlowCardRef } from './webChannelFlowRefs'
+import { dailyWebSessionName, runDailyWebPages, type DailyPage } from './webChannelDailyRun'
 import { base64ToBytes, bytesToBase64 } from '../../domain/shared/base64'
 import { imageSizeFromHeader } from '../../domain/shared/imageSize'
 import { fingerprintBytes } from '../../domain/shared/hash'
 import { usesSharedProfile } from '../../domain/shared/webChannelAccounts'
 import { resolveWebAccountTarget, runWithWebAccount } from './webChannelAccountRouter'
-import { FLOW_UNUSUAL_ACTIVITY_CODE, getWebSiteDriver } from './webSites'
+import { FLOW_UNUSUAL_ACTIVITY_CODE, YUANBAO_STALE_BUNDLE_CODE } from './webSites'
 
 const PROJECT_BROWSER_OPEN_EVENT = 'qinghua:open-project-browser'
+const dailySessionUrlCache = new Map<string, { day: string; url: string }>()
 
 function dispatchProjectBrowserEvent(detail: {
   tabId: string
@@ -90,6 +92,8 @@ function modelsForSite(site: WebChannelSite): ModelCapability[] {
 
 interface RawAsyncOutput {
   status: 'ok' | 'needs-auth' | 'needs-verify' | 'error'
+  dailyNotice?: string
+  dailySessionUrl?: string
   /** 站点驱动给出的细分原因；`flow-unusual-activity` 会触发一次「刷新标签页后自动重试」 */
   code?: string
   message?: string
@@ -128,7 +132,7 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
     const site = await loadSite()
     if (!site.enabled || !site.ready) throw validationError(`网页渠道「${site.name}」已停用或尚未开放`)
     const model = findWebChannelModel(site, modelId)
-    const defaults = model ? defaultWebModelParams(model) : {}
+    if (!model || model.category !== kind) throw validationError('该模型不支持当前网页任务，请重新选择模型')
 
     const imageInputs: WebChannelInputImage[] = []
     const hashes: string[] = []
@@ -137,8 +141,7 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
       if (input.mime && !input.mime.startsWith('image/')) continue
       const asset = await deps.assets.read(input.assetHash)
       if (!asset) {
-        if (site.id === 'flow' || site.id === 'doubao') throw validationError('无法读取画布参考图，请重新关联该图片后再生成')
-        continue
+        throw validationError('无法读取画布参考图，请重新关联该图片后再生成')
       }
       const mime = asset.mime || input.mime || 'image/png'
       const ext = mime.includes('jpeg') || mime.includes('jpg') ? 'jpg' : mime.includes('webp') ? 'webp' : 'png'
@@ -150,20 +153,13 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
       })
     }
 
-    const ratio = typeof params.ratio === 'string' && params.ratio ? params.ratio : defaults.ratio
-    const resolution = typeof params.resolution === 'string' && params.resolution ? params.resolution : defaults.resolution
-    const size = typeof params.size === 'string' && params.size ? params.size : defaults.size
-    const count = typeof params.count === 'number' && params.count > 0 ? params.count : defaults.count
-    const thinkingLevel = model?.thinkingLevels?.length
-      ? (typeof params.quality === 'string' && params.quality ? params.quality : defaults.quality)
-      : undefined
-    const videoMode = typeof params.videoMode === 'string' && params.videoMode ? params.videoMode : defaults.videoMode
-    const durationSec = typeof params.durationSec === 'number' && params.durationSec > 0 && (site.id !== 'doubao' || model?.durations?.includes(params.durationSec)) ? params.durationSec : defaults.durationSec
+    const config = webRunConfig(model, params)
+    const { resolution, size } = config
     const needsUpscale = (kind === 'image' && (resolution === '2K' || resolution === '4K')) || (kind === 'video' && (size === '1080p' || size === '4K' || size === '270p-gif'))
     const scriptTimeoutMs = kind === 'video' ? (needsUpscale ? 240_000 : 180_000) : (needsUpscale ? 180_000 : 110_000)
-    const runTimeoutMs = scriptTimeoutMs + 30_000 + (site.id === 'flow' ? 90_000 * imageInputs.length : site.id === 'doubao' && imageInputs.length ? 90_000 : 0)
-    const driver = getWebSiteDriver(site.id)
-    const effectivePrompt = driver.formatPrompt?.(kind, prompt, { count, ratio, resolution, size, background: params.background, videoMode: model?.videoModes?.find(o => o.value === videoMode)?.label }) ?? prompt
+    // Deadline includes the history lookup, settings, 40s submit gate, uploads and deferred rename.
+    const runTimeoutMs = scriptTimeoutMs + 120_000 + (site.id === 'flow' ? 180_000 * imageInputs.length : imageInputs.length ? 90_000 : 0)
+    const effectivePrompt = formatWebRunPrompt(site.id, prompt, model, config)
 
     const useProjectView = Boolean(viewRunner)
     const outcome = await runWithWebAccount({
@@ -177,43 +173,44 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
           const flowRef = await lookupFlowCardRef(deps.storage, hashes[i]!, profile)
           return { ...item, flowRef, flowCardUrl: flowRef?.cardUrl }
         })) : imageInputs
-        const referenceProject = resolvedInputs.find((item) => item.flowRef?.projectUrl)?.flowRef?.projectUrl
-        const preferredProjectUrl = referenceProject ?? (shared && site.id === 'flow' ? await lookupLastFlowProjectUrl(deps.storage) : undefined)
-        // 对话类站点每次任务都新开一个对话（driver.newChatUrl），Flow 仍复用站内项目
-        const runUrl = driver.newChatUrl || preferredProjectUrl || site.url
+        const dailyName = dailyWebSessionName()
+        const runUrl = site.url
         if (useProjectView) {
           dispatchProjectBrowserEvent({ tabId: runViewId, url: runUrl, title: account ? `${site.name} · ${account.name}` : site.name, webChannelId: site.id, show: false })
         }
-        const makeScript = () => buildWebChannelRunScript({
+        const makeScript = (dailyPage: DailyPage) => buildWebChannelRunScript({
           siteId: site.id,
           kind,
           modelId: model?.id ?? modelId,
           modelLabel: model?.name ?? modelId,
           prompt: effectivePrompt,
-          ...(preferredProjectUrl ? { preferredProjectUrl } : {}),
-          ratio,
-          ...(site.id === 'doubao' && kind === 'image' ? { background: params.background === 'transparent' ? '透明背景' : '保留背景' } : {}),
-          resolution,
-          size,
-          count,
-          thinkingLevel,
-          videoMode,
-          durationSec,
+          indexUrl: runUrl,
+          dailyName, dailyAccount: runViewId, dailyPage,
+          ...config,
+          background: config.backgroundLabel,
           inputs: resolvedInputs,
           timeoutMs: scriptTimeoutMs,
           bridgeMode: useProjectView ? 'bridge' : 'legacy',
         })
-        const runOnce = async (fresh: boolean) => {
-          const script = makeScript()
-          const output = JSON.parse(
-            viewRunner
-              ? await (fresh
-                ? viewRunner(runViewId, runUrl, script, runTimeoutMs, { fresh: true })
-                : driver.newChatUrl
-                  ? viewRunner(runViewId, runUrl, script, runTimeoutMs, { navigate: true })
-                  : viewRunner(runViewId, runUrl, script, runTimeoutMs))
-              : await agentRunner!(runViewId, runUrl, script, runTimeoutMs),
-          ) as RawAsyncOutput
+        const cacheKey = `${runViewId}:${site.id}`
+        const cached = dailySessionUrlCache.get(cacheKey)
+        const initialPage: DailyPage | undefined =
+          !config.forceNewWebSession && cached && cached.day === dailyName
+            ? { action: 'reuse', url: cached.url }
+            : undefined
+        const runOnce = async (fresh: boolean, forceNavigate?: boolean) => {
+          const output = await runDailyWebPages(site.id, runUrl, async (page) => {
+            if (signal.aborted) throw new DOMException('已取消', 'AbortError')
+            const script = makeScript(page)
+            const navigate = forceNavigate ?? page.action !== 'reuse'
+            const raw = viewRunner
+              ? await viewRunner(runViewId, page.url, script, runTimeoutMs, { navigate, ...(fresh ? { fresh } : {}) })
+              : await agentRunner!(runViewId, page.url, script, runTimeoutMs, { navigate: true })
+            return JSON.parse(raw) as RawAsyncOutput
+          }, fresh ? undefined : initialPage)
+          if (output.status === 'ok' && output.dailySessionUrl && /^https?:[/][/]/i.test(output.dailySessionUrl)) {
+            dailySessionUrlCache.set(cacheKey, { day: dailyName, url: output.dailySessionUrl })
+          }
           if (site.id === 'flow' && Array.isArray(output.inputRefs)) {
             for (const ref of output.inputRefs) {
               const hash = hashes[ref?.inputIndex]
@@ -232,11 +229,19 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
           if (once.status === 'needs-verify' && once.code === FLOW_UNUSUAL_ACTIVITY_CODE) {
             once = { ...once, message: 'Google Flow 刷新标签页后仍提示「异常活动」（本次不计费）。请在项目浏览器里手动生成一张确认账号正常，或重新登录 Google 后再试' }
           }
+        } else if (site.id === 'yuanbao' && once.code === YUANBAO_STALE_BUNDLE_CODE && viewRunner && !signal.aborted) {
+          // 元宝网页缓存了旧前端包时会触发「当前版本过低」：绕过缓存硬刷新一次后自动重试
+          dailySessionUrlCache.delete(cacheKey)
+          once = await runOnce(true, false)
+          if (once.code === YUANBAO_STALE_BUNDLE_CODE) {
+            once = { ...once, message: '腾讯元宝硬刷新后仍提示「当前版本过低」，请在项目浏览器打开元宝标签页清除站点缓存并刷新后重试' }
+          }
         }
         return { ...once, flowProfile: profile }
       },
     })
     const parsed = outcome.result
+    if (parsed.dailyNotice) console.warn('[网页渠道] 已收取生成结果，待恢复每日会话名称：', parsed.dailyNotice)
     const viewId = outcome.viewId
     if (parsed.status === 'needs-auth' || parsed.status === 'needs-verify') {
       if (useProjectView) {
@@ -293,7 +298,7 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
     protocol: config.protocol,
     async verify() {
       const site = await loadSite()
-      const script = webChannelProbeScript(site.id)
+      const script = webChannelProbeScript(site.id, site.url)
       let raw: string
       if (deps.browserView?.extract) {
         const legacyViewId = webChannelViewId(site.id)
@@ -340,5 +345,5 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
 }
 
 export function isSupportedWebChannelId(value: string): value is WebChannelId {
-  return value === 'flow' || value === 'doubao' || value === 'deepseek' || value === 'grok' || value === 'chatgpt' || value === 'gemini'
+  return defaultWebChannels().some(site => site.id === value)
 }

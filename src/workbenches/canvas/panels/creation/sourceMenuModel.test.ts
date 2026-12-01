@@ -76,6 +76,12 @@ describe('标签', () => {
     expect(tabs[0]!.count).toBe(4)
   })
 
+  it('账号退出后从可选的模型渠道列表移除，登录后恢复', () => {
+    const sources = { desktop: true, sites: defaultWebChannels() }
+    expect(buildSourceMenu(input({ webChannels: { ...sources, unavailable: new Set(['doubao']) } })).some((t) => t.id === 'web:doubao')).toBe(false)
+    expect(buildSourceMenu(input({ webChannels: sources })).some((t) => t.id === 'web:doubao')).toBe(true)
+  })
+
   it('方案 B 网页渠道：按节点模式严格过滤模型不串类，提示词模式仅留支持对话的豆包', () => {
     const imgTabs = buildSourceMenu(
       input({ webChannels: { desktop: true, sites: defaultWebChannels() }, wantedCategory: 'image' }),

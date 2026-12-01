@@ -8,6 +8,7 @@ import {
 } from 'react'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { usePlatform } from '../../../app/providers/PlatformProvider'
+import { watchWebAccountView } from '../../../features/settings/webAccountSession'
 import {
   BROWSER_ZOOM_STEP,
   clampBrowserWindow,
@@ -64,12 +65,19 @@ export function CanvasBrowserLayer({
   onClose,
 }: {
   /** 「交给 Agent」交给哪个项目的对话窗（#1089） */
-  projectId: string
+  projectId?: string
   onClose: () => void
 }) {
   const platform = usePlatform()
   const browserState = useSyncExternalStore(subscribeProjectBrowser, getProjectBrowserState)
   const activeTab = browserState.tabs.find((t) => t.id === browserState.activeTabId) ?? browserState.tabs[0]!
+  const accountWatch = useRef<{ id: string; finish: () => Promise<void> } | null>(null)
+  useEffect(() => {
+    if (!activeTab.webChannelId) return
+    const watch = watchWebAccountView(platform, activeTab.id, activeTab.webChannelId)
+    accountWatch.current = { id: activeTab.id, finish: watch.finish }
+    return () => { accountWatch.current = null; void watch.finish() }
+  }, [platform, activeTab.id, activeTab.webChannelId])
   const collection = useMemo(
     () => createClipperCollectionRepository(platform.storage),
     [platform.storage],
@@ -270,7 +278,7 @@ export function CanvasBrowserLayer({
    * iframe 退回 / 脚本没回来时只交地址与标题。对话窗由交接订阅方打开。
    */
   const handToAgent = async () => {
-    if (handing || !currentUrl) return
+    if (handing || !currentUrl || !projectId) return
     setHanding(true)
     try {
       const result = await readBrowserPageForAgent({
@@ -286,7 +294,8 @@ export function CanvasBrowserLayer({
     }
   }
 
-  const closeTab = (tabId: string) => {
+  const closeTab = async (tabId: string) => {
+    if (accountWatch.current?.id === tabId) await accountWatch.current.finish()
     native.forget(tabId)
     clearTabNavCache(tabId)
     if (platform.browserView) void platform.browserView.close(tabId).catch(() => undefined)
@@ -297,6 +306,13 @@ export function CanvasBrowserLayer({
     <div
       ref={rootRef}
       className={styles.layer}
+      onPointerDown={(event) => {
+        if (event.button === 0 && event.target === event.currentTarget && !gestureRef.current) {
+          event.preventDefault()
+          onClose()
+          document.querySelector<HTMLButtonElement>('[data-canvas-browser-open]')?.focus()
+        }
+      }}
       data-canvas-browser-layer
     >
       {rect ? (
@@ -340,7 +356,7 @@ export function CanvasBrowserLayer({
             onZoomIn={() => setZoom((z) => clampBrowserZoom(z + BROWSER_ZOOM_STEP))}
             onZoomReset={() => setZoom(DEFAULT_BROWSER_ZOOM)}
             onToggleMaximize={toggleMaximize}
-            agentAction={<CanvasBrowserAgentButton disabled={!currentUrl || nav.state.phase === 'blank'} busy={handing} onClick={() => void handToAgent()} />}
+            agentAction={projectId && <CanvasBrowserAgentButton disabled={!currentUrl || nav.state.phase === 'blank'} busy={handing} onClick={() => void handToAgent()} />}
             onOpenExternal={openExternal}
             onResetWindow={() => { setMaximized(false); setRect(fitBrowserWindow(stage)) }}
             onClose={onClose}

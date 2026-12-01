@@ -1,6 +1,6 @@
+import { FLOW_VERIFY_CONFIG } from './flowVerifyConfig'
 import { FLOW_REFERENCE_INPUTS } from './flowReferenceInputs'
 import { FLOW_UNUSUAL_ACTIVITY_CODE, type WebSiteDriver } from './types'
-
 /**
  * Google Flow 驱动（2026-11-30 重写为纯原生可信输入）。
  *
@@ -19,19 +19,19 @@ const FLOW_PROBE = `
   if (host.includes('accounts.google') || path.includes('servicelogin')) {
     return { loggedIn: false, reason: '当前停留在 Google 登录页，请先登录 Google 账号。' };
   }
-  const signInBtn = [...document.querySelectorAll('a, button')].find((el) => /^(sign in|登录)$/i.test((el.textContent || '').trim()));
-  if (signInBtn && !hasEditor) {
+  const signInBtn = [...document.querySelectorAll('a, button')].find((el) => visibleEl(el) && /^(sign in|登录)$/i.test((el.textContent || '').trim()));
+  if (signInBtn) {
     return { loggedIn: false, reason: 'Google Flow 尚未登录，请点「在项目浏览器中打开」登录后重试。' };
   }
   const discoveredModels = discover(['Nano Banana Pro', 'Nano Banana 2 Lite', 'Nano Banana 2.1', 'Omni 1.2 Flash', 'Omni 1.1 Flash', 'Veo 3.1']);
-  const loggedIn = !hasPw && (hasEditor || text.length > 80);
+  const hasProject = [...document.querySelectorAll('a[href*="/project/"],button')].some((el) => visibleEl(el) && (el.matches('a[href*="/project/"]') || /^(?:add\\s*)?(?:new project|新建项目|创建项目)$/i.test((el.textContent || '').trim())));
+  const loggedIn = !hasPw && (hasEditor || hasProject || Boolean(document.querySelector('[aria-label*="Google Account" i],[aria-label*="Google 帐号"],[aria-label*="Google 账号"]')));
   return {
     loggedIn,
     discoveredModels,
     ...(loggedIn && !hasEditor ? { reason: '已登录 Google Flow，请在打开的标签页进入或新建一个项目以便生图。' } : {}),
   };
 `
-
 const FLOW_RUNTIME = `
   const FLOW_FAIL_RE = /我们发现了一些异常活动|unusual activity|本次生成不计费|won't be charged|not charged/i;
   const FLOW_UNUSUAL_RE = /异常活动|unusual activity|扩展程序|browser extension/i;
@@ -67,15 +67,8 @@ const FLOW_RUNTIME = `
     return cands.find((el) => FLOW_EDITOR_HINT.test(hintOf(el))) || pickEditor();
   };
 
-  const ensureFlowProjectEditor = async (preferredProjectUrl) => {
-    for (let i = 0; i < 12; i += 1) { const ed = flowPickEditor(); if (ed) return ed; await sleep(300); }
-    const pidMatch = preferredProjectUrl ? String(preferredProjectUrl).match(/[/]project[/]([a-zA-Z0-9_-]+)/i) : null;
-    const links = [...document.querySelectorAll('a[href*="/project/"], [role="link"]')].filter(visible);
-    const preferredCard = pidMatch ? links.find((a) => (a.getAttribute('href') || '').includes(pidMatch[1])) : null;
-    const card = preferredCard || links[0] || null;
-    if (card) await tClick(card);
-    else await tClickText('button, [role="button"], a', [/新建项目|新项目|New project|Create project|Get started/i]);
-    for (let i = 0; i < 25; i += 1) { await sleep(400); const ed = flowPickEditor(); if (ed) return ed; }
+  const ensureFlowProjectEditor = async () => {
+    for (let i = 0; i < 36; i += 1) { const ed = flowPickEditor(); if (ed) return ed; await sleep(400); }
     return null;
   };
 
@@ -312,32 +305,35 @@ const FLOW_RUNTIME = `
     return { nativeFile: token, url: '', dataUrl: '', mime: fallbackMime };
   };
 
+  ${FLOW_VERIFY_CONFIG}
   const flowSubmit = async (editor, prompt, cfg) => {
     await tTypeInto(editor, prompt);
-    const refs = Boolean(cfg?.inputs?.length);
-    const { sendBtn: candidate, diagBtns, metaOf } = findSendButtonNear(editor);
-    const sendBtn = refs ? await waitForFlowReferenceSubmit(editor, cfg) : candidate;
+    const { diagBtns, metaOf } = findSendButtonNear(editor);
+    const expected = cfg?.inputs?.length ?? 0;
+    if (expected) await waitForFlowReferenceSubmit(editor, cfg);
+    const readButton = ed => flowComposerScope(ed)?.querySelector('button.generate-icon-button, button.submit-label-button, button[type="submit"]') ||
+      flowComposerButtons(ed).find(el => /^(arrow_forward|开始生成|生成|generate|create)$/i.test(el.getAttribute('aria-label') || normText(el))) || null;
+    const verified = await verifyWebSubmission(flowPickEditor, prompt, readButton,
+      cfg?.modelLabel ? () => verifyFlowConfig(cfg, flowPickEditor()) : null, ed => {
+        if (!cfg) return true;
+        const scope = flowComposerScope(ed);
+        if (!scope || flowReferencesBusy(scope)) return false;
+        if (ed.closest('flow-base-prompt-box, flow-prompt-box') && cfg.kind === 'image') return flowImageChipsReady(scope, expected);
+        const media = flowAttachments(ed).filter(el => el.tagName === 'IMG');
+        return media.length === expected && media.every(img => img.complete && img.naturalWidth > 0);
+      });
+    const { send: sendBtn, warnings } = verified;
+    if (!clearAtCenter(sendBtn)) throw new Error('Flow 生成按钮被遮挡，已停止提交');
     const perfBefore = perfLen();
-    let btn = 'Enter';
-    if (sendBtn) {
-      const c = centerOf(sendBtn);
-      const hit = document.elementFromPoint(c.x, c.y);
-      if (refs && (!hit || !sendBtn.contains(hit))) throw new Error('Flow 生成按钮已变化，已停止提交');
-      if (!refs && hit && !sendBtn.contains(hit) && !hit.contains(sendBtn)) { await tEscape(); await sleep(220); }
-      btn = metaOf(sendBtn) || sendBtn.tagName;
-      await tClick(sendBtn);
-    } else {
-      await tKey('Enter');
-    }
-    await sleep(700);
-    if (!refs && countPerfReqsSince(perfBefore) === 0 && editorHas(editor, prompt)) { await tKey('Enter'); await sleep(500); }
-    return { btn, diagBtns, perfBefore, nativeClicked: true, nativeErr: '', topHit: 'trusted' };
+    const btn = metaOf(sendBtn) || sendBtn.tagName;
+    await tClick(sendBtn);
+    return { btn, diagBtns, perfBefore, nativeClicked: true, nativeErr: '', topHit: 'trusted', warnings };
   };
 
   const site = {
     // 失败卡片可能长期留在项目画廊里，所以开跑前不据此判断，只看提交后「新出现」的失败卡
     prepare: async () => null,
-    findEditor: (cfg) => ensureFlowProjectEditor(cfg.preferredProjectUrl),
+    findEditor: ensureFlowProjectEditor,
     applyConfig: applyFlowConfig,
     attachInputs: attachFlowInputs,
     snapshot: () => ({ ...baseSnapshot(), flowFails: listFlowFailCards() }),
@@ -355,14 +351,19 @@ const FLOW_RUNTIME = `
       const notSubmitted = checkSubmitted(cfg, ctx);
       if (notSubmitted) return notSubmitted;
       if (cfg.kind === 'video') {
-        const target = collectNewVideo(snap);
-        if (!target) return null;
-        const u = videoUrlOf(target);
-        if (cfg.size === '1080p' || cfg.size === '4K' || cfg.size === '270p-gif') {
-          return { status: 'ok', assets: [await triggerFlowDownload(target, cfg.size, cfg.size === '270p-gif' ? 'image/gif' : 'video/mp4')] };
+        const targets = collectStableVideos(cfg, snap, ctx);
+        if (!targets) return null;
+        const assets = [];
+        for (const target of targets) {
+          if (cfg.size === '1080p' || cfg.size === '4K' || cfg.size === '270p-gif') {
+            assets.push(await triggerFlowDownload(target, cfg.size, cfg.size === '270p-gif' ? 'image/gif' : 'video/mp4'));
+            continue;
+          }
+          const u = videoUrlOf(target);
+          const media = await toDataUrl(u);
+          assets.push({ url: u, dataUrl: media?.dataUrl || '', mime: media?.mime || 'video/mp4' });
         }
-        const media = await toDataUrl(u);
-        return { status: 'ok', assets: [{ url: u, dataUrl: media?.dataUrl || '', mime: media?.mime || 'video/mp4' }] };
+        return { status: 'ok', assets };
       }
       const picked = collectStableImages(cfg, snap, ctx);
       if (!picked) return null;

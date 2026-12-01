@@ -845,6 +845,109 @@ describe('runEngine · mock 渠道出图', () => {  it('完整跑通一次：结
     }
   })
 
+  it('★ 网页生图按站点分流：Flow 预占同批次槽位；Gemini/ChatGPT 拆串行单张；豆包/元宝/Grok 单请求动态展开多节点', async () => {
+    const { store, genId } = setup()
+    store.dispatch({
+      kind: 'node.updateData',
+      id: genId,
+      patch: { channelId: 'web:flow', model: 'web:flow:nano-banana-2.1', count: 2 },
+    })
+    const flow = buildRunPlan('node', { originNodeId: genId }, store.getSnapshot(), 'single')
+    expect(flow.tasks).toHaveLength(2)
+    expect(new Set(flow.tasks.map((task) => task.outputBatch?.id)).size).toBe(1)
+    expect(flow.tasks.map((task) => task.request.params.count)).toEqual([2, 2])
+
+    store.dispatch({
+      kind: 'node.updateData',
+      id: genId,
+      patch: { channelId: 'web:gemini', model: 'web:gemini:image', count: 2 },
+    })
+    const gemini = buildRunPlan('node', { originNodeId: genId }, store.getSnapshot(), 'single')
+    expect(gemini.tasks).toHaveLength(2)
+    expect(gemini.tasks.every((task) => !task.outputBatch && task.request.params.count === 1)).toBe(true)
+
+    store.dispatch({
+      kind: 'node.updateData',
+      id: genId,
+      patch: { channelId: 'web:yuanbao', model: 'web:yuanbao:hy-image-3.5-preview', count: 4 },
+    })
+    const yuanbao = buildRunPlan('node', { originNodeId: genId }, store.getSnapshot(), 'single')
+    expect(yuanbao.tasks).toHaveLength(1)
+    expect(yuanbao.tasks[0]!.outputBatch).toBeUndefined()
+    expect(yuanbao.tasks[0]!.dynamicMultiOutput).toBe(true)
+    expect(yuanbao.tasks[0]!.request.params.count).toBe(4)
+
+    // 切到 Grok 动态多张并真实执行：返回 3 张图时画布上自动出现 3 个独立节点、互不重叠、均从源节点或下游展开
+    store.dispatch({
+      kind: 'node.updateData',
+      id: genId,
+      patch: { channelId: 'web:grok', model: 'web:grok:image', assetHash: 'src-hash' },
+    })
+    const grok = buildRunPlan('node', { originNodeId: genId }, store.getSnapshot(), 'single')
+    expect(grok.tasks).toHaveLength(1)
+    expect(grok.tasks[0]!.dynamicMultiOutput).toBe(true)
+
+    const returnedAssets: GeneratedAsset[] = [0, 1, 2].map((i) => {
+      const png = solidPng(4 + i, 4, [i * 60, 120, 200])
+      return {
+        hash: fingerprintHex(`grok-multi-${i}`),
+        mime: 'image/png',
+        bytes: png,
+        ...(imageSizeFromHeader(png) ?? {}),
+      }
+    })
+    const channel: ChannelAdapter = {
+      protocol: 'web-grok-stub',
+      verify: async () => ({ ok: true, models: [] }),
+      listModels: async () => [],
+      generateImage: async () => returnedAssets,
+      generateVideo: async () => [],
+      completeText: async () => ({ text: '' }),
+    }
+    const summary = await runEngine(grok, deps(store, channel))
+    store.endPlan()
+    expect(summary.succeeded).toBe(1)
+
+    const snap = store.getSnapshot()
+    const created = snap.nodes.filter((n) => n.id !== genId && (n.data as Record<string, unknown>).__carrierOf === genId)
+    expect(created).toHaveLength(3)
+    expect(created.map((n) => (n.data as Record<string, unknown>).assetHash)).toEqual(returnedAssets.map((a) => a.hash))
+    expect(created.every((n) => ((n.data as Record<string, unknown>).thumbOrder as string[]).length === 1)).toBe(true)
+    for (let i = 0; i < created.length; i += 1) {
+      for (let j = i + 1; j < created.length; j += 1) {
+        const a = created[i]!
+        const b = created[j]!
+        const overlap = a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y
+        expect(overlap).toBe(false)
+      }
+    }
+    const edges = snap.edges.filter((e) => e.source === genId)
+    expect(edges.map((e) => e.target).sort()).toEqual(created.map((n) => n.id).sort())
+  })
+
+  it('★ Flow 视频多段也共享一次网页请求；豆包仍按独立请求执行', () => {
+    const { store, genId } = setup()
+    store.dispatch({
+      kind: 'node.updateData',
+      id: genId,
+      patch: { mode: 'video', channelId: 'web:flow', model: 'web:flow:omni-1.2-flash', count: 2 },
+    })
+    const flow = buildRunPlan('node', { originNodeId: genId }, store.getSnapshot(), 'single')
+    expect(flow.tasks).toHaveLength(2)
+    expect(new Set(flow.tasks.map((task) => task.outputBatch?.id)).size).toBe(1)
+    expect(flow.tasks[0]!.request.params.count).toBe(2)
+
+    store.dispatch({
+      kind: 'node.updateData',
+      id: genId,
+      patch: { channelId: 'web:doubao', model: 'web:doubao:seedance-2.0' },
+    })
+    const doubao = buildRunPlan('node', { originNodeId: genId }, store.getSnapshot(), 'single')
+    expect(doubao.tasks).toHaveLength(2)
+    expect(doubao.tasks.every((task) => !task.outputBatch)).toBe(true)
+    expect(doubao.tasks.every((task) => task.request.params.count === 1)).toBe(true)
+  })
+
   it('★★ 普通画布默认名在首次成功后按提示词改名；手动命名不覆盖', async () => {
     const { store, promptId, genId } = setup()
     const auto = buildRunPlan('node', { originNodeId: promptId }, store.getSnapshot(), 'single')

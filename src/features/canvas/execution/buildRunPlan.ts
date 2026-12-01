@@ -26,6 +26,7 @@ import { indexNodes } from '../../../domain/canvas/model/graph'
 import { expandInputs, expansionCount } from '../../../domain/canvas/execution/collectionExpand'
 import { createId } from '../../../shared/id'
 import { generatedNodeTitle } from '../../../domain/canvas/naming/autoTitle'
+import { defaultWebChannels, findWebChannelModel, parseWebModelId } from '../../../domain/shared/webChannels'
 
 export type { ExecutionMode }
 
@@ -107,6 +108,8 @@ export interface CanvasRunTask extends SharedRunTask {
   sourceData: NodeData
   /** 集合项节点类型；用于把结果缩略图安全投影回批量子节点 */
   collectionItemType?: NodeType | null
+  /** 网页单次请求动态返回多张图时（豆包/元宝/Grok），落位期按实际返回张数各建一节点 */
+  dynamicMultiOutput?: boolean
 }
 
 /**
@@ -323,10 +326,15 @@ export function buildRunPlan(
       })
       if (!request) return // 渠道或模型未配置 → 不入 plan
 
-      // 每张保留独立落点；豆包图片的一组落点共享一轮网页生成。
+      // 网页渠道按站点真实出图模型分流：
+      // - Flow（图/视频）：原生支持精确 N 张，用 outputBatch 预占 N 槽；
+      // - Gemini / ChatGPT（图片）：单次只出 1 张，多张拆成 N 个独立串行 task；
+      // - 豆包图片 / 腾讯元宝图片 / Grok 图片：单次请求可能返回 1..N 张，只建 1 个 task，落位期按实际返回张数动态各建一节点。
+      const webPlan = webRunModeOf(node)
       const count = callsPerRunOf(node)
-      const doubaoImage = request.kind === 'image' && (request.channelId === 'web:doubao' || request.model.startsWith('web:doubao:'))
-      const batchId = doubaoImage && count > 1 ? createId('batch') : null
+      const batchedWebOutput = webPlan?.kind === 'batch'
+      const dynamicMultiOutput = webPlan?.kind === 'dynamic'
+      const batchId = batchedWebOutput && count > 1 ? createId('batch') : null
       for (let c = 0; c < count; c += 1) {
         /**
          * 容器运行（分组 / 批量的「运行整个容器」）的产物**一律铺新节点**。
@@ -427,7 +435,13 @@ export function buildRunPlan(
           ...request,
           params: {
             ...request.params,
-            count: batchId ? count : 1,
+            count: webPlan
+              ? (webPlan.kind === 'dynamic'
+                  ? webPlan.requestedCount
+                  : batchedWebOutput
+                    ? count
+                    : 1)
+              : (batchId ? count : 1),
             ...(followSource
               ? {
                   ratio: followed
@@ -496,6 +510,7 @@ export function buildRunPlan(
           // 跨「集合展开 × 张数」连续编号：applyCallOrdinal 用它给 prompt
           // 加「第 n 次/项」后缀，保证多次调用的产物 hash 互不相同
           seq: seq * callsPerRunOf(node) + c,
+          ...(dynamicMultiOutput ? { dynamicMultiOutput: true } : {}),
         }
         tasks.push(task)
         slotCursor += 1
@@ -556,6 +571,41 @@ function callCountOf(node: NodeSnapshot, graph: GraphSnapshot): number {
   return expansionCount(spec.collectInputs({ node, graph }))
 }
 
+function webRunModeOf(node: NodeSnapshot): { kind: 'batch' | 'serial' | 'dynamic'; calls: number; requestedCount?: number } | null {
+  if (node.type !== 'generation') return null
+  const data = node.data as Partial<GenerationData>
+  const parsed = parseWebModelId(data.model)
+  const siteId = parsed?.siteId ?? (data.channelId?.startsWith('web:') ? data.channelId.slice(4) : null)
+  if (!siteId) return null
+  const site = defaultWebChannels().find((item) => item.id === siteId)
+  const model = parsed ? findWebChannelModel(site, parsed.modelId) : undefined
+  const raw = Math.floor(data.count ?? (model?.defaultCount ?? 1))
+  const validCounts = model?.counts
+  const normalized = validCounts?.length
+    ? (validCounts.includes(raw) ? raw : (model?.defaultCount ?? validCounts[0] ?? 1))
+    : (Number.isFinite(raw) && raw > 1 ? raw : 1)
+
+  if (siteId === 'flow') {
+    const calls = Math.max(1, normalized)
+    return { kind: 'batch', calls, requestedCount: calls }
+  }
+  if (data.mode === 'video') {
+    const calls = siteId === 'doubao' ? Math.max(1, normalized) : 1
+    return { kind: 'serial', calls, requestedCount: 1 }
+  }
+  if (siteId === 'gemini' || siteId === 'chatgpt') {
+    return { kind: 'serial', calls: Math.max(1, normalized), requestedCount: 1 }
+  }
+  if (siteId === 'doubao' || siteId === 'yuanbao' || siteId === 'grok') {
+    return {
+      kind: 'dynamic',
+      calls: 1,
+      requestedCount: siteId === 'grok' ? undefined : Math.max(1, normalized),
+    }
+  }
+  return { kind: 'serial', calls: 1, requestedCount: 1 }
+}
+
 /**
  * 该节点一次「生成」要发起的调用数（面板「N张」）。
  *
@@ -566,8 +616,10 @@ function callCountOf(node: NodeSnapshot, graph: GraphSnapshot): number {
  */
 function callsPerRunOf(node: NodeSnapshot): number {
   if (node.type !== 'generation') return 1
+  const webPlan = webRunModeOf(node)
+  if (webPlan) return webPlan.calls
   const data = node.data as Partial<GenerationData>
-  if (data.mode === 'video' && data.channelId !== 'web:doubao' && !data.model?.startsWith('web:doubao:')) return 1
+  if (data.mode === 'video') return 1
   const n = Math.floor(data.count ?? 1)
   return Number.isFinite(n) && n > 1 ? n : 1
 }

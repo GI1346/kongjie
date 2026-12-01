@@ -72,6 +72,7 @@ import { CreationPromptView } from './creation/CreationPromptView'
 import { CreationRunActionsView } from './creation/CreationRunActionsView'
 import { WorkflowParameterControls } from './creation/WorkflowParameterControls'
 import { CliParameterControls } from './creation/CliParameterControls'
+import { channelIconFor } from './creation/SourceModelMenu'
 import { WebParameterControls } from './creation/WebParameterControls'
 import { useCreationSourceMenu } from './creation/useCreationSourceMenu'
 import type { CreationPanelProps } from './creation/creationPanelTypes'
@@ -487,11 +488,11 @@ export function CreationPanel(props: CreationPanelProps) {
         globalModelIds,
         iconFor: (name) => {
           const preset = channels.globalModelOf(name)
-          return preset ? <ModelIcon vendor={preset.vendor} /> : undefined
+          return preset ? <ModelIcon vendor={preset.vendor} /> : channelIconFor(enabled.find(ch => ch.models.some(m => m.id === name))?.protocol ?? '')
         },
         labelFor: (name) => channels.globalModelOf(name)?.label?.trim() || name,
       }),
-    [channels, globalModelIds],
+    [channels, globalModelIds, enabled],
   )
 /** 节点上存的模型名 → 逻辑名（老数据迁移）：见 `logicalModelNames` 处的说明 */
   const shownLogicalModel = toLogicalName(allChannels, shownModel)
@@ -922,7 +923,7 @@ export function CreationPanel(props: CreationPanelProps) {
         ) : sourceMenu.source === 'cli' ? (
           <>{sourceMenu.picker}<CliParameterControls tool={sourceMenu.cliTool} blockedReason={sourceMenu.blockedReason} open={openPicker === 'cliTemplate'} onToggle={() => togglePicker('cliTemplate')} onClose={closePicker} onOpenCliSettings={sourceMenu.openCliSettings} disabled={props.disabled} /></>
         ) : sourceMenu.source === 'web' ? (
-          <>{sourceMenu.picker}<WebParameterControls model={sourceMenu.webModel} data={data} promptMode={promptMode} videoMode={videoMode} blockedReason={sourceMenu.blockedReason} openPicker={openPicker} onTogglePicker={togglePicker} onClosePicker={closePicker} onEvent={onEvent} disabled={props.disabled} /></>
+          <>{sourceMenu.picker}<WebParameterControls siteId={sourceMenu.webSiteId} model={sourceMenu.webModel} data={data} promptMode={promptMode} videoMode={videoMode} blockedReason={sourceMenu.blockedReason} openPicker={openPicker} onTogglePicker={togglePicker} onClosePicker={closePicker} onEvent={onEvent} disabled={props.disabled} /></>
         ) : (
         <CreationParameterControls
           noPlatform={noPlatform} platformGap={platformGap} categoryLabel={categoryLabel}

@@ -4,7 +4,26 @@
  * 依赖同一 IIFE 里先拼入的 `sleep` 与桥接运行时（`nativeCall / tClick`，见 webChannelBridge）。
  * 绝不绕过登录墙或验证码：遇到未登录或人机验证弹窗时立刻中止并交给用户窗口处理。
  */
+export const WEB_CAPTCHA_CHECK = `
+  const hasVisibleCaptchaChallenge = () => {
+    const els = document.querySelectorAll('iframe[src*="captcha"], iframe[src*="turnstile"], iframe[src*="recaptcha"], iframe[src*="hcaptcha"], [id*="captcha"]');
+    for (const el of els) {
+      if (el.closest('.grecaptcha-badge, [class*="grecaptcha-badge"]')) continue;
+      const src = (el.getAttribute('src') || '').toLowerCase();
+      if (src.includes('recaptcha') && !src.includes('bframe')) continue;
+      const st = window.getComputedStyle(el);
+      if (st.display === 'none' || st.visibility === 'hidden' || parseFloat(st.opacity || '1') < 0.5) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width >= 180 && r.height >= 120) return true;
+    }
+    return false;
+  };
+`
+
+import { WEB_SUBMIT_GATE } from './webSubmitGate'
+
 export const WEB_CHANNEL_DOM_HELPERS = `
+  ${WEB_SUBMIT_GATE}
   const perfLen = () => (performance && performance.getEntriesByType) ? performance.getEntriesByType('resource').length : 0;
   const countPerfReqsSince = (since) => (performance && performance.getEntriesByType)
     ? performance.getEntriesByType('resource').slice(since || 0).filter((e) => e.initiatorType === 'fetch' || e.initiatorType === 'xmlhttprequest').length
@@ -46,20 +65,7 @@ export const WEB_CHANNEL_DOM_HELPERS = `
     } catch { return false; }
   };
 
-  const hasVisibleCaptchaChallenge = () => {
-    const els = document.querySelectorAll('iframe[src*="captcha"], iframe[src*="turnstile"], iframe[src*="recaptcha"], iframe[src*="hcaptcha"], [id*="captcha"]');
-    for (const el of els) {
-      if (el.closest('.grecaptcha-badge, [class*="grecaptcha-badge"]')) continue;
-      const src = (el.getAttribute('src') || '').toLowerCase();
-      // Google Flow 常驻不可见 reCAPTCHA v3/Enterprise anchor iframe，仅可见的 bframe 交互挑战弹窗才算人机校验
-      if (src.includes('recaptcha') && !src.includes('bframe')) continue;
-      const st = window.getComputedStyle(el);
-      if (st.display === 'none' || st.visibility === 'hidden' || parseFloat(st.opacity || '1') < 0.5) continue;
-      const r = el.getBoundingClientRect();
-      if (r.width >= 180 && r.height >= 120) return true;
-    }
-    return false;
-  };
+  ${WEB_CAPTCHA_CHECK}
 
   const isFinishedResultImage = (img, seenImgs, flowGallery) => {
     if (!img || img.closest('nav, header, aside, footer, [role="dialog"], [role="tooltip"], [class*="modal"], [class*="popover"], [class*="banner"], [class*="guide"], [class*="drag"]')) return false;

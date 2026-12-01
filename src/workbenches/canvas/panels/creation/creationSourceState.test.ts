@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { generationSpec } from '../../../../domain/canvas/nodeSpecs/generation'
 import type { GenerationData } from '../../../../domain/canvas/model/node'
 import { defaultCliTools } from '../../../../domain/shared/cliTools'
+import { defaultWebChannels } from '../../../../domain/shared/webChannels'
 import type { WorkflowEntry } from '../../../../domain/project/workflowParams'
 import { cliToolIdOf, creationSourceState, type CreationSourceInput } from './creationSourceState'
 import type { CliPanelSources } from './sourceMenuModel'
@@ -110,6 +111,14 @@ describe('老节点补写来源（只在判得准时）', () => {
 })
 
 describe('运行前按来源拦截（给原因）', () => {
+  it('已选的网页模型所属账号下线，保留模型标识并解释生成不可用', () => {
+    const selected = { source: 'web' as const, model: 'web:doubao:seedream-5.5', channelId: 'web:doubao' }
+    const sources = { desktop: true, sites: defaultWebChannels() }
+    expect(state(selected, { webChannels: sources }).blockedReason).toBeNull()
+    const blocked = state(selected, { webChannels: { ...sources, unavailable: new Set(['doubao']) } })
+    expect(blocked.blockedReason).toMatch(/登录/)
+    expect(blocked.webModel?.id).toBe('seedream-5.5')
+  })
   it('API：不在这里拦（渠道缺口由面板原有逻辑说）', () => {
     expect(state({ source: 'api', model: 'gpt-image-2', channelId: 'ch-a' }).blockedReason).toBeNull()
   })

@@ -29,6 +29,8 @@
   flex-direction: column;
   justify-content: space-between;
   gap: 10px;
+  min-height: 0;
+  overflow: hidden;
   padding-right: 10px;
   border-right: 1px solid var(--stroke);
   box-sizing: border-box;
@@ -97,7 +99,7 @@
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
-.railFooter { padding-top: 8px; border-top: 1px solid var(--stroke); }
+.railFooter { flex: 0 0 auto; padding-top: 8px; border-top: 1px solid var(--stroke); }
 .settings {
   justify-content: flex-start;
   gap: 6px;

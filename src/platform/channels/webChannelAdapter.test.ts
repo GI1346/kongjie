@@ -3,15 +3,21 @@ import { createMemoryPlatform } from '../memory'
 import { createWebChannelAdapter } from './webChannelAdapter'
 import { clearMemoryFlowCardRefsForTest } from './webChannelFlowRefs'
 import { createWebChannelAccountStore } from '../../state/project/webChannelAccountStore'
+import { createWebChannelStore } from '../../state/project/webChannelStore'
 import type { AgentBrowserPort } from '../agentBrowser'
 import type { BrowserViewPort } from '../browserView'
 import type { ResolvedChannelConfig } from './registry'
 
-function configFor(siteId: 'flow' | 'doubao'): ResolvedChannelConfig {
+function configFor(siteId: 'flow' | 'doubao' | 'yuanbao'): ResolvedChannelConfig {
+  const urls = {
+    flow: 'https://labs.google/fx/tools/flow',
+    doubao: 'https://www.doubao.com/chat/',
+    yuanbao: 'https://yuanbao.tencent.com/chat/naQivTmsDa',
+  }
   return {
     id: `web:${siteId}`,
     protocol: `web-channel:${siteId}`,
-    baseUrl: siteId === 'flow' ? 'https://labs.google/fx/tools/flow' : 'https://www.doubao.com/chat/',
+    baseUrl: urls[siteId],
     credentialRef: null,
     modelCache: [],
     apiKey: null,
@@ -49,7 +55,7 @@ function browserViewMock(reply: unknown): BrowserViewPort {
 }
 
 describe('webChannelAdapter', () => {
-  it('优先使用项目浏览器标签视图执行、豆包生图自动拼接数量、跨源图通过 remoteBytes 落物', async () => {
+  it('优先使用项目浏览器标签视图执行、豆包数量交给网页控件、跨源图通过 remoteBytes 落物', async () => {
     const mem = createMemoryPlatform()
     const viewPort = browserViewMock({
       status: 'ok',
@@ -73,7 +79,9 @@ describe('webChannelAdapter', () => {
     )
     expect(viewPort.runAsync).toHaveBeenCalledWith('web-doubao', 'https://www.doubao.com/chat/', expect.any(String), expect.any(Number), { navigate: true })
     const script = (viewPort.runAsync as ReturnType<typeof vi.fn>).mock.calls[0]?.[2] as string
-    expect(script).toContain('雪山小猫，生成3张图片')
+    expect(script).toContain('雪山小猫')
+    expect(script).toContain('生成要求')
+    expect(script).not.toContain('【节点参数】')
     expect(remoteReq).toHaveBeenCalledWith(expect.objectContaining({ url: 'https://p3-flow-sign.byteimg.com/mock-image.png', method: 'GET' }), expect.any(AbortSignal))
     expect(out).toHaveLength(1)
     expect(out[0]?.mime).toBe('image/png')
@@ -167,11 +175,12 @@ describe('webChannelAdapter', () => {
       new AbortController().signal,
     )
     const secondCall = (viewPort.runAsync as ReturnType<typeof vi.fn>).mock.calls[1]
-    expect(secondCall?.[1]).toBe(projectUrl)
+    expect(secondCall?.[1]).toBe(configFor('flow').baseUrl)
     const secondScript = secondCall?.[2] as string
     expect(secondScript).toContain(`"flowCardUrl":"${cardUrl}"`)
     expect(secondScript).toContain('"fromEndIndex":2')
-    expect(secondScript).toContain(`"preferredProjectUrl":"${projectUrl}"`)
+    expect(secondScript).toContain(`"projectUrl":"${projectUrl}"`)
+    expect(secondScript).toContain('"action":"index"')
     expect(secondScript).toContain('attachFlowCardToPrompt')
     expect(secondScript).not.toContain('window.fetch =')
     expect(secondScript).not.toContain('XMLHttpRequest.prototype.open =')
@@ -181,6 +190,7 @@ describe('webChannelAdapter', () => {
     const mem = createMemoryPlatform()
     const store = createWebChannelAccountStore(mem.storage)
     const { account } = await store.createAccount('flow')
+    await store.markStatus(account.id, 'logged-in')
     await store.setDefault(account.id)
     const projectUrl = 'https://flow.google.com/project/upload-test'
     const cardUrl = 'https://flow.google.com/asb/uploaded'
@@ -197,10 +207,12 @@ describe('webChannelAdapter', () => {
     await expect(generate()).rejects.toThrow()
     clearMemoryFlowCardRefsForTest()
     await expect(generate()).rejects.toThrow()
-    expect(run.mock.calls[1]?.[1]).toBe(projectUrl)
+    expect(run.mock.calls[1]?.[1]).toBe(configFor('flow').baseUrl)
+    expect(run.mock.calls.slice(0, 2).map(call => call[0])).toEqual([`wa-${account.profileKey}`, `wa-${account.profileKey}`])
     expect(run.mock.calls[1]?.[2]).toContain(JSON.stringify(cardUrl))
     await store.setDefault('flow-default')
     await expect(generate()).rejects.toThrow()
+    expect(run.mock.calls[2]?.[0]).toBe('web-flow')
     expect(run.mock.calls[2]?.[2]).not.toContain(JSON.stringify(cardUrl))
   })
 
@@ -390,8 +402,8 @@ describe('webChannelAdapter', () => {
     expect(out).toHaveLength(1)
     const calls = (viewPort.runAsync as ReturnType<typeof vi.fn>).mock.calls
     expect(calls).toHaveLength(2)
-    expect(calls[0]).toHaveLength(4)
-    expect(calls[1]?.[4]).toEqual({ fresh: true })
+    expect(calls[0]?.[4]).toEqual({ navigate: true })
+    expect(calls[1]?.[4]).toEqual({ fresh: true, navigate: true })
 
     ;(viewPort.runAsync as ReturnType<typeof vi.fn>).mockReset().mockResolvedValue(unusual)
     await expect(adapter.generateImage(
@@ -399,5 +411,24 @@ describe('webChannelAdapter', () => {
       new AbortController().signal,
     )).rejects.toMatchObject({ appError: { reason: expect.stringContaining('刷新标签页后仍提示') } })
     expect((viewPort.runAsync as ReturnType<typeof vi.fn>).mock.calls).toHaveLength(2)
+  })
+
+  it('元宝返回 stale-bundle 时自动绕过缓存硬刷新一次后继续出图', async () => {
+    const mem = createMemoryPlatform()
+    await createWebChannelStore(mem.storage).toggleSite('yuanbao', true)
+    const stale = JSON.stringify({ status: 'error', code: 'yuanbao-stale-bundle', message: '当前版本过低' })
+    const ok = JSON.stringify({ status: 'ok', assets: [{ dataUrl: 'data:image/png;base64,iVBORw0KGgoBAgME', mime: 'image/png' }] })
+    const viewPort = browserViewMock({})
+    ;(viewPort.runAsync as ReturnType<typeof vi.fn>).mockReset().mockResolvedValueOnce(stale).mockResolvedValueOnce(ok)
+    const adapter = createWebChannelAdapter(configFor('yuanbao'), { network: mem.network, storage: mem.storage, assets: mem.assets, browserView: viewPort })
+    const out = await adapter.generateImage(
+      { kind: 'image', channelId: 'web:yuanbao', model: 'hy-image-3.5-preview', prompt: '小猫', inputs: [], params: {} },
+      new AbortController().signal,
+    )
+    expect(out).toHaveLength(1)
+    const calls = (viewPort.runAsync as ReturnType<typeof vi.fn>).mock.calls
+    expect(calls).toHaveLength(2)
+    expect(calls[0]?.[4]).toEqual({ navigate: true })
+    expect(calls[1]?.[4]).toEqual({ fresh: true, navigate: false })
   })
 })

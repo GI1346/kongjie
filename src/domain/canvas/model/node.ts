@@ -26,7 +26,15 @@ export interface NodeBase {
   disabled: boolean
 }
 
-export interface PromptData {
+export interface WebChatParams {
+  deepThinking?: boolean
+  smartSearch?: boolean
+  answerMode?: string
+  /** 本次跳过当天已有会话，顺延创建一个新的每日会话。 */
+  forceNewWebSession?: boolean
+}
+
+export interface PromptData extends WebChatParams {
   text: string
   /**
    * 创作面板里的**输入草稿**。
@@ -91,7 +99,7 @@ export type GenerationContextAssetUsage =
   | 'textGuide'
   | 'avoid'
 
-export interface GenerationData {
+export interface GenerationData extends WebChatParams {
   mode: 'image' | 'video'
   /** 项目品牌 / 产品套件素材；按 Logo 优先、再 Reference 的顺序进入图片输入。 */
   contextAssets?: GenerationContextAsset[]

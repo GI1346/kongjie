@@ -38,19 +38,16 @@ export const WEB_CHANNEL_LEGACY_HELPERS = `
     await sleep(360);
     if (squash(readVal()) !== squash(promptText)) throw new Error('豆包输入框未完整接收提示词');
   };
-  const submitDoubaoPrompt = async (editor, promptText, confirm) => {
+  const submitDoubaoPrompt = async (editor, promptText, confirmConfig, confirmInputs) => {
     const readVal = () => editorText(editor);
     if (squash(readVal()) !== squash(promptText)) await fillDoubaoPrompt(editor, promptText);
-    await confirm();
+
     if (!editor.isConnected || squash(readVal()) !== squash(promptText)) throw new Error('豆包输入框未完整接收提示词，已停止发送');
-    const { sendBtn: nearby, diagBtns, metaOf } = findSendButtonNear(editor);
-    const sendBtn = editor.closest('[data-testid="chat_input"]')?.querySelector('[data-testid="chat_input_send_button"], [data-chat-action="send"]') || nearby;
-    if (sendBtn && (sendBtn.disabled || sendBtn.getAttribute('aria-disabled') === 'true')) throw new Error('豆包发送按钮尚未就绪');
-    if (!sendBtn) {
-      const form = editor.closest('form');
-      if (form && typeof form.requestSubmit === 'function') { form.requestSubmit(); return { btn: 'form.requestSubmit', diagBtns, perfBefore: perfLen(), nativeClicked: false, nativeErr: '', topHit: 'form' }; }
-      throw new Error('未找到可点击的网页发送按钮（vis=' + document.visibilityState + '，按钮：' + (diagBtns || '无') + '）');
-    }
+    const { diagBtns, metaOf } = findSendButtonNear(editor);
+    const verified = await verifyWebSubmission(pickEditor, promptText, ed =>
+      ed.closest('[data-testid="chat_input"]')?.querySelector('[data-testid="chat_input_send_button"], [data-chat-action="send"]') ||
+      findSendButtonNear(ed).sendBtn, confirmConfig, confirmInputs);
+    const { send: sendBtn, warnings } = verified;
     sendBtn.scrollIntoView({ block: 'center', inline: 'center' });
     const r0 = sendBtn.getBoundingClientRect();
     const cx = Math.round(r0.left + r0.width / 2), cy = Math.round(r0.top + r0.height / 2);
@@ -62,25 +59,9 @@ export const WEB_CHANNEL_LEGACY_HELPERS = `
     }
     const topHit = hitEl ? (sendBtn.contains(hitEl) || hitEl.contains(sendBtn) ? 'self' : (hitEl.tagName + (hitEl.getAttribute('role') ? '[' + hitEl.getAttribute('role') + ']' : ''))) : 'none';
     const perfBefore = perfLen();
-    const hasNewReq = () => countPerfReqsSince(perfBefore) > 0;
-    const clickRes = await nativeCall({ kind: 'click', x: cx, y: cy });
-    const nativeClicked = clickRes.ok;
-    if (nativeClicked) await sleep(550);
-    if (nativeClicked && !hasNewReq() && readVal().includes(promptText)) {
-      editor.focus(); await sleep(120); await nativeCall({ kind: 'key', key: 'Enter' }); await sleep(450);
-    }
-    if (!nativeClicked || (!hasNewReq() && readVal().includes(promptText))) {
-      for (const [Ctor, t, extra] of [[PointerEvent, 'pointerdown', { pointerId: 1 }], [MouseEvent, 'mousedown', {}], [PointerEvent, 'pointerup', { pointerId: 1 }], [MouseEvent, 'mouseup', {}]]) {
-        sendBtn.dispatchEvent(new Ctor(t, { bubbles: true, cancelable: true, ...extra }));
-      }
-      sendBtn.click();
-      await sleep(450);
-      if (!hasNewReq() && readVal().includes(promptText)) {
-        editor.focus();
-        for (const type of ['keydown', 'keypress', 'keyup']) editor.dispatchEvent(new KeyboardEvent(type, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
-      }
-    }
-    return { btn: metaOf(sendBtn) || sendBtn.tagName, diagBtns, perfBefore, nativeClicked, nativeErr: clickRes.err || '', topHit };
+    if (topHit !== 'self') throw new Error('豆包发送按钮被遮挡，已停止提交');
+    await tClick(sendBtn);
+    return { btn: metaOf(sendBtn) || sendBtn.tagName, diagBtns, perfBefore, nativeClicked: true, nativeErr: '', topHit, warnings };
   };
   const attachReferenceInputs = async (editor, inputs) => {
     if (!Array.isArray(inputs) || inputs.length === 0) return;
@@ -150,6 +131,10 @@ export const WEB_CHANNEL_LEGACY_HELPERS = `
         editor.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dt }));
       }
     }
+    const isReady = () => {
+      const { cards, busy } = inspect();
+      return !busy && cards.size === inputs.length && [...cards.values()].every(Boolean);
+    };
     const waitReady = async () => {
       let steady = 0, count = 0;
       for (let i = 0; i < 240; i += 1) {
@@ -162,6 +147,6 @@ export const WEB_CHANNEL_LEGACY_HELPERS = `
       throw new Error('豆包参考图上传阶段超时：未等到全部参考图加载完成（预期 ' + inputs.length + '，当前 ' + count + '）');
     };
     await waitReady();
-    return waitReady;
+    return isReady;
   };
 `

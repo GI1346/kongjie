@@ -4,12 +4,15 @@ import { buildBridgeRuntime } from '../webChannelBridge'
 import { WEB_CHANNEL_DOM_HELPERS } from '../webChannelDomHelpers'
 import { WEB_CHANNEL_MEDIA_HELPERS } from '../webChannelMediaHelpers'
 import { buildChatSiteRuntime, type ChatSiteSpec } from './chatCommon'
-import { CHATGPT_SPEC } from './chatgpt'
+import { CHATGPT_DRIVER, CHATGPT_SPEC } from './chatgpt'
 import { DEEPSEEK_SPEC } from './deepseek'
 import { DOUBAO_DRIVER } from './doubao'
+import { GEMINI_DRIVER, GEMINI_SPEC } from './gemini'
+import { GROK_DRIVER, GROK_SPEC } from './grok'
+import { YUANBAO_DRIVER, YUANBAO_SPEC } from './yuanbao'
 import { WEB_CHANNEL_LEGACY_HELPERS } from '../webChannelLegacyHelpers'
 import { FLOW_DRIVER } from './flow'
-import { FLOW_UNUSUAL_ACTIVITY_CODE } from './types'
+import { FLOW_UNUSUAL_ACTIVITY_CODE, YUANBAO_STALE_BUNDLE_CODE } from './types'
 
 interface FakeSite {
   applyConfig: (cfg: Record<string, unknown>, editor: Element) => Promise<void>
@@ -18,6 +21,7 @@ interface FakeSite {
   snapshot: () => { count: number; lastText: string }
   collect: (cfg: Record<string, unknown>, snap: unknown, ctx: Record<string, unknown>) => Promise<{ status: string; text?: string; message?: string } | null>
   findEditor: (cfg?: Record<string, unknown>) => Promise<unknown>
+  onTimeout?: (cfg: Record<string, unknown>, snap: unknown, ctx: Record<string, unknown>) => Promise<{ status: string; assets?: unknown[] } | null>
 }
 
 /** 在 linkedom 假页面里跑对话站点运行时（布局全部当作 200×80 可见，原生通道走 legacy = 不可用）。 */
@@ -53,6 +57,44 @@ const baseCtx = () => ({
 })
 
 describe('对话站点运行时（假页面）', () => {
+  it.each([
+    ['ChatGPT', CHATGPT_SPEC, 'https://files.oaiusercontent.com/generated.png'],
+    ['Grok', GROK_SPEC, 'https://assets.grok.com/generated.png'],
+  ])('%s 图片直接出现在主区域且没有新增文本消息时，超时兜底仍回收新图', async (_name, spec, src) => {
+    const { site, document } = loadSite(spec, '<main><article>旧回答</article></main>')
+    const snap = site.snapshot()
+    document.querySelector('main')!.insertAdjacentHTML('beforeend', `<img src="${src}">`)
+    Object.assign(document.querySelector('main img')!, { complete: true, naturalWidth: 1024, naturalHeight: 1024 })
+    const out = await site.onTimeout?.(
+      { kind: 'image', count: 1, prompt: '生成图片' },
+      snap,
+      baseCtx(),
+    )
+    expect(out).toMatchObject({ status: 'ok' })
+    expect(out?.assets).toHaveLength(1)
+  })
+
+  it('图片回复没有新增 assistant 文本节点时，从主区域回收本轮新图', async () => {
+    const { site, document } = loadSite(
+      GEMINI_SPEC,
+      '<main><model-response>旧回答</model-response></main><rich-textarea><div class="ql-editor" contenteditable="true"></div></rich-textarea>',
+    )
+    const snap = site.snapshot()
+    document.querySelector('main')!.insertAdjacentHTML(
+      'beforeend',
+      '<img src="https://lh3.googleusercontent.com/generated=s2048">',
+    )
+    const image = document.querySelector('main img')!
+    Object.assign(image, { complete: true, naturalWidth: 1024, naturalHeight: 1536 })
+    const ctx = baseCtx()
+    let out = null
+    for (let i = 0; i < 3; i += 1) {
+      out = await site.collect({ kind: 'image', count: 1, prompt: '生成图片' }, snap, ctx)
+    }
+    expect(out).toMatchObject({ status: 'ok' })
+    expect((out as unknown as { assets: unknown[] }).assets).toHaveLength(1)
+  })
+
   it('豆包回填本轮完整正文，忽略用户消息、免费时间和推荐追问', async () => {
     const { site, document } = loadSite(DOUBAO_DRIVER.runtime, '<main><article class="flow-markdown-body">旧回答</article></main><textarea></textarea>')
     const snap = site.snapshot()
@@ -165,6 +207,59 @@ describe('对话站点运行时（假页面）', () => {
     let out = null
     for (let i = 0; i < 4 && !out; i += 1) out = await site.collect(cfg, snap, ctx)
     expect(out).toEqual({ status: 'ok', text: '新的回答' })
+  })
+
+  it.each([
+    [
+      'ChatGPT',
+      CHATGPT_DRIVER.runtime,
+      '<button id="image-mode">创建图像或贴纸</button><form><div id="prompt-textarea" contenteditable="true"></div></form>',
+    ],
+    [
+      'Gemini',
+      GEMINI_DRIVER.runtime,
+      '<form><rich-textarea><div class="ql-editor" contenteditable="true"></div></rich-textarea><button aria-label="添加文件、技能和连接器">+</button></form>',
+    ],
+  ])('%s 在注入提示词前先进入网页图片模式', async (name, runtime, html) => {
+    const calls: string[] = []
+    const bridge = {
+      done: false,
+      set need(raw: string) {
+        const action = JSON.parse(raw)
+        calls.push(action.kind)
+        if (action.kind === 'click') {
+          const target = document.querySelector('#gemini-image-mode')
+            || document.querySelector('#image-mode, [aria-label="添加文件、技能和连接器"]')!
+          ;(target as HTMLElement).click()
+        }
+        if (action.kind === 'type') {
+          const editor = document.querySelector('[contenteditable="true"]')!
+          editor.textContent = String(editor.textContent || '') + action.text
+        }
+        this.done = true
+      },
+    }
+    const { site, document } = loadSite(runtime, html, bridge)
+    const editor = document.querySelector('[contenteditable="true"]') as HTMLElement
+    if (name === 'ChatGPT') {
+      document.querySelector('#image-mode')!.addEventListener('click', () => {
+        editor.textContent = '创建图像'
+      })
+    } else {
+      document.querySelector('[aria-label="添加文件、技能和连接器"]')!.addEventListener('click', () => {
+        if (document.querySelector('#gemini-image-mode')) return
+        document.body.insertAdjacentHTML('beforeend', '<button id="gemini-image-mode">制作图片</button>')
+        document.querySelector('#gemini-image-mode')!.addEventListener('click', () => {
+          editor.textContent = '制作图片'
+          document.querySelector('#gemini-image-mode')!.remove()
+        })
+      })
+    }
+    await site.applyConfig({ kind: 'image', prompt: '画一个红色圆形', ratio: '1:1' }, editor)
+    expect(editor.textContent).toContain(name === 'ChatGPT' ? '创建图像' : '制作图片')
+    expect(editor.textContent).toContain('画一个红色圆形')
+    expect(calls).toContain('click')
+    expect(calls).toContain('type')
   })
 
   it('DeepSeek：跳过「深度思考」过程，只取正文', async () => {
@@ -524,5 +619,67 @@ describe('对话站点运行时（假页面）', () => {
     if (selected) await config
     else await expect(config).rejects.toThrow('响应超时')
     expect(clicks).toHaveLength(2)
+  })
+
+  it('豆包非 /rc_gen_image/ 地址与实际出图少于预期时仍回收全部已完成图片', async () => {
+    const { site, document } = loadSite(DOUBAO_DRIVER.runtime, '<main></main><textarea></textarea>')
+    const snap = site.snapshot()
+    const reply = document.createElement('div')
+    reply.dataset.testid = 'receive_message'
+    const img = document.createElement('img')
+    img.src = 'https://p3-sign.byteimg.com/custom-bucket/cat-one.png?sig=abc'
+    Object.assign(img, { complete: true, naturalWidth: 1024, naturalHeight: 1024 })
+    reply.append(img)
+    document.querySelector('main')!.append(reply)
+    const ctx = { ...baseCtx(), editor: document.querySelector('textarea') }
+    const cfg = { kind: 'image', prompt: '画两张猫', count: 2 }
+    let out = null
+    for (let i = 0; i < 8 && !out; i++) out = await site.collect(cfg, snap, ctx)
+    expect(out).toMatchObject({ status: 'ok', assets: [{ url: 'https://p3-sign.byteimg.com/custom-bucket/cat-one.png?sig=abc' }] })
+  })
+
+  it('元宝返回「当前版本过低」时带出 stale-bundle 恢复码，横向 4 图全部回收', async () => {
+    const { site: staleSite, document: staleDoc } = loadSite(YUANBAO_DRIVER.runtime, '<main></main><div class="agent-chat__input-box"><div class="ql-editor" contenteditable="true"></div></div>')
+    const staleSnap = staleSite.snapshot()
+    staleDoc.querySelector('main')!.innerHTML = '<div class="agent-chat__list__item--ai"><div class="hyc-content-md">当前版本过低，已无法继续使用。</div></div>'
+    const staleCtx = baseCtx()
+    let staleOut = null
+    for (let i = 0; i < 3 && !staleOut; i++) staleOut = await staleSite.collect({ kind: 'image', prompt: '小猫钓鱼' }, staleSnap, staleCtx)
+    expect(staleOut).toMatchObject({ status: 'error', code: YUANBAO_STALE_BUNDLE_CODE })
+
+    const { site, document } = loadSite(YUANBAO_SPEC, '<main></main><div class="agent-chat__input-box"><div class="ql-editor" contenteditable="true"></div></div>')
+    const snap = site.snapshot()
+    const turn = document.createElement('div')
+    turn.className = 'agent-chat__list__item--ai'
+    for (let i = 1; i <= 3; i++) {
+      const pic = document.createElement('img')
+      pic.src = `https://cdn.example/yuanbao/cat-${i}.png`
+      Object.assign(pic, { complete: true, naturalWidth: 1024, naturalHeight: 1024 })
+      turn.append(pic)
+    }
+    document.querySelector('main')!.append(turn)
+    const ctx = baseCtx()
+    let out = null
+    for (let i = 0; i < 8 && !out; i++) out = await site.collect({ kind: 'image', count: 4, prompt: '小猫钓鱼' }, snap, ctx)
+    expect(out).toMatchObject({ status: 'ok' })
+    expect((out as unknown as { assets: unknown[] }).assets).toHaveLength(3)
+  })
+
+  it('Grok 未指定数量时按网页实际生成的全部图片回收', async () => {
+    const { site, document } = loadSite(GROK_DRIVER.runtime, '<main></main><div class="tiptap ProseMirror" contenteditable="true"></div>')
+    const snap = site.snapshot()
+    const turn = document.createElement('div')
+    turn.id = 'response-1'
+    for (const n of [1, 2]) {
+      const pic = document.createElement('img')
+      pic.src = `https://assets.grok.com/out-${n}.png`
+      Object.assign(pic, { complete: true, naturalWidth: 1024, naturalHeight: 1024 })
+      turn.append(pic)
+    }
+    document.querySelector('main')!.append(turn)
+    const ctx = baseCtx()
+    let out = null
+    for (let i = 0; i < 4 && !out; i++) out = await site.collect({ kind: 'image', prompt: '画只猫' }, snap, ctx)
+    expect(out).toMatchObject({ status: 'ok', assets: [{ url: 'https://assets.grok.com/out-1.png' }, { url: 'https://assets.grok.com/out-2.png' }] })
   })
 })

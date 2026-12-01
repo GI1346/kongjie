@@ -255,9 +255,24 @@ pub async fn browser_view_forward(app: AppHandle, id: String) -> Result<(), Stri
     find(&app, &id)?.eval("history.forward()").map_err(|e| e.to_string())
 }
 
+async fn reload_bypass_cache(view: &Webview) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        let payload = serde_json::json!({ "ignoreCache": true }).to_string();
+        if call_cdp(view, "Page.reload", payload, Duration::from_secs(5))
+            .await
+            .is_ok()
+        {
+            return Ok(());
+        }
+    }
+    view.reload().map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub async fn browser_view_reload(app: AppHandle, id: String) -> Result<(), String> {
-    find(&app, &id)?.reload().map_err(|e| e.to_string())
+    let view = find(&app, &id)?;
+    reload_bypass_cache(&view).await
 }
 
 #[tauri::command]
@@ -679,8 +694,8 @@ async fn ensure_run_view(app: &AppHandle, label: &str, target: Url, fresh: bool,
             )
             .await;
             if keep_current && !navigate {
-                // 自动恢复：同站点直接刷新当前页（保住 Flow 项目），换一个全新的页面会话
-                existing.reload().map_err(|e| e.to_string())?;
+                // 自动恢复：同站点绕过缓存刷新当前页（保住 Flow 项目并清掉元宝等站点陈旧 SPA 缓存）
+                reload_bypass_cache(existing).await?;
             } else {
                 existing.navigate(target).map_err(|e| e.to_string())?;
             }
@@ -734,7 +749,7 @@ async fn poll_run(view: &Webview, total: Duration, state: &mut NativeRunState) -
 /// 在项目浏览器的对应标签页子视图中运行异步网页渠道脚本，轮询 `window.__qhBridge.result` 取回 JSON 结果。
 /// 若标签页视图已打开且仍处于同一站点创作域，则直接复用当前页不重载（保住用户在 Flow/豆包中的上下文）；
 /// `fresh = true` 时先刷新当前页（Flow 报「异常活动」后的自动恢复用）。
-/// `navigate = true` 时无论是否同站点都打开 `url`（对话类站点每次任务新开一个对话，避免多个任务挤进同一对话）。
+/// `navigate = true` 时无论是否同站点都打开 `url`，用于核对历史列表、进入已确认的每日会话。
 #[tauri::command]
 pub async fn browser_view_run_async(
     app: AppHandle,
@@ -747,9 +762,7 @@ pub async fn browser_view_run_async(
 ) -> Result<String, String> {
     let label = view_label(&id)?;
     let target = parse_target(&url)?;
-    // Flow can confirm up to eight reference uploads before the generation timer starts.
-    let limit_ms = if id == "web-flow" || id.starts_with("wa-flow-") { 1_020_000 } else { 300_000 };
-    let total = Duration::from_millis(timeout_ms.unwrap_or(120_000).clamp(5_000, limit_ms));
+    let total = Duration::from_millis(crate::browser_view_rules::channel_timeout_ms(&id, timeout_ms));
     let guard = ensure_run_view(&app, &label, target, fresh.unwrap_or(false), navigate.unwrap_or(false)).await?;
     let view = &guard.0;
     let _ = view.eval(&bridge_init_script());

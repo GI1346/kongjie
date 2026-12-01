@@ -30,6 +30,30 @@ export const WEB_CHANNEL_MEDIA_HELPERS = `
     const vids = [...document.querySelectorAll('video')].filter((v) => { const u = videoUrlOf(v); return u && !snap.seenVideos.has(u); });
     return vids.length > 0 ? vids[vids.length - 1] : null;
   };
+  /** 多视频等待全部出现；至少一个视频稳定 8 秒后才允许按实际数量收口。 */
+  const collectStableVideos = (cfg, snap, ctx) => {
+    const wantCount = Math.max(1, Math.min(4, Number(cfg.count) || 1));
+    if (!ctx.videoStableTicks) ctx.videoStableTicks = new Map();
+    const ready = [...document.querySelectorAll('video')].filter((video) => {
+      const url = videoUrlOf(video);
+      return url && !snap.seenVideos.has(url) && video.readyState >= 1;
+    });
+    const readyKeys = new Set();
+    const stable = [];
+    for (const video of ready) {
+      const key = videoUrlOf(video);
+      readyKeys.add(key);
+      const ticks = (ctx.videoStableTicks.get(key) || 0) + 1;
+      ctx.videoStableTicks.set(key, ticks);
+      if (ticks >= 2) stable.push(video);
+    }
+    for (const key of [...ctx.videoStableTicks.keys()]) if (!readyKeys.has(key)) ctx.videoStableTicks.delete(key);
+    if (stable.length > 0 && !ctx.firstVideoAt) ctx.firstVideoAt = Date.now();
+    const settled = stable.length > 0 && ctx.firstVideoAt > 0
+      && (Date.now() - ctx.firstVideoAt >= 8000 || Date.now() > ctx.deadline - 15000);
+    if (stable.length < wantCount && !settled) return null;
+    return stable.slice(0, wantCount);
+  };
 
   /** 新出现且连续两轮稳定的结果图；够数或首图出现 6 秒后返回，否则 null。 */
   const collectStableImages = (cfg, snap, ctx) => {

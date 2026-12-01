@@ -130,7 +130,7 @@ export function useCreationSourceMenu(input: CreationSourceMenuInput) {
       : state.source === 'workflow'
         ? channelIconFor(current?.protocol ?? 'runninghub-api')
         : state.source === 'web'
-          ? vendorIconFor(state.webSite ? webChannelVendor(state.webSite.id) : 'doubao')
+          ? vendorIconFor(state.webModel?.vendor ?? webChannelVendor(state.webSite?.id ?? 'doubao'))
           : channelIconFor(cliProtocolOf(state.cliToolId ?? ''))
 
   const picker = input.enabledMenu ? (
@@ -175,6 +175,7 @@ export function useCreationSourceMenu(input: CreationSourceMenuInput) {
     source,
     picker,
     cliTool: apiOnly ? null : state.cliTool,
+    webSiteId: state.webSite?.id ?? null,
     webModel: state.webModel,
     webPickForMode,
     blockedReason: input.enabledMenu && (!apiOnly || state.source === 'web') ? state.blockedReason : null,

@@ -97,6 +97,7 @@ describe('canvas prompt preparation', () => {
       model: 'm',
       subjectId: 'prompt-1',
       purpose: 'skill',
+      params: {},
       system: 'system',
       text: 'draft',
       inputs: [],

@@ -1,4 +1,4 @@
-import { buildChatProbe, buildChatSiteRuntime, formatChatImagePrompt, type ChatSiteSpec } from './chatCommon'
+import { buildChatProbe, buildChatSiteRuntime, type ChatSiteSpec } from './chatCommon'
 import type { WebSiteDriver } from './types'
 
 /**
@@ -31,9 +31,55 @@ export const CHATGPT_SPEC: ChatSiteSpec = {
 
 export const CHATGPT_DRIVER: WebSiteDriver = {
   id: 'chatgpt',
-  newChatUrl: 'https://chatgpt.com/',
   strictTrusted: false,
   probe: buildChatProbe(CHATGPT_SPEC),
-  runtime: buildChatSiteRuntime(CHATGPT_SPEC),
-  formatPrompt: (kind, prompt, opts) => (kind === 'image' ? formatChatImagePrompt(prompt, opts, '请用图像生成功能画一张图：') : prompt),
+  runtime: buildChatSiteRuntime(CHATGPT_SPEC, {
+    prepareUploadJs: 'await selectChatgptImageMode(false, editor);',
+    controlsJs: String.raw`
+      let hadRatioPicker = false;
+      const chatgptImageNames = ['创建图像', '创建图片', '生成图片', '图像生成', 'Create image', 'Create images', 'Image generation'];
+      const chatgptImageMode = editor => {
+        const ed = chatEditor() || editor;
+        if (typeof location !== 'undefined' && location.pathname.startsWith('/images')) return true;
+        if (ed && chatgptImageNames.some(name => compact(editorText(ed)).startsWith(compact(name)))) return true;
+        const root = ed && controlRoot(ed);
+        return Boolean(root && [...root.querySelectorAll('button, [role="button"]')].some(el =>
+          visible(el) && /(移除|取消).{0,4}(图像|图片)|remove.{0,8}image/i.test(el.getAttribute('aria-label') || '')));
+      };
+      const selectChatgptImageMode = async (verify, editor) => {
+        if (chatgptImageMode(editor)) { appendPromptAfterMode = true; return; }
+        if (verify) configError('图像模式');
+        const root = controlRoot(chatEditor() || editor);
+        const named = el => visible(el) && chatgptImageNames.some(name => {
+          const text = compact(normText(el));
+          return text === compact(name) || text.startsWith(compact(name));
+        });
+        const findAction = scope => scope ? [...scope.querySelectorAll('button, [role="button"], [role="menuitem"], [role="option"]')].find(named) : null;
+        let action = findAction(root)
+          || [...menus()].map(findAction).find(Boolean)
+          || [...document.querySelectorAll('button, [role="button"]')].filter(el => !el.closest('nav, aside')).find(named)
+          || document.querySelector('a[href="/images"]');
+        if (!action && root) {
+          const tools = currentPicker(root, ['工具', '更多工具', 'Tools', '添加', 'Add']);
+          if (tools) {
+            await pressControl(tools, '图像模式');
+            action = await waitControl(() => [...menus(), root].map(findAction).find(Boolean));
+          }
+        }
+        if (!action) configError('图像模式');
+        await pressControl(action, '图像模式');
+        if (!await waitControl(() => chatgptImageMode(editor))) configError('图像模式');
+        appendPromptAfterMode = true;
+      };
+      const configureChatSite = async (cfg, editor, verify) => {
+        if (cfg.kind === 'image') await selectChatgptImageMode(verify, editor);
+        if (cfg.kind !== 'image' || !cfg.ratio) return;
+        const names = ['Aspect ratio', '画面比例', '宽高比', '比例'];
+        const root = () => controlRoot(chatEditor() || editor);
+        const group = () => configGroup(root(), names);
+        if (currentPicker(root(), names) || group()) hadRatioPicker = true;
+        await pickerValue({root, names, values:[cfg.ratio], group, verify, optional: !hadRatioPicker});
+      };
+    `,
+  }),
 }

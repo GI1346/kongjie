@@ -1,4 +1,4 @@
-import { buildChatProbe, buildChatSiteRuntime, formatChatImagePrompt, type ChatSiteSpec } from './chatCommon'
+import { buildChatProbe, buildChatSiteRuntime, type ChatSiteSpec } from './chatCommon'
 import type { WebSiteDriver } from './types'
 
 /**
@@ -39,9 +39,49 @@ export const GEMINI_UPGRADE_IMAGE_JS = `(src) => {
 
 export const GEMINI_DRIVER: WebSiteDriver = {
   id: 'gemini',
-  newChatUrl: 'https://gemini.google.com/app',
   strictTrusted: true,
   probe: buildChatProbe(GEMINI_SPEC),
-  runtime: buildChatSiteRuntime(GEMINI_SPEC, { upgradeImageUrlJs: GEMINI_UPGRADE_IMAGE_JS }),
-  formatPrompt: (kind, prompt, opts) => (kind === 'image' ? formatChatImagePrompt(prompt, opts, '请生成一张图片：') : prompt),
+  runtime: buildChatSiteRuntime(GEMINI_SPEC, {
+    upgradeImageUrlJs: GEMINI_UPGRADE_IMAGE_JS,
+    prepareUploadJs: 'await selectGeminiImageMode(false, editor);',
+    controlsJs: String.raw`
+      const geminiImageNames = ['制作图片', '创建图片', '生成图片', '图像生成', 'Create image', 'Create images', 'Image generation'];
+      const geminiImageMode = editor => {
+        const ed = chatEditor() || editor;
+        if (!ed) return false;
+        const text = compact(editorText(ed));
+        if (geminiImageNames.some(name => text.startsWith(compact(name))) || text.includes('描述你的图片')) return true;
+        const root = controlRoot(ed);
+        return Boolean(root && [...root.querySelectorAll('button, [role="button"]')].some(el =>
+          /(?:取消选择|移除).*图片|(?:deselect|remove).*image/i.test(el.getAttribute('aria-label') || '') || compact(normText(el)) === '图片'));
+      };
+      const selectGeminiImageMode = async (verify, editor) => {
+        if (geminiImageMode(editor)) { appendPromptAfterMode = true; return; }
+        if (verify) configError('制作图片');
+        const root = controlRoot(chatEditor() || editor);
+        const direct = root && [...root.querySelectorAll('button, [role="button"]')].find(el =>
+          visible(el) && geminiImageNames.some(name => compact(normText(el)) === compact(name)));
+        if (direct) {
+          await pressControl(direct, '制作图片');
+          if (!await waitControl(() => geminiImageMode(editor))) configError('制作图片');
+          appendPromptAfterMode = true;
+          return;
+        }
+        const triggerNames = ['添加文件、技能和连接器', '添加文件', '更多工具', '工具', 'Tools', 'Add files and tools', 'Add'];
+        const trigger = labelledButton(root, triggerNames)
+          || [...document.querySelectorAll('button, [role="button"]')].find(el => visible(el)
+            && triggerNames.some(name => compact(normText(el)).includes(compact(name)) || compact(el.getAttribute('aria-label') || '') === compact(name)));
+        await pressControl(trigger, '制作图片');
+        const option = await waitControl(() => [...document.querySelectorAll('button, [role="button"], [role="menuitem"], [role="option"]')]
+          .find(el => visible(el) && geminiImageNames.some(name => compact(normText(el)) === compact(name))));
+        if (!option) configError('制作图片');
+        await pressControl(option, '制作图片');
+        if (!await waitControl(() => geminiImageMode(editor))) configError('制作图片');
+        appendPromptAfterMode = true;
+      };
+      const configureChatSite = async (cfg, editor, verify) => {
+        if (cfg.kind === 'image') await selectGeminiImageMode(verify, editor);
+      };
+    `,
+  }),
 }

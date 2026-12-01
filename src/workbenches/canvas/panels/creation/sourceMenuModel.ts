@@ -76,6 +76,7 @@ export interface ApiModelOption {
 export interface WebChannelPanelSources {
   desktop: boolean
   sites: readonly WebChannelSite[]
+  unavailable?: ReadonlySet<WebChannelSite['id']>
 }
 
 export interface SourceMenuInput {
@@ -210,7 +211,7 @@ function cliTab(input: SourceMenuInput): SourceMenuTab {
 function webTabs(input: SourceMenuInput): SourceMenuTab[] {
   const wc = input.webChannels
   if (!wc) return []
-  const enabledSites = wc.sites.filter((site) => site.ready && site.enabled)
+  const enabledSites = wc.sites.filter((site) => site.ready && site.enabled && !wc.unavailable?.has(site.id))
   const tabs: SourceMenuTab[] = []
   enabledSites.forEach((site) => {
     const matching = site.models.filter((model) => model.category === input.wantedCategory)
@@ -221,7 +222,7 @@ function webTabs(input: SourceMenuInput): SourceMenuTab[] {
         value: `web::${site.id}:${model.id}`,
         label: model.name,
         hint: model.hint,
-        icon: { kind: 'vendor', vendor: webChannelVendor(site.id) },
+        icon: { kind: 'vendor', vendor: model.vendor ?? webChannelVendor(site.id) },
         pick: {
           source: 'web',
           model: fullId,
