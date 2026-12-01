@@ -26,9 +26,8 @@ describe('webChannels', () => {
     expect(gemini.counts).toBe(banana.counts)
     expect(gemini.resolutions?.map(item => item.value)).toEqual(banana.sizes)
     expect(model('chatgpt', 'image')).toMatchObject({ ratios: RATIO_OPTIONS, qualities: QUALITY_OPTIONS, resolutions: RESOLUTION_OPTIONS, counts: COUNT_OPTIONS })
-    expect(model('grok', 'image')).toMatchObject({ ratios: ['Auto', '2:3', '3:2', '1:1', '9:16', '16:9'] })
-    expect(model('grok', 'image').counts).toBeUndefined()
-    expect(defaultWebModelParams(model('grok', 'image'))).toEqual({ ratio: 'Auto' })
+    expect(model('grok', 'image')).toMatchObject({ ratios: ['Auto', '2:3', '3:2', '1:1', '9:16', '16:9'], counts: [1, 2, 3, 4], defaultCount: 1 })
+    expect(defaultWebModelParams(model('grok', 'image'))).toEqual({ ratio: 'Auto', count: 1 })
     expect(defaultWebModelParams(model('deepseek', 'chat-thinking'))).toEqual({ deepThinking: true, smartSearch: false })
     expect(defaultWebModelParams(model('deepseek', 'chat'))).toEqual({ deepThinking: false, smartSearch: false })
     const yuanbao = sites.find(s => s.id === 'yuanbao')!
@@ -57,8 +56,9 @@ describe('webChannels', () => {
     expect(webChannelViewId('doubao')).toBe('web-doubao')
   })
 
-  it('formatDoubaoImagePrompt 为豆包生图提示词自动拼接数量，并避免重复拼接', () => {
-    expect(formatDoubaoImagePrompt('变成短发美女', 1)).toBe('变成短发美女')
+  it('formatDoubaoImagePrompt 为豆包生图提示词自动拼接数量（含 1 张），并避免重复拼接', () => {
+    expect(formatDoubaoImagePrompt('变成短发美女', 1)).toBe('变成短发美女，生成1张图片')
+    expect(formatDoubaoImagePrompt('变成短发美女，生成1张图片', 1)).toBe('变成短发美女，生成1张图片')
     expect(formatDoubaoImagePrompt('  雪山小猫  ', 3)).toBe('雪山小猫，生成3张图片')
     expect(formatDoubaoImagePrompt('雪山小猫，帮我画 2 张', 3)).toBe('雪山小猫，帮我画 2 张，生成3张图片')
     expect(formatDoubaoImagePrompt('   ', 2)).toBe('')

@@ -27,7 +27,7 @@ export function chatWebChannels(): WebChannelSite[] {
       ready: true,
       description: '使用项目浏览器里已登录的 Grok 网页版对话与生图。真实账号生成未实测，首次使用请在设置里启用后先试一次。',
       models: [
-        { id: 'image', name: 'Image', category: 'image', hint: '图片生成', ratios: ['Auto', '2:3', '3:2', '1:1', '9:16', '16:9'], defaultRatio: 'Auto' },
+        { id: 'image', name: 'Image', category: 'image', hint: '图片生成', ratios: ['Auto', '2:3', '3:2', '1:1', '9:16', '16:9'], defaultRatio: 'Auto', counts: [1, 2, 3, 4], defaultCount: 1 },
         { id: 'chat', name: '默认模型', category: 'chat', hint: '网页当前默认模型 · 未实测' },
       ],
     },

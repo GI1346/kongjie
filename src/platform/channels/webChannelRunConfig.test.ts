@@ -18,9 +18,10 @@ describe('web channel run config', () => {
     expect(formatWebRunPrompt('flow', '变成短发美女', model, cfg)).toBe('变成短发美女')
   })
 
-  it('豆包原生选模型/比例/背景，只对无控件的张数(>1)与2K/4K画质追加提示词', () => {
+  it('豆包原生选模型/比例/背景，按节点数量（含 1 张）与 2K/4K 画质追加提示词', () => {
     const model = findWebChannelModel(site('doubao'), 'seedream-5.5')!
-    expect(formatWebRunPrompt('doubao', '变成短发美女', model, webRunConfig(model, { ratio: '9:16', count: 1 }))).toBe('变成短发美女')
+    expect(formatWebRunPrompt('doubao', '变成短发美女', model, webRunConfig(model, { ratio: '9:16', count: 1 }))).toBe('变成短发美女，生成1张图片')
+    expect(formatWebRunPrompt('doubao', '变成短发美女，生成1张图片', model, webRunConfig(model, { ratio: '9:16', count: 1 }))).toBe('变成短发美女，生成1张图片')
     expect(formatWebRunPrompt('doubao', '小猫钓鱼', model, webRunConfig(model, { ratio: '9:16', count: 2 }))).toBe('小猫钓鱼，生成2张图片')
     expect(formatWebRunPrompt('doubao', '小猫钓鱼', model, webRunConfig(model, { resolution: '2K', count: 2 }))).toBe('小猫钓鱼，生成2张图片（2K画质）')
   })
@@ -47,12 +48,13 @@ describe('web channel run config', () => {
     }
   })
 
-  it('Grok 生图不再把 Auto 当成生成数量或拼接无效参数块', () => {
+  it('Grok 生图把数量与比例自然语言写进提示词，不再拼接无效参数块', () => {
     const model = findWebChannelModel(site('grok'), 'image')!
-    const cfg = webRunConfig(model, { ratio: '3:2', forceNewWebSession: true })
-    expect(cfg).toMatchObject({ ratio: '3:2', forceNewWebSession: true })
-    expect(formatWebRunPrompt('grok', '一只鸟', model, cfg)).toBe('生成图片：一只鸟')
-    expect(formatWebRunPrompt('grok', '画一只鸟', model, cfg)).toBe('画一只鸟')
+    const cfg = webRunConfig(model, { ratio: '3:2', count: 2, forceNewWebSession: true })
+    expect(cfg).toMatchObject({ ratio: '3:2', count: 2, forceNewWebSession: true })
+    expect(formatWebRunPrompt('grok', '一只鸟', model, cfg)).toBe('生成图片：一只鸟（画面比例 3:2，生成 2 张）')
+    expect(formatWebRunPrompt('grok', '画一只鸟', model, cfg)).toBe('画一只鸟（画面比例 3:2，生成 2 张）')
+    expect(formatWebRunPrompt('grok', '变成短发美女', model, webRunConfig(model, { ratio: 'Auto', count: 1 }))).toBe('生成图片：变成短发美女（生成 1 张）')
   })
 
   it('旧节点的未知选项回落到当前模型默认值', () => {

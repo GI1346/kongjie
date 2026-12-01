@@ -168,6 +168,12 @@ export function buildBridgeRuntime(opts: WebChannelBridgeOptions): string {
       bridge.fileTarget = null;
     }
   };
+  /** 先拦截 CDP Page.fileChooserOpened 再原生点击上传入口，防止弹出系统文件选择框。 */
+  const tChooseFiles = async (el, files) => {
+    if (!el) return { ok: false, err: '缺少上传按钮' };
+    await bringIntoView(el);
+    return nativeCall({ kind: 'chooseFiles', ...centerOf(el), files: files.map((f) => ({ name: f.name || 'ref.png', base64: f.base64 })) }, 20000);
+  };
   const tDownloadArm = async () => {
     const r = await nativeCall({ kind: 'downloadArm' }, 5000);
     if (!r.ok) throw new Error('无法接管网页下载（' + r.err + '），高清下载只在 Windows 桌面版可用，请改选 1K / 720p');

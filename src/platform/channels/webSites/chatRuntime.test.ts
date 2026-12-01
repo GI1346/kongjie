@@ -679,7 +679,32 @@ describe('对话站点运行时（假页面）', () => {
     document.querySelector('main')!.append(turn)
     const ctx = baseCtx()
     let out = null
-    for (let i = 0; i < 4 && !out; i++) out = await site.collect({ kind: 'image', prompt: '画只猫' }, snap, ctx)
+    for (let i = 0; i < 4 && !out; i++) out = await site.collect({ kind: 'image', count: 1, prompt: '画只猫' }, snap, ctx)
     expect(out).toMatchObject({ status: 'ok', assets: [{ url: 'https://assets.grok.com/out-1.png' }, { url: 'https://assets.grok.com/out-2.png' }] })
+  })
+
+  it('元宝参考图优先通过 chooseFiles 原生拦截上传按钮，不弹出系统文件选择框', async () => {
+    const actions: Array<{ kind: string; files?: unknown[] }> = []
+    const bridge = {
+      done: false,
+      set need(raw: string) {
+        const action = JSON.parse(raw)
+        actions.push(action)
+        if (action.kind === 'chooseFiles') {
+          this.done = true
+          return
+        }
+        this.done = true
+      },
+    }
+    const { site, document } = loadSite(
+      YUANBAO_DRIVER.runtime,
+      '<div class="agent-chat__input-box"><div class="ql-editor" contenteditable="true"></div><button aria-label="添加图片">+</button></div>',
+      bridge,
+    )
+    const editor = document.querySelector('.ql-editor')!
+    await expect(site.attachInputs(editor, [{ name: 'ref.png', base64: 'cG5n' }])).resolves.toBeUndefined()
+    expect(actions).toHaveLength(1)
+    expect(actions[0]?.kind).toBe('chooseFiles')
   })
 })

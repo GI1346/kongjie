@@ -140,4 +140,43 @@ describe('网页渠道参数应用及提交前的第二次读回', () => {
     document.querySelector('#ratio')!.remove()
     await expect(site.verifyConfig(cfg, editor)).rejects.toThrow('1:1')
   })
+
+  it('Grok 首页普通输入框没有独立 Image/比例控件时不阻断，有控件时仍严格校验', async () => {
+    const { site, editor } = fixture('grok', '<form><textarea aria-label="向 Grok 提任何问题"></textarea><button aria-label="发送">发送</button></form>')
+    const cfg = { kind: 'image', ratio: '9:16', count: 1 }
+    await expect(site.applyConfig(cfg, editor)).resolves.toBeUndefined()
+    await expect(site.verifyConfig(cfg, editor)).resolves.toBeUndefined()
+  })
+
+  it('Gemini 编辑器先挂载后工具栏延迟就绪时，等待后再点击 Tools -> 制作图片', async () => {
+    const { document, window } = parseHTML('<html><body><form><rich-textarea><div class="ql-editor" contenteditable="true"></div></rich-textarea></form></body></html>')
+    const proto = window.Element.prototype
+    proto.getBoundingClientRect = () => ({ x: 0, y: 0, left: 0, top: 0, width: 200, height: 80, right: 200, bottom: 80, toJSON: () => ({}) })
+    let ticks = 0
+    const editor = document.querySelector('.ql-editor')!
+    const site = new Function('document', 'tick', `
+      const sleep = async () => tick();
+      const tClick = async (el) => el.click();
+      const tTypeInto = async (el, text) => { el.textContent = text; };
+      const editorText = el => el.textContent || '';
+      ${WEB_CHANNEL_DOM_HELPERS}
+      const tEscape = async () => {};
+      ${getWebSiteDriver('gemini').runtime}
+      return site;
+    `)(document, () => {
+      ticks += 1
+      if (ticks === 4) {
+        const form = document.querySelector('form')!
+        form.insertAdjacentHTML('beforeend', '<button id="tools">工具</button>')
+        form.querySelector('#tools')!.addEventListener('click', () => {
+          document.body.insertAdjacentHTML('beforeend', '<div role="menu"><button id="img-opt" role="menuitem">制作图片</button></div>')
+          document.querySelector('#img-opt')!.addEventListener('click', () => {
+            form.insertAdjacentHTML('beforeend', '<button aria-label="取消选择图片"></button>')
+          })
+        })
+      }
+    })
+    await expect(site.applyConfig({ kind: 'image', prompt: '生成图片：短发美女' }, editor)).resolves.toBeUndefined()
+    expect(ticks).toBeGreaterThanOrEqual(4)
+  })
 })

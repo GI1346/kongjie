@@ -45,7 +45,7 @@ export const GEMINI_DRIVER: WebSiteDriver = {
     upgradeImageUrlJs: GEMINI_UPGRADE_IMAGE_JS,
     prepareUploadJs: 'await selectGeminiImageMode(false, editor);',
     controlsJs: String.raw`
-      const geminiImageNames = ['制作图片', '创建图片', '生成图片', '图像生成', 'Create image', 'Create images', 'Image generation'];
+      const geminiImageNames = ['制作图片', '创建图片', '生成图片', '图像生成', 'Create image', 'Create images', 'Image generation', 'Imagen', '图片', 'Images'];
       const geminiImageMode = editor => {
         const ed = chatEditor() || editor;
         if (!ed) return false;
@@ -58,21 +58,35 @@ export const GEMINI_DRIVER: WebSiteDriver = {
       const selectGeminiImageMode = async (verify, editor) => {
         if (geminiImageMode(editor)) { appendPromptAfterMode = true; return; }
         if (verify) configError('制作图片');
-        const root = controlRoot(chatEditor() || editor);
-        const direct = root && [...root.querySelectorAll('button, [role="button"]')].find(el =>
-          visible(el) && geminiImageNames.some(name => compact(normText(el)) === compact(name)));
+        const triggerNames = ['工具', '更多工具', 'Tools', '添加文件、技能和连接器', '添加文件', '上传文件', '打开上传文件菜单', 'Add files and tools', 'Add files', 'Upload files', 'Add'];
+        const findDirect = () => {
+          const root = controlRoot(chatEditor() || editor);
+          return root && [...root.querySelectorAll('button, [role="button"]')].find(el =>
+            visible(el) && geminiImageNames.some(name => compact(normText(el)) === compact(name)));
+        };
+        const findTrigger = () => {
+          const root = controlRoot(chatEditor() || editor);
+          return labelledButton(root, triggerNames)
+            || [...document.querySelectorAll('button, [role="button"]')].find(el => visible(el)
+              && triggerNames.some(name => compact(normText(el)).includes(compact(name)) || compact(el.getAttribute('aria-label') || '') === compact(name)));
+        };
+        let direct = null;
+        let trigger = null;
+        for (let i = 0; i < 60; i++) {
+          direct = findDirect();
+          if (direct) break;
+          trigger = findTrigger();
+          if (trigger) break;
+          await sleep(200);
+        }
         if (direct) {
           await pressControl(direct, '制作图片');
           if (!await waitControl(() => geminiImageMode(editor))) configError('制作图片');
           appendPromptAfterMode = true;
           return;
         }
-        const triggerNames = ['添加文件、技能和连接器', '添加文件', '更多工具', '工具', 'Tools', 'Add files and tools', 'Add'];
-        const trigger = labelledButton(root, triggerNames)
-          || [...document.querySelectorAll('button, [role="button"]')].find(el => visible(el)
-            && triggerNames.some(name => compact(normText(el)).includes(compact(name)) || compact(el.getAttribute('aria-label') || '') === compact(name)));
         await pressControl(trigger, '制作图片');
-        const option = await waitControl(() => [...document.querySelectorAll('button, [role="button"], [role="menuitem"], [role="option"]')]
+        const option = await waitControl(() => [...document.querySelectorAll('button, [role="button"], [role="menuitem"], [role="menuitemradio"], [role="option"]')]
           .find(el => visible(el) && geminiImageNames.some(name => compact(normText(el)) === compact(name))));
         if (!option) configError('制作图片');
         await pressControl(option, '制作图片');

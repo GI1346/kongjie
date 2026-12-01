@@ -24,10 +24,11 @@ export const GROK_SPEC: ChatSiteSpec = {
   assistant: ['[data-testid="assistant-message"]', 'div.message-bubble'],
   strip: '.sr-only, .thinking-container',
   turn: '[id^="response-"]',
+  collectAllImages: true,
   signedOut: ['[data-testid="anon-paywall-sign-up-card"]'],
   signInText: '^(sign in|log in|登录|注册)$',
   errorText: 'rate limit|limit reached|达到.{0,6}上限',
-  attachLabel: '附加|attach|上传|upload',
+  attachLabel: '添加文件、技能和连接器|添加文件|附加|attach|上传|upload',
 }
 
 export const GROK_DRIVER: WebSiteDriver = {
@@ -42,7 +43,10 @@ export const GROK_DRIVER: WebSiteDriver = {
         const fields = names => currentPicker(root(), names) || configGroup(root(), names);
         const imageMode = () => active(labelledButton(root(), modeNames)) ||
           Boolean(fields(['Aspect ratio', '画面比例', '宽高比', '比例']));
-        await selectImageMode(root, modeNames, imageMode, false);
+        await waitControl(() => labelledButton(root(), modeNames) || fields(['Aspect ratio', '画面比例', '宽高比', '比例']));
+        if (labelledButton(root(), modeNames) && !imageMode()) {
+          await selectImageMode(root, modeNames, imageMode, false);
+        }
       }
     `,
     controlsJs: String.raw`
@@ -56,16 +60,22 @@ export const GROK_DRIVER: WebSiteDriver = {
         if (imageMode()) await selectImageMode(root, ['Chat', '对话'], () => !imageMode(), verify);
         return;
       }
-      await selectImageMode(root, modeNames, imageMode, verify);
-      const wantAuto = !cfg.ratio || cfg.ratio === 'Auto';
-      await pickerValue({
-        root,
-        names: ratio,
-        values: wantAuto ? ['Auto', '自动'] : [cfg.ratio],
-        group: () => configGroup(root(), ratio),
-        verify,
-        optional: wantAuto,
-      });
+      if (!verify) await waitControl(() => labelledButton(root(), modeNames) || fields(ratio));
+      if (labelledButton(root(), modeNames) || imageMode()) {
+        await selectImageMode(root, modeNames, imageMode, verify);
+      }
+      const hasRatio = Boolean(fields(ratio));
+      if (hasRatio) {
+        const wantAuto = !cfg.ratio || cfg.ratio === 'Auto';
+        await pickerValue({
+          root,
+          names: ratio,
+          values: wantAuto ? ['Auto', '自动'] : [cfg.ratio],
+          group: () => configGroup(root(), ratio),
+          verify,
+          optional: wantAuto,
+        });
+      }
     };
   ` }),
 }

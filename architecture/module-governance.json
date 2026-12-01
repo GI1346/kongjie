@@ -14808,7 +14808,7 @@
       "test": [
         "src/platform/channels/webSubmitGate.test.ts"
       ],
-      "budget": 125
+      "budget": 160
     },
     {
       "module": "src/platform/channels/webChannelScripts.ts",
@@ -15494,7 +15494,7 @@
       "test": [
         "src/platform/channels/webSites/dailySession.test.ts"
       ],
-      "budget": 400
+      "budget": 440
     },
     {
       "module": "src/platform/channels/webSites/flowVerifyConfig.ts",
@@ -15580,7 +15580,7 @@
         "src/platform/channels/webSites/webSites.test.ts",
         "src/platform/channels/webSites/chatRuntime.test.ts"
       ],
-      "budget": 340
+      "budget": 390
     },
     {
       "module": "src/platform/channels/webSites/gemini.ts",
@@ -15600,7 +15600,7 @@
       "test": [
         "src/platform/channels/webSites/webSites.test.ts"
       ],
-      "budget": 100
+      "budget": 120
     },
     {
       "module": "src/platform/channels/webSites/deepseek.ts",

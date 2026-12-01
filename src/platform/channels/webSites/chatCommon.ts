@@ -32,6 +32,8 @@ export interface ChatSiteSpec {
   turn?: string
   /** 结果图地址必须匹配（正则源）；为空时只看尺寸 */
   imageHost?: string
+  /** 为 true 时（如 Grok 动态出图）不截断多于预期数量的本轮新图，全部回收。 */
+  collectAllImages?: boolean
   /** 未登录信号：选择器 */
   signedOut?: string[]
   /** 未登录信号：按钮 / 链接文字（正则源） */
@@ -163,9 +165,12 @@ export function buildChatSiteRuntime(spec: ChatSiteSpec, hooks: ChatSiteHooks = 
     return [...byKey.values()];
   };
   const chatImageAssets = async (images, cfg, allowPartial = false) => {
-    const want = Number(cfg.count) > 0 ? Number(cfg.count) : images.length;
-    if (!allowPartial && images.length < want) return [];
-    const picked = Number(cfg.count) > 0 ? images.slice(-Math.min(want, images.length)) : images;
+    const reqCount = Number(cfg.count) > 0 ? Number(cfg.count) : images.length;
+    const want = SPEC.collectAllImages ? images.length : reqCount;
+    if (!allowPartial && !SPEC.collectAllImages && images.length < reqCount) return [];
+    const picked = (!allowPartial && !SPEC.collectAllImages && Number(cfg.count) > 0)
+      ? images.slice(-Math.min(want, images.length))
+      : images;
     const assets = [];
     for (const img of picked) {
       const src = img.currentSrc || img.src || '';
@@ -193,12 +198,42 @@ export function buildChatSiteRuntime(spec: ChatSiteSpec, hooks: ChatSiteHooks = 
     const form = chatComposer(editor);
     if (chatAttachmentState(editor).images.length) throw new Error('参考图校验失败：输入框中存在其他草稿图片');
     let input = pickFileInput(form) || pickFileInput();
-    const ATTACH_RE = reOf(SPEC.attachLabel);
-    if (!input && ATTACH_RE) {
-      const btn = [...document.querySelectorAll('button, [role="button"]')].find((b) => visible(b) && ATTACH_RE.test((b.getAttribute('aria-label') || '') + ' ' + normText(b)));
-      if (btn) { await tClick(btn); await sleep(450); input = pickFileInput(); }
+    if (input) {
+      const r = await tSetFiles(input, inputs);
+      if (!r.ok) throw new Error(SPEC.name + ' 参考图上传失败：' + r.err);
+      return;
     }
-    if (!input) throw new Error(SPEC.name + ' 页面里没找到图片上传入口（不会模拟系统选文件），请在项目浏览器里手动添加参考图后重试');
+    const ATTACH_RE = reOf(SPEC.attachLabel);
+    const pickAttachBtn = (scope) => scope ? [...scope.querySelectorAll('button, [role="button"]')].find((b) => visible(b) && ATTACH_RE.test((b.getAttribute('aria-label') || '') + ' ' + normText(b))) : null;
+    const btn = ATTACH_RE && (pickAttachBtn(form) || pickAttachBtn(document));
+    if (btn) {
+      if (typeof tChooseFiles === 'function') {
+        const chosen = await tChooseFiles(btn, inputs);
+        if (chosen.ok) {
+          if (document.querySelector('[role="menu"]')) await tEscape();
+          return;
+        }
+      } else {
+        await tClick(btn);
+      }
+      await sleep(350);
+      input = pickFileInput(form) || pickFileInput();
+      if (!input && typeof tChooseFiles === 'function') {
+        const MENU_RE = /上传图片|上传照片|上传文件|本地上传|添加照片|添加文件|upload\\s*(?:image|photo|file)|add\\s*photos?/i;
+        const menuItem = [...document.querySelectorAll('[role="menu"] button, [role="menu"] [role="menuitem"], [role="listbox"] [role="option"], [data-radix-popper-content-wrapper] button, [popover] button')]
+          .find((el) => visible(el) && MENU_RE.test((el.getAttribute('aria-label') || '') + ' ' + normText(el)));
+        if (menuItem) {
+          const chosen = await tChooseFiles(menuItem, inputs);
+          if (chosen.ok) {
+            if (document.querySelector('[role="menu"]')) await tEscape();
+            return;
+          }
+          await sleep(300);
+          input = pickFileInput(form) || pickFileInput();
+        }
+      }
+    }
+    if (!input) throw new Error(SPEC.name + ' 页面里没找到图片上传入口（已尝试原生拦截），请在项目浏览器里手动添加参考图后重试');
     const r = await tSetFiles(input, inputs);
     if (!r.ok) throw new Error(SPEC.name + ' 参考图上传失败：' + r.err);
     if (document.querySelector('[role="menu"]')) await tEscape();
@@ -207,7 +242,15 @@ export function buildChatSiteRuntime(spec: ChatSiteSpec, hooks: ChatSiteHooks = 
   const site = {
     prepare: async () => (chatSignedOut() ? { status: 'needs-auth', message: SPEC.name + ' 尚未登录，请在项目浏览器标签页完成登录' } : null),
     findEditor: async () => {
-      for (let i = 0; i < 30; i += 1) { const ed = chatEditor(); if (ed) return ed; await sleep(300); }
+      for (let i = 0; i < 60; i += 1) {
+        const ed = chatEditor();
+        if (ed) {
+          const scope = ed.closest('form, .agent-chat__input-box, [data-testid*="composer"], [class*="composer" i]') || ed.parentElement;
+          const hydrated = !scope || scope.querySelectorAll('button, [role="button"]').length > 0;
+          if (hydrated || i >= 20) return ed;
+        }
+        await sleep(300);
+      }
       return null;
     },
     ${hooks.prepareUploadJs ? `prepareUpload: async (cfg, editor) => { ${hooks.prepareUploadJs} },` : 'prepareUpload: async () => null,'}
@@ -229,7 +272,10 @@ export function buildChatSiteRuntime(spec: ChatSiteSpec, hooks: ChatSiteHooks = 
       const verified = await verifyWebSubmission(chatEditor, prompt, chatSendButton,
         () => site.verifyConfig?.(cfg, chatEditor()), ed => {
           const attachments = chatAttachmentState(ed);
-          return attachments.ready && attachments.images.length === expected;
+          const ok = attachments.ready && (expected === 0 ? attachments.images.length === 0 : attachments.images.length >= expected);
+          return ok
+            ? { ok: true }
+            : { ok: false, reason: '参考图仍在上传或预览未完成（期望 ' + expected + '，当前 ' + attachments.images.length + (attachments.ready ? '' : '，上传中') + '）' };
         });
       const { send, warnings } = verified;
       const perfBefore = perfLen();

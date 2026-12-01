@@ -27,7 +27,9 @@ export async function runDailyWebPages<T extends { status: string }>(
       throw new Error('网页执行期间发生整页跳转，请检查网页是否已收到任务')
     }
     const request = result as T & Partial<DailyPage>
-    if (request.action === 'index' || changed) {
+    if (changed && site === 'flow' && page.action === 'index') {
+      page = { action: 'recover-project', url: request.url || index }
+    } else if (request.action === 'index' || changed) {
       page = { action: 'index', url: index }
     } else {
       const target = new URL(request.url || '', index)

@@ -33,7 +33,15 @@ export const WEB_SUBMIT_GATE = String.raw`
         const warning = '网页正文与最终提示词存在非核心差异，已使用可见文本继续';
         if (!warnings.includes(warning)) warnings.push(warning);
       }
-      if (verifyInputs && !(await verifyInputs(ed))) { lastBlocker = '参考图仍在上传或预览未完成'; await sleep(250); continue; }
+      if (verifyInputs) {
+        const inputCheck = await verifyInputs(ed);
+        const inputOk = typeof inputCheck === 'object' ? Boolean(inputCheck?.ok) : Boolean(inputCheck);
+        if (!inputOk) {
+          lastBlocker = (typeof inputCheck === 'object' && inputCheck?.reason) || '参考图仍在上传或预览未完成';
+          await sleep(250);
+          continue;
+        }
+      }
       const send = getSend(ed);
       const sendReady = canSend(send);
       const sendClear = sendReady && clearAtCenter(send);
@@ -54,10 +62,11 @@ export const WEB_SUBMIT_GATE = String.raw`
           await sleep(250);
           continue;
         }
-        const inputsOk = !verifyInputs || await verifyInputs(current);
+        const inputCheck = verifyInputs ? await verifyInputs(current) : true;
+        const inputsOk = typeof inputCheck === 'object' ? Boolean(inputCheck?.ok) : Boolean(inputCheck);
         const stillSameSend = send === getSend(current) && canSend(send) && clearAtCenter(send);
         if (!inputsOk || !stillSameSend) {
-          lastBlocker = !inputsOk ? '参数确认后参考图状态未就绪' : '参数确认后发送按钮发生变化';
+          lastBlocker = !inputsOk ? ((typeof inputCheck === 'object' && inputCheck?.reason) || '参数确认后参考图状态未就绪') : '参数确认后发送按钮发生变化';
           await sleep(250);
           continue;
         }
@@ -90,21 +99,42 @@ export const WEB_SUBMIT_GATE = String.raw`
     const busy = [scope, ...scope.querySelectorAll('[aria-busy="true"], [role="progressbar"], [data-status="uploading"], [data-state="uploading"], [class*="uploading" i], [class*="spinner" i]')]
       .some(el => el !== scope ? visible(el) : el.getAttribute('aria-busy') === 'true');
     const images = new Map();
+    const seenUrls = new Set();
+    const isSvg = src => /^data:image\/svg|\.svg(?:$|\?)/i.test(String(src || ''));
     const attachContainer = '[data-file-id],[data-attachment-id],[data-creation-reference-tile],[data-creation-reference-image],[data-testid*="attachment" i],[data-testid*="file-preview" i],[data-testid*="image-preview" i],[class*="attachment" i],[class*="preview-image" i],[class*="thumbnail" i]';
+    const recordMedia = (card, src, decoded) => {
+      if (src) {
+        if (seenUrls.has(src)) {
+          if (images.has(card)) images.set(card, images.get(card) && decoded);
+          return;
+        }
+        seenUrls.add(src);
+      }
+      images.set(card, (images.has(card) ? images.get(card) : true) && decoded);
+    };
     for (const img of scope.querySelectorAll('img')) {
       if (!visible(img)) continue;
       if (img.closest('nav,aside,[class*="avatar" i],[data-testid*="avatar" i],[role="menu"],[role="listbox"]')) continue;
+      const src = img.currentSrc || img.getAttribute('src') || '';
+      if (isSvg(src)) continue;
       const inAttach = Boolean(img.closest(attachContainer));
       const box = img.getBoundingClientRect();
       if (!inAttach && (box.width < 24 || box.height < 24)) continue;
       const card = img.closest(attachContainer) || img.closest('button') || img;
-      images.set(card, images.get(card) || Boolean(img.complete && img.naturalWidth > 0 && img.naturalHeight > 0));
+      recordMedia(card, src, Boolean(img.complete && img.naturalWidth > 0 && img.naturalHeight > 0));
     }
-    for (const tile of scope.querySelectorAll(attachContainer)) {
-      if (!visible(tile) || images.has(tile) || tile.querySelector('img')) continue;
+    for (const tile of scope.querySelectorAll('div, span, button, figure, a')) {
+      if (!visible(tile) || tile.querySelector('img')) continue;
       if (tile.closest('nav,aside,[class*="avatar" i],[data-testid*="avatar" i],[role="menu"],[role="listbox"]')) continue;
       const bg = tile.style?.backgroundImage || window.getComputedStyle?.(tile)?.backgroundImage || '';
-      if (/url\(/i.test(bg)) images.set(tile, true);
+      const bgMatch = String(bg).match(/url\(["']?(.*?)["']?\)/i);
+      const bgUrl = bgMatch?.[1] || '';
+      if (!bgUrl || isSvg(bgUrl)) continue;
+      const inAttach = tile.matches(attachContainer) || Boolean(tile.closest(attachContainer));
+      const box = tile.getBoundingClientRect();
+      if (!inAttach && (box.width < 32 || box.height < 32)) continue;
+      const card = tile.closest(attachContainer) || tile.closest('button') || tile;
+      recordMedia(card, bgUrl, true);
     }
     return { ready: !busy && [...images.values()].every(Boolean), images: [...images.keys()] };
   };

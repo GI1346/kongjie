@@ -177,4 +177,20 @@ describe('web submit gate', () => {
       () => true,
     )).rejects.toThrow('发送前校验超时：未找到发送按钮')
   })
+
+  it('忽略内联 SVG 图标并识别 Tailwind background-image 上传预览图（同源不重复计数）', () => {
+    const { document, chatAttachmentState } = load(`
+      <form>
+        <div class="thumb-layer" style="background-image:url(https://files.oaiusercontent.com/preview-1.webp)"></div>
+        <div class="thumb-blur" style="background-image:url(https://files.oaiusercontent.com/preview-1.webp)"></div>
+        <button aria-label="创建图像"><img src="data:image/svg+xml;base64,PHN2Zz4="></button>
+        <textarea>变成短发美女</textarea>
+      </form>`)
+    for (const el of document.querySelectorAll('.thumb-layer, .thumb-blur')) {
+      el.getBoundingClientRect = () => ({ x: 0, y: 0, left: 0, top: 0, right: 64, bottom: 64, width: 64, height: 64 }) as DOMRect
+    }
+    const result = chatAttachmentState(document.querySelector('textarea')!)
+    expect(result.ready).toBe(true)
+    expect(result.images).toHaveLength(1)
+  })
 })

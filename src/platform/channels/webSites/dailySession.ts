@@ -2,7 +2,7 @@ import type { WebChannelId } from '../../../domain/shared/webChannels'
 import { dailySessionQuota } from './dailyQuota'
 
 const rowSelectors: Record<WebChannelId, string> = {
-  flow: 'a[href*="/project/"],flow-project-card,[data-testid*="project-card"],[class*="project-card" i]',
+  flow: 'a[href*="/project/"],flow-project-card,[data-testid*="project-card"],[data-testid*="project"],[class*="project-card" i],[class*="project_card" i]',
   doubao: 'a[href*="/chat/"],[data-testid*="chat_list_item"],[data-testid*="conversation_item"],[class*="conversation-item" i]',
   deepseek: 'a[href*="/a/chat/s/"],a[href*="/chat/s/"]',
   chatgpt: 'a[href*="/c/"]',
@@ -141,26 +141,54 @@ export function buildDailySessionRuntime(siteId: WebChannelId): string {
     if (blankFallback()) return { named: null, paths, repairRow };
     throw new Error('网页历史列表尚未检索完毕，请在项目浏览器中找到当天会话后再试');
   };
+  const dailyResolveContainer = row => {
+    const explicit = row?.closest('li,[role="listitem"],[data-testid*="conversation"],[data-testid*="history"],flow-project-card,[class*="conversation-item" i],[class*="chat-list-item" i]');
+    if (explicit) return explicit;
+    let cur = row;
+    for (let i = 0; i < 4 && cur?.parentElement && !cur.parentElement.matches('nav,aside,main,body,[role="navigation"]'); i++) {
+      const parent = cur.parentElement;
+      if (parent.querySelectorAll(dailyRowsSelector).length > 1) break;
+      cur = parent;
+      if (parent.querySelector('button,[role="button"]')) return parent;
+    }
+    return cur || row;
+  };
   const dailyRename = async row => {
     if (dailyNamed(row) || dailyPageNamed()) return;
-    const rowContainer = row?.closest('li,[role="listitem"],[data-testid*="conversation"],[data-testid*="history"],flow-project-card,[class*="conversation-item" i],[class*="chat-list-item" i]') ||
-      (row?.parentElement?.querySelectorAll(dailyRowsSelector).length === 1 ? row.parentElement : row);
-    if (rowContainer) await tMove(rowContainer);
+    const rowContainer = dailyResolveContainer(row);
+    if (rowContainer) {
+      await tMove(rowContainer);
+      await sleep(260);
+    }
     const renamePattern = /^(?:edit(?: project)? (?:name|title)|rename(?: (?:chat|project|conversation|conversation title))?|重命名(?:项目|对话|会话|聊天)?|修改(?:名称|标题)|编辑(?:名称|标题|会话)|drive_file_rename_outline|edit)$/i;
     const actionsPattern = /^(?:conversation actions|chat actions|conversation options|more(?: (?:options|actions))?|more_horiz|more_vert|open conversation options|open options|options|对话操作|会话操作|聊天操作|菜单|更多(?:操作|选项)?|…|\.\.\.)(?: 的操作)?$/i;
-    const textField = 'input:not([type]),input[type="text"],[contenteditable="true"]:not(.ProseMirror):not(.ql-editor)';
+    const textField = 'input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]),[contenteditable="true"]:not(.ProseMirror):not(.ql-editor)';
     const findField = () => dailyAll(document, '[role="dialog"],dialog[open],[aria-modal="true"]').flatMap(d => dailyAll(d, textField))[0]
-      || dailyAll(rowContainer || document, textField)[0]
+      || dailyAll(rowContainer || document, textField).find(el => !el.closest('main form'))
       || (document.activeElement?.matches?.(textField) && !document.activeElement.closest('main form') ? document.activeElement : null);
-    let rename = dailyControl(rowContainer, renamePattern);
+    const findMenuRename = () => {
+      const layers = dailyAll(document, '[role="menu"],[role="listbox"],[data-radix-popper-content-wrapper],[popover],[class*="popover" i],[class*="dropdown" i]');
+      for (const layer of layers) {
+        const hit = dailyControl(layer, renamePattern);
+        if (hit) return hit;
+      }
+      return dailyControl(document, renamePattern) || dailyControl(rowContainer, renamePattern);
+    };
+    const isRowOptionFallback = el => {
+      if (!el || el === row || el.contains(row)) return false;
+      const text = dailyLabels(el).join(' ');
+      if (/删除|delete|remove|trash|置顶|pin|收藏|star|分享|share/i.test(text)) return false;
+      return true;
+    };
+    let rename = dailyControl(rowContainer, renamePattern) || (dailyFlow ? dailyControl(document.querySelector('header') || document, renamePattern) : null);
     if (!rename) {
       const options = dailyControl(rowContainer, actionsPattern)
-        || dailyAll(rowContainer, 'button[aria-haspopup="menu"],button[data-testid*="options"],[data-test-id*="actions"],[class*="more" i][role="button"],[aria-label*="操作" i]')[0]
+        || dailyAll(rowContainer, 'button[aria-haspopup="menu"],button[data-testid*="options"],[data-test-id*="actions"],[data-testid*="more" i],[data-testid*="menu" i],[class*="more" i],[class*="action" i],button,[role="button"]').find(isRowOptionFallback)
         || dailyControl(document, actionsPattern)
         || dailyAll(document, 'main button[aria-haspopup="menu"],main button[aria-label*="actions" i],main button[aria-label*="操作"]')[0];
       if (options) {
         await tClick(options);
-        rename = await dailyWait(() => dailyControl(document, renamePattern) || dailyControl(rowContainer, renamePattern), 12);
+        rename = await dailyWait(findMenuRename, 12);
       }
     }
     let field = null;
@@ -220,7 +248,7 @@ export function buildDailySessionRuntime(siteId: WebChannelId): string {
     const current = dailyPath(location.href);
     if (cfg.dailyPage?.action === 'reuse') {
       const expected = dailyPath(cfg.dailyPage.url);
-      if (current && (!expected || dailySameSessionPath(current, expected)) && (dailyPageNamed() || dailyNamed(dailyCurrentRow()) || !dailyRows().length)) {
+      if (current && (!expected || dailySameSessionPath(current, expected)) && (dailyFlow || dailyPageNamed() || dailyNamed(dailyCurrentRow()) || !dailyRows().length)) {
         dailyExpectedPath = current;
         return null;
       }
@@ -228,12 +256,15 @@ export function buildDailySessionRuntime(siteId: WebChannelId): string {
     }
     if (cfg.dailyPage?.action === 'recover-project') {
       const pending = dailyMarker();
-      if (!dailyFlow || pending?.creating !== true || !current || pending.before.includes(current)) {
+      const settled = current || await dailyWait(() => dailyPath(location.href), 16);
+      if (!dailyFlow || !settled || (pending?.before && pending.before.includes(settled))) {
         dailyClear();
         throw new Error('网页整页跳转后未确认刚创建的 Flow 项目，请检查项目列表');
       }
-      dailyWrite({ ...pending, path: current });
-      return { status: 'daily-navigation', action: 'index' };
+      dailyDraft = { before: pending?.before || [], path: settled, newSession: true, promptText: cfg.prompt, promptHash: await dailyHash(cfg.prompt) };
+      dailyExpectedPath = settled;
+      dailyWrite(dailyDraft);
+      return null;
     }
     if (cfg.dailyPage?.action === 'open') {
       const expected = dailyPath(cfg.dailyPage.url);
@@ -298,7 +329,8 @@ export function buildDailySessionRuntime(siteId: WebChannelId): string {
             if (await dailyWait(dailyExact, 12)) dailyClear();
           } catch { dailyClear(); }
         }
-        if (!dailyFlow || row) return dailyOpen(path);
+        // Flow 新建项目可能已经跳转到 /project/<uuid> 而网格卡片尚未含 <a href>：直接打开该已知 path，严禁清空重创死循环
+        return dailyOpen(path);
       }
       // 找不到待恢复会话时清理陈旧标记，避免永久阻断后续全部生成
       dailyClear();
@@ -311,8 +343,11 @@ export function buildDailySessionRuntime(siteId: WebChannelId): string {
       await tClick(add);
       const path = await dailyWait(() => dailyPath(location.href), 60);
       if (!path || paths.has(path)) { dailyClear(); throw new Error('未能确认 Flow 刚创建的项目，请在网页检查新项目'); }
-      dailyWrite({ before, path });
-      return { status: 'daily-navigation', action: 'index' };
+      // 已直接进入刚创建的 Flow /project/<uuid>：就地保留并开始生图，不再跳回项目列表触发死循环
+      dailyDraft = { before, path, newSession: true, promptText: cfg.prompt, promptHash: await dailyHash(cfg.prompt) };
+      dailyExpectedPath = path;
+      dailyWrite(dailyDraft);
+      return null;
     }
     if (add || current || dailyCurrentRow() || !pickEditor()) {
       if (!add) throw new Error('未找到网页的新建对话入口');

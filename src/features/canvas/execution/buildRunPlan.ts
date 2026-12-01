@@ -600,7 +600,7 @@ function webRunModeOf(node: NodeSnapshot): { kind: 'batch' | 'serial' | 'dynamic
     return {
       kind: 'dynamic',
       calls: 1,
-      requestedCount: siteId === 'grok' ? undefined : Math.max(1, normalized),
+      requestedCount: Math.max(1, normalized),
     }
   }
   return { kind: 'serial', calls: 1, requestedCount: 1 }

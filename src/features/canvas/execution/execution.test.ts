@@ -877,15 +877,16 @@ describe('runEngine · mock 渠道出图', () => {  it('完整跑通一次：结
     expect(yuanbao.tasks[0]!.dynamicMultiOutput).toBe(true)
     expect(yuanbao.tasks[0]!.request.params.count).toBe(4)
 
-    // 切到 Grok 动态多张并真实执行：返回 3 张图时画布上自动出现 3 个独立节点、互不重叠、均从源节点或下游展开
+    // 切到 Grok 动态多张并真实执行：透传节点 count 进 prompt，且返回 3 张图时画布上自动出现 3 个独立节点、互不重叠、均从源节点或下游展开
     store.dispatch({
       kind: 'node.updateData',
       id: genId,
-      patch: { channelId: 'web:grok', model: 'web:grok:image', assetHash: 'src-hash' },
+      patch: { channelId: 'web:grok', model: 'web:grok:image', assetHash: 'src-hash', count: 2 },
     })
     const grok = buildRunPlan('node', { originNodeId: genId }, store.getSnapshot(), 'single')
     expect(grok.tasks).toHaveLength(1)
     expect(grok.tasks[0]!.dynamicMultiOutput).toBe(true)
+    expect(grok.tasks[0]!.request.params.count).toBe(2)
 
     const returnedAssets: GeneratedAsset[] = [0, 1, 2].map((i) => {
       const png = solidPng(4 + i, 4, [i * 60, 120, 200])

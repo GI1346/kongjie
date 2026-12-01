@@ -88,7 +88,12 @@ export function formatWebRunPrompt(
   }
 
   if (siteId === 'grok') {
-    return formatChatImagePrompt(trimmed, {}, '生成图片：')
+    const base = formatChatImagePrompt(trimmed, {}, '生成图片：')
+    const parts = [
+      cfg.ratio && /^\d+:\d+$/.test(cfg.ratio) ? `画面比例 ${cfg.ratio}` : '',
+      typeof cfg.count === 'number' && cfg.count >= 1 ? `生成 ${cfg.count} 张` : '',
+    ].filter(Boolean)
+    return parts.length ? `${base}（${parts.join('，')}）` : base
   }
 
   if (siteId === 'gemini' || siteId === 'chatgpt') {

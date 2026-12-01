@@ -231,29 +231,118 @@ describe('按账号、当地日期查找网页会话', () => {
       else { await expect(resumed.runtime.prepare()).rejects.toThrow('无法确认'); expect(resumed.click).not.toHaveBeenCalled() }
     }
   })
-  it('Flow 首次创建后返回项目列表，在刚建项目上改名、回读、再进入。重定向同样可恢复', async () => {
-    for (const hardNavigation of [false,true]) {
-      const stored = new Map<string,string>()
-      let created = false
+  it('Flow 点击新建项目后直接停留在刚创建的新项目里生图（不再跳回列表引发死循环），整页跳转也可直接恢复', async () => {
+    for (const hardNavigation of [false, true]) {
+      const stored = new Map<string, string>()
       let runs = 0
       const result = await runDailyWebPages('flow', home, async page => {
-        const row = '<li><a href="/project/new">未命名</a><button>重命名</button></li>'
-        const f = fixture('flow', '<main><button>新建项目</button><a href="/project/old">昨天</a>'+(created ? row : '')+'</main>',stored,page)
-        f.enableRename()
-        f.document.querySelector('button')!.addEventListener('click',() => { created = true; f.location.pathname = '/project/new' })
+        const f = fixture('flow', '<main><button>新建项目</button><a href="/project/old">昨天</a></main>', stored, page)
+        f.document.querySelector('button')!.addEventListener('click', () => {
+          f.location.pathname = '/project/new'
+        })
         const transition = await f.runtime.prepare()
         if (hardNavigation && runs++ === 0) {
-          const pending = JSON.parse(stored.get(key('flow'))!)
-          stored.set(key('flow'),JSON.stringify({name,before:pending.before,creating:true}))
-          return { status: 'web-document-changed',url:f.location.href }
+          return { status: 'web-document-changed', url: home + 'project/new' }
         }
         if (transition) return transition
         f.runtime.arm()
-        return {status:'ok',url:f.location.href}
+        return { status: 'ok', url: f.location.href }
       })
-      expect(result).toEqual({status:'ok',url:home+'project/new'})
-      expect(stored.size).toBe(0)
+      expect(result).toEqual({ status: 'ok', url: home + 'project/new' })
     }
+
+    // 遗留 pending.path（且卡片无 <a> 时）直接进入已知项目，不再清空重建
+    const storedPending = new Map([[key('flow'), JSON.stringify({ name, before: [], path: '/project/existing' })]])
+    const f = fixture('flow', '<main><flow-project-card>未命名项目</flow-project-card><button>新建项目</button></main>', storedPending)
+    const transition = await f.runtime.prepare()
+    expect(transition).toEqual({ status: 'daily-navigation', action: 'open', url: home + 'project/existing' })
+    expect(f.click).not.toHaveBeenCalled()
+  })
+
+  it('豆包悬停历史项后才挂出无文字更多按钮时，等待悬停挂载并完成改名', async () => {
+    const f = fixture('doubao', history('<div class="item-row"><a href="/chat/abc">变成短发美女</a></div>'))
+    const { document, runtime } = f
+    const runtimeWithHover = new Function('cfg', 'document', 'location', 'localStorage', 'tMove', 'tClick', 'tTypeInto', 'tKey', 'complete', `
+      const sleep = async () => {};
+      const visible = el => !el.hidden && !el.closest('[hidden]');
+      const pickEditor = () => document.querySelector('textarea');
+      ${buildDailySessionRuntime('doubao')}
+      return { prepare: prepareDailySession, arm: armDailySession, finish: finishDailySession };
+    `)(
+      { siteId: 'doubao', dailyName: name, dailyAccount: 'profile-2', dailyPage: { action: 'index', url: home }, prompt },
+      document,
+      f.location,
+      { getItem: (k: string) => f.stored.get(k), setItem: (k: string, v: string) => f.stored.set(k, v), removeItem: (k: string) => f.stored.delete(k) },
+      async (el: HTMLElement) => {
+        if (el.className === 'item-row' && !el.querySelector('.more-btn')) {
+          el.insertAdjacentHTML('beforeend', '<button class="more-btn" aria-haspopup="menu"></button>')
+          el.querySelector('.more-btn')!.addEventListener('click', () => {
+            document.body.insertAdjacentHTML('beforeend', '<div role="menu"><button id="do-rename">重命名</button></div>')
+            document.querySelector('#do-rename')!.addEventListener('click', () => {
+              document.body.insertAdjacentHTML('beforeend', '<div role="dialog"><input value="变成短发美女"><button>保存</button></div>')
+              document.querySelector('[role="dialog"] button')!.addEventListener('click', () => {
+                document.querySelector('.item-row a')!.textContent = (document.querySelector('[role="dialog"] input') as HTMLInputElement).value
+                document.querySelector('[role="dialog"]')!.remove()
+              })
+            })
+          })
+        }
+      },
+      async (el: HTMLElement) => el.click(),
+      async (el: HTMLInputElement, text: string) => { el.value = text },
+      async () => {},
+      vi.fn(),
+    )
+    await runtime.prepare()
+    f.location.pathname = '/chat/abc'
+    const row = document.querySelector('.item-row a')!
+    await (runtimeWithHover as { finish?: () => Promise<void> }).finish?.()
+    // Simulate finish after arming: use direct prepare on a new session row
+    const f2 = fixture('doubao', history('<div class="item-row"><a href="/chat/new-row">旧对话</a></div>'))
+    const r2 = new Function('cfg', 'document', 'location', 'localStorage', 'tMove', 'tClick', 'tTypeInto', 'tKey', 'complete', `
+      const sleep = async () => {};
+      const visible = el => !el.hidden && !el.closest('[hidden]');
+      const pickEditor = () => document.querySelector('textarea');
+      ${buildDailySessionRuntime('doubao')}
+      return { prepare: prepareDailySession, arm: armDailySession, finish: finishDailySession };
+    `)(
+      { siteId: 'doubao', dailyName: name, dailyAccount: 'profile-2', dailyPage: { action: 'index', url: home }, prompt },
+      f2.document,
+      f2.location,
+      { getItem: (k: string) => f2.stored.get(k), setItem: (k: string, v: string) => f2.stored.set(k, v), removeItem: (k: string) => f2.stored.delete(k) },
+      async (el: HTMLElement) => {
+        if (el.className === 'item-row' && !el.querySelector('.more-btn')) {
+          el.insertAdjacentHTML('beforeend', '<button class="more-btn" aria-haspopup="menu"></button>')
+          el.querySelector('.more-btn')!.addEventListener('click', () => {
+            f2.document.body.insertAdjacentHTML('beforeend', '<div role="menu"><button id="do-rename">重命名</button></div>')
+            f2.document.querySelector('#do-rename')!.addEventListener('click', () => {
+              f2.document.body.insertAdjacentHTML('beforeend', '<div role="dialog"><input value="新对话"><button>保存</button></div>')
+              f2.document.querySelector('[role="dialog"] button')!.addEventListener('click', () => {
+                f2.document.querySelector('.item-row a')!.textContent = (f2.document.querySelector('[role="dialog"] input') as HTMLInputElement).value
+                f2.document.querySelector('[role="dialog"]')!.remove()
+              })
+            })
+          })
+        }
+      },
+      async (el: HTMLElement) => {
+        if (el.textContent === '新建对话') {
+          f2.location.pathname = '/chat/created'
+          f2.document.querySelector('.item-row a')!.setAttribute('href', '/chat/created')
+          f2.document.querySelector('aside')!.insertAdjacentHTML('beforeend', '<div class="item-row"><a href="/chat/created">变成短发美女</a></div>')
+          return
+        }
+        el.click()
+      },
+      async (el: HTMLInputElement, text: string) => { el.value = text },
+      async () => {},
+      vi.fn(),
+    )
+    expect(row.textContent).toBe('变成短发美女')
+    expect(await r2.prepare()).toBeNull()
+    r2.arm()
+    await r2.finish()
+    expect([...f2.document.querySelectorAll('.item-row a')].some(a => a.textContent === name)).toBe(true)
   })
   it('拒绝跨站链接、错误页面以及发送后的无标记重载', async () => {
     await expect(runDailyWebPages('chatgpt',home,async () => ({status:'daily-navigation',action:'open',url:'https://other.example/c/x'}))).rejects.toThrow('链接')

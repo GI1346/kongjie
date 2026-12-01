@@ -35,9 +35,12 @@ pub(super) async fn upload(view: &Webview, x: f64, y: f64, paths: &[String]) -> 
     let result = async {
         call_cdp(view, "Page.enable", "{}".into(), CDP_FILE_TIMEOUT).await?;
         call_cdp(view, INTERCEPT, json!({"enabled":true}).to_string(), CDP_FILE_TIMEOUT).await?;
+        cdp_mouse(view, "mouseMoved", x, y, false).await?;
+        tokio::time::sleep(Duration::from_millis(30)).await;
         cdp_mouse(view, "mousePressed", x, y, true).await?;
+        tokio::time::sleep(Duration::from_millis(45)).await;
         cdp_mouse(view, "mouseReleased", x, y, false).await?;
-        let node = tokio::time::timeout(Duration::from_secs(6), opened).await
+        let node = tokio::time::timeout(Duration::from_secs(4), opened).await
             .map_err(|_| "上传按钮未打开文件选择器".to_string())?
             .map_err(|e| e.to_string())?.ok_or("上传入口未返回文件输入框")?;
         call_cdp(view, "DOM.setFileInputFiles", json!({"files":paths,"backendNodeId":node}).to_string(), CDP_FILE_TIMEOUT).await?;
