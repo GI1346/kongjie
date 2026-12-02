@@ -35,4 +35,16 @@ describe('webChannelAccountProbe', () => {
     expect(parseWebChannelProbe(script(document, { hostname: 'evilgemini.google.com', pathname: '/' }))).toMatchObject({ status: 'unknown', loggedIn: false })
     expect(parseWebChannelProbe(script(document, { hostname: 'accounts.google.com', pathname: '/' }))).toMatchObject({ status: 'logged-out' })
   })
+
+  it('Google Flow 跳转到 flow.google.com 且主页仅展示「add_2 新项目」或项目卡时仍识别为已登录', () => {
+    const { document } = context('<button id="new-flow">add_2 新项目</button><flow-project-card></flow-project-card>')
+    for (const el of document.querySelectorAll('#new-flow, flow-project-card')) {
+      el.getBoundingClientRect = () => ({ width: 120, height: 36, top: 20, left: 20, right: 140, bottom: 56 }) as DOMRect
+    }
+    const script = new Function('document', 'location', 'return ' + webChannelProbeScript('flow', 'https://labs.google/fx/tools/flow'))
+    expect(parseWebChannelProbe(script(document, { hostname: 'flow.google.com', pathname: '/' }))).toMatchObject({
+      loggedIn: true,
+      status: 'logged-in',
+    })
+  })
 })

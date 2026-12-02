@@ -96,6 +96,7 @@ export function buildChatSiteRuntime(spec: ChatSiteSpec, hooks: ChatSiteHooks = 
       const candidate = findSendButtonNear(editor, reOf(SPEC.sendIgnore)).sendBtn;
       if (candidate?.matches('[type="submit"]') || /发送|send|submit/i.test(candidate?.getAttribute('aria-label') || '')) return candidate;
     }
+    for (const sel of SPEC.send) { const hit = [...document.querySelectorAll(sel)].filter(visible).pop(); if (hit) return hit; }
     return null;
   };
   const chatBusy = () => SPEC.busy.some((sel) => [...document.querySelectorAll(sel)].some(visible))
@@ -155,7 +156,7 @@ export function buildChatSiteRuntime(spec: ChatSiteSpec, hooks: ChatSiteHooks = 
       const key = upgradeImageUrl(src);
       if (!src || !key || snap.imgs.has(key)) continue;
       if (HOST_RE && !HOST_RE.test(src) && !/^(blob|data):/i.test(src)) continue;
-      if (img.closest('nav,aside,header,footer,form,[contenteditable="true"],[data-testid*="composer"],[data-testid*="conversation-list"],[data-testid*="attachment"]')) continue;
+      if (img.closest('nav,aside,header,footer,form,[contenteditable="true"],[data-testid*="composer"],[data-testid*="conversation-list"],[data-testid*="attachment"],[data-message-author-role="user"],[data-testid="send_message"],[data-testid="user-message"],.agent-chat__list__item--human,.agent-chat__bubble--human,.agent-chat__list__item--user,user-query,.user-query,[data-role="user"],[class*="human-message" i],[class*="user-message" i]')) continue;
       const avatarHit = img.closest('[class*="avatar" i]');
       if (avatarHit && avatarHit !== document.body && avatarHit !== document.documentElement) continue;
       if (!img.complete || img.naturalWidth < 256 || img.naturalHeight < 256) continue;
@@ -269,8 +270,16 @@ export function buildChatSiteRuntime(spec: ChatSiteSpec, hooks: ChatSiteHooks = 
       return { count: list.length, lastText: list.length ? chatTextOf(list[list.length - 1]) : '', imgs: new Set([...document.querySelectorAll('img')].map((i) => upgradeImageUrl(i.currentSrc || i.src)).filter(Boolean)) };
     },
     submit: async (editor, prompt, cfg) => {
-      const current = chatEditor() || editor;
+      let current = chatEditor() || editor;
       if (!promptState(editorText(current), prompt).core) await tTypeInto(current, prompt, appendPromptAfterMode);
+      if (!canSend(chatSendButton(current))) {
+        await sleep(250);
+        current = chatEditor() || current;
+        if (!canSend(chatSendButton(current)) && chatSendButton(current)) {
+          current.focus?.(); moveCaretToEnd(current);
+          await nativeCall({ kind: 'type', text: ' ' }, 2000); await tKey('Backspace'); await sleep(200);
+        }
+      }
       const expected = cfg.inputs?.length ?? 0;
       let uploadErrTicks = 0;
       const verified = await verifyWebSubmission(chatEditor, prompt, chatSendButton,
@@ -278,16 +287,12 @@ export function buildChatSiteRuntime(spec: ChatSiteSpec, hooks: ChatSiteHooks = 
           const attachments = chatAttachmentState(ed);
           if (expected > 0 && attachments.images.length < expected && attachments.uploadError) {
             uploadErrTicks += 1;
-            return {
-              ok: false,
-              fatal: uploadErrTicks >= 8,
-              reason: '参考图上传失败：' + attachments.uploadError,
-            };
+            const hint = /目前处理上传内容时遇到问题|trouble processing/i.test(attachments.uploadError) ? '（若为免费版账号可能已达 24 小时上传限额，请稍后重试或切换账号）' : '';
+            return { ok: false, fatal: uploadErrTicks >= 8, reason: '参考图上传失败：' + attachments.uploadError + hint };
           }
           uploadErrTicks = 0;
           const ok = attachments.ready && (expected === 0 ? attachments.images.length === 0 : attachments.images.length >= expected);
-          return ok
-            ? { ok: true }
+          return ok ? { ok: true }
             : { ok: false, reason: '参考图仍在上传或预览未完成（期望 ' + expected + '，当前 ' + attachments.images.length + (attachments.ready ? '' : '，上传中') + '）' };
         });
       const { send, warnings } = verified;
@@ -320,9 +325,11 @@ export function buildChatSiteRuntime(spec: ChatSiteSpec, hooks: ChatSiteHooks = 
           }
         }
         const imgs = node ? chatImagesIn(node, snap) : [];
-        for (const img of chatImagesNew(snap)) {
-          const key = upgradeImageUrl(img.currentSrc || img.src);
-          if (!imgs.some((item) => upgradeImageUrl(item.currentSrc || item.src) === key)) imgs.push(img);
+        if (!imgs.length) {
+          for (const img of chatImagesNew(snap)) {
+            const key = upgradeImageUrl(img.currentSrc || img.src);
+            if (!imgs.some((item) => upgradeImageUrl(item.currentSrc || item.src) === key)) imgs.push(img);
+          }
         }
         const key = imgs.map((i) => upgradeImageUrl(i.currentSrc || i.src)).join('|');
         if (key && key === ctx.lastImgKey) ctx.imgTicks = (ctx.imgTicks || 0) + 1; else { ctx.lastImgKey = key; ctx.imgTicks = 0; }

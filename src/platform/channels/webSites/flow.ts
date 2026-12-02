@@ -24,8 +24,9 @@ const FLOW_PROBE = `
     return { loggedIn: false, reason: 'Google Flow 尚未登录，请点「在项目浏览器中打开」登录后重试。' };
   }
   const discoveredModels = discover(['Nano Banana Pro', 'Nano Banana 2 Lite', 'Nano Banana 2.1', 'Omni 1.2 Flash', 'Omni 1.1 Flash', 'Veo 3.1']);
-  const hasProject = [...document.querySelectorAll('a[href*="/project/"],button')].some((el) => visibleEl(el) && (el.matches('a[href*="/project/"]') || /^(?:add\\s*)?(?:new project|新建项目|创建项目)$/i.test((el.textContent || '').trim())));
-  const loggedIn = !hasPw && (hasEditor || hasProject || Boolean(document.querySelector('[aria-label*="Google Account" i],[aria-label*="Google 帐号"],[aria-label*="Google 账号"]')));
+  const hasProject = [...document.querySelectorAll('a[href*="/project/"],flow-project-card,[data-testid*="project-card"],button')].some((el) => visibleEl(el) && (el.matches('a[href*="/project/"],flow-project-card,[data-testid*="project-card"]') || /^(?:add(?:_2)?\\s*|新建\\s*)?(?:new project|create project|start a project|新建项目|新项目|创建项目)$/i.test((el.textContent || '').trim())));
+  const hasGoogleAvatar = Boolean(document.querySelector('[aria-label*="Google Account" i],[aria-label*="Google 帐号"],[aria-label*="Google 账号"],header button[aria-label*="个人资料"],header img[src*="googleusercontent.com"]'));
+  const loggedIn = !hasPw && (hasEditor || hasProject || path.includes('/project/') || hasGoogleAvatar);
   return {
     loggedIn,
     discoveredModels,
@@ -68,7 +69,7 @@ const FLOW_RUNTIME = `
   };
 
   const ensureFlowProjectEditor = async () => {
-    for (let i = 0; i < 36; i += 1) { const ed = flowPickEditor(); if (ed) return ed; await sleep(400); }
+    for (let i = 0; i < 55; i += 1) { const ed = flowPickEditor(); if (ed) return ed; await sleep(400); }
     return null;
   };
 

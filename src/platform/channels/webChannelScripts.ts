@@ -26,7 +26,8 @@ export function webChannelProbeScript(siteId: WebChannelId, siteUrl?: string): s
     const hasPw = [...document.querySelectorAll('input[type="password"]')].some(visibleEl);
     const hasEditor = [...document.querySelectorAll('textarea, [contenteditable="true"]')].some(visibleEl);
     const domain = ${JSON.stringify(expectedHost)};
-    if (domain && host !== domain && !host.endsWith('.' + domain)) {
+    const flowAlias = ${siteId === 'flow'} && (host === 'flow.google.com' || host.endsWith('.flow.google.com'));
+    if (domain && !flowAlias && host !== domain && !host.endsWith('.' + domain)) {
       const auth = /^(?:accounts\\.google\\.com|auth\\.openai\\.com|sso\\.x\\.ai|open\\.weixin\\.qq\\.com|xui\\.ptlogin2\\.qq\\.com)$/.test(host);
       return JSON.stringify({ loggedIn: false, status: auth ? 'logged-out' : 'unknown', reason: auth ? '正在登录' : '当前页面不属于这个网页渠道' });
     }

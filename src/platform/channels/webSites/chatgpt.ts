@@ -16,7 +16,9 @@ import type { WebSiteDriver } from './types'
 export const CHATGPT_SPEC: ChatSiteSpec = {
   name: 'ChatGPT',
   editor: ['#prompt-textarea[contenteditable="true"]', '[data-testid="prompt-textarea"]', '#prompt-textarea', 'form [contenteditable="true"][role="textbox"]'],
-  send: ['button[data-testid="send-button"]', '#composer-submit-button', 'button[aria-label="Send prompt"]', 'button[aria-label*="发送"]'],
+  send: ['button[data-testid="send-button"]', '#composer-submit-button', 'button[aria-label*="Send" i]', 'button[aria-label*="发送"]', 'form button[type="submit"]'],
+  sendFallback: true,
+  sendIgnore: 'attach|添加|upload|上传|voice|语音|dictate|听写|mic|麦克风|think|思考|search|搜索|plus|more|更多',
   busy: ['button[data-testid="stop-button"]'],
   stopText: '^(stop streaming|stop generating|停止流式传输|停止生成)$',
   assistant: ['[data-message-author-role="assistant"]', 'article[data-testid^="conversation-turn"]'],

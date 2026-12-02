@@ -986,4 +986,51 @@ describe('对话站点运行时（假页面）', () => {
     expect(clickedNew).toBe(false)
     expect(document.querySelector('.ProseMirror')!.textContent).toBe('生成图片：衣服改成玫红色')
   })
+
+  it('元宝图生图只回收 AI 回复气泡中的生成图，绝不把用户气泡的参考图当成果或加到结果里', async () => {
+    const { site, document } = loadSite(YUANBAO_SPEC, '<main><div class="agent-chat__input-box"><div class="ql-editor" contenteditable="true"></div></div></main>')
+    const snap = site.snapshot()
+    document.querySelector('main')!.insertAdjacentHTML('beforeend', `
+      <div class="agent-chat__list__item--human"><img id="ref-pic" src="https://yb.example/ref-yellow.png"></div>
+      <div class="agent-chat__list__item--ai"><div class="hyc-content-md">将上衣改为玫红色</div><img id="gen-pic" src="https://yb.example/gen-pink.png"></div>`)
+    for (const img of document.querySelectorAll('#ref-pic, #gen-pic')) {
+      Object.assign(img, { complete: true, naturalWidth: 1376, naturalHeight: 768 })
+    }
+    const ctx = baseCtx()
+    let out = null
+    for (let i = 0; i < 4 && !out; i += 1) {
+      out = await site.collect({ kind: 'image', count: 1, prompt: '衣服改成玫红色' }, snap, ctx)
+    }
+    expect(out).toMatchObject({ status: 'ok' })
+    const assets = (out as unknown as { assets: Array<{ url: string }> }).assets
+    expect(assets).toHaveLength(1)
+    expect(assets[0]?.url).toBe('https://yb.example/gen-pink.png')
+  })
+
+  it('ChatGPT 输入提示词后发送按钮短暂处于禁用态时，轻敲激活并成功点击提交而不误报未找到发送按钮', async () => {
+    let clickedSend = false
+    let nudged = false
+    const bridge = {
+      done: false,
+      set need(raw: string) {
+        const action = JSON.parse(raw)
+        if (action.kind === 'key' && action.key === 'Backspace') {
+          nudged = true
+          document.querySelector('#gpt-send')!.removeAttribute('disabled')
+        }
+        if (action.kind === 'click') clickedSend = true
+        this.done = true
+      },
+    }
+    const { site, document } = loadSite(
+      CHATGPT_DRIVER.runtime,
+      '<form><div id="prompt-textarea" contenteditable="true">创建图像 请用图像生成功能绘制：小猫钓鱼</div><button id="gpt-send" aria-label="发送" disabled></button></form>',
+      bridge,
+    )
+    const editor = document.querySelector('#prompt-textarea')!
+    const submitRes = await site.submit(editor, '请用图像生成功能绘制：小猫钓鱼', { kind: 'image', inputs: [] })
+    expect(nudged).toBe(true)
+    expect(clickedSend).toBe(true)
+    expect(submitRes).toMatchObject({ btn: '发送', nativeClicked: true })
+  })
 })
