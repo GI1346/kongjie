@@ -336,7 +336,7 @@
   max-width: none;
 }
 
-.sectionPane > :is([data-cli-panel], [data-hosting-page]) {
+.sectionPane > :is([data-cli-panel], [data-hosting-page], [data-web-channels-panel]) {
   max-width: none;
 }
 
