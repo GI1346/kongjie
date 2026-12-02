@@ -15519,10 +15519,11 @@
     {
       "module": "src/platform/channels/webSites/chatOriginalImage.ts",
       "owner": "web-channels-adapter",
-      "responsibility": "Gemini、ChatGPT 与腾讯元宝生图结果的原图提取运行时片段（卡片原生下载、灯箱放大提取与无签名 COS 缩略图剥离）。",
+      "responsibility": "Gemini、ChatGPT、Grok 与腾讯元宝生图结果的原图提取与去噪稳定运行时片段（卡片原生下载、灯箱放大、渐进出图稳定与无签名 COS 剥离）。",
       "owns": [
         "Gemini / ChatGPT 下载完整尺寸原图与灯箱回退",
-        "元宝卡片下载、大图灯箱提取与无签名缩略图参数剥离"
+        "元宝卡片下载、大图灯箱提取与无签名缩略图参数剥离",
+        "Grok 渐进加载/去噪完成等待与清晰原图回收"
       ],
       "doesNotOwn": [
         "通用对话发送与图片列表扫描骨架",
@@ -15531,13 +15532,14 @@
       "publicApi": [
         "GEMINI_RESOLVE_IMAGE_ASSET_JS",
         "CHATGPT_RESOLVE_IMAGE_ASSET_JS",
-        "YUANBAO_RESOLVE_IMAGE_ASSET_JS"
+        "YUANBAO_RESOLVE_IMAGE_ASSET_JS",
+        "GROK_RESOLVE_IMAGE_ASSET_JS"
       ],
       "test": [
         "src/platform/channels/webSites/chatRuntime.test.ts",
         "src/platform/channels/webSites/webSites.test.ts"
       ],
-      "budget": 220
+      "budget": 280
     },
     {
       "module": "src/platform/channels/webSites/flowVerifyConfig.ts",

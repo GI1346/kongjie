@@ -210,3 +210,65 @@ export const YUANBAO_RESOLVE_IMAGE_ASSET_JS = String.raw`async (img, _orig, rawU
   }
   return null;
 }`
+
+/** Grok：等待渐进式去噪/加载状态完全消失且像素与地址连续稳定后，再取回最终清晰原图。 */
+export const GROK_RESOLVE_IMAGE_ASSET_JS = String.raw`async (img, orig) => {
+  const turnScope = img.closest('[id^="response-"], [data-testid="assistant-message"], div.message-bubble') || img.parentElement;
+  const initList = turnScope ? [...turnScope.querySelectorAll('img')].filter((el) => (el.naturalWidth || 0) >= 256) : [];
+  const imgIdx = Math.max(0, initList.indexOf(img));
+  const locateImg = () => {
+    if (!turnScope || !turnScope.isConnected) return img;
+    const list = [...turnScope.querySelectorAll('img')].filter((el) => (el.naturalWidth || 0) >= 256);
+    return list[imgIdx] || list[list.length - 1] || img;
+  };
+  const isLoading = (el) => {
+    if (!el || !el.isConnected || !el.complete || el.naturalWidth < 256 || el.naturalHeight < 256 || chatBusy()) return true;
+    const st = window.getComputedStyle(el);
+    if (parseFloat(st.opacity || '1') < 0.98 || (st.filter && st.filter !== 'none' && /blur/i.test(st.filter))) return true;
+    let p = el.parentElement;
+    for (let i = 0; i < 4 && p && p !== document.body; i += 1) {
+      const pr = p.getBoundingClientRect();
+      if (pr.height > 950) break;
+      if (p.querySelector('[role="progressbar"], [aria-busy="true"], [class*="animate-pulse"], [class*="shimmer" i], [class*="loading" i], [class*="spinner" i]')) return true;
+      if (/生成中|绘制中|正在生成|Generating|Creating/i.test(p.innerText || '')) return true;
+      if (p === turnScope) break;
+      p = p.parentElement;
+    }
+    return false;
+  };
+  const pixelSig = (el) => {
+    const u = el.currentSrc || el.src || '';
+    let hash = '';
+    try {
+      const c = document.createElement('canvas'); c.width = 16; c.height = 16;
+      const cx = c.getContext('2d', { willReadFrequently: true });
+      if (cx) {
+        cx.drawImage(el, 0, 0, 16, 16);
+        const d = cx.getImageData(0, 0, 16, 16).data;
+        let h = 0;
+        for (let i = 0; i < d.length; i += 8) h = (h * 31 + d[i] + d[i + 1] + d[i + 2]) >>> 0;
+        hash = String(h);
+      }
+    } catch {}
+    return u + '|' + (el.naturalWidth || 0) + 'x' + (el.naturalHeight || 0) + '|' + hash;
+  };
+  let lastSig = '';
+  let stable = 0;
+  for (let i = 0; i < 40; i += 1) {
+    const cur = locateImg();
+    if (isLoading(cur)) { stable = 0; lastSig = ''; await sleep(500); continue; }
+    const sig = pixelSig(cur);
+    if (sig === lastSig) stable += 1; else { lastSig = sig; stable = 1; }
+    const needStable = /^(?:data|blob):/i.test(cur.currentSrc || cur.src || '') ? 8 : 5;
+    if (stable >= needStable) break;
+    await sleep(500);
+  }
+  const finalImg = locateImg();
+  if (isLoading(finalImg)) return null;
+  const finalSrc = upgradeImageUrl(finalImg.currentSrc || finalImg.src || orig) || orig;
+  const media = await toDataUrl(finalSrc, finalImg);
+  if (media?.dataUrl || /^https?:[/]{2}/i.test(finalSrc)) {
+    return { url: finalSrc, dataUrl: media?.dataUrl || '', mime: media?.mime || 'image/png', width: finalImg.naturalWidth || undefined, height: finalImg.naturalHeight || undefined };
+  }
+  return null;
+}`

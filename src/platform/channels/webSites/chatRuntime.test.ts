@@ -728,30 +728,35 @@ describe('对话站点运行时（假页面）', () => {
     expect(typeCalls).toBe(0)
   })
 
-  it('Grok 首页先点击 + 打开菜单并选「创建图像」，再按新模式准备参考图与生图', async () => {
+  it('Grok 通过输入斜杠 / 呼出命令面板点选「Image Create and edit images」切入生图（绝不点 + 按钮），并保留比例与提示词', async () => {
     const clicks: string[] = []
+    const typed: string[] = []
     const bridge = {
       done: false,
       set need(raw: string) {
         const action = JSON.parse(raw)
         if (action.kind === 'click') {
-          const all = [...document.querySelectorAll('button, [role="menuitem"]')].filter((el) => {
+          const all = [...document.querySelectorAll('button, [role="option"]')].filter((el) => {
             const r = el.getBoundingClientRect()
             return Math.round(r.left + r.width / 2) === action.x
           })
           const hit = all[all.length - 1]
           if (hit) {
             clicks.push((hit.textContent || hit.getAttribute('aria-label') || '').trim())
-            if (hit.id === 'grok-plus') {
-              document.body.insertAdjacentHTML('beforeend', '<div role="menu"><button id="grok-img" role="menuitem">创建图像</button><button role="menuitem">创建网站</button></div>')
-              document.querySelector('#grok-img')!.getBoundingClientRect = () => ({ left: 260, top: 40, width: 80, height: 30, right: 340, bottom: 70 }) as DOMRect
-            } else if (hit.id === 'grok-img') {
-              document.querySelector('[role="menu"]')?.remove()
-              document.querySelector('form')!.insertAdjacentHTML('beforeend', '<button aria-pressed="true">创建图像</button><button aria-label="Aspect ratio 9:16">9:16</button>')
+            if (hit.id === 'grok-slash-img') {
+              document.querySelector('.slash-popup')?.remove()
+              document.querySelector('.ProseMirror')!.textContent = ''
+              document.querySelector('form')!.insertAdjacentHTML('beforeend', '<button aria-label="Aspect ratio 9:16">9:16</button>')
             }
           }
         } else if (action.kind === 'type') {
-          document.querySelector('.ProseMirror')!.textContent += action.text
+          typed.push(action.text)
+          const ed = document.querySelector('.ProseMirror')!
+          ed.textContent += action.text
+          if (action.text === '/') {
+            document.body.insertAdjacentHTML('beforeend', '<div class="slash-popup" role="listbox"><div id="grok-slash-img" role="option" tabindex="0">Image Create and edit images</div><div id="grok-slash-vid" role="option" tabindex="0">Video Create videos</div></div>')
+            document.querySelector('#grok-slash-img')!.getBoundingClientRect = () => ({ left: 260, top: 40, width: 160, height: 30, right: 420, bottom: 70 }) as DOMRect
+          }
         } else if (action.kind === 'clear') {
           document.querySelector('.ProseMirror')!.textContent = ''
         }
@@ -765,8 +770,9 @@ describe('对话站点运行时（假页面）', () => {
     )
     document.querySelector('#grok-plus')!.getBoundingClientRect = () => ({ left: 40, top: 40, width: 32, height: 32, right: 72, bottom: 72 }) as DOMRect
     await site.applyConfig({ kind: 'image', ratio: '9:16', prompt: '生成图片：变成短发美女' }, document.querySelector('.ProseMirror')!)
-    expect(clicks).toContain('+')
-    expect(clicks).toContain('创建图像')
+    expect(typed).toContain('/')
+    expect(clicks).not.toContain('+')
+    expect(clicks).toContain('Image Create and edit images')
     expect(document.querySelector('.ProseMirror')!.textContent).toBe('生成图片：变成短发美女')
   })
 
@@ -1236,5 +1242,37 @@ describe('对话站点运行时（假页面）', () => {
     }
     expect(out).toMatchObject({ status: 'ok', assets: [{ nativeFile: 'dl-1', url: 'https://files.oaiusercontent.com/gen-1.png' }] })
     expect(dlActions).toEqual(['move', 'downloadArm', 'click', 'downloadTake'])
+  })
+
+  it('Grok 出图处于加载态或渐进去噪替换图片时等待完全清晰稳定再回收，绝不拉取噪点过渡图', async () => {
+    let sleepTicks = 0
+    const { site, document } = loadSite(
+      GROK_DRIVER.runtime,
+      '<main></main><div class="tiptap ProseMirror" contenteditable="true"></div>',
+      undefined,
+      () => {
+        sleepTicks += 1
+        if (sleepTicks === 3) {
+          const img = document.querySelector('#grok-prog')!
+          img.setAttribute('src', 'https://assets.grok.com/final-crisp.png')
+        }
+      },
+    )
+    const snap = site.snapshot()
+    document.querySelector('main')!.insertAdjacentHTML(
+      'beforeend',
+      '<div id="response-1"><div data-testid="assistant-message"><div id="grok-wrap" class="animate-pulse"><img id="grok-prog" src="data:image/jpeg;base64,noisypreview"></div></div></div>',
+    )
+    Object.assign(document.querySelector('#grok-prog')!, { complete: true, naturalWidth: 1280, naturalHeight: 720 })
+    const ctx = baseCtx()
+    for (let i = 0; i < 3; i += 1) {
+      expect(await site.collect({ kind: 'image', count: 1, prompt: '生成图' }, snap, ctx)).toBeNull()
+    }
+    document.querySelector('#grok-wrap')!.className = 'done'
+    let out = null
+    for (let i = 0; i < 4 && !out; i += 1) {
+      out = await site.collect({ kind: 'image', count: 1, prompt: '生成图' }, snap, ctx)
+    }
+    expect(out).toMatchObject({ status: 'ok', assets: [{ url: 'https://assets.grok.com/final-crisp.png', width: 1280, height: 720 }] })
   })
 })
