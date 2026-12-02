@@ -14071,9 +14071,13 @@ async function g74(browser) {
   )
   const originalHeaderName = (await page.locator('[data-settings-name]').innerText()).trim()
   await page.locator('[data-settings-profile-edit]').click()
-  await page.locator('[data-settings-profile-drawer]').waitFor({ state: 'visible', timeout: 5000 })
+  const profileDrawer = page.locator('[data-settings-profile-drawer]')
+  await profileDrawer.waitFor({ state: 'visible', timeout: 5000 })
+  await profileDrawer.evaluate(async (el) => {
+    await Promise.allSettled(el.getAnimations().map((animation) => animation.finished))
+  })
   await page.screenshot({ path: `${OUT}/736-profile-drawer.png` })
-  const drawerGeometry = await page.locator('[data-settings-profile-drawer]').evaluate((el) => {
+  const drawerGeometry = await profileDrawer.evaluate((el) => {
     const rect = el.getBoundingClientRect()
     const workarea = document.querySelector('[data-settings-workarea]')?.getBoundingClientRect()
     return {
