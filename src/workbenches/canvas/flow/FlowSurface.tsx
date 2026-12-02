@@ -410,10 +410,12 @@ function FlowSurfaceInner({
       }
       pressAtRef.current = { x: e.clientX, y: e.clientY }
       interactingRef.current = true
-      const nodeId =
-        (e.target instanceof Element ? e.target : null)
-          ?.closest('[data-node-id]')
-          ?.getAttribute('data-node-id') ?? null
+      const targetEl = e.target instanceof Element ? e.target : null
+      const nodeEl = targetEl?.closest('[data-node-id]') ?? null
+      const nodeId = nodeEl?.getAttribute('data-node-id') ?? null
+      /** 节点内的 `.nodrag`（缩放手柄 / 文本编辑器等）：RF 不拖，直接拖动跟随也不起 */
+      const noDragEl = targetEl?.closest('.nodrag') ?? null
+      const noDrag = !!nodeEl && !!noDragEl && nodeEl.contains(noDragEl)
       const vp = store.getViewport()
       const surfaceEl = surfaceRef.current
       if (!surfaceEl) return
@@ -425,6 +427,7 @@ function FlowSurfaceInner({
         spaceHeld: false,
         altKey: e.altKey,
         nodeId,
+        noDrag,
         selection,
         graph: store.getSnapshot(),
         viewport: vp,

@@ -87,4 +87,13 @@ describe('projectBrowser 多标签统一状态', () => {
       unbind()
     }
   })
+
+  it('同一站点的多个账号各开各的标签页，不按站点合并', () => {
+    ensureProjectBrowserTab({ tabId: 'web-flow', url: 'https://labs.google/fx/tools/flow', title: 'Google Flow', webChannelId: 'flow' })
+    openProjectBrowser({ tabId: 'wa-flow-a1b2c3d4', url: 'https://labs.google/fx/tools/flow', title: 'Google Flow · 账号 2', webChannelId: 'flow' })
+    const ids = getProjectBrowserState().tabs.map((t) => t.id)
+    expect(ids).toContain('web-flow')
+    expect(ids).toContain('wa-flow-a1b2c3d4')
+    expect(getProjectBrowserState().activeTabId).toBe('wa-flow-a1b2c3d4')
+  })
 })

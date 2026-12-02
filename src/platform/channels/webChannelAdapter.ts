@@ -2,7 +2,6 @@ import {
   defaultWebChannels,
   defaultWebModelParams,
   findWebChannelModel,
-  formatDoubaoImagePrompt,
   siteIdOfWebProtocol,
   webCapabilityLabel,
   webChannelViewId,
@@ -24,6 +23,9 @@ import {
 import { createWebChannelStore } from '../../state/project/webChannelStore'
 import { lookupFlowCardRef, lookupLastFlowProjectUrl, rememberFlowCardRef } from './webChannelFlowRefs'
 import { fingerprintBytes } from '../../domain/shared/hash'
+import { usesSharedProfile } from '../../domain/shared/webChannelAccounts'
+import { resolveWebAccountTarget, runWithWebAccount } from './webChannelAccountRouter'
+import { FLOW_UNUSUAL_ACTIVITY_CODE, getWebSiteDriver } from './webSites'
 
 const PROJECT_BROWSER_OPEN_EVENT = 'qinghua:open-project-browser'
 
@@ -72,17 +74,6 @@ async function fetchRemoteMediaBytes(
   }
 }
 
-const siteQueues = new Map<string, Promise<unknown>>()
-
-function enqueueWebChannel<T>(siteId: string, run: () => Promise<T>): Promise<T> {
-  const prev = siteQueues.get(siteId) ?? Promise.resolve()
-  const next = prev.catch(() => undefined).then(run)
-  siteQueues.set(siteId, next)
-  return next.finally(() => {
-    if (siteQueues.get(siteId) === next) siteQueues.delete(siteId)
-  })
-}
-
 function bytesToBase64(bytes: Uint8Array): string {
   let bin = ''
   const chunk = 0x8000
@@ -116,9 +107,13 @@ function modelsForSite(site: WebChannelSite): ModelCapability[] {
 
 interface RawAsyncOutput {
   status: 'ok' | 'needs-auth' | 'needs-verify' | 'error'
+  /** 站点驱动给出的细分原因；`flow-unusual-activity` 会触发一次「刷新标签页后自动重试」 */
+  code?: string
   message?: string
   text?: string
   assets?: Array<{ dataUrl?: string; url?: string; cardUrl?: string; projectUrl?: string; fromEndIndex?: number; mime?: string; width?: number; height?: number }>
+  /** 账号池：false = 跑在账号 2+ 的独立浏览器数据里（Flow 站内引用只记账号 1 的） */
+  sharedProfile?: boolean
 }
 
 function validationError(reason: string): ChannelError {
@@ -179,44 +174,69 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
     const durationSec = typeof params.durationSec === 'number' && params.durationSec > 0 ? params.durationSec : defaults.durationSec
     const needsUpscale = (kind === 'image' && (resolution === '2K' || resolution === '4K')) || (kind === 'video' && (size === '1080p' || size === '4K' || size === '270p-gif'))
     const scriptTimeoutMs = kind === 'video' ? (needsUpscale ? 240_000 : 180_000) : (needsUpscale ? 180_000 : 110_000)
-    const effectivePrompt = site.id === 'doubao' && kind === 'image'
-      ? formatDoubaoImagePrompt(prompt, count)
-      : prompt
+    const driver = getWebSiteDriver(site.id)
+    const effectivePrompt = driver.formatPrompt ? driver.formatPrompt(kind, prompt, { count, ratio }) : prompt
 
     const preferredProjectUrl = site.id === 'flow'
       ? (imageInputs.find((i) => i.flowRef?.projectUrl)?.flowRef?.projectUrl ?? await lookupLastFlowProjectUrl(deps.storage))
       : undefined
-    const targetUrl = preferredProjectUrl || site.url
     const useProjectView = Boolean(viewRunner)
-    const viewId = useProjectView ? webChannelViewId(site.id) : webChannelWindowId(site.id)
-    if (useProjectView) {
-      dispatchProjectBrowserEvent({ tabId: viewId, url: targetUrl, title: site.name, webChannelId: site.id, show: false })
-    }
-    const script = buildWebChannelRunScript({
+    // 账号池钩子：选默认账号 → 该账号的标签页；Flow 站内项目 / 卡片引用只属于账号 1 的共享数据
+    const plainInputs = imageInputs.map((i) => ({ name: i.name, mime: i.mime, base64: i.base64 }))
+    const outcome = await runWithWebAccount({
+      storage: useProjectView ? deps.storage : undefined,
       siteId: site.id,
-      kind,
-      modelId: model?.id ?? modelId,
-      modelLabel: model?.name ?? modelId,
-      prompt: effectivePrompt,
-      ...(preferredProjectUrl ? { preferredProjectUrl } : {}),
-      ratio,
-      resolution,
-      size,
-      count,
-      thinkingLevel,
-      videoMode,
-      durationSec,
-      inputs: imageInputs,
-      timeoutMs: scriptTimeoutMs,
+      legacyViewId: useProjectView ? webChannelViewId(site.id) : webChannelWindowId(site.id),
+      run: async ({ viewId: runViewId, account }) => {
+        const shared = !account || usesSharedProfile(account)
+        // 对话类站点每次任务都新开一个对话（driver.newChatUrl），Flow 仍复用站内项目
+        const runUrl = driver.newChatUrl || (shared ? preferredProjectUrl : undefined) || site.url
+        if (useProjectView) {
+          dispatchProjectBrowserEvent({ tabId: runViewId, url: runUrl, title: account ? `${site.name} · ${account.name}` : site.name, webChannelId: site.id, show: false })
+        }
+        const script = buildWebChannelRunScript({
+          siteId: site.id,
+          kind,
+          modelId: model?.id ?? modelId,
+          modelLabel: model?.name ?? modelId,
+          prompt: effectivePrompt,
+          ...(shared && preferredProjectUrl ? { preferredProjectUrl } : {}),
+          ratio,
+          resolution,
+          size,
+          count,
+          thinkingLevel,
+          videoMode,
+          durationSec,
+          inputs: shared ? imageInputs : plainInputs,
+          timeoutMs: scriptTimeoutMs,
+          bridgeMode: useProjectView ? 'bridge' : 'legacy',
+        })
+        const runOnce = async (fresh: boolean) => JSON.parse(
+          viewRunner
+            ? await (fresh
+              ? viewRunner(runViewId, runUrl, script, scriptTimeoutMs + 30_000, { fresh: true })
+              : driver.newChatUrl
+                ? viewRunner(runViewId, runUrl, script, scriptTimeoutMs + 30_000, { navigate: true })
+                : viewRunner(runViewId, runUrl, script, scriptTimeoutMs + 30_000))
+            : await agentRunner!(runViewId, runUrl, script, scriptTimeoutMs + 30_000),
+        ) as RawAsyncOutput
+        let once = await runOnce(false)
+        if (once.status === 'needs-verify' && once.code === FLOW_UNUSUAL_ACTIVITY_CODE && viewRunner && !signal.aborted) {
+          // Flow「异常活动」后同一标签页连手动生成都会失败：刷新标签页换一个全新会话，自动重试一次
+          once = await runOnce(true)
+          if (once.status === 'needs-verify' && once.code === FLOW_UNUSUAL_ACTIVITY_CODE) {
+            once = { ...once, message: 'Google Flow 刷新标签页后仍提示「异常活动」（本次不计费）。请在项目浏览器里手动生成一张确认账号正常，或重新登录 Google 后再试' }
+          }
+        }
+        return { ...once, sharedProfile: shared }
+      },
     })
-
-    const raw = await enqueueWebChannel(site.id, () =>
-      (viewRunner ?? agentRunner!)(viewId, targetUrl, script, scriptTimeoutMs + 30_000),
-    )
-    const parsed = JSON.parse(raw) as RawAsyncOutput
+    const parsed = outcome.result
+    const viewId = outcome.viewId
     if (parsed.status === 'needs-auth' || parsed.status === 'needs-verify') {
       if (useProjectView) {
-        dispatchProjectBrowserEvent({ tabId: viewId, url: site.url, title: site.name, webChannelId: site.id, show: true })
+        dispatchProjectBrowserEvent({ tabId: viewId, url: site.url, title: outcome.account ? `${site.name} · ${outcome.account.name}` : site.name, webChannelId: site.id, show: true })
       } else {
         await deps.agentBrowser?.show(viewId, `${site.name} · 请完成登录或验证`).catch(() => undefined)
       }
@@ -241,7 +261,7 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
       }
       if (decoded) {
         const hash = await fingerprintBytes(decoded.bytes)
-        if (siteId === 'flow') {
+        if (siteId === 'flow' && out.sharedProfile !== false) {
           await rememberFlowCardRef(deps.storage, hash, {
             cardUrl: item.cardUrl || item.url || '',
             ...(item.projectUrl ? { projectUrl: item.projectUrl } : {}),
@@ -272,7 +292,8 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
       const script = webChannelProbeScript(site.id)
       let raw: string
       if (deps.browserView?.extract) {
-        const viewId = webChannelViewId(site.id)
+        const legacyViewId = webChannelViewId(site.id)
+        const { viewId } = await resolveWebAccountTarget(deps.storage, site.id, legacyViewId).catch(() => ({ viewId: legacyViewId }))
         try {
           raw = await deps.browserView.extract(viewId, script)
         } catch {

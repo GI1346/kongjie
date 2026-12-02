@@ -92,7 +92,7 @@ describe('webChannels', () => {
     expect(findWebChannelModel(doubao, 'chat')?.id).toBe('chat-fast')
   })
 
-  it('mergeWebChannels 保留开关并锁住未接入站点', () => {
+  it('mergeWebChannels 保留开关；新接入（未实测）站点默认不启用、用户可手动启用', () => {
     const merged = mergeWebChannels([
       { id: 'flow', enabled: false, url: 'https://labs.google/fx/zh/tools/flow' },
       { id: 'deepseek', enabled: true },
@@ -101,6 +101,20 @@ describe('webChannels', () => {
       enabled: false,
       url: 'https://labs.google/fx/zh/tools/flow',
     })
-    expect(merged.find((s) => s.id === 'deepseek')?.enabled).toBe(false)
+    expect(merged.find((s) => s.id === 'deepseek')?.enabled).toBe(true)
+    expect(merged.find((s) => s.id === 'grok')?.enabled).toBe(false)
+    for (const id of ['deepseek', 'grok', 'chatgpt', 'gemini']) {
+      const site = merged.find((s) => s.id === id)
+      expect(site?.ready).toBe(true)
+      expect(site?.description).toContain('未实测')
+    }
+  })
+
+  it('旧版占位模型 id 映射到新的通用模型名', () => {
+    const sites = defaultWebChannels()
+    expect(findWebChannelModel(sites.find((s) => s.id === 'grok'), 'aurora')?.id).toBe('image')
+    expect(findWebChannelModel(sites.find((s) => s.id === 'chatgpt'), 'gpt-image')?.id).toBe('image')
+    expect(findWebChannelModel(sites.find((s) => s.id === 'gemini'), 'imagen')?.id).toBe('image')
+    expect(findWebChannelModel(sites.find((s) => s.id === 'deepseek'), 'chat')?.name).toBe('默认模型')
   })
 })

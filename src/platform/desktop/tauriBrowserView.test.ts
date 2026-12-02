@@ -51,7 +51,15 @@ describe('桌面原生网页视图端口', () => {
       url: 'https://labs.google/fx/tools/flow',
       script: '1+1',
       timeoutMs: 15000,
+      fresh: null,
+      navigate: null,
     })
+    mocks.invoke.mockResolvedValueOnce('{"status":"ok"}')
+    await port.runAsync?.('web-flow', 'https://labs.google/fx/tools/flow', '1+1', 15000, { fresh: true })
+    expect(mocks.invoke).toHaveBeenLastCalledWith('browser_view_run_async', expect.objectContaining({ fresh: true }))
+    mocks.invoke.mockResolvedValueOnce('{"status":"ok"}')
+    await port.runAsync?.('web-doubao', 'https://www.doubao.com/chat/', '1+1', 15000, { navigate: true })
+    expect(mocks.invoke).toHaveBeenLastCalledWith('browser_view_run_async', expect.objectContaining({ navigate: true, fresh: null }))
   })
 
   it('导航与缩放命令名与参数名和 Rust 侧一致', async () => {

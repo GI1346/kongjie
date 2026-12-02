@@ -4,8 +4,9 @@
 //! 这里用系统 WebView（Windows = WebView2，macOS = WKWebView；**不打包 CEF**）
 //! 作为主窗口的**子 webview** 叠在画布浏览器的内容区上：
 //!
-//! - 所有视图共用一份独立数据目录 `<app local data>/browser-profile`（macOS 用固定的
+//! - 默认所有视图共用一份独立数据目录 `<app local data>/browser-profile`（macOS 用固定的
 //!   data store identifier），登录状态跨重启保留；下一步 Agent 的隐藏视图复用同一份。
+//!   例外：网页渠道账号池的 `wa-<profileKey>` 视图各用独立目录（见 `browser_profiles.rs`）。
 //! - 原生层永远画在 DOM 之上：前端负责在 DOM 浮层盖上来时 `browser_view_hide`。
 //! - 远端页面**没有** IPC 权限：`capabilities/default.json` 只授给本地源（没有 `remote`），
 //!   所以这里不需要改 capability；只能由主窗口调这些命令。
@@ -19,6 +20,14 @@
 
 use crate::agent_browser::{decode_script_result, eval_capture, same_web_site};
 use crate::agent_browser_rules::{is_ready, mark_script, ready_probe_script, unquote_simple};
+use crate::browser_view_input::{
+    bridge_done_script, bridge_init_script, bridge_take_need_script, bridge_take_result_script,
+    inline_native_files, parse_input_request, InputAction,
+};
+#[cfg(windows)]
+use crate::browser_view_input::{
+    clear_field_payloads, file_target_eval_payload, key_event_payloads, mouse_payload, parse_object_id,
+};
 use crate::browser_view_rules::{
     is_allowed_navigation, view_id_of_label, view_label, EVENT_NAME, PROFILE_DIR,
 };
@@ -104,9 +113,11 @@ fn builder(
     let title_app = app.clone();
     let popup_app = app.clone();
     let popup_label = label.to_string();
+    // 账号池：`wa-<profileKey>` 视图各用独立数据目录，其余（含账号 1 的 `web-<site>`）用共享默认目录
+    let (data_dir, store_id) = crate::browser_profiles::data_dir_for_label(app, label)?;
     Ok(WebviewBuilder::new(label, WebviewUrl::External(url))
-        .data_directory(profile_dir(app)?)
-        .data_store_identifier(MAC_DATA_STORE_ID)
+        .data_directory(data_dir)
+        .data_store_identifier(store_id)
         .on_navigation(move |url| {
             let allowed = is_allowed_navigation(url.scheme(), url.host_str());
             if !allowed {
@@ -321,23 +332,80 @@ async fn wait_webview_ready(view: &Webview, nonce: u64, timeout_ms: u64) -> Resu
     }
 }
 
-#[derive(Debug, Deserialize)]
-struct NativeClickReq {
-    kind: Option<String>,
-    x: Option<f64>,
-    y: Option<f64>,
+const CDP_INPUT_TIMEOUT: Duration = Duration::from_secs(2);
+const CDP_FILE_TIMEOUT: Duration = Duration::from_secs(8);
+
+fn webchannel_temp_dir(kind: &str) -> std::path::PathBuf {
+    let n = VIEW_NONCE.fetch_add(1, Ordering::Relaxed);
+    std::env::temp_dir()
+        .join("qinghua-webchannel")
+        .join(format!("{kind}-{}-{n}", std::process::id()))
+}
+
+/// 一次网页渠道运行里 Rust 侧持有的原生状态：接管下载的回调、下载到的文件、上传用的临时文件。
+#[derive(Default)]
+struct NativeRunState {
+    #[cfg_attr(not(windows), allow(dead_code))]
+    download_dir: Option<std::path::PathBuf>,
+    #[cfg_attr(not(windows), allow(dead_code))]
+    download_token: Option<i64>,
+    #[cfg_attr(not(windows), allow(dead_code))]
+    download_seq: std::sync::Arc<AtomicU64>,
+    #[cfg_attr(not(windows), allow(dead_code))]
+    seen_downloads: std::collections::HashSet<std::path::PathBuf>,
+    taken: std::collections::HashMap<String, std::path::PathBuf>,
+    temp_dirs: Vec<std::path::PathBuf>,
+}
+
+impl NativeRunState {
+    /// 把页面结果里的下载令牌换成真实文件内容。
+    fn inline_result(&self, decoded: &str) -> String {
+        if self.taken.is_empty() {
+            return decoded.to_string();
+        }
+        inline_native_files(decoded, |token| {
+            self.taken.get(token).and_then(|path| std::fs::read(path).ok())
+        })
+    }
+
+    async fn cleanup(&mut self, view: &Webview) {
+        #[cfg(windows)]
+        if let Some(token) = self.download_token.take() {
+            let _ = view.with_webview(move |platform| {
+                use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_4;
+                use windows_core::Interface;
+                if let Ok(core) = unsafe { platform.controller().CoreWebView2() } {
+                    if let Ok(core4) = core.cast::<ICoreWebView2_4>() {
+                        let _ = unsafe { core4.remove_DownloadStarting(token) };
+                    }
+                }
+            });
+        }
+        #[cfg(not(windows))]
+        let _ = view;
+        for dir in self.temp_dirs.drain(..) {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+        self.taken.clear();
+    }
 }
 
 #[cfg(windows)]
-async fn call_cdp(view: &Webview, method_name: &'static str, params: String) -> Result<(), String> {
+async fn call_cdp(
+    view: &Webview,
+    method_name: &'static str,
+    params: String,
+    timeout: Duration,
+) -> Result<String, String> {
     use webview2_com::CallDevToolsProtocolMethodCompletedHandler;
     use windows_core::HSTRING;
 
-    let (tx, rx) = tokio::sync::oneshot::channel::<Result<(), String>>();
-    let tx_slot = std::sync::Arc::new(std::sync::Mutex::new(Some(tx)));
+    type Slot = std::sync::Arc<std::sync::Mutex<Option<tokio::sync::oneshot::Sender<Result<String, String>>>>>;
+    let (tx, rx) = tokio::sync::oneshot::channel::<Result<String, String>>();
+    let tx_slot: Slot = std::sync::Arc::new(std::sync::Mutex::new(Some(tx)));
     let tx_err = tx_slot.clone();
     view.with_webview(move |platform| {
-        let send = |slot: &std::sync::Arc<std::sync::Mutex<Option<tokio::sync::oneshot::Sender<Result<(), String>>>>>, val: Result<(), String>| {
+        let send = |slot: &Slot, val: Result<String, String>| {
             if let Ok(mut guard) = slot.lock() {
                 if let Some(sender) = guard.take() {
                     let _ = sender.send(val);
@@ -354,8 +422,8 @@ async fn call_cdp(view: &Webview, method_name: &'static str, params: String) -> 
         let method = HSTRING::from(method_name);
         let json = HSTRING::from(params);
         let tx_cb = tx_slot.clone();
-        let handler = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |hr, _res| {
-            let out = hr.map_err(|e| format!("CDP {method_name} 执行失败：{e}"));
+        let handler = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |hr, res| {
+            let out = hr.map(|_| res).map_err(|e| format!("CDP {method_name} 执行失败：{e}"));
             send(&tx_cb, out);
             Ok(())
         }));
@@ -364,112 +432,202 @@ async fn call_cdp(view: &Webview, method_name: &'static str, params: String) -> 
         }
     })
     .map_err(|e| format!("访问原生 WebView 失败：{e}"))?;
-    tokio::time::timeout(Duration::from_secs(2), rx)
+    tokio::time::timeout(timeout, rx)
         .await
         .map_err(|_| format!("CDP {method_name} 响应超时"))?
         .map_err(|_| format!("CDP {method_name} 通道中断"))?
 }
 
 #[cfg(windows)]
-async fn dispatch_cdp_mouse_event(
-    view: &Webview,
-    event_type: &str,
-    x: f64,
-    y: f64,
-    button: Option<&str>,
-    click_count: i32,
-) -> Result<(), String> {
-    let mut payload = serde_json::json!({
-        "type": event_type,
-        "x": x,
-        "y": y,
-        "modifiers": 0,
-        "pointerType": "mouse",
-    });
-    if let Some(btn) = button {
-        payload["button"] = serde_json::json!(btn);
-        payload["buttons"] = serde_json::json!(if event_type == "mousePressed" { 1 } else { 0 });
-        payload["clickCount"] = serde_json::json!(click_count);
+async fn cdp_payloads(view: &Webview, method: &'static str, payloads: Vec<serde_json::Value>) -> Result<(), String> {
+    for (idx, payload) in payloads.into_iter().enumerate() {
+        if idx > 0 {
+            tokio::time::sleep(Duration::from_millis(30)).await;
+        }
+        call_cdp(view, method, payload.to_string(), CDP_INPUT_TIMEOUT).await?;
     }
-    call_cdp(view, "Input.dispatchMouseEvent", payload.to_string()).await
+    Ok(())
 }
 
 #[cfg(windows)]
-async fn dispatch_trusted_input(view: &Webview, req: NativeClickReq) -> Result<(), String> {
-    if req.kind.as_deref() == Some("enter") {
-        let down = serde_json::json!({
-            "type": "rawKeyDown",
-            "key": "Enter",
-            "code": "Enter",
-            "windowsVirtualKeyCode": 13,
-            "nativeVirtualKeyCode": 13,
-        });
-        let ch = serde_json::json!({ "type": "char", "text": "\r" });
-        let up = serde_json::json!({
-            "type": "keyUp",
-            "key": "Enter",
-            "code": "Enter",
-            "windowsVirtualKeyCode": 13,
-            "nativeVirtualKeyCode": 13,
-        });
-        call_cdp(view, "Input.dispatchKeyEvent", down.to_string()).await?;
-        call_cdp(view, "Input.dispatchKeyEvent", ch.to_string()).await?;
-        tokio::time::sleep(Duration::from_millis(35)).await;
-        call_cdp(view, "Input.dispatchKeyEvent", up.to_string()).await?;
+async fn cdp_mouse(view: &Webview, event_type: &str, x: f64, y: f64, pressed: bool) -> Result<(), String> {
+    call_cdp(
+        view,
+        "Input.dispatchMouseEvent",
+        mouse_payload(event_type, x, y, pressed).to_string(),
+        CDP_INPUT_TIMEOUT,
+    )
+    .await
+    .map(|_| ())
+}
+
+/// 用 WebView2 的 DownloadStarting 事件接管下载：文件直接落到临时目录，不弹下载框，也不改页面里的任何原型。
+#[cfg(windows)]
+async fn arm_download_capture(view: &Webview, state: &mut NativeRunState) -> Result<(), String> {
+    use webview2_com::DownloadStartingEventHandler;
+    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_4;
+    use windows_core::{Interface, HSTRING};
+
+    if state.download_token.is_some() {
         return Ok(());
     }
-    let (Some(x), Some(y)) = (req.x, req.y) else {
-        return Err("原生点击缺少坐标".into());
-    };
-    if !x.is_finite() || !y.is_finite() {
-        return Err("原生点击坐标无效".into());
-    }
-    if req.kind.as_deref() == Some("move") {
-        return dispatch_cdp_mouse_event(view, "mouseMoved", x, y, None, 0).await;
-    }
-    dispatch_cdp_mouse_event(view, "mouseMoved", x, y, None, 0).await?;
-    tokio::time::sleep(Duration::from_millis(35)).await;
-    dispatch_cdp_mouse_event(view, "mousePressed", x, y, Some("left"), 1).await?;
-    tokio::time::sleep(Duration::from_millis(45)).await;
-    dispatch_cdp_mouse_event(view, "mouseReleased", x, y, Some("left"), 1).await?;
+    let dir = webchannel_temp_dir("dl");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("建下载临时目录失败：{e}"))?;
+    let (tx, rx) = tokio::sync::oneshot::channel::<Result<i64, String>>();
+    let cb_dir = dir.clone();
+    let seq = state.download_seq.clone();
+    view.with_webview(move |platform| {
+        let registered = (|| -> Result<i64, String> {
+            let core = unsafe { platform.controller().CoreWebView2() }
+                .map_err(|e| format!("获取 CoreWebView2 失败：{e}"))?;
+            let core4 = core
+                .cast::<ICoreWebView2_4>()
+                .map_err(|e| format!("WebView2 版本过旧，不支持接管下载：{e}"))?;
+            let handler = DownloadStartingEventHandler::create(Box::new(move |_sender, args| {
+                if let Some(args) = args {
+                    let n = seq.fetch_add(1, Ordering::Relaxed);
+                    let path = cb_dir.join(format!("qh-dl-{n}.bin"));
+                    let target = HSTRING::from(path.to_string_lossy().as_ref());
+                    unsafe {
+                        let _ = args.SetResultFilePath(&target);
+                        let _ = args.SetHandled(true);
+                    }
+                }
+                Ok(())
+            }));
+            let mut token: i64 = 0;
+            unsafe { core4.add_DownloadStarting(&handler, &mut token) }
+                .map_err(|e| format!("注册下载接管失败：{e}"))?;
+            Ok(token)
+        })();
+        let _ = tx.send(registered);
+    })
+    .map_err(|e| format!("访问原生 WebView 失败：{e}"))?;
+    let token = tokio::time::timeout(Duration::from_secs(3), rx)
+        .await
+        .map_err(|_| "注册下载接管超时".to_string())?
+        .map_err(|_| "注册下载接管通道中断".to_string())??;
+    state.download_token = Some(token);
+    state.temp_dirs.push(dir.clone());
+    state.download_dir = Some(dir);
     Ok(())
+}
+
+/// 等一个接管到的下载写完（文件大小连续两次不变），返回给页面的令牌。
+#[cfg(windows)]
+async fn take_download(state: &mut NativeRunState, timeout_ms: u64) -> Result<String, String> {
+    let Some(dir) = state.download_dir.clone() else {
+        return Err("还没开始接管下载".into());
+    };
+    let deadline = Instant::now() + Duration::from_millis(timeout_ms);
+    let mut last_sizes: std::collections::HashMap<std::path::PathBuf, u64> = Default::default();
+    while Instant::now() < deadline {
+        if let Ok(entries) = std::fs::read_dir(&dir) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                let name = entry.file_name().to_string_lossy().to_string();
+                if !name.starts_with("qh-dl-") || !name.ends_with(".bin") || state.seen_downloads.contains(&path) {
+                    continue;
+                }
+                let size = entry.metadata().map(|m| m.len()).unwrap_or(0);
+                if size > 0 && last_sizes.get(&path) == Some(&size) {
+                    state.seen_downloads.insert(path.clone());
+                    let token = format!("dl-{}", state.taken.len() + 1);
+                    state.taken.insert(token.clone(), path);
+                    return Ok(token);
+                }
+                last_sizes.insert(path, size);
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(400)).await;
+    }
+    Err("等待网页下载超时（没有收到下载文件）".into())
+}
+
+/// 执行一次页面请求的原生动作。成功时可带一个回给页面的值（下载令牌）。
+#[cfg(windows)]
+async fn dispatch_trusted_input(
+    view: &Webview,
+    action: InputAction,
+    state: &mut NativeRunState,
+) -> Result<Option<String>, String> {
+    match action {
+        InputAction::Move { x, y } => cdp_mouse(view, "mouseMoved", x, y, false).await.map(|_| None),
+        InputAction::Click { x, y } => {
+            cdp_mouse(view, "mouseMoved", x, y, false).await?;
+            tokio::time::sleep(Duration::from_millis(40)).await;
+            cdp_mouse(view, "mousePressed", x, y, true).await?;
+            tokio::time::sleep(Duration::from_millis(55)).await;
+            cdp_mouse(view, "mouseReleased", x, y, false).await?;
+            Ok(None)
+        }
+        InputAction::Key { key, modifiers } => {
+            cdp_payloads(view, "Input.dispatchKeyEvent", key_event_payloads(&key, modifiers)?).await?;
+            Ok(None)
+        }
+        InputAction::ClearField => {
+            cdp_payloads(view, "Input.dispatchKeyEvent", clear_field_payloads()).await?;
+            Ok(None)
+        }
+        InputAction::Type { text } => {
+            let payload = serde_json::json!({ "text": text });
+            call_cdp(view, "Input.insertText", payload.to_string(), CDP_FILE_TIMEOUT).await?;
+            Ok(None)
+        }
+        InputAction::Files { files } => {
+            let dir = webchannel_temp_dir("up");
+            std::fs::create_dir_all(&dir).map_err(|e| format!("建上传临时目录失败：{e}"))?;
+            state.temp_dirs.push(dir.clone());
+            let mut paths = Vec::with_capacity(files.len());
+            for file in files {
+                let path = dir.join(&file.name);
+                std::fs::write(&path, &file.bytes).map_err(|e| format!("写参考图临时文件失败：{e}"))?;
+                paths.push(path.to_string_lossy().to_string());
+            }
+            let found = call_cdp(view, "Runtime.evaluate", file_target_eval_payload().to_string(), CDP_INPUT_TIMEOUT).await?;
+            let object_id = parse_object_id(&found).ok_or_else(|| "页面没有给出要上传的文件输入框".to_string())?;
+            let payload = serde_json::json!({ "files": paths, "objectId": object_id });
+            call_cdp(view, "DOM.setFileInputFiles", payload.to_string(), CDP_FILE_TIMEOUT).await?;
+            Ok(None)
+        }
+        InputAction::DownloadArm => arm_download_capture(view, state).await.map(|_| None),
+        InputAction::DownloadTake { timeout_ms } => take_download(state, timeout_ms).await.map(Some),
+    }
 }
 
 #[cfg(not(windows))]
-async fn dispatch_trusted_input(_view: &Webview, _req: NativeClickReq) -> Result<(), String> {
-    Ok(())
+async fn dispatch_trusted_input(
+    _view: &Webview,
+    _action: InputAction,
+    _state: &mut NativeRunState,
+) -> Result<Option<String>, String> {
+    // 只有 Windows WebView2 有 CDP；其他平台明确报错，让页面脚本决定是否退回（Flow 不退回）。
+    Err("当前系统没有原生可信输入通道（仅 Windows 版支持）".into())
 }
 
-/// 在项目浏览器的对应标签页子视图中运行异步网页渠道脚本，轮询 `window.__qhWebAsync` 取回 JSON 结果。
-/// 若标签页视图已打开且仍处于同一站点创作域，则直接复用当前页不重载（保住用户在 Flow/豆包中的上下文）。
-#[tauri::command]
-pub async fn browser_view_run_async(
-    app: AppHandle,
-    id: String,
-    url: String,
-    script: String,
-    timeout_ms: Option<u64>,
-) -> Result<String, String> {
-    let label = view_label(&id)?;
-    let target = parse_target(&url)?;
-    let total = Duration::from_millis(timeout_ms.unwrap_or(120_000).clamp(5_000, 300_000));
-    let view = match app.get_webview(&label) {
+async fn ensure_run_view(app: &AppHandle, label: &str, target: Url, fresh: bool, navigate: bool) -> Result<Webview, String> {
+    match app.get_webview(label) {
         Some(existing) => {
             let keep_current = existing
                 .url()
                 .map(|cur| same_web_site(&cur, &target))
                 .unwrap_or(false);
-            if !keep_current {
+            if !keep_current || fresh || navigate {
                 let nonce = VIEW_NONCE.fetch_add(1, Ordering::Relaxed);
                 let _ = eval_capture(
                     |callback| existing.eval_with_callback(mark_script(nonce), callback),
                     Duration::from_millis(1_500),
                 )
                 .await;
-                existing.navigate(target).map_err(|e| e.to_string())?;
+                if keep_current && !navigate {
+                    // 自动恢复：同站点直接刷新当前页（保住 Flow 项目），换一个全新的页面会话
+                    existing.reload().map_err(|e| e.to_string())?;
+                } else {
+                    existing.navigate(target).map_err(|e| e.to_string())?;
+                }
                 wait_webview_ready(&existing, nonce, 30_000).await?;
             }
-            existing
+            Ok(existing)
         }
         None => {
             let window = app
@@ -478,49 +636,47 @@ pub async fn browser_view_run_async(
             let nonce = VIEW_NONCE.fetch_add(1, Ordering::Relaxed);
             let bounds = ViewBounds { x: 0.0, y: 0.0, width: 1280.0, height: 800.0 }.rect();
             let created = window
-                .add_child(builder(&app, &label, target)?, bounds.position, bounds.size)
+                .add_child(builder(app, label, target)?, bounds.position, bounds.size)
                 .map_err(|e| format!("打开浏览器视图失败：{e}"))?;
             let _ = created.hide();
             wait_webview_ready(&created, nonce, 30_000).await?;
-            created
+            Ok(created)
         }
-    };
-    let _ = view.eval("window.__qhWebAsync = null; window.__qhNeedClick = null; window.__qhNativeClickDone = false; window.__qhNativeClickErr = '';");
-    view.eval(&script)
-        .map_err(|e| format!("注入网页渠道脚本失败：{e}"))?;
+    }
+}
+
+async fn poll_run(view: &Webview, total: Duration, state: &mut NativeRunState) -> Result<String, String> {
     let started = Instant::now();
+    let take_need = bridge_take_need_script();
+    let take_result = bridge_take_result_script();
     loop {
         let mut handled_input = false;
-        let click_probe = eval_capture(
-            |callback| view.eval_with_callback("window.__qhNeedClick ?? null", callback),
+        let need_probe = eval_capture(
+            |callback| view.eval_with_callback(take_need.clone(), callback),
             Duration::from_millis(1_000),
         )
         .await
         .unwrap_or_default();
-        if let Ok(click_json) = decode_script_result(&click_probe) {
+        if let Ok(need_json) = decode_script_result(&need_probe) {
             handled_input = true;
-            let _ = view.eval("window.__qhNeedClick = null;");
-            if let Ok(req) = serde_json::from_str::<NativeClickReq>(&click_json) {
-                match dispatch_trusted_input(&view, req).await {
-                    Ok(()) => {
-                        let _ = view.eval("window.__qhNativeClickDone = true;");
-                    }
-                    Err(err) => {
-                        let escaped = serde_json::to_string(&err).unwrap_or_else(|_| "\"err\"".into());
-                        let _ = view.eval(&format!("window.__qhNativeClickErr = {escaped}; window.__qhNativeClickDone = true;"));
-                    }
-                }
-            }
+            let outcome = match parse_input_request(&need_json) {
+                Ok(action) => dispatch_trusted_input(view, action, state).await,
+                Err(err) => Err(err),
+            };
+            let done = match outcome {
+                Ok(reply) => bridge_done_script(None, reply.as_deref()),
+                Err(err) => bridge_done_script(Some(&err), None),
+            };
+            let _ = view.eval(&done);
         }
         let probe = eval_capture(
-            |callback| view.eval_with_callback("window.__qhWebAsync ?? null", callback),
+            |callback| view.eval_with_callback(take_result.clone(), callback),
             Duration::from_millis(1_500),
         )
         .await
         .unwrap_or_default();
         if let Ok(decoded) = decode_script_result(&probe) {
-            let _ = view.eval("window.__qhWebAsync = null; window.__qhNeedClick = null;");
-            return Ok(decoded);
+            return Ok(state.inline_result(&decoded));
         }
         if started.elapsed() >= total {
             return Err("网页渠道响应超时，请打开项目浏览器标签页检查生成状态".into());
@@ -528,4 +684,31 @@ pub async fn browser_view_run_async(
         let poll_ms = if handled_input || started.elapsed() < Duration::from_secs(6) { 100 } else { 250 };
         tokio::time::sleep(Duration::from_millis(poll_ms)).await;
     }
+}
+
+/// 在项目浏览器的对应标签页子视图中运行异步网页渠道脚本，轮询 `window.__qhBridge.result` 取回 JSON 结果。
+/// 若标签页视图已打开且仍处于同一站点创作域，则直接复用当前页不重载（保住用户在 Flow/豆包中的上下文）；
+/// `fresh = true` 时先刷新当前页（Flow 报「异常活动」后的自动恢复用）。
+/// `navigate = true` 时无论是否同站点都打开 `url`（对话类站点每次任务新开一个对话，避免多个任务挤进同一对话）。
+#[tauri::command]
+pub async fn browser_view_run_async(
+    app: AppHandle,
+    id: String,
+    url: String,
+    script: String,
+    timeout_ms: Option<u64>,
+    fresh: Option<bool>,
+    navigate: Option<bool>,
+) -> Result<String, String> {
+    let label = view_label(&id)?;
+    let target = parse_target(&url)?;
+    let total = Duration::from_millis(timeout_ms.unwrap_or(120_000).clamp(5_000, 300_000));
+    let view = ensure_run_view(&app, &label, target, fresh.unwrap_or(false), navigate.unwrap_or(false)).await?;
+    let _ = view.eval(&bridge_init_script());
+    view.eval(&script)
+        .map_err(|e| format!("注入网页渠道脚本失败：{e}"))?;
+    let mut state = NativeRunState::default();
+    let result = poll_run(&view, total, &mut state).await;
+    state.cleanup(&view).await;
+    result
 }

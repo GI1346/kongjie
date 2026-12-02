@@ -88,6 +88,12 @@ export function planSurfacePointerDown(input: {
   spaceHeld: boolean
   altKey: boolean
   nodeId: string | null
+  /**
+   * 按下点落在 React Flow 免拖动区（`.nodrag`：缩放手柄、文本编辑器、滑块等）。
+   * RF 自己不会从这里发起节点拖动，直接拖动的 DOM 跟随也不能起，否则拖右下角缩放时
+   * 节点外框会被当成拖动平移出去（左上角不再固定）。
+   */
+  noDrag?: boolean
   selection: readonly string[]
   graph: GraphSnapshot
   viewport: { x: number; y: number; zoom: number }
@@ -102,6 +108,13 @@ export function planSurfacePointerDown(input: {
   const topLevelIds = new Set(topLevelNodes(input.graph).map((node) => node.id))
   if (!topLevelIds.has(input.nodeId)) {
     return { kind: 'none', dismissPanel: true }
+  }
+  if (input.noDrag) {
+    const selected = input.selection.filter((id) => topLevelIds.has(id))
+    return {
+      kind: 'none',
+      dismissPanel: selected.length === 1 && selected[0] === input.nodeId,
+    }
   }
   if (input.altKey) {
     return { kind: 'duplicate', nodeId: input.nodeId, dismissPanel: true }

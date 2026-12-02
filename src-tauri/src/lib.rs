@@ -18,6 +18,8 @@ use tauri_plugin_fs::FsExt;
 mod agent_browser;
 mod agent_browser_rules;
 mod browser_view;
+mod browser_profiles;
+mod browser_view_input;
 mod browser_view_rules;
 mod canvas_gateway;
 mod clipper_receiver;
@@ -304,6 +306,7 @@ pub fn run() {
             browser_view::browser_view_close,
             browser_view::browser_view_extract,
             browser_view::browser_view_run_async,
+            browser_profiles::browser_profile_delete,
             agent_browser::agent_browser_load,
             agent_browser::agent_browser_snapshot,
             agent_browser::agent_browser_show,
