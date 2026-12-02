@@ -16,6 +16,7 @@ const rowSelectors: Record<WebChannelId, string> = {
 export function buildDailySessionRuntime(siteId: WebChannelId): string {
   const strictSite = siteId === 'flow' || siteId === 'gemini'
   const coveredClickFallback = strictSite ? '' : 'add.click?.();'
+  const openRowClickFallback = strictSite ? '' : 'if (!settled() && typeof target.click === "function") target.click();'
   const grokClickFallback = siteId === 'grok'
     ? `if (dailyPath(location.href) && typeof add.click === 'function') {
         await sleep(300);
@@ -187,9 +188,12 @@ export function buildDailySessionRuntime(siteId: WebChannelId): string {
     let cur = row;
     for (let i = 0; i < 6 && cur?.parentElement && !cur.parentElement.matches('nav,aside,main,body,[role="navigation"]'); i++) {
       const parent = cur.parentElement;
-      if (parent.querySelectorAll(dailyRowsSelector).length > 1) break;
+      const hits = [...parent.querySelectorAll(dailyRowsSelector)];
+      if (hits.filter(el => !dailyIsOptionsBtn(el)).length > 1 || hits.filter(dailyIsOptionsBtn).length > 1) break;
       cur = parent;
-      if (parent.querySelector('button,[role="button"]')) return parent;
+      if (dailyIsOptionsBtn(row)) {
+        if (dailyRowUrl(parent) || dailyAll(parent, 'a,[role="link"],button,[role="button"],span,div,p').some(el => !el.contains(row) && !row.contains(el) && !dailyIsOptionsBtn(el) && dailyText(el))) return parent;
+      } else if (parent.querySelector('button,[role="button"]')) return parent;
     }
     return cur || row;
   };
@@ -208,17 +212,23 @@ export function buildDailySessionRuntime(siteId: WebChannelId): string {
   const dailyOpenRow = async row => {
     const box = dailyResolveContainer(row);
     const url = dailyRowUrl(row) || (box ? dailyRowUrl(box) : '');
-    if (url && dailyPath(url)) return dailyOpen(url);
     const previous = dailyPath(location.href);
-    const target = dailyIsOptionsBtn(row)
-      ? dailyAll(box, 'a,[role="link"],span,div,p').find(el => !el.contains(row) && !row.contains(el) && !dailyIsOptionsBtn(el) && dailyText(el))
-      : row;
-    if (!target || dailyIsOptionsBtn(target)) {
-      throw new Error('网页尚未切换到当天的会话，已停止提交');
+    const parsedUrl = url ? dailyPath(url) : '';
+    if (parsedUrl) {
+      if (previous && dailySameSessionPath(previous, parsedUrl)) return null;
+      return dailyOpen(url);
     }
+    if (previous && (dailyActive(row) || dailyActive(box) || dailyPageNamed())) return null;
+    const pickInBox = (sel) => dailyAll(box, sel).find(el => !el.contains(row) && !row.contains(el) && !dailyIsOptionsBtn(el) && (sel.startsWith('a') || dailyText(el)));
+    const target = dailyIsOptionsBtn(row)
+      ? (pickInBox('a,[role="link"]') || pickInBox('button,[role="button"]') || pickInBox('span,div,p'))
+      : row;
+    if (!target || dailyIsOptionsBtn(target)) throw new Error('网页尚未切换到当天的会话，已停止提交');
+    const settled = () => Boolean(dailyPath(location.href) && (dailyPath(location.href) !== previous || dailyActive(row) || dailyActive(box) || dailyActive(target) || dailyPageNamed()));
     await tClick(target);
-    if (!(await dailyWait(() => dailyPath(location.href) && (dailyPath(location.href) !== previous || dailyActive(row) || dailyActive(target))))) {
-      throw new Error('网页尚未切换到当天的会话，已停止提交');
+    if (!(await dailyWait(settled, 12))) {
+      ${openRowClickFallback}
+      if (!(await dailyWait(settled, 20))) throw new Error('网页尚未切换到当天的会话，已停止提交');
     }
     return null;
   };

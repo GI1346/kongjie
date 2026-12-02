@@ -947,4 +947,52 @@ describe('按账号、当地日期查找网页会话', () => {
     expect(clickedNew).toBe(false)
     expect(transition).toEqual({ status: 'daily-navigation', action: 'open', url: 'https://example.com/chat/today-db' })
   })
+
+  it('Grok 操作按钮嵌套在无 <a> 的行容器或当前已在当日会话时，也能准确打开或直接复用', async () => {
+    const htmlNested = `
+      <aside id="app-sidebar">
+        <button>新建聊天</button>
+        <div class="sidebar-row">
+          <div class="row-title"><button id="grok-row-btn">${name}</button></div>
+          <div class="row-actions"><button id="grok-opts-nested" aria-label="${name}的操作">...</button></div>
+        </div>
+      </aside><main><div class="ProseMirror" contenteditable="true"></div></main>`
+    const clicks: string[] = []
+    const f1 = fixture('grok', htmlNested)
+    const runPrep = (f: ReturnType<typeof fixture>, onClick: (el: HTMLElement) => Promise<void>) => new Function('cfg', 'document', 'location', 'localStorage', 'tClick', 'complete', `
+      const sleep = async () => {};
+      const visible = el => !el.hidden && !el.closest('[hidden]');
+      const pickEditor = () => document.querySelector('.ProseMirror');
+      const tMove = async () => {};
+      const tTypeInto = async () => {};
+      const tKey = async () => {};
+      ${buildDailySessionRuntime('grok')}
+      return { prepare: prepareDailySession };
+    `)({ siteId: 'grok', dailyName: name, dailyAccount: 'profile-2', dailyPage: { action: 'index', url: home }, prompt },
+      f.document, f.location,
+      { getItem: (k: string) => f.stored.get(k), setItem: (k: string, v: string) => f.stored.set(k, v), removeItem: (k: string) => f.stored.delete(k) },
+      onClick, vi.fn())
+    const rt1 = runPrep(f1, async (el) => {
+      clicks.push(el.id || el.textContent?.trim() || '')
+      if (el.id === 'grok-row-btn') f1.location.pathname = '/c/today-grok'
+    })
+    expect(await rt1.prepare()).toBeNull()
+    expect(clicks).toEqual(['grok-row-btn'])
+    expect(f1.location.pathname).toBe('/c/today-grok')
+
+    const htmlActive = `
+      <aside id="app-sidebar">
+        <button>新建聊天</button>
+        <div class="sidebar-row selected">
+          <button id="grok-cur-btn">${name}</button>
+          <div class="row-actions"><button id="grok-opts-active" aria-label="${name}的操作">...</button></div>
+        </div>
+      </aside><main><div class="ProseMirror" contenteditable="true"></div></main>`
+    const clicks2: string[] = []
+    const f2 = fixture('grok', htmlActive)
+    f2.location.pathname = '/c/today-grok'
+    const rt2 = runPrep(f2, async (el) => { clicks2.push(el.id || '') })
+    expect(await rt2.prepare()).toBeNull()
+    expect(clicks2).toEqual([])
+  })
 })

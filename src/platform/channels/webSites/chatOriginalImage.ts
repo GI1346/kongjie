@@ -5,15 +5,15 @@
  * 所有悬停、点击、按键与下载接管均走 window.__qhBridge + CDP 原生能力。
  */
 
-/** Gemini：优先悬停结果卡片点击「下载完整尺寸的图片」，找不到时点开灯箱点击下载并自动关闭。 */
-export const GEMINI_RESOLVE_IMAGE_ASSET_JS = String.raw`async (img, orig) => {
+/** 卡片原生下载 + 灯箱回退公共模板：Gemini 与 ChatGPT 共用（纯原生可信输入）。 */
+const CARD_DOWNLOAD_RESOLVE_TEMPLATE = String.raw`async (img, orig) => {
   if (typeof BRIDGE_MODE !== 'string' || BRIDGE_MODE !== 'bridge' || typeof tDownloadArm !== 'function') return null;
   const metaOf = (el) => [el.getAttribute('aria-label'), el.getAttribute('title'), el.getAttribute('data-tooltip'), normText(el)].filter(Boolean).join(' ');
   const findDownloadBtn = (scope) => {
     if (!scope) return null;
     const btns = [...scope.querySelectorAll('button, [role="button"], a')].filter(visible);
-    return btns.find((b) => /下载完整尺寸|download\s*full\s*size|下载原图|download\s*original/i.test(metaOf(b)))
-      || btns.find((b) => /下载图片|download\s*image|^(?:下载|download)$/i.test(metaOf(b)))
+    return btns.find((b) => /__PRIMARY__/i.test(metaOf(b)))
+      || btns.find((b) => /__FALLBACK__/i.test(metaOf(b)))
       || null;
   };
   const takeViaBtn = async (btn) => {
@@ -67,6 +67,21 @@ export const GEMINI_RESOLVE_IMAGE_ASSET_JS = String.raw`async (img, orig) => {
   }
   return null;
 }`
+
+const buildCardDownloadResolveJs = (primaryRe: string, fallbackRe: string): string =>
+  CARD_DOWNLOAD_RESOLVE_TEMPLATE.replace('__PRIMARY__', () => primaryRe).replace('__FALLBACK__', () => fallbackRe)
+
+/** Gemini：优先悬停结果卡片点击「下载完整尺寸的图片」，找不到时点开灯箱点击下载并自动关闭。 */
+export const GEMINI_RESOLVE_IMAGE_ASSET_JS = buildCardDownloadResolveJs(
+  String.raw`下载完整尺寸|download\s*full\s*size|下载原图|download\s*original`,
+  String.raw`下载图片|download\s*image|^(?:下载|download)$`,
+)
+
+/** ChatGPT：优先悬停/预览卡片点击「下载此图像 / Download this image」原生接管下载原图。 */
+export const CHATGPT_RESOLVE_IMAGE_ASSET_JS = buildCardDownloadResolveJs(
+  String.raw`下载此图像|下载图片|download\s*this\s*image|download\s*image`,
+  String.raw`^(?:下载|download)$`,
+)
 
 /** 腾讯元宝：聊天卡片默认为 480×270 缩略图，依次走卡片下载按钮、放大灯箱提取原图与无签名参数剥离。 */
 export const YUANBAO_RESOLVE_IMAGE_ASSET_JS = String.raw`async (img, _orig, rawUrl) => {

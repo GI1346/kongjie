@@ -1172,4 +1172,69 @@ describe('对话站点运行时（假页面）', () => {
     expect(viewerClosed).toBe(true)
     expect(out2).toMatchObject({ status: 'ok', assets: [{ url: 'https://yb.example/full-1920.png', width: 1920, height: 1080 }] })
   })
+
+  it('ChatGPT 创建图像菜单显示「还可生成 0 张图像」时立刻报额度用完，且生图后支持「下载此图像」原生接管原图', async () => {
+    const quotaBridge = {
+      done: false,
+      set need(raw: string) {
+        const action = JSON.parse(raw)
+        if (action.kind === 'click' && action.x < 200) {
+          quotaPage.document.body.insertAdjacentHTML(
+            'beforeend',
+            '<div data-composer-overlay-floating-ui="true"><button id="gpt-quota-zero">创建图像 20:51 前还可生成 0 张图像</button></div>',
+          )
+        }
+        this.done = true
+      },
+    }
+    const quotaPage = loadSite(
+      CHATGPT_DRIVER.runtime,
+      '<form><div id="prompt-textarea" contenteditable="true"></div><button id="gpt-plus" data-testid="composer-plus-btn" aria-label="添加文件等">+</button></form>',
+      quotaBridge,
+    )
+    quotaPage.document.querySelector('#gpt-plus')!.getBoundingClientRect = () => ({ left: 50, top: 40, width: 32, height: 32, right: 82, bottom: 72 }) as DOMRect
+    await expect(
+      quotaPage.site.applyConfig({ kind: 'image', prompt: '画只小猫' }, quotaPage.document.querySelector('#prompt-textarea')!),
+    ).rejects.toThrow(/额度已用完.*20:51 前还可生成 0 张图像/)
+
+    const dlActions: string[] = []
+    const dlBridge = {
+      done: false,
+      err: '',
+      reply: null as string | null,
+      set need(raw: string) {
+        const action = JSON.parse(raw)
+        dlActions.push(action.kind)
+        if (action.kind === 'downloadTake') {
+          this.err = ''
+          this.reply = 'dl-1'
+        } else {
+          this.err = ''
+          this.reply = null
+        }
+        this.done = true
+      },
+    }
+    const dlPage = loadSite(
+      CHATGPT_DRIVER.runtime,
+      '<main><article><div data-message-author-role="assistant">旧回答</div></article></main><form><div id="prompt-textarea" contenteditable="true"></div></form>',
+      dlBridge,
+    )
+    const snap = dlPage.site.snapshot()
+    dlPage.document.querySelector('main')!.insertAdjacentHTML('beforeend', `
+      <article>
+        <div data-message-author-role="assistant">
+          <img id="gpt-img" src="https://files.oaiusercontent.com/gen-1.png">
+          <button id="gpt-dl" aria-label="下载此图像"></button>
+        </div>
+      </article>`)
+    Object.assign(dlPage.document.querySelector('#gpt-img')!, { complete: true, naturalWidth: 1024, naturalHeight: 1536 })
+    const ctx = baseCtx()
+    let out = null
+    for (let i = 0; i < 3 && !out; i += 1) {
+      out = await dlPage.site.collect({ kind: 'image', count: 1, prompt: '画只小猫' }, snap, ctx)
+    }
+    expect(out).toMatchObject({ status: 'ok', assets: [{ nativeFile: 'dl-1', url: 'https://files.oaiusercontent.com/gen-1.png' }] })
+    expect(dlActions).toEqual(['move', 'downloadArm', 'click', 'downloadTake'])
+  })
 })

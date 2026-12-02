@@ -15519,9 +15519,9 @@
     {
       "module": "src/platform/channels/webSites/chatOriginalImage.ts",
       "owner": "web-channels-adapter",
-      "responsibility": "Gemini 与腾讯元宝生图结果的原图提取运行时片段（卡片原生下载、灯箱放大提取与无签名 COS 缩略图剥离）。",
+      "responsibility": "Gemini、ChatGPT 与腾讯元宝生图结果的原图提取运行时片段（卡片原生下载、灯箱放大提取与无签名 COS 缩略图剥离）。",
       "owns": [
-        "Gemini 下载完整尺寸原图与灯箱回退",
+        "Gemini / ChatGPT 下载完整尺寸原图与灯箱回退",
         "元宝卡片下载、大图灯箱提取与无签名缩略图参数剥离"
       ],
       "doesNotOwn": [
@@ -15530,6 +15530,7 @@
       ],
       "publicApi": [
         "GEMINI_RESOLVE_IMAGE_ASSET_JS",
+        "CHATGPT_RESOLVE_IMAGE_ASSET_JS",
         "YUANBAO_RESOLVE_IMAGE_ASSET_JS"
       ],
       "test": [

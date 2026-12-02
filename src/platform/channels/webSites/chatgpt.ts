@@ -1,4 +1,5 @@
 import { buildChatProbe, buildChatSiteRuntime, type ChatSiteSpec } from './chatCommon'
+import { CHATGPT_RESOLVE_IMAGE_ASSET_JS } from './chatOriginalImage'
 import type { WebSiteDriver } from './types'
 
 /**
@@ -36,6 +37,7 @@ export const CHATGPT_DRIVER: WebSiteDriver = {
   strictTrusted: false,
   probe: buildChatProbe(CHATGPT_SPEC),
   runtime: buildChatSiteRuntime(CHATGPT_SPEC, {
+    resolveImageAssetJs: CHATGPT_RESOLVE_IMAGE_ASSET_JS,
     prepareUploadJs: 'await selectChatgptImageMode(false, editor, cfg);',
     controlsJs: String.raw`
       let hadRatioPicker = false;
@@ -93,6 +95,11 @@ export const CHATGPT_DRIVER: WebSiteDriver = {
         }
         if (!action && !tools) action = document.querySelector('a[href="/images"]');
         if (!action) configError('图像模式');
+        const actionTxt = normText(action);
+        if (/还可生成\s*0\s*张|0\s*images?\s*(?:left|remaining)|limit\s*reached|已达.{0,6}上限/i.test(actionTxt) || action.disabled || action.getAttribute('aria-disabled') === 'true') {
+          await tEscape().catch(() => {});
+          throw new Error('ChatGPT 图像生成额度已用完（' + (actionTxt.replace(/^创建图像\s*/, '') || '请稍后重试') + '），请稍后重试或切换账号');
+        }
         await pressControl(action, '图像模式');
         if (!await waitControl(() => chatgptImageMode(editor))) configError('图像模式');
         appendPromptAfterMode = true;
