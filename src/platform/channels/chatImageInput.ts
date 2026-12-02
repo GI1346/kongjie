@@ -96,3 +96,33 @@ export async function prepareModelImageInput(input: ChatImageInput): Promise<Cha
 
 /** 兼容既有对话调用点：对话与生成现在共用同一个实现。 */
 export const prepareChatImage = prepareModelImageInput
+
+/** 网页端参考图统一把 WebP 无损转为 PNG，避免 ChatGPT 等站点拒绝或限流 WebP 上传。 */
+export async function normalizeWebUploadImage(bytes: Uint8Array, mime: string): Promise<{ bytes: Uint8Array; mime: string }> {
+  if (!/webp/i.test(mime) || typeof document === 'undefined' || typeof Blob === 'undefined' || typeof Image === 'undefined') {
+    return { bytes, mime }
+  }
+  const url = URL.createObjectURL(new Blob([bytes.slice().buffer], { type: mime }))
+  try {
+    const img = await new Promise<HTMLImageElement | null>((resolve) => {
+      const el = new Image()
+      el.onload = () => resolve(el)
+      el.onerror = () => resolve(null)
+      el.src = url
+    })
+    if (!img || !img.naturalWidth || !img.naturalHeight) return { bytes, mime }
+    const canvas = document.createElement('canvas')
+    canvas.width = img.naturalWidth
+    canvas.height = img.naturalHeight
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return { bytes, mime }
+    ctx.drawImage(img, 0, 0)
+    const pngBlob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
+    if (!pngBlob || pngBlob.size === 0) return { bytes, mime }
+    return { bytes: new Uint8Array(await pngBlob.arrayBuffer()), mime: 'image/png' }
+  } catch {
+    return { bytes, mime }
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}

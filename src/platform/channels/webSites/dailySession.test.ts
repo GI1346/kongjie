@@ -857,4 +857,94 @@ describe('按账号、当地日期查找网页会话', () => {
     expect(f.document.querySelector('a[href="/c/server-999"]')!.textContent).toBe(name)
     expect(f.document.querySelector('a[href="/c/pinned-1"]')!.textContent).toBe('置顶旧对话')
   })
+
+  it('Grok 复用当日会话时绝不误点「的操作」按钮，只打开真实会话行', async () => {
+    const html = `
+      <aside id="app-sidebar">
+        <button>新建聊天</button>
+        <ul><li><span class="title">${name}</span><button id="grok-opts" aria-label="${name} 的操作">...</button></li></ul>
+      </aside><main><div class="ProseMirror" contenteditable="true"></div></main>`
+    const clicks: string[] = []
+    const f = fixture('grok', html)
+    const rt = new Function('cfg', 'document', 'location', 'localStorage', 'tClick', 'complete', `
+      const sleep = async () => {};
+      const visible = el => !el.hidden && !el.closest('[hidden]');
+      const pickEditor = () => document.querySelector('.ProseMirror');
+      const tMove = async () => {};
+      const tTypeInto = async () => {};
+      const tKey = async () => {};
+      ${buildDailySessionRuntime('grok')}
+      return { prepare: prepareDailySession };
+    `)({ siteId: 'grok', dailyName: name, dailyAccount: 'profile-2', dailyPage: { action: 'index', url: home }, prompt },
+      f.document, f.location,
+      { getItem: (k: string) => f.stored.get(k), setItem: (k: string, v: string) => f.stored.set(k, v), removeItem: (k: string) => f.stored.delete(k) },
+      async (el: HTMLElement) => {
+        clicks.push(el.id || el.textContent?.trim() || '')
+        if (el.className === 'title') f.location.pathname = '/c/today-grok'
+      }, vi.fn())
+    expect(await rt.prepare()).toBeNull()
+    expect(clicks).toEqual([name])
+    expect(clicks).not.toContain('grok-opts')
+    expect(f.location.pathname).toBe('/c/today-grok')
+  })
+
+  it('Flow 顶栏菜单含零空格「edit重命名」图标前缀时仍准确点中重命名', async () => {
+    const html = '<main><header><button id="flow-more" aria-label="more_vert"></button></header><textarea></textarea></main>'
+    const f = fixture('flow', html, new Map([[key('flow'), JSON.stringify({ name, before: [], path: '/project/p-edit', newSession: true, promptHash: 'h' })]]))
+    f.location.pathname = '/project/p-edit'
+    ;(f.document.querySelector('#flow-more') as HTMLElement).getBoundingClientRect = () => ({ left: 260, top: 20, right: 292, bottom: 52, width: 32, height: 32, x: 260, y: 20, toJSON: () => ({}) })
+    f.document.addEventListener('click', (e) => {
+      const el = e.target as unknown as HTMLElement
+      if (el.id === 'flow-more') {
+        f.document.body.insertAdjacentHTML('beforeend', '<div class="cdk-overlay-pane"><button role="menuitem"><i>edit</i><span>重命名</span></button><button role="menuitem">删除</button></div>')
+      } else if (el.closest('.cdk-overlay-pane') && (el.textContent || '').includes('重命名')) {
+        f.document.body.insertAdjacentHTML('beforeend', '<div role="dialog"><input value="12月 02"><button>保存</button></div>')
+        f.document.querySelector('[role="dialog"] button')!.addEventListener('click', () => {
+          f.document.title = `${(f.document.querySelector('[role="dialog"] input') as HTMLInputElement).value} - Google Flow`
+          f.document.querySelector('[role="dialog"]')!.remove()
+        })
+      }
+    })
+    const rt = new Function('cfg', 'document', 'location', 'localStorage', 'tClick', 'complete', `
+      const sleep = async () => {};
+      const visible = el => !el.hidden && !el.closest('[hidden]');
+      const pickEditor = () => document.querySelector('textarea');
+      const tMove = async () => {};
+      const tTypeInto = async (el, text) => el.value = text;
+      const tKey = async () => {};
+      ${buildDailySessionRuntime('flow')}
+      return { prepare: prepareDailySession };
+    `)({ siteId: 'flow', dailyName: name, dailyAccount: 'profile-2', dailyPage: { action: 'open', url: home + 'project/p-edit' }, prompt },
+      f.document, f.location,
+      { getItem: (k: string) => f.stored.get(k), setItem: (k: string, v: string) => f.stored.set(k, v), removeItem: (k: string) => f.stored.delete(k) },
+      async (el: HTMLElement) => el.click(), vi.fn())
+    expect(await rt.prepare()).toBeNull()
+    expect(f.document.title).toContain(name)
+  })
+
+  it('豆包冷启动时先等待异步加载的历史条目，命中当日会话时不误点「新对话」', async () => {
+    const f = fixture('doubao', '<nav><button id="new-db">新对话</button></nav><main><textarea></textarea></main>')
+    let ticks = 0
+    let clickedNew = false
+    const rt = new Function('cfg', 'document', 'location', 'localStorage', 'tClick', 'complete', 'tick', `
+      const sleep = async () => tick();
+      const visible = el => !el.hidden && !el.closest('[hidden]');
+      const pickEditor = () => document.querySelector('main textarea');
+      const tMove = async () => {};
+      const tTypeInto = async () => {};
+      const tKey = async () => {};
+      ${buildDailySessionRuntime('doubao')}
+      return { prepare: prepareDailySession };
+    `)({ siteId: 'doubao', dailyName: name, dailyAccount: 'profile-2', dailyPage: { action: 'index', url: home }, prompt },
+      f.document, f.location,
+      { getItem: (k: string) => f.stored.get(k), setItem: (k: string, v: string) => f.stored.set(k, v), removeItem: (k: string) => f.stored.delete(k) },
+      async (el: HTMLElement) => { if (el.id === 'new-db') clickedNew = true }, vi.fn(),
+      () => {
+        ticks += 1
+        if (ticks === 4) f.document.querySelector('nav')!.insertAdjacentHTML('beforeend', `<a href="/chat/today-db">${name}</a>`)
+      })
+    const transition = await rt.prepare()
+    expect(clickedNew).toBe(false)
+    expect(transition).toEqual({ status: 'daily-navigation', action: 'open', url: 'https://example.com/chat/today-db' })
+  })
 })

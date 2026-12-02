@@ -1,6 +1,6 @@
 /** 每日会话重命名逻辑：Flow 项目页专走顶栏 `⋮ → 重命名`（绝不点侧栏「库 +」），其余站点走当前会话条目操作或页头菜单。 */
 export const DAILY_RENAME_RUNTIME = String.raw`
-  const dailyRenamePattern = /^(?:(?:edit|drive_file_rename_outline)\s+)?(?:edit(?: project)? (?:name|title)|rename(?: (?:chat|project|conversation|conversation title))?|重命名(?:项目|对话|会话|聊天)?|修改(?:名称|标题)|编辑(?:名称|标题|会话)|drive_file_rename_outline|edit)(?:\s*(?:ctrl|cmd|alt|shift|⌘|⌥|⇧).*)?$/i;
+  const dailyRenamePattern = /^(?:(?:edit|mode_edit|edit_square|edit_note|border_color|stylus|drive_file_rename_outline)\s*)?(?:edit(?: project)? (?:name|title)|rename(?: (?:chat|project|conversation|conversation title))?|重命名(?:项目|对话|会话|聊天)?|修改(?:名称|标题)|编辑(?:名称|标题|会话)|drive_file_rename_outline|edit)(?:\s*(?:ctrl|cmd|alt|shift|⌘|⌥|⇧).*)?$/i;
   const dailyActionsPattern = /^(?:(?:conversation actions|chat actions|conversation options|project options|more(?: (?:options|actions|project options))?|more_horiz|more_vert|open conversation options|open options|options|对话操作|会话操作|聊天操作|项目操作|菜单|更多(?:项目)?(?:操作|选项)?|…|\.\.\.)(?: 的操作)?|.+?(?:的更多选项|的更多操作))$/i;
   const dailyDialogSel = '[role="dialog"],dialog[open],[aria-modal="true"],.t-dialog';
   const dailyTextFieldSel = 'input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="search"]):not(.search-input),[contenteditable="true"]:not(.ProseMirror):not(.ql-editor)';
@@ -9,11 +9,12 @@ export const DAILY_RENAME_RUNTIME = String.raw`
     || dailyAll(rowContainer || document, dailyTextFieldSel).find(el => !el.closest('main form, flow-prompt-box, flow-base-prompt-box'))
     || (document.activeElement?.matches?.(dailyTextFieldSel) && !document.activeElement.closest('main form, flow-prompt-box, flow-base-prompt-box') ? document.activeElement : null);
   const dailyFindMenuRename = rowContainer => {
-    const layers = dailyAll(document, '[role="menu"],[role="listbox"],[data-radix-popper-content-wrapper],[popover],[class*="popover" i],[class*="dropdown" i],.t-popup__content,.yb-dropdown');
+    const layers = dailyAll(document, '[role="menu"],[role="listbox"],[data-radix-popper-content-wrapper],[data-radix-menu-content],.cdk-overlay-pane,[popover],[class*="popover" i],[class*="dropdown" i],.t-popup__content,.yb-dropdown');
     for (const layer of layers) {
       if (layer.querySelector('input[type="file"]') && !dailyText(layer)) continue;
       const hit = dailyControl(layer, dailyRenamePattern)
-        || dailyAll(layer, 'li,[role="option"],[class*="dropdown__item" i]').find(el => dailyLabels(el).some(s => dailyRenamePattern.test(s)));
+        || dailyAll(layer, 'li,[role^="menuitem"],[role="option"],button,[role="button"],[class*="dropdown__item" i]')
+          .find(el => dailyLabels(el).some(s => dailyRenamePattern.test(s)) || dailyAll(el, 'span,div').some(n => dailyRenamePattern.test(dailyText(n))));
       if (hit) return hit;
     }
     return dailyControl(document, dailyRenamePattern) || dailyControl(rowContainer, dailyRenamePattern);
@@ -46,7 +47,7 @@ export const DAILY_RENAME_RUNTIME = String.raw`
   };
   const dailyFlowProjectRename = async () => {
     if (dailyPageNamed()) return;
-    let rename = dailyAll(document, 'button,[role="button"],[role="menuitem"]').find(el =>
+    let rename = dailyAll(document, 'button,[role="button"],[role^="menuitem"],[role="option"]').find(el =>
       !el.closest('nav,aside,form,flow-prompt-box,flow-base-prompt-box') &&
       el.getBoundingClientRect().top <= 120 &&
       dailyLabels(el).some(s => dailyRenamePattern.test(s)));

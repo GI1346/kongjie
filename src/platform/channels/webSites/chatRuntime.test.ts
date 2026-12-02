@@ -964,4 +964,26 @@ describe('对话站点运行时（假页面）', () => {
     expect(clicked).not.toContain('nav-images')
     expect(document.querySelector('#prompt-textarea')!.textContent).toContain('变成短发美女')
   })
+
+  it('Grok 在复用当日 /c/ 会话时（dailyExpectedPath 已存在），不点「新建聊天」直接留在本会话生成', async () => {
+    let clickedNew = false
+    const bridge = {
+      done: false,
+      set need(raw: string) {
+        const action = JSON.parse(raw)
+        if (action.kind === 'click' && action.x < 100) clickedNew = true
+        if (action.kind === 'type') document.querySelector('.ProseMirror')!.textContent = action.text
+        this.done = true
+      },
+    }
+    const { site, document } = loadSite(
+      `const dailyExpectedPath = '/c/today-grok';\n${GROK_DRIVER.runtime}`,
+      '<aside><button id="new-g">新建聊天</button></aside><form><div class="tiptap ProseMirror" contenteditable="true"></div></form>',
+      bridge,
+    )
+    document.querySelector('#new-g')!.getBoundingClientRect = () => ({ left: 10, top: 10, width: 60, height: 30, right: 70, bottom: 40 }) as DOMRect
+    await expect(site.applyConfig({ kind: 'image', prompt: '生成图片：衣服改成玫红色' }, document.querySelector('.ProseMirror')!)).resolves.toBeUndefined()
+    expect(clickedNew).toBe(false)
+    expect(document.querySelector('.ProseMirror')!.textContent).toBe('生成图片：衣服改成玫红色')
+  })
 })

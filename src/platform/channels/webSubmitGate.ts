@@ -37,6 +37,7 @@ export const WEB_SUBMIT_GATE = String.raw`
         const inputCheck = await verifyInputs(ed);
         const inputOk = typeof inputCheck === 'object' ? Boolean(inputCheck?.ok) : Boolean(inputCheck);
         if (!inputOk) {
+          if (typeof inputCheck === 'object' && inputCheck?.fatal) throw new Error(inputCheck.reason || '参考图上传失败');
           lastBlocker = (typeof inputCheck === 'object' && inputCheck?.reason) || '参考图仍在上传或预览未完成';
           await sleep(250);
           continue;
@@ -158,6 +159,11 @@ export const WEB_SUBMIT_GATE = String.raw`
       recordMedia(card, bgUrl, true);
     }
     const entries = [...mediaMap.values()];
-    return { ready: !busy && entries.every(v => v.ready), images: entries.map(v => v.el) };
+    const errRe = /上传未成功|上传失败|目前处理上传内容时遇到问题|upload failed|failed to upload|trouble processing/i;
+    const alertHit = [...document.querySelectorAll('[role="alert"],[class*="toast" i]')].find(el => visible(el) && errRe.test(normalizePrompt(el.textContent || '')));
+    const scopeErrEl = [...scope.querySelectorAll('div,span,p,button')].find(el =>
+      visible(el) && !el.closest('[contenteditable="true"],textarea') && errRe.test(normalizePrompt(el.textContent || '')));
+    const uploadError = (alertHit && normalizePrompt(alertHit.textContent || '')) || (scopeErrEl && normalizePrompt(scopeErrEl.textContent || '')) || '';
+    return { ready: !busy && entries.every(v => v.ready), images: entries.map(v => v.el), uploadError: uploadError.slice(0, 80) };
   };
 `

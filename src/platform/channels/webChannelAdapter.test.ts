@@ -431,4 +431,49 @@ describe('webChannelAdapter', () => {
     expect(calls[0]?.[4]).toEqual({ navigate: true })
     expect(calls[1]?.[4]).toEqual({ fresh: true, navigate: false })
   })
+
+  it('WebP 参考图在存在浏览器的 canvas 编码环境时转为 PNG 再投递，无编码环境时安全保留原格式', async () => {
+    const mem = createMemoryPlatform()
+    const webpBytes = new Uint8Array([82, 73, 70, 70, 1, 2, 3, 4])
+    const viewPort = browserViewMock({ status: 'ok', assets: [{ dataUrl: 'data:image/png;base64,iVBORw0KGgoBAgME', mime: 'image/png' }] })
+    const adapter = createWebChannelAdapter(configFor('flow'), {
+      network: mem.network,
+      browserView: viewPort,
+      assets: { ...mem.assets, read: vi.fn().mockResolvedValue({ bytes: webpBytes, mime: 'image/webp' }) },
+    })
+    await adapter.generateImage(
+      { kind: 'image', channelId: 'web:flow', model: 'nano-banana-2.1', prompt: '加草帽', inputs: [{ kind: 'asset', nodeId: 'n1', assetHash: 'webp123456', mime: 'image/webp' }], params: {} },
+      new AbortController().signal,
+    )
+    const fallbackScript = (viewPort.runAsync as ReturnType<typeof vi.fn>).mock.calls[0]?.[2] as string
+    expect(fallbackScript).toContain('"name":"webp1234.webp"')
+
+    const pngBytes = new Uint8Array([137, 80, 78, 71])
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:mock-webp'), revokeObjectURL: vi.fn() }))
+    vi.stubGlobal('Image', class MockImage {
+      naturalWidth = 64
+      naturalHeight = 64
+      onload: (() => void) | null = null
+      set src(_v: string) { queueMicrotask(() => this.onload?.()) }
+    })
+    vi.stubGlobal('document', {
+      createElement: () => ({
+        width: 0,
+        height: 0,
+        getContext: () => ({ drawImage: vi.fn() }),
+        toBlob: (cb: (b: Blob | null) => void, mime: string) => cb(new Blob([pngBytes], { type: mime })),
+      }),
+    })
+    try {
+      await adapter.generateImage(
+        { kind: 'image', channelId: 'web:flow', model: 'nano-banana-2.1', prompt: '加草帽2', inputs: [{ kind: 'asset', nodeId: 'n1', assetHash: 'webp123456', mime: 'image/webp' }], params: {} },
+        new AbortController().signal,
+      )
+      const convertedScript = (viewPort.runAsync as ReturnType<typeof vi.fn>).mock.calls[1]?.[2] as string
+      expect(convertedScript).toContain('"name":"webp1234.png"')
+      expect(convertedScript).toContain('"mime":"image/png"')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
 })

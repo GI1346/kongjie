@@ -86,10 +86,11 @@ export const GROK_DRIVER: WebSiteDriver = {
     };
     const findGrokNewChat = () => [...document.querySelectorAll('button,a')].find(el => visible(el) &&
       /^(?:新建聊天|new chat)(?:\s*(?:ctrl|cmd|alt|shift|⌘|⌥|⇧).*)?$/i.test(normText(el) || el.getAttribute('aria-label') || '')) || null;
+    const reusingDailyGrok = () => typeof dailyExpectedPath === 'string' && Boolean(dailyExpectedPath);
     const enterGrokImageMode = async (verify, ed) => {
       if (grokImageMode(ed)) { syncGrokAppendFlag(ed); return; }
-      if (verify) configError('创建图像');
-      if (typeof location !== 'undefined' && /\/(?:c|chat)\/[^/]+/i.test(location.pathname || '')) {
+      if (verify) { if (reusingDailyGrok()) return; configError('创建图像'); }
+      if (!reusingDailyGrok() && typeof location !== 'undefined' && /\/(?:c|chat)\/[^/]+/i.test(location.pathname || '')) {
         const newBtn = findGrokNewChat();
         if (newBtn) {
           await pressControl(newBtn, '新建聊天');
@@ -112,7 +113,7 @@ export const GROK_DRIVER: WebSiteDriver = {
           if (!action) await tEscape();
         }
       }
-      if (!action) configError('创建图像');
+      if (!action) { if (reusingDailyGrok()) return; configError('创建图像'); }
       await pressControl(action, '创建图像');
       if (!await waitControl(() => grokImageMode(ed))) configError('创建图像');
       syncGrokAppendFlag(ed);

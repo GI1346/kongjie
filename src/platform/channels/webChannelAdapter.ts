@@ -29,6 +29,7 @@ import { fingerprintBytes } from '../../domain/shared/hash'
 import { usesSharedProfile } from '../../domain/shared/webChannelAccounts'
 import { resolveWebAccountTarget, runWithWebAccount } from './webChannelAccountRouter'
 import { FLOW_UNUSUAL_ACTIVITY_CODE, YUANBAO_STALE_BUNDLE_CODE } from './webSites'
+import { normalizeWebUploadImage } from './chatImageInput'
 
 const PROJECT_BROWSER_OPEN_EVENT = 'qinghua:open-project-browser'
 const dailySessionUrlCache = new Map<string, { day: string; url: string }>()
@@ -143,13 +144,15 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
       if (!asset) {
         throw validationError('无法读取画布参考图，请重新关联该图片后再生成')
       }
-      const mime = asset.mime || input.mime || 'image/png'
+      const rawMime = asset.mime || input.mime || 'image/png'
+      const normalized = await normalizeWebUploadImage(asset.bytes, rawMime)
+      const mime = normalized.mime
       const ext = mime.includes('jpeg') || mime.includes('jpg') ? 'jpg' : mime.includes('webp') ? 'webp' : 'png'
       hashes.push(input.assetHash)
       imageInputs.push({
         name: `${input.assetHash.slice(0, 8)}.${ext}`,
         mime,
-        base64: bytesToBase64(asset.bytes),
+        base64: bytesToBase64(normalized.bytes),
       })
     }
 

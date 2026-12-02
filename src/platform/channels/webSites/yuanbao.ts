@@ -20,7 +20,10 @@ export const YUANBAO_SPEC: ChatSiteSpec = {
 // 2026-12 实测元宝线上 2.95.1 已把底部「AI 生图」按钮调整为左侧栏/入口「AI 创作」(/chat/ai-creation)。
 const YUANBAO_CONTROLS = String.raw`
   const yuanbaoImageNames = ['AI 生图', 'AI 创作', '图片生成', '生成图片'];
-  const yuanbaoImageToolbar = root => [...root().querySelectorAll('[data-creation-mini-toolbar],[data-input-toolbar-ai-creation]')].find(visible);
+  const yuanbaoImageToolbar = root => [...root().querySelectorAll('[data-creation-mini-toolbar],[data-input-toolbar-ai-creation]')]
+    .find(el => visible(el) && !labelledButton(el, ['深度研究', 'PPT 生成', '写作', '解题']) &&
+      Boolean(labelledButton(el, ['移除 AI 生图', '退出 AI 生图', '退出生图', '切换模型', '模型', '选择模型', '比例', '分辨率']) ||
+        buttons(el).some(b => /hy\s*image|混元|^\d+:\d+$|1\.5k|2k/i.test(words(b).join(' ')))));
   const enterYuanbaoImageMode = async (root, imageToolbar, verify) => {
     if (imageToolbar()) return;
     if (verify) configError('AI 生图');
@@ -44,11 +47,18 @@ const YUANBAO_CONTROLS = String.raw`
     if (cfg.kind === 'image') {
       await enterYuanbaoImageMode(root, imageToolbar, verify);
       const ratio = cfg.ratio || '智能比例';
-      for (const [names, values] of [
-        [['切换模型', '模型'], [cfg.modelLabel]],
-        [['比例', '宽高比'], ratio === '智能比例' ? [ratio, '智能', '自动', '自动比例'] : [ratio]],
-        [['分辨率'], [cfg.resolution || '1.5K']],
-      ]) await pickerValue({root:imageToolbar, names, values, verify});
+      const res = cfg.resolution || '1.5K';
+      const modelTrigger = () => currentPicker(imageToolbar(), ['切换模型', '模型', '选择模型', cfg.modelLabel])
+        || buttons(imageToolbar()).find(b => /hy\s*image|混元|image\s*[\d.]/i.test(words(b).join(' ')));
+      const ratioTrigger = () => currentPicker(imageToolbar(), ['比例', '画面比例', '图片比例', '宽高比', '智能比例', '智能', '自动', '1:1', '4:3', '3:4', '16:9', '9:16', '2:3', '3:2', ratio])
+        || buttons(imageToolbar()).find(b => /(?:^|\s)(?:\d+:\d+|智能比例|自动比例)(?:\s|$)/i.test(words(b).join(' ')));
+      const resTrigger = () => currentPicker(imageToolbar(), ['分辨率', '画质', '清晰度', '1.5K', '2K', '1K', '4K', '高清', '超清', res])
+        || buttons(imageToolbar()).find(b => /(?:^|\s)(?:1\.5k|2k|1k|4k|高清|超清)(?:\s|$)/i.test(words(b).join(' ')));
+      for (const [names, values, triggers] of [
+        [['切换模型', '模型'], [cfg.modelLabel], modelTrigger],
+        [['比例', '宽高比'], ratio === '智能比例' ? [ratio, '智能', '自动', '自动比例'] : [ratio], ratioTrigger],
+        [['分辨率'], [res], resTrigger],
+      ]) await pickerValue({root:imageToolbar, names, values, triggers, verify});
       return;
     }
     if (imageToolbar()) {

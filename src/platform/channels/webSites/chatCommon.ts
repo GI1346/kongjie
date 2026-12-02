@@ -207,7 +207,7 @@ export function buildChatSiteRuntime(spec: ChatSiteSpec, hooks: ChatSiteHooks = 
       return;
     }
     const ATTACH_RE = reOf(SPEC.attachLabel);
-    const pickAttachBtn = (scope) => scope ? [...scope.querySelectorAll('button, [role="button"]')].find((b) => visible(b) && ATTACH_RE.test((b.getAttribute('aria-label') || '') + ' ' + normText(b))) : null;
+    const pickAttachBtn = (scope) => scope ? [...scope.querySelectorAll('button, [role="button"]')].find((b) => visible(b) && (ATTACH_RE.test((b.getAttribute('aria-label') || '') + ' ' + normText(b)) || normText(b) === '+')) : null;
     const btn = ATTACH_RE && (pickAttachBtn(form) || pickAttachBtn(document));
     if (btn) {
       if (typeof tChooseFiles === 'function') {
@@ -222,8 +222,8 @@ export function buildChatSiteRuntime(spec: ChatSiteSpec, hooks: ChatSiteHooks = 
       await sleep(350);
       input = pickFileInput(form, multi) || pickFileInput(document, multi);
       if (!input && typeof tChooseFiles === 'function') {
-        const MENU_RE = /上传图片|上传照片|上传文件|本地上传|添加照片|添加文件|upload\\s*(?:image|photo|file)|add\\s*photos?/i;
-        const menuItem = [...document.querySelectorAll('[role="menu"] button, [role="menu"] [role="menuitem"], [role="listbox"] [role="option"], [data-radix-popper-content-wrapper] button, [popover] button')]
+        const MENU_RE = /上传图片|上传照片|上传参考图|上传文件|本地上传|从本地上传|添加参考图|添加图片|添加照片|添加文件|upload\\s*(?:image|photo|file)|add\\s*photos?/i;
+        const menuItem = [...document.querySelectorAll('[role="menu"] button, [role="menu"] [role^="menuitem"], [role="listbox"] [role="option"], [data-radix-popper-content-wrapper] button, [popover] button, .t-popup__content button, .t-popup__content li, .yb-dropdown button, .yb-dropdown li, [class*="popover" i] button, [class*="dropdown" i] li')]
           .find((el) => visible(el) && MENU_RE.test((el.getAttribute('aria-label') || '') + ' ' + normText(el)));
         if (menuItem) {
           const chosen = await tChooseFiles(menuItem, inputs);
@@ -272,9 +272,19 @@ export function buildChatSiteRuntime(spec: ChatSiteSpec, hooks: ChatSiteHooks = 
       const current = chatEditor() || editor;
       if (!promptState(editorText(current), prompt).core) await tTypeInto(current, prompt, appendPromptAfterMode);
       const expected = cfg.inputs?.length ?? 0;
+      let uploadErrTicks = 0;
       const verified = await verifyWebSubmission(chatEditor, prompt, chatSendButton,
         () => site.verifyConfig?.(cfg, chatEditor()), ed => {
           const attachments = chatAttachmentState(ed);
+          if (expected > 0 && attachments.images.length < expected && attachments.uploadError) {
+            uploadErrTicks += 1;
+            return {
+              ok: false,
+              fatal: uploadErrTicks >= 8,
+              reason: '参考图上传失败：' + attachments.uploadError,
+            };
+          }
+          uploadErrTicks = 0;
           const ok = attachments.ready && (expected === 0 ? attachments.images.length === 0 : attachments.images.length >= expected);
           return ok
             ? { ok: true }

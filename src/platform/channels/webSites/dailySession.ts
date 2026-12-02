@@ -30,7 +30,8 @@ export function buildDailySessionRuntime(siteId: WebChannelId): string {
   ${dailySessionQuota}
   const dailyRootSelector = 'nav,aside,[role="navigation"],[data-testid*="sidebar" i],[data-testid*="chat_list" i],[class*="sidebar" i],[class*="side-bar" i],[class*="sider" i],side-navigation,side-nav,.yb-nav,[class*="recent-conv-list" i],.chat-history-list,[class*="history-list" i],[class*="conversation-list" i],[class*="chat-list" i]';
   const dailyRowsSelector = ${JSON.stringify(rowSelectors[siteId])};
-  const dailyButtons = 'button,[role="button"],[role="menuitem"],a,[aria-label],[tabindex="0"]';
+  const dailyButtons = 'button,[role="button"],[role^="menuitem"],a,[aria-label],[tabindex="0"]';
+  const dailyIsOptionsBtn = el => Boolean(el && el.matches?.('button[aria-label$="的操作"],button[aria-label$=" actions"]'));
   const dailyNewPattern = dailyFlow ? /^(?:add(?:_2)?\s*|新建\s*)?(?:新建项目|新项目|创建项目|new project|create project|start a project)$/i
     : /^(?:新建对话|新的对话|新对话|新建聊天|新聊天|开启新对话|创建新对话|发起新对话|new chat|start new chat|new conversation)(?:\s*(?:ctrl|cmd|alt|shift|⌘|⌥|⇧).*)?$/i;
   const dailyAll = (root, selector) => root ? [...root.querySelectorAll(selector)].filter(visible) : [];
@@ -56,7 +57,10 @@ export function buildDailySessionRuntime(siteId: WebChannelId): string {
     if (!actual || !expected) return false;
     return actual === expected || actual.startsWith(expected + '/') || expected.startsWith(actual + '/');
   };
-  const dailyRowUrl = el => el?.getAttribute('href') || el?.closest('a[href]')?.getAttribute('href') || el?.querySelector('a[href]')?.getAttribute('href');
+  const dailyRowUrl = el => el?.getAttribute('href')
+    || el?.closest('a[href]')?.getAttribute('href')
+    || el?.querySelector('a[href]')?.getAttribute('href')
+    || (dailyIsOptionsBtn(el) ? el.closest('li,[role="listitem"],[class*="item" i]')?.querySelector('a[href]')?.getAttribute('href') : '');
   const dailyRowPath = el => { const url = dailyRowUrl(el); return url ? dailyPath(url) : ''; };
   const dailyRoot = () => {
     if (dailyFlow) return document.querySelector('main,[role="main"]') || document.body;
@@ -109,7 +113,13 @@ export function buildDailySessionRuntime(siteId: WebChannelId): string {
         el.getBoundingClientRect().left <= 520 &&
         dailyText(el) === dailyName)
     ));
-  const dailyExact = () => dailyRows().find(dailyNamed);
+  const dailyExact = () => {
+    const hits = dailyRows().filter(dailyNamed);
+    return hits.find(r => !dailyIsOptionsBtn(r) && dailyRowPath(r))
+      || hits.find(r => !dailyIsOptionsBtn(r))
+      || hits[0]
+      || null;
+  };
   const dailyMarker = () => {
     try {
       const raw = localStorage.getItem(dailyKey);
@@ -121,7 +131,7 @@ export function buildDailySessionRuntime(siteId: WebChannelId): string {
   const dailyWrite = data => localStorage.setItem(dailyKey, JSON.stringify({ ...data, name: dailyName }));
   const dailyClear = () => localStorage.removeItem(dailyKey);
   const dailyReadHistory = async () => {
-    const expand = dailyControl(document, /^(?:open (?:side ?bar|menu)|expand (?:side ?bar|menu)|展开侧边栏|打开侧边栏|展开菜单|打开菜单)$/i);
+    const expand = dailyControl(document, /^(?:open (?:side ?bar|menu)|expand (?:side ?bar|menu)|show (?:side ?bar|menu)|(?:展开|打开|显示)侧(?:边)?栏|(?:展开|打开)菜单)$/i);
     if (!dailyRows().length && expand) await tClick(expand);
     const blankFallback = () => Boolean(dailyControl(document, dailyNewPattern))
       || (Boolean(pickEditor()) && !dailyPath(location.href) && dailyAll(document, dailyMessages).length === 0);
@@ -135,6 +145,7 @@ export function buildDailySessionRuntime(siteId: WebChannelId): string {
       if (blankFallback()) return { named: null, paths: new Set(), repairRow: null };
       throw new Error('未能读取网页历史列表，请在项目浏览器展开侧栏或打开项目列表');
     }
+    if (!dailyRows().length) await dailyWait(() => dailyRows().length > 0, 16);
     const paths = new Set();
     const pending = dailyMarker();
     let repairRow = null;
@@ -195,11 +206,18 @@ export function buildDailySessionRuntime(siteId: WebChannelId): string {
   };
   const dailyOpen = url => ({ status: 'daily-navigation', action: 'open', url: new URL(url, location.href).href });
   const dailyOpenRow = async row => {
-    const url = dailyRowUrl(row);
-    if (url && dailyRowPath(row)) return dailyOpen(url);
+    const box = dailyResolveContainer(row);
+    const url = dailyRowUrl(row) || (box ? dailyRowUrl(box) : '');
+    if (url && dailyPath(url)) return dailyOpen(url);
     const previous = dailyPath(location.href);
-    await tClick(row);
-    if (!(await dailyWait(() => dailyPath(location.href) && (dailyPath(location.href) !== previous || dailyActive(row))))) {
+    const target = dailyIsOptionsBtn(row)
+      ? dailyAll(box, 'a,[role="link"],span,div,p').find(el => !el.contains(row) && !row.contains(el) && !dailyIsOptionsBtn(el) && dailyText(el))
+      : row;
+    if (!target || dailyIsOptionsBtn(target)) {
+      throw new Error('网页尚未切换到当天的会话，已停止提交');
+    }
+    await tClick(target);
+    if (!(await dailyWait(() => dailyPath(location.href) && (dailyPath(location.href) !== previous || dailyActive(row) || dailyActive(target))))) {
       throw new Error('网页尚未切换到当天的会话，已停止提交');
     }
     return null;
@@ -266,7 +284,7 @@ export function buildDailySessionRuntime(siteId: WebChannelId): string {
           }
         }
       }
-      if (row) {
+      if (row || (dailyFlow && dailyPath(location.href))) {
         try {
           await dailyRename(row);
           if (await dailyWait(() => dailyPageNamed() || dailyNamed(dailyCurrentRow() || row), 12)) {

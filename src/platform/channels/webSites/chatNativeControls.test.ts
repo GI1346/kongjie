@@ -207,4 +207,41 @@ describe('网页渠道参数应用及提交前的第二次读回', () => {
     expect(clicks).toEqual(['new-chat', 'suggest'])
     expect(location.pathname).toBe('/')
   })
+
+  it('元宝比例按钮显示当前值 9:16 且无「比例」标签时也能确认与切换，同时普通工具栏不误判为 AI 生图栏', async () => {
+    const f1 = fixture('yuanbao', `
+      <form><textarea></textarea>
+        <div data-creation-mini-toolbar="true">
+          <button>Hy Image3.5 preview</button>
+          <button id="yb-ratio">9:16</button>
+          <button>1.5K</button>
+        </div>
+      </form>`)
+    await expect(f1.site.applyConfig({ kind: 'image', modelLabel: 'Hy Image3.5 preview', ratio: '9:16', resolution: '1.5K' }, f1.editor)).resolves.toBeUndefined()
+    await expect(f1.site.verifyConfig({ kind: 'image', modelLabel: 'Hy Image3.5 preview', ratio: '9:16', resolution: '1.5K' }, f1.editor)).resolves.toBeUndefined()
+
+    f1.document.querySelector('#yb-ratio')!.addEventListener('click', () => {
+      f1.document.body.insertAdjacentHTML('beforeend', '<div role="menu"><button id="yb-169" role="menuitem">16:9</button></div>')
+      f1.document.querySelector('#yb-169')!.addEventListener('click', () => {
+        f1.document.querySelector('#yb-ratio')!.textContent = '16:9'
+        f1.document.querySelector('[role="menu"]')!.remove()
+      })
+    })
+    await expect(f1.site.applyConfig({ kind: 'image', modelLabel: 'Hy Image3.5 preview', ratio: '16:9', resolution: '1.5K' }, f1.editor)).resolves.toBeUndefined()
+    expect(f1.document.querySelector('#yb-ratio')!.textContent).toBe('16:9')
+
+    const f2 = fixture('yuanbao', `
+      <form><textarea></textarea>
+        <div data-input-toolbar-ai-creation="true">
+          <button id="enter-img">AI 生图</button><button>深度研究</button><button>PPT 生成</button>
+        </div>
+      </form>`)
+    f2.document.querySelector('#enter-img')!.addEventListener('click', () => {
+      f2.document.querySelector('[data-input-toolbar-ai-creation]')!.remove()
+      f2.document.querySelector('form')!.insertAdjacentHTML('beforeend', `
+        <div data-creation-mini-toolbar="true"><button>Hy Image3.5 preview</button><button>9:16</button><button>1.5K</button></div>`)
+    })
+    await f2.site.applyConfig({ kind: 'image', modelLabel: 'Hy Image3.5 preview', ratio: '9:16', resolution: '1.5K' }, f2.editor)
+    expect(f2.actions).toContain('enter-img')
+  })
 })

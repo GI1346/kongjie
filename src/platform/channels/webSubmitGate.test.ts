@@ -31,9 +31,9 @@ function load(html: string) {
         prompt: string,
         getSend: () => Element,
         verifyConfig: (() => Promise<void>) | null,
-        verifyInputs: (editor: Element) => boolean,
+        verifyInputs: (editor: Element) => boolean | { ok: boolean; fatal?: boolean; reason?: string },
       ) => Promise<{ send: Element; warnings: string[] }>
-      chatAttachmentState: (editor: Element) => { ready: boolean; images: Element[] }
+      chatAttachmentState: (editor: Element) => { ready: boolean; images: Element[]; uploadError?: string }
     },
   }
 }
@@ -258,5 +258,27 @@ describe('web submit gate', () => {
     const result = chatAttachmentState(document.querySelector('#prompt-textarea')!)
     expect(result.ready).toBe(true)
     expect(result.images).toHaveLength(2)
+  })
+
+  it('参考图卡片出现「上传未成功」或页面出现上传错误提示时，发送前门禁在 2 秒内快速中止而不傻等 40 秒', async () => {
+    const { document, chatAttachmentState, verifyWebSubmission } = load(`
+      <div role="alert">目前处理上传内容时遇到问题，请稍后重试。</div>
+      <form><div>上传未成功</div><textarea>画猫</textarea><button>发送</button></form>`)
+    const ed = document.querySelector('textarea')!
+    const st = chatAttachmentState(ed)
+    expect(st.uploadError).toContain('目前处理上传内容时遇到问题')
+    let ticks = 0
+    await expect(verifyWebSubmission(
+      () => ed,
+      '画猫',
+      () => document.querySelector('button')!,
+      null,
+      (node) => {
+        const a = chatAttachmentState(node)
+        ticks += 1
+        return a.images.length ? { ok: true } : { ok: false, fatal: ticks >= 8 && Boolean(a.uploadError), reason: `参考图上传失败：${a.uploadError}` }
+      },
+    )).rejects.toThrow('参考图上传失败：目前处理上传内容时遇到问题')
+    expect(ticks).toBe(8)
   })
 })
