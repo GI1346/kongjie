@@ -51,6 +51,8 @@ export interface ChatSiteHooks {
   controlsJs?: string
   /** 图片地址 → 原图地址的 JS 函数表达式 `(src) => string` */
   upgradeImageUrlJs?: string
+  /** 图片原图提取钩子：`async (img, origUrl, rawUrl) => asset | null` */
+  resolveImageAssetJs?: string
 }
 
 /** 纯函数：规格校验（选择器非空、正则源可编译），测试与构建时共用。 */
@@ -78,11 +80,9 @@ export function buildChatSiteRuntime(spec: ChatSiteSpec, hooks: ChatSiteHooks = 
   return `
   const SPEC = ${JSON.stringify(spec)};
   const reOf = (src) => (src ? new RegExp(src, 'i') : null);
-  const STOP_RE = reOf(SPEC.stopText);
-  const ERROR_RE = reOf(SPEC.errorText);
-  const HOST_RE = reOf(SPEC.imageHost);
-  const SIGNIN_RE = reOf(SPEC.signInText);
+  const [STOP_RE, ERROR_RE, HOST_RE, SIGNIN_RE] = [SPEC.stopText, SPEC.errorText, SPEC.imageHost, SPEC.signInText].map(reOf);
   const upgradeImageUrl = ${hooks.upgradeImageUrlJs || '(src) => src'};
+  const resolveImageAsset = ${hooks.resolveImageAssetJs || 'async () => null'};
   let appendPromptAfterMode = false;
   const usable = (el) => { const r = el.getBoundingClientRect(); return r.width > 60 && r.height > 10 && el.getAttribute('aria-hidden') !== 'true'; };
   const chatEditor = () => {
@@ -178,6 +178,8 @@ export function buildChatSiteRuntime(spec: ChatSiteSpec, hooks: ChatSiteHooks = 
     for (const img of picked) {
       const src = img.currentSrc || img.src || '';
       const orig = upgradeImageUrl(src) || src;
+      const custom = await resolveImageAsset(img, orig, src);
+      if (custom && (custom.nativeFile || custom.dataUrl || /^https?:[/]{2}/i.test(custom.url || ''))) { assets.push(custom); continue; }
       let media = await toDataUrl(orig, orig === src ? img : null);
       let used = orig;
       if (!media && orig !== src) { media = await toDataUrl(src, img); used = src; }

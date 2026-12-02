@@ -1,4 +1,5 @@
 import { buildChatProbe, buildChatSiteRuntime, type ChatSiteSpec } from './chatCommon'
+import { GEMINI_RESOLVE_IMAGE_ASSET_JS } from './chatOriginalImage'
 import type { WebSiteDriver } from './types'
 
 /**
@@ -43,6 +44,7 @@ export const GEMINI_DRIVER: WebSiteDriver = {
   probe: buildChatProbe(GEMINI_SPEC),
   runtime: buildChatSiteRuntime(GEMINI_SPEC, {
     upgradeImageUrlJs: GEMINI_UPGRADE_IMAGE_JS,
+    resolveImageAssetJs: GEMINI_RESOLVE_IMAGE_ASSET_JS,
     prepareUploadJs: 'await selectGeminiImageMode(false, editor);',
     controlsJs: String.raw`
       const geminiImageNames = ['制作图片', '创建图片', '生成图片', '图像生成', 'Create image', 'Create images', 'Image generation', 'Imagen', '图片', 'Images'];

@@ -15517,6 +15517,28 @@
       "budget": 140
     },
     {
+      "module": "src/platform/channels/webSites/chatOriginalImage.ts",
+      "owner": "web-channels-adapter",
+      "responsibility": "Gemini 与腾讯元宝生图结果的原图提取运行时片段（卡片原生下载、灯箱放大提取与无签名 COS 缩略图剥离）。",
+      "owns": [
+        "Gemini 下载完整尺寸原图与灯箱回退",
+        "元宝卡片下载、大图灯箱提取与无签名缩略图参数剥离"
+      ],
+      "doesNotOwn": [
+        "通用对话发送与图片列表扫描骨架",
+        "Rust 侧 WebView2 原生下载事件拦截"
+      ],
+      "publicApi": [
+        "GEMINI_RESOLVE_IMAGE_ASSET_JS",
+        "YUANBAO_RESOLVE_IMAGE_ASSET_JS"
+      ],
+      "test": [
+        "src/platform/channels/webSites/chatRuntime.test.ts",
+        "src/platform/channels/webSites/webSites.test.ts"
+      ],
+      "budget": 220
+    },
+    {
       "module": "src/platform/channels/webSites/flowVerifyConfig.ts",
       "owner": "web-channels-adapter",
       "responsibility": "发送前重新打开 Flow 参数面板并回读模型、模式、比例、数量、思考等级、视频模式、清晰度和时长。",

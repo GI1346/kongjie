@@ -1,4 +1,5 @@
 import { buildChatProbe, buildChatSiteRuntime, type ChatSiteSpec } from './chatCommon'
+import { YUANBAO_RESOLVE_IMAGE_ASSET_JS } from './chatOriginalImage'
 import type { WebSiteDriver } from './types'
 
 /** 未登录公开页也有 Quill 编辑器，登录弹层和工具栏登录按钮优先。 */
@@ -100,6 +101,7 @@ export const YUANBAO_DRIVER: WebSiteDriver = {
   strictTrusted: true,
   probe: buildChatProbe(YUANBAO_SPEC),
   runtime: buildChatSiteRuntime(YUANBAO_SPEC, {
+    resolveImageAssetJs: YUANBAO_RESOLVE_IMAGE_ASSET_JS,
     prepareUploadJs: `
       if (cfg.kind === 'image') {
         const root = () => controlRoot(chatEditor() || editor);

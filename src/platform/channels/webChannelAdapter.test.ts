@@ -8,11 +8,12 @@ import type { AgentBrowserPort } from '../agentBrowser'
 import type { BrowserViewPort } from '../browserView'
 import type { ResolvedChannelConfig } from './registry'
 
-function configFor(siteId: 'flow' | 'doubao' | 'yuanbao'): ResolvedChannelConfig {
+function configFor(siteId: 'flow' | 'doubao' | 'yuanbao' | 'gemini'): ResolvedChannelConfig {
   const urls = {
     flow: 'https://labs.google/fx/tools/flow',
     doubao: 'https://www.doubao.com/chat/',
     yuanbao: 'https://yuanbao.tencent.com/chat/naQivTmsDa',
+    gemini: 'https://gemini.google.com/app',
   }
   return {
     id: `web:${siteId}`,
@@ -474,6 +475,37 @@ describe('webChannelAdapter', () => {
       expect(convertedScript).toContain('"mime":"image/png"')
     } finally {
       vi.unstubAllGlobals()
+    }
+  })
+
+  it('元宝与 Gemini 回传下载原图或升档大图时，从图像文件头解析真实像素尺寸而非沿用缩略图尺寸', async () => {
+    const mem = createMemoryPlatform()
+    // 1920x1080 PNG header (IHDR: 0x00000780 x 0x00000438)
+    const png1920 = Uint8Array.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+      0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+      0x00, 0x00, 0x07, 0x80, 0x00, 0x00, 0x04, 0x38,
+      0x08, 0x06, 0x00, 0x00, 0x00,
+    ])
+    const b64 = btoa(String.fromCharCode(...png1920))
+    for (const siteId of ['yuanbao', 'gemini'] as const) {
+      await createWebChannelStore(mem.storage).toggleSite(siteId, true)
+      const adapter = createWebChannelAdapter(configFor(siteId), {
+        network: mem.network,
+        storage: mem.storage,
+        assets: mem.assets,
+        agentBrowser: browserMock({
+          status: 'ok',
+          assets: [{ dataUrl: `data:image/png;base64,${b64}`, width: 480, height: 270 }],
+        }),
+      })
+      const model = siteId === 'yuanbao' ? 'hy-image-3.5-preview' : 'imagen'
+      const out = await adapter.generateImage(
+        { kind: 'image', channelId: `web:${siteId}`, model, prompt: '短发美女', inputs: [], params: {} },
+        new AbortController().signal,
+      )
+      expect(out[0]?.width).toBe(1920)
+      expect(out[0]?.height).toBe(1080)
     }
   })
 })

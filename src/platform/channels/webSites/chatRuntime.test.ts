@@ -1033,4 +1033,143 @@ describe('对话站点运行时（假页面）', () => {
     expect(clickedSend).toBe(true)
     expect(submitRes).toMatchObject({ btn: '发送', nativeClicked: true })
   })
+
+  it('Gemini 结果图为 blob 预览时，原生触发「下载完整尺寸的图片」接管原图并在失败时平滑回退', async () => {
+    const actions: string[] = []
+    let failDownload = false
+    const bridge = {
+      done: false,
+      err: '',
+      reply: null as string | null,
+      set need(raw: string) {
+        const action = JSON.parse(raw)
+        actions.push(action.kind)
+        if (action.kind === 'downloadTake') {
+          this.err = failDownload ? '没有收到文件' : ''
+          this.reply = failDownload ? null : 'dl-1'
+        } else {
+          this.err = ''
+          this.reply = null
+        }
+        this.done = true
+      },
+    }
+    const { site, document } = loadSite(
+      GEMINI_DRIVER.runtime,
+      '<main><model-response>旧回答</model-response></main><rich-textarea><div class="ql-editor" contenteditable="true"></div></rich-textarea>',
+      bridge,
+    )
+    const snap = site.snapshot()
+    document.querySelector('main')!.insertAdjacentHTML('beforeend', `
+      <model-response><generated-image>
+        <img id="gem-img" src="blob:https://gemini.google.com/preview-1">
+        <button id="gem-dl" aria-label="下载完整尺寸的图片"></button>
+      </generated-image></model-response>`)
+    Object.assign(document.querySelector('#gem-img')!, { complete: true, naturalWidth: 768, naturalHeight: 1376 })
+    const ctx = baseCtx()
+    let out = null
+    for (let i = 0; i < 3 && !out; i += 1) {
+      out = await site.collect({ kind: 'image', count: 1, prompt: '画只猫' }, snap, ctx)
+    }
+    expect(out).toMatchObject({ status: 'ok', assets: [{ nativeFile: 'dl-1', url: 'blob:https://gemini.google.com/preview-1' }] })
+    expect(actions).toEqual(['move', 'downloadArm', 'click', 'downloadTake'])
+
+    failDownload = true
+    document.querySelector('#gem-img')!.setAttribute('src', 'https://lh3.googleusercontent.com/fallback=s512')
+    const outFallback = await site.collect({ kind: 'image', count: 1, prompt: '画只猫' }, snap, baseCtx())
+    expect(outFallback).toBeNull()
+  })
+
+  it('元宝结果图优先走卡片原生下载按钮，无按钮时点开大图灯箱取原图并自动关闭灯箱', async () => {
+    const actions: string[] = []
+    const cardBridge = {
+      done: false,
+      err: '',
+      reply: null as string | null,
+      set need(raw: string) {
+        const action = JSON.parse(raw)
+        actions.push(action.kind)
+        if (action.kind === 'downloadTake') {
+          this.err = ''
+          this.reply = 'dl-1'
+        } else {
+          this.err = ''
+          this.reply = null
+        }
+        this.done = true
+      },
+    }
+    const cardPage = loadSite(
+      YUANBAO_DRIVER.runtime,
+      '<main><div class="agent-chat__input-box"><div class="ql-editor" contenteditable="true"></div></div></main>',
+      cardBridge,
+    )
+    const snap1 = cardPage.site.snapshot()
+    cardPage.document.querySelector('main')!.insertAdjacentHTML('beforeend', `
+      <div class="agent-chat__list__item--ai"><div class="yb-card">
+        <img id="yb-thumb-1" src="https://yb.example/thumb1.png">
+        <button id="yb-dl-1" aria-label="下载"></button>
+      </div></div>`)
+    Object.assign(cardPage.document.querySelector('#yb-thumb-1')!, { complete: true, naturalWidth: 480, naturalHeight: 270 })
+    const ctx1 = baseCtx()
+    let out1 = null
+    for (let i = 0; i < 3 && !out1; i += 1) {
+      out1 = await cardPage.site.collect({ kind: 'image', count: 1, prompt: '画图' }, snap1, ctx1)
+    }
+    expect(out1).toMatchObject({ status: 'ok', assets: [{ nativeFile: 'dl-1', url: 'https://yb.example/thumb1.png' }] })
+    expect(actions).toEqual(['move', 'downloadArm', 'click', 'downloadTake'])
+
+    let viewerOpened = false
+    let viewerClosed = false
+    const lbBridge = {
+      done: false,
+      err: '',
+      reply: null as string | null,
+      set need(raw: string) {
+        const action = JSON.parse(raw)
+        if (action.kind === 'click' && !viewerOpened && action.y < 120) {
+          viewerOpened = true
+          lbPage.document.body.insertAdjacentHTML('beforeend', `
+            <div class="t-image-viewer" role="dialog">
+              <img id="yb-full-2" src="https://yb.example/full-1920.png">
+              <button id="yb-close-2" aria-label="关闭"></button>
+            </div>`)
+          const viewer = lbPage.document.querySelector('.t-image-viewer')!
+          viewer.getBoundingClientRect = () => ({ left: 0, top: 200, right: 1000, bottom: 900, width: 1000, height: 700 }) as DOMRect
+          lbPage.document.querySelector('#yb-close-2')!.getBoundingClientRect = () => ({ left: 940, top: 210, right: 980, bottom: 250, width: 40, height: 40 }) as DOMRect
+          Object.assign(lbPage.document.querySelector('#yb-full-2')!, { complete: true, naturalWidth: 1920, naturalHeight: 1080 })
+        } else if (action.kind === 'click' && viewerOpened && action.x >= 900) {
+          viewerClosed = true
+          lbPage.document.querySelector('.t-image-viewer')?.remove()
+        } else if (action.kind === 'key' && action.key === 'Escape') {
+          viewerClosed = true
+          lbPage.document.querySelector('.t-image-viewer')?.remove()
+        }
+        this.err = ''
+        this.reply = null
+        this.done = true
+      },
+    }
+    const lbPage = loadSite(
+      YUANBAO_DRIVER.runtime,
+      '<main><div class="agent-chat__input-box"><div class="ql-editor" contenteditable="true"></div></div></main>',
+      lbBridge,
+    )
+    const snap2 = lbPage.site.snapshot()
+    lbPage.document.querySelector('main')!.insertAdjacentHTML('beforeend', `
+      <div class="agent-chat__list__item--ai"><div class="yb-card">
+        <img id="yb-thumb-2" src="https://yb.example/thumb2.png">
+      </div></div>`)
+    const thumb2 = lbPage.document.querySelector('#yb-thumb-2')!
+    thumb2.getBoundingClientRect = () => ({ left: 20, top: 20, right: 220, bottom: 100, width: 200, height: 80 }) as DOMRect
+    Object.assign(thumb2, { complete: true, naturalWidth: 480, naturalHeight: 270 })
+    const ctx2 = baseCtx()
+    let out2 = null
+    for (let i = 0; i < 3 && !out2; i += 1) {
+      out2 = await lbPage.site.collect({ kind: 'image', count: 1, prompt: '画图' }, snap2, ctx2)
+    }
+    expect(viewerOpened).toBe(true)
+    expect(viewerClosed).toBe(true)
+    expect(out2).toMatchObject({ status: 'ok', assets: [{ url: 'https://yb.example/full-1920.png', width: 1920, height: 1080 }] })
+  })
 })

@@ -281,7 +281,7 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
             ...(prompt ? { prompt } : {}),
           }, out.flowProfile)
         }
-        const dimensions = kind === 'image' && siteId === 'doubao' ? imageSizeFromHeader(decoded.bytes) : null
+        const dimensions = kind === 'image' ? imageSizeFromHeader(decoded.bytes) : null
         result.push({
           hash,
           mime: decoded.mime,
