@@ -1,7 +1,8 @@
-import { createElement } from 'react'
+import { createElement, type ComponentProps } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, it, expect } from 'vitest'
 import { ChannelStoreContext } from '../../../app/providers/ChannelStoreProvider'
+import { PlatformProvider } from '../../../app/providers/PlatformProvider'
 import { SkillStoreContext } from '../../../app/providers/SkillStoreProvider'
 import { createMemoryPlatform } from '../../../platform/memory'
 import { createChannelStore, type ChannelStore } from '../../../state/channel/channelStore'
@@ -61,6 +62,16 @@ const emptySkills = {
   },
 }
 
+function renderPanel(channels: ChannelStore, props: ComponentProps<typeof CreationPanel>) {
+  return renderToString(createElement(
+    PlatformProvider,
+    { runtime: 'memory' },
+    createElement(ChannelStoreContext.Provider, { value: channels },
+      createElement(SkillStoreContext.Provider, { value: emptySkills }, createElement(CreationPanel, props)),
+    ),
+  ))
+}
+
 function render(
   channels: ChannelStore,
   data = generationSpec.createDefaultData(),
@@ -70,32 +81,17 @@ function render(
   mode?: 'generation' | 'prompt',
   model: PanelModel = emptyModel,
 ): string {
-  return renderToString(
-    createElement(
-      ChannelStoreContext.Provider,
-      { value: channels },
-      /*
-       * 必须包 SkillStoreProvider：面板现在会读技能（提示词节点上的「技能」入口）。
-       * 少了它直接抛「SkillStoreProvider 未挂载」，27 条与技能无关的断言全变红 ——
-       * 那是测试环境缺件，不是功能坏了。
-       */
-      createElement(
-        SkillStoreContext.Provider,
-        { value: emptySkills },
-        createElement(CreationPanel, {
-        data,
-        model,
-        running: false,
-        globalRunning: false,
-        error: null,
-        onEvent: () => {},
-        onClose: () => {},
-        showCategoryToggle,
-        mode,
-        }),
-      ),
-    ),
-  )
+  return renderPanel(channels, {
+    data,
+    model,
+    running: false,
+    globalRunning: false,
+    error: null,
+    onEvent: () => {},
+    onClose: () => {},
+    showCategoryToggle,
+    mode,
+  })
 }
 
 describe('CreationPanel · 面板舒适高度', () => {
@@ -294,26 +290,16 @@ describe('CreationPanel · 并发生成不再全局禁用按钮', () => {
     const channels = await channelStore([
       { enabled: true, models: [{ id: 'relay-img', category: 'image', inputTypes: ['text'], maxCount: 4 }] },
     ])
-    const html = renderToString(
-      createElement(
-        ChannelStoreContext.Provider,
-        { value: channels },
-        createElement(
-          SkillStoreContext.Provider,
-          { value: emptySkills },
-          createElement(CreationPanel, {
-          data: { ...generationSpec.createDefaultData(), channelId: 'ch-1', model: 'relay-img' },
-          model: emptyModel,
-          running: false,
-          globalRunning: true,
-          error: null,
-          onEvent: () => {},
-          onClose: () => {},
-          showCategoryToggle: true,
-          }),
-        ),
-      ),
-    )
+    const html = renderPanel(channels, {
+      data: { ...generationSpec.createDefaultData(), channelId: 'ch-1', model: 'relay-img' },
+      model: emptyModel,
+      running: false,
+      globalRunning: true,
+      error: null,
+      onEvent: () => {},
+      onClose: () => {},
+      showCategoryToggle: true,
+    })
     expect(html).not.toContain('全局工作流运行中')
     expect(html).not.toMatch(/aria-label="生成当前节点"[^>]*disabled/)
   })
@@ -646,29 +632,19 @@ describe('CreationPanel · 提示词节点「反推」（§6.7）', () => {
   const asPrompt = () => generationSpec.createDefaultData()
 
   const renderWithImages = async (imageCount: number | undefined) => {
-    const html = renderToString(
-      createElement(
-        ChannelStoreContext.Provider,
-        { value: await channelStore([{ enabled: true, models: [chatModel] }]) },
-        createElement(
-          SkillStoreContext.Provider,
-          { value: emptySkills },
-          createElement(CreationPanel, {
-          data: { ...asPrompt(), channelId: 'ch-1', model: 'gpt-chat' },
-          model: emptyModel,
-          running: false,
-          globalRunning: false,
-          error: null,
-          onEvent: () => {},
-          onClose: () => {},
-          mode: 'prompt',
-          promptImageCount: imageCount,
-          promptTools: { status: 'idle' as const, error: null, run: () => {} },
-          }),
-        ),
-      ),
-    )
-    return html
+    const channels = await channelStore([{ enabled: true, models: [chatModel] }])
+    return renderPanel(channels, {
+      data: { ...asPrompt(), channelId: 'ch-1', model: 'gpt-chat' },
+      model: emptyModel,
+      running: false,
+      globalRunning: false,
+      error: null,
+      onEvent: () => {},
+      onClose: () => {},
+      mode: 'prompt',
+      promptImageCount: imageCount,
+      promptTools: { status: 'idle', error: null, run: () => {} },
+    })
   }
 
   it('没有上游图片 → 反推禁用，title 直说要先连图', async () => {

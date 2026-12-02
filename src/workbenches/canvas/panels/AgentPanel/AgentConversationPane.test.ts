@@ -85,11 +85,11 @@ describe('AgentConversationPane', () => {
     expect(html).toContain('data-agent-content')
     expect(html).toContain('data-agent-messages')
     expect(html).toContain('data-agent-welcome')
-    expect(html).toContain('从一句话，到一张画布')
+    expect(html).toContain('data-agent-welcome-title')
+    expect(html).toContain('今天想画点什么？')
     expect(html).toContain('data-agent-welcome-suggestion="image"')
     expect(html).toContain('data-agent-welcome-suggestion="workflow"')
     expect(html).toContain('data-agent-welcome-suggestion="skill"')
-    expect(html).toContain('Skill 12')
   })
 
   it('★★ 计划卡位于唯一内容滚动区内，未来步骤不提前显示验收标签', () => {

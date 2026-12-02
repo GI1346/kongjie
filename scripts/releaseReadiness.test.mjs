@@ -36,6 +36,13 @@ describe('release readiness report', () => {
     expect(source).toContain('未经明确确认不得执行')
   })
 
+  it('requires the current version and asset names in the confirmation', () => {
+    expect(source).toContain('# ${version} 发布确认清单')
+    expect(source).toContain('release/${version}/${asset}')
+    expect(source).toContain('${asset}.sig')
+    expect(source).not.toContain('0.1.17')
+  })
+
   it('keeps the post-publish online check out of pre-publish validation', () => {
     const release = JSON.parse(read('.codex/project-release.json'))
     const pre = release.validation.commands

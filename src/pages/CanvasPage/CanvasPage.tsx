@@ -149,7 +149,7 @@ function CanvasProject({ projectId }: { projectId: string }) {
   const myAssetsDockRef = useRef<MyAssetsDockStore | null>(null)
   myAssetsDockRef.current ??= createMyAssetsDockStore()
   const myAssetsDock = myAssetsDockRef.current
-  const browserState = useSyncExternalStore(subscribeProjectBrowser, getProjectBrowserState)
+  const browserState = useSyncExternalStore(subscribeProjectBrowser, getProjectBrowserState, getProjectBrowserState)
   /**
    * 水合完成的计数（只用来**触发重跑**，值本身没意义）。
    *

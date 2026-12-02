@@ -24,7 +24,7 @@
       "npm run verify:storage:release",
       "npm run verify:cli:release"
     ],
-    "artifact": "release/0.1.17/qinghua_0.1.17_x64-setup.exe"
+    "artifact": "release/0.1.18/qinghua_0.1.18_x64-setup.exe"
   },
   "post_publish": {
     "commands": [
@@ -38,7 +38,7 @@
   },
   "local_mirrors": {
     "current": [
-      "release/0.1.17"
+      "release/0.1.18"
     ],
     "history": "release",
     "archive_superseded": false

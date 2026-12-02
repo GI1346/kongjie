@@ -74,10 +74,10 @@ const confirmation = assets.confirmation.exists
   : ''
 const confirmationMatches = confirmation
   ? [
-      `# 0.1.17 发布确认清单`,
-      `release/0.1.17/qinghua_0.1.17_x64-setup.exe`,
+      `# ${version} 发布确认清单`,
+      `release/${version}/${asset}`,
       installerHash,
-      `qinghua_0.1.17_x64-setup.exe.sig`,
+      `${asset}.sig`,
       `latest.json`,
       `未经明确确认不得执行`,
     ].every((token) => confirmation.includes(token))

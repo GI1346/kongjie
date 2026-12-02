@@ -2,6 +2,7 @@ import { createElement } from 'react'
 import TestRenderer, { act } from 'react-test-renderer'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
+import { PlatformProvider } from '../../../../app/providers/PlatformProvider'
 import { generationSpec } from '../../../../domain/canvas/nodeSpecs/generation'
 import type { WorkflowEntry } from '../../../../domain/project/workflowParams'
 import type { GenerationData } from '../../../../domain/canvas/model/node'
@@ -78,12 +79,17 @@ function Harness({ data }: { data: GenerationData }) {
 function manage(data: GenerationData) {
   let renderer!: TestRenderer.ReactTestRenderer
   act(() => {
-    renderer = TestRenderer.create(createElement(MemoryRouter, { initialEntries: ['/canvas/p1'] }, createElement(Harness, { data }), createElement(Where)))
+    renderer = TestRenderer.create(createElement(
+      PlatformProvider,
+      { runtime: 'memory' },
+      createElement(MemoryRouter, { initialEntries: ['/canvas/p1'] }, createElement(Harness, { data }), createElement(Where)),
+    ))
   })
   const menu = renderer.root.findByType(SourceModelMenu)
   const tab = menu.props.tabs.find((item: { source: string }) => item.source === 'workflow')
   expect(tab.settings).toEqual({ label: '工作流设置', action: 'workflows' })
   act(() => menu.props.onSettings('workflows'))
+  act(() => renderer.unmount())
   return seen
 }
 
