@@ -38505,7 +38505,9 @@ async function g153(browser) {
  */
 async function g154(browser) {
   const g = 'G154 生成中取消'
-  const ctx = await newCtx(browser)
+  const viewports = { 1024: { width: 1024, height: 700 }, 1440: { width: 1440, height: 900 } }
+  const viewport = viewports[process.env.SMOKE_VIEWPORT] ?? { width: 1280, height: 800 }
+  const ctx = await newCtx(browser, { viewport })
   const page = await ctx.newPage()
   page.on('pageerror', (e) => rec(g, '无未捕获异常', false, String(e).slice(0, 120)))
 
@@ -38522,6 +38524,7 @@ async function g154(browser) {
 
   const runBtn = page.locator('[data-panel-run]')
   await runBtn.click()
+  await page.mouse.move(0, 0)
 
   // ① 跑起来 = 按钮变成「取消当前生成」
   const becameCancel = await page
@@ -38530,26 +38533,35 @@ async function g154(browser) {
     .then(() => true)
     .catch(() => false)
   rec(g, '★ 生成中：按钮变成「取消当前生成」（唯一的取消入口）', becameCancel)
-  const runningLook = await runBtn.evaluate((element) => {
+  const runningLook = await runBtn.evaluate(async (element) => {
+    await Promise.allSettled(element.getAnimations().map((animation) => animation.finished))
     const style = getComputedStyle(element)
+    const ring = element.querySelector('svg circle')
     const stop = element.querySelector('svg rect')
+    const ringStyle = ring ? getComputedStyle(ring) : null
+    const stopStyle = stop ? getComputedStyle(stop) : null
     return {
       background: style.backgroundColor,
       border: style.borderTopWidth,
-      iconFill: stop?.getAttribute('fill') ?? null,
-      iconStroke: stop?.getAttribute('stroke') ?? null,
+      color: style.color,
+      ringFill: ringStyle?.fill ?? null,
+      ringStroke: ringStyle?.stroke ?? null,
+      stopFill: stopStyle?.fill ?? null,
+      stopStroke: stopStyle?.stroke ?? null,
     }
   })
   rec(
     g,
-    '生成中按钮为实色背景，停止方块无白描边',
+    '生成中按钮为透明底，停止图标有描边圆环和实心方块',
     runningLook.border === '0px' &&
-      runningLook.background !== 'rgba(0, 0, 0, 0)' &&
-      runningLook.iconFill === 'currentColor' &&
-      runningLook.iconStroke === 'none',
+      runningLook.background === 'rgba(0, 0, 0, 0)' &&
+      runningLook.ringFill === 'none' &&
+      runningLook.ringStroke === runningLook.color &&
+      runningLook.stopFill === runningLook.color &&
+      runningLook.stopStroke === 'none',
     JSON.stringify(runningLook),
   )
-  const shotSuffix = `${process.env.SMOKE_DARK === '1' ? 'dark' : 'light'}-${process.env.SMOKE_VIEWPORT === '1024' ? '1024' : '1440'}`
+  const shotSuffix = `${process.env.SMOKE_DARK === '1' ? 'dark' : 'light'}-${viewport.width}`
   await page.screenshot({ path: `${OUT}/154-g154-running-${shotSuffix}.png` })
 
   // ② 点取消 → 立刻回到空闲态
