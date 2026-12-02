@@ -167,7 +167,11 @@ export function createLightboxViewportGestureCoordinator(
     const previous = ports.natural()
     const natural = { w: width, h: height }
     ports.setNatural(natural)
-    if (!ports.preserveViewportAfterMediaLoad()) return
+    if (!ports.preserveViewportAfterMediaLoad()) {
+      const stage = ports.stageRect()
+      if (stage && viewport && !previous) ports.setViewport(fitMediaViewport(natural, stage))
+      return
+    }
     ports.clearPreserveViewportAfterMediaLoad()
     const next = gallerySwitchViewport(previous, natural, viewport, ports.stageRect())
     if (next) ports.setViewport(next)

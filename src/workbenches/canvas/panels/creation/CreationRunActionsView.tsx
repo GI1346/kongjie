@@ -1,7 +1,7 @@
 import type { PanelModel } from '../panelModel'
-import { IconPreset, IconSpinner, IconStop } from '../../toolbar/icons'
+import { IconPreset, IconSpinner } from '../../toolbar/icons'
 import { PresetMenu, PresetOptions } from '../PresetMenu'
-import { ArrowUp, Icon } from '../../../../ui/icon'
+import { ArrowUp, CircleStop, Icon } from '../../../../ui/icon'
 import { creationStyles as styles } from './creationStyles'
 
 function RunArrow() {
@@ -112,7 +112,7 @@ export function CreationRunActionsView({
         onClick={onRunAction}
       >
         {running ? (
-          <IconStop size={18} />
+          <Icon icon={CircleStop} px={53} strokePx={1.5} className={styles.runStopIcon} />
         ) : busyGlobal ? (
           <IconSpinner size={20} />
         ) : (

@@ -61,7 +61,7 @@ export interface BrowserViewPort {
    * 在标签页视图中运行异步网页渠道脚本，轮询 `window.__qhBridge.result` 返回结果；
    * 期间页面可请 Rust 代发原生可信输入（点击 / 按键 / 打字 / 选文件 / 接管下载）。
    * `options.fresh`：先刷新当前页（Flow「异常活动」自动恢复用）。
-   * `options.navigate`：即使同站点也打开 `url`（对话类站点每次任务新开对话）。
+   * `options.navigate`：即使同站点也打开 `url`，用于进入指定的历史列表或每日会话。
    */
   runAsync?(id: string, url: string, script: string, timeoutMs?: number, options?: { fresh?: boolean; navigate?: boolean }): Promise<string>
   /**

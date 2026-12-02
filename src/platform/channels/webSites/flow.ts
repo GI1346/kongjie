@@ -1,5 +1,6 @@
+import { FLOW_VERIFY_CONFIG } from './flowVerifyConfig'
+import { FLOW_REFERENCE_INPUTS } from './flowReferenceInputs'
 import { FLOW_UNUSUAL_ACTIVITY_CODE, type WebSiteDriver } from './types'
-
 /**
  * Google Flow 驱动（2026-11-30 重写为纯原生可信输入）。
  *
@@ -18,19 +19,20 @@ const FLOW_PROBE = `
   if (host.includes('accounts.google') || path.includes('servicelogin')) {
     return { loggedIn: false, reason: '当前停留在 Google 登录页，请先登录 Google 账号。' };
   }
-  const signInBtn = [...document.querySelectorAll('a, button')].find((el) => /^(sign in|登录)$/i.test((el.textContent || '').trim()));
-  if (signInBtn && !hasEditor) {
+  const signInBtn = [...document.querySelectorAll('a, button')].find((el) => visibleEl(el) && /^(sign in|登录)$/i.test((el.textContent || '').trim()));
+  if (signInBtn) {
     return { loggedIn: false, reason: 'Google Flow 尚未登录，请点「在项目浏览器中打开」登录后重试。' };
   }
   const discoveredModels = discover(['Nano Banana Pro', 'Nano Banana 2 Lite', 'Nano Banana 2.1', 'Omni 1.2 Flash', 'Omni 1.1 Flash', 'Veo 3.1']);
-  const loggedIn = !hasPw && (hasEditor || text.length > 80);
+  const hasProject = [...document.querySelectorAll('a[href*="/project/"],flow-project-card,[data-testid*="project-card"],button')].some((el) => visibleEl(el) && (el.matches('a[href*="/project/"],flow-project-card,[data-testid*="project-card"]') || /^(?:add(?:_2)?\\s*|新建\\s*)?(?:new project|create project|start a project|新建项目|新项目|创建项目)$/i.test((el.textContent || '').trim())));
+  const hasGoogleAvatar = Boolean(document.querySelector('[aria-label*="Google Account" i],[aria-label*="Google 帐号"],[aria-label*="Google 账号"],header button[aria-label*="个人资料"],header img[src*="googleusercontent.com"]'));
+  const loggedIn = !hasPw && (hasEditor || hasProject || path.includes('/project/') || hasGoogleAvatar);
   return {
     loggedIn,
     discoveredModels,
     ...(loggedIn && !hasEditor ? { reason: '已登录 Google Flow，请在打开的标签页进入或新建一个项目以便生图。' } : {}),
   };
 `
-
 const FLOW_RUNTIME = `
   const FLOW_FAIL_RE = /我们发现了一些异常活动|unusual activity|本次生成不计费|won't be charged|not charged/i;
   const FLOW_UNUSUAL_RE = /异常活动|unusual activity|扩展程序|browser extension/i;
@@ -66,15 +68,8 @@ const FLOW_RUNTIME = `
     return cands.find((el) => FLOW_EDITOR_HINT.test(hintOf(el))) || pickEditor();
   };
 
-  const ensureFlowProjectEditor = async (preferredProjectUrl) => {
-    for (let i = 0; i < 12; i += 1) { const ed = flowPickEditor(); if (ed) return ed; await sleep(300); }
-    const pidMatch = preferredProjectUrl ? String(preferredProjectUrl).match(/[/]project[/]([a-zA-Z0-9_-]+)/i) : null;
-    const links = [...document.querySelectorAll('a[href*="/project/"], [role="link"]')].filter(visible);
-    const preferredCard = pidMatch ? links.find((a) => (a.getAttribute('href') || '').includes(pidMatch[1])) : null;
-    const card = preferredCard || links[0] || null;
-    if (card) await tClick(card);
-    else await tClickText('button, [role="button"], a', [/新建项目|新项目|New project|Create project|Get started/i]);
-    for (let i = 0; i < 25; i += 1) { await sleep(400); const ed = flowPickEditor(); if (ed) return ed; }
+  const ensureFlowProjectEditor = async () => {
+    for (let i = 0; i < 55; i += 1) { const ed = flowPickEditor(); if (ed) return ed; await sleep(400); }
     return null;
   };
 
@@ -89,10 +84,14 @@ const FLOW_RUNTIME = `
   };
   const FLOW_CHIP_RE = /Nano Banana|Imagen|Veo|Omni|\\bx[1-4]\\b|图片|视频|Image|Video|360p|720p/i;
   const flowSettingsChip = (editor) => {
-    const inRow = flowComposerButtons(editor).find((el) => FLOW_CHIP_RE.test(normText(el)));
-    if (inRow) return inRow;
-    const minTop = Math.floor(window.innerHeight * 0.42);
-    return [...document.querySelectorAll('button, [role="button"]')].filter((el) => visible(el) && el.getBoundingClientRect().top >= minTop).find((el) => FLOW_CHIP_RE.test(normText(el))) || null;
+    const label = (el) => [normText(el), el.getAttribute('aria-label'), el.title].join(' ');
+    const model = (el) => /Nano Banana|Imagen|Veo|Omni/i.test(label(el));
+    const trigger = [...(editor.closest('flow-prompt-box') || document).querySelectorAll('button.settings-trigger-button, button[aria-label="设置触发器"]')].find(visible);
+    if (trigger) return trigger;
+    const row = flowComposerButtons(editor);
+    return row.find(model) || [...document.querySelectorAll('button, [role="button"]')]
+      .find((el) => visible(el) && model(el) && el.getBoundingClientRect().top >= window.innerHeight * 0.42)
+      || row.find((el) => el.hasAttribute('aria-haspopup') && FLOW_CHIP_RE.test(label(el))) || null;
   };
   /** 只做「整段文字完全相等」匹配，避免误点同样含有「x1」字样的模型芯片本身。 */
   const flowFindExact = (root, selector, labels, exclude) => {
@@ -100,8 +99,49 @@ const FLOW_RUNTIME = `
     return [...root.querySelectorAll(selector)].filter((el) => visible(el) && el !== exclude && !(exclude && exclude.contains(el)))
       .find((el) => want.includes(normText(el).toLowerCase())) || null;
   };
+  const flowPromptSettings = () => [...document.querySelectorAll('flow-prompt-box-settings')].find(visible);
+  const flowPanel = (chip) => {
+    const settings = flowPromptSettings();
+    if (settings) return settings;
+    const controlled = chip && document.getElementById(chip.getAttribute('aria-controls') || '');
+    if (controlled && visible(controlled)) return controlled;
+    return flowOpenLayer();
+  };
+  const waitFlowControl = async (find) => {
+    for (let i = 0; i < 25; i++) {
+      const el = find();
+      if (el) return el;
+      await sleep(160);
+    }
+    return null;
+  };
+  const ratioControls = 'button, [role="button"], [role="radio"], [role="option"], [role="tab"], [role="menuitem"], [role="menuitemradio"], [data-value], [tabindex], label';
+  const flowRatioOf = (el) => {
+    const labels = [el.querySelector('.toggle-text'), el, ...el.querySelectorAll('[aria-label], [title], [data-value], svg title, i, span')];
+    for (const label of labels.filter(Boolean)) {
+      for (const value of [label.getAttribute('aria-label'), label.getAttribute('title'), label.getAttribute('data-value'), normText(label)]) {
+        const text = (value || '').normalize('NFKC');
+        const match = text.match(/(?:crop_|aspect_ratio_)([0-9]+)_([0-9]+)(?![0-9])/i)
+          || text.match(/(?:^|[^0-9])([0-9]+)\\s*[:∶]\\s*([0-9]+)(?![0-9])/);
+        if (match) return match[1] + ':' + match[2];
+      }
+    }
+    return '';
+  };
+  const findFlowRatio = (root, chip, target) => {
+    if (!root) return null;
+    const group = root.querySelector('flow-toggles[aria-label="宽高比"], flow-toggles[aria-label="Aspect ratio" i]');
+    for (const el of (group || root).querySelectorAll(ratioControls)) {
+      if (!visible(el) || el === chip || chip.contains(el) || el.contains(chip) || el.querySelector(ratioControls)) continue;
+      if (root === document && el.closest('aside, nav, [role="navigation"]')) continue;
+      if (flowRatioOf(el) === target) return el;
+    }
+    return null;
+  };
   const flowPick = async (chip, selector, labels) => {
-    const hit = flowFindExact(flowOpenLayer() || document, selector, labels, chip);
+    const panel = flowPanel(chip);
+    const hit = flowFindExact(panel || document, selector, labels, chip);
+    if (!panel && hit?.closest('aside, nav, [role="navigation"]')) return null;
     if (hit && !isOn(hit)) { await tClick(hit); await sleep(240); }
     return hit;
   };
@@ -121,16 +161,25 @@ const FLOW_RUNTIME = `
     return read() === target;
   };
   const flowCloseLayers = async (chip) => {
-    for (let i = 0; i < 3 && flowOpenLayer(); i += 1) { await tEscape(); await sleep(200); }
+    if (chip && flowPromptSettings()) { await tClick(chip); await sleep(200); }
+    for (let i = 0; i < 3 && (flowOpenLayer() || flowPicker()); i += 1) { await tEscape(); await sleep(200); }
     if (chip && visible(chip) && (chip.getAttribute('aria-expanded') === 'true' || chip.getAttribute('data-state') === 'open')) { await tClick(chip); await sleep(200); }
   };
 
   const applyFlowConfig = async (cfg, editor) => {
-    const chip = flowSettingsChip(editor);
-    if (chip) { await tClick(chip); await sleep(420); }
+    const chip = await waitFlowControl(() => flowSettingsChip(editor.isConnected ? editor : flowPickEditor() || editor));
+    if (!chip) throw new Error('未找到 Google Flow 提示框旁的模型设置按钮');
+    const settingsOpen = () => chip && (chip.getAttribute('aria-expanded') === 'true' || chip.getAttribute('data-state') === 'open');
+    if (!flowPromptSettings() && !settingsOpen()) {
+      try { await tClick(chip); }
+      catch (err) {
+        if (!String(err).includes('响应超时') || !(settingsOpen() || flowPromptSettings())) throw err;
+      }
+      await waitFlowControl(() => flowPanel(chip) || (cfg.ratio && findFlowRatio(document, chip, cfg.ratio)));
+    }
     const opts = 'button, [role="tab"], [role="radio"], [role="option"], [role="menuitem"], [role="menuitemradio"], label, div[tabindex]';
     const btns = 'button, [role="radio"], [role="option"], [role="menuitemradio"], label';
-    const chipText = chip ? normText(chip).toLowerCase() : '';
+    const chipText = normText(chip).toLowerCase();
     const selectModel = async (ddRe) => {
       if (!cfg.modelLabel || chipText.includes(String(cfg.modelLabel).toLowerCase())) return;
       let hit = flowFindExact(flowOpenLayer() || document, opts, [cfg.modelLabel], chip);
@@ -143,7 +192,32 @@ const FLOW_RUNTIME = `
     if (cfg.kind === 'image') {
       await flowPick(chip, 'button, [role="tab"], [role="radio"]', ['图片', 'Image']);
       await selectModel(/Nano Banana|Imagen|模型|Model/i);
-      if (cfg.ratio) await flowPick(chip, btns, [cfg.ratio]);
+      if (/^[0-9]+:[0-9]+$/.test(cfg.ratio || '')) {
+        const findRatio = () => findFlowRatio(flowPanel(chip) || document, chip, cfg.ratio);
+        let ratio = await waitFlowControl(findRatio);
+        if (!ratio) {
+          const panel = flowPanel(chip);
+          const picker = panel && [...panel.querySelectorAll('flow-aspect-ratio-menu button, button.aspect-ratio-menu-trigger, [aria-haspopup], [role="combobox"]')]
+            .find((el) => visible(el) && /比例|宽高比|aspect ratio/i.test([el.getAttribute('aria-label'), el.title, normText(el)].join(' ')) && el.getAttribute('aria-expanded') !== 'true');
+          if (picker) {
+            await tClick(picker);
+            ratio = await waitFlowControl(() => findFlowRatio(flowOpenLayer(), chip, cfg.ratio));
+          }
+        }
+        if (!ratio) throw new Error('未在 Google Flow 参数面板找到比例 ' + cfg.ratio);
+        if (!isOn(ratio)) {
+          try { await tClick(ratio); }
+          catch (err) {
+            if (!String(err).includes('响应超时') || !(isOn(findRatio()) || isOn(ratio))) throw err;
+          }
+          if (ratio.isConnected && ['aria-checked', 'aria-pressed', 'aria-selected'].some((key) => ratio.hasAttribute(key))) {
+            if (!(await waitFlowControl(() => !ratio.isConnected || isOn(findRatio()) || isOn(ratio)))) {
+              throw new Error('Google Flow 未选中比例 ' + cfg.ratio);
+            }
+          }
+          await sleep(240);
+        }
+      }
       if (cfg.count) await flowPick(chip, btns, ['x' + cfg.count]);
       if (cfg.modelId === 'nano-banana-2.1' && cfg.thinkingLevel) {
         const map = { low: ['低', 'Low'], medium: ['中', 'Medium'], high: ['高', 'High'] };
@@ -168,46 +242,22 @@ const FLOW_RUNTIME = `
     const r = img.getBoundingClientRect();
     return r.width >= 80 && r.height >= 80;
   });
-  const findFlowCardMedia = (ref) => {
-    if (!ref) return null;
-    const refUrl = typeof ref === 'string' ? ref : String(ref.cardUrl || '');
-    const stripQuery = (u) => (u && u.startsWith('http') ? u.split('?')[0].split('#')[0] : '');
-    const pathKey = stripQuery(refUrl);
-    const uuidMatch = refUrl.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
-    const uuidToken = uuidMatch ? uuidMatch[0].toLowerCase() : '';
-    const imgs = listFlowGalleryImages();
-    if (refUrl) {
-      const exact = imgs.find((i) => (i.currentSrc || i.src) === refUrl);
-      if (exact) return exact;
-      if (pathKey && pathKey.length > 20) {
-        const byPath = imgs.find((i) => stripQuery(i.currentSrc || i.src || '') === pathKey);
-        if (byPath) return byPath;
-      }
-      if (uuidToken) {
-        const byUuid = imgs.find((i) => (i.currentSrc || i.src || '').toLowerCase().includes(uuidToken));
-        if (byUuid) return byUuid;
-      }
-    }
-    if (typeof ref === 'object' && typeof ref.fromEndIndex === 'number' && ref.fromEndIndex >= 0) {
-      const idx = imgs.length - 1 - ref.fromEndIndex;
-      if (idx >= 0 && idx < imgs.length) return imgs[idx];
-    }
-    return null;
-  };
-  const openFlowCardMenu = async (mediaEl) => {
+  const openFlowCardMenu = async (mediaEl, exactMenu = false) => {
     await tMove(mediaEl);
     await sleep(300);
     let card = mediaEl.parentElement;
     let more = null;
     for (let i = 0; i < 6 && card && card !== document.body; i += 1) {
       const cr = card.getBoundingClientRect();
+      if (exactMenu && card.querySelectorAll('img').length > 1) break;
       if (cr.width > window.innerWidth * 0.85 && cr.height > window.innerHeight * 0.85) break;
       const cardBtns = [...card.querySelectorAll('button, [role="button"]')].filter(visible);
-      more = cardBtns.find((b) => /more_vert|更多|more|下载|download|⋯|⋮/i.test(((b.getAttribute('aria-label') || '') + ' ' + normText(b)).trim()));
+      const menuPattern = exactMenu ? /更多|more|⋯|⋮/i : /更多|more|下载|download|⋯|⋮/i;
+      more = cardBtns.find((b) => menuPattern.test([b.getAttribute('aria-label'), b.title, normText(b)].join(' ')));
       if (more) break;
       card = card.parentElement;
     }
-    if (!more && card) {
+    if (!more && card && !exactMenu) {
       const cardBtns = [...card.querySelectorAll('button, [role="button"]')].filter(visible);
       more = cardBtns[cardBtns.length - 1] || null;
     }
@@ -216,58 +266,7 @@ const FLOW_RUNTIME = `
     await sleep(380);
     return true;
   };
-  const flowComposerScope = (editor) => {
-    let composer = editor.parentElement;
-    for (let i = 0; i < 8 && composer && composer.parentElement; i += 1) {
-      if (composer.parentElement.getBoundingClientRect().height > 320) break;
-      composer = composer.parentElement;
-    }
-    return composer || document.body;
-  };
-  const attachFlowCardToPrompt = async (snapCount, ref) => {
-    const mediaEl = findFlowCardMedia(ref);
-    if (!mediaEl) return false;
-    const before = snapCount();
-    if (!(await openFlowCardMenu(mediaEl))) return false;
-    const item = [...document.querySelectorAll('[role="menuitem"], [role="option"], button, li')]
-      .filter((el) => visible(el) && normText(el).length > 0 && normText(el).length < 32 && /添加到提示|Add to prompt|Use as ingredient|用作素材/i.test(normText(el)))
-      .sort((a, b) => normText(a).length - normText(b).length)[0] || null;
-    if (!item) { await tEscape(); await sleep(180); return false; }
-    await tClick(item);
-    const end = Date.now() + 1800;
-    while (Date.now() < end) { if (snapCount() > before || !visible(item)) break; await sleep(180); }
-    await sleep(320);
-    return snapCount() > before;
-  };
-  const attachFlowInputs = async (editor, inputs) => {
-    if (!Array.isArray(inputs) || inputs.length === 0) return;
-    const scope = flowComposerScope(editor);
-    const snapCount = () => scope.querySelectorAll('img, canvas, [data-testid*="attachment"], [data-testid*="asset"], [aria-label*="移除"], [aria-label*="Remove"], [aria-label*="删除"]').length;
-    const toUpload = [];
-    for (const item of inputs) {
-      const ref = item.flowRef || (item.flowCardUrl ? { cardUrl: item.flowCardUrl } : null);
-      if (ref && await attachFlowCardToPrompt(snapCount, ref)) continue;
-      toUpload.push(item);
-    }
-    if (toUpload.length === 0) return;
-    const before = snapCount();
-    let input = pickFileInput();
-    if (!input) {
-      const addBtn = flowComposerButtons(editor).find((b) => /^([+]|add|add_2|add_circle|添加)$/i.test(normText(b)) || /添加|Add|上传|Upload|attach/i.test(b.getAttribute('aria-label') || ''));
-      if (addBtn) { await tClick(addBtn); await sleep(520); input = pickFileInput(); }
-    }
-    if (!input) {
-      await flowCloseLayers(null);
-      throw new Error('Google Flow 页面里没找到图片上传入口（为避免触发异常活动，不会模拟系统选文件），请在项目浏览器里手动把参考图加入提示后重试');
-    }
-    const r = await tSetFiles(input, toUpload);
-    if (!r.ok) throw new Error('参考图上传失败：' + r.err);
-    const end = Date.now() + 8000;
-    while (Date.now() < end) { if (snapCount() > before) break; await sleep(250); }
-    await flowCloseLayers(null);
-    if (snapCount() <= before) throw new Error('参考图未能挂入 Google Flow 输入框，已中止本次生成以防漏带参考图');
-    await sleep(900);
-  };
+  ${FLOW_REFERENCE_INPUTS}
 
   /** 2K/4K、1080p/4K/GIF：原生点开卡片菜单 → 下载 → 档位，WebView2 接管下载文件，Rust 把文件内容填回结果。 */
   const triggerFlowDownload = async (mediaEl, tierValue, fallbackMime) => {
@@ -307,29 +306,35 @@ const FLOW_RUNTIME = `
     return { nativeFile: token, url: '', dataUrl: '', mime: fallbackMime };
   };
 
-  const flowSubmit = async (editor, prompt) => {
+  ${FLOW_VERIFY_CONFIG}
+  const flowSubmit = async (editor, prompt, cfg) => {
     await tTypeInto(editor, prompt);
-    const { sendBtn, diagBtns, metaOf } = findSendButtonNear(editor);
+    const { diagBtns, metaOf } = findSendButtonNear(editor);
+    const expected = cfg?.inputs?.length ?? 0;
+    if (expected) await waitForFlowReferenceSubmit(editor, cfg);
+    const readButton = ed => flowComposerScope(ed)?.querySelector('button.generate-icon-button, button.submit-label-button, button[type="submit"]') ||
+      flowComposerButtons(ed).find(el => /^(arrow_forward|开始生成|生成|generate|create)$/i.test(el.getAttribute('aria-label') || normText(el))) || null;
+    const verified = await verifyWebSubmission(flowPickEditor, prompt, readButton,
+      cfg?.modelLabel ? () => verifyFlowConfig(cfg, flowPickEditor()) : null, ed => {
+        if (!cfg) return true;
+        const scope = flowComposerScope(ed);
+        if (!scope || flowReferencesBusy(scope)) return false;
+        if (ed.closest('flow-base-prompt-box, flow-prompt-box') && cfg.kind === 'image') return flowImageChipsReady(scope, expected);
+        const media = flowAttachments(ed).filter(el => el.tagName === 'IMG');
+        return media.length === expected && media.every(img => img.complete && img.naturalWidth > 0);
+      });
+    const { send: sendBtn, warnings } = verified;
+    if (!clearAtCenter(sendBtn)) throw new Error('Flow 生成按钮被遮挡，已停止提交');
     const perfBefore = perfLen();
-    let btn = 'Enter';
-    if (sendBtn) {
-      const c = centerOf(sendBtn);
-      const hit = document.elementFromPoint(c.x, c.y);
-      if (hit && !sendBtn.contains(hit) && !hit.contains(sendBtn)) { await tEscape(); await sleep(220); }
-      btn = metaOf(sendBtn) || sendBtn.tagName;
-      await tClick(sendBtn);
-    } else {
-      await tKey('Enter');
-    }
-    await sleep(700);
-    if (countPerfReqsSince(perfBefore) === 0 && editorHas(editor, prompt)) { await tKey('Enter'); await sleep(500); }
-    return { btn, diagBtns, perfBefore, nativeClicked: true, nativeErr: '', topHit: 'trusted' };
+    const btn = metaOf(sendBtn) || sendBtn.tagName;
+    await tClick(sendBtn);
+    return { btn, diagBtns, perfBefore, nativeClicked: true, nativeErr: '', topHit: 'trusted', warnings };
   };
 
   const site = {
     // 失败卡片可能长期留在项目画廊里，所以开跑前不据此判断，只看提交后「新出现」的失败卡
     prepare: async () => null,
-    findEditor: (cfg) => ensureFlowProjectEditor(cfg.preferredProjectUrl),
+    findEditor: ensureFlowProjectEditor,
     applyConfig: applyFlowConfig,
     attachInputs: attachFlowInputs,
     snapshot: () => ({ ...baseSnapshot(), flowFails: listFlowFailCards() }),
@@ -347,14 +352,19 @@ const FLOW_RUNTIME = `
       const notSubmitted = checkSubmitted(cfg, ctx);
       if (notSubmitted) return notSubmitted;
       if (cfg.kind === 'video') {
-        const target = collectNewVideo(snap);
-        if (!target) return null;
-        const u = videoUrlOf(target);
-        if (cfg.size === '1080p' || cfg.size === '4K' || cfg.size === '270p-gif') {
-          return { status: 'ok', assets: [await triggerFlowDownload(target, cfg.size, cfg.size === '270p-gif' ? 'image/gif' : 'video/mp4')] };
+        const targets = collectStableVideos(cfg, snap, ctx);
+        if (!targets) return null;
+        const assets = [];
+        for (const target of targets) {
+          if (cfg.size === '1080p' || cfg.size === '4K' || cfg.size === '270p-gif') {
+            assets.push(await triggerFlowDownload(target, cfg.size, cfg.size === '270p-gif' ? 'image/gif' : 'video/mp4'));
+            continue;
+          }
+          const u = videoUrlOf(target);
+          const media = await toDataUrl(u);
+          assets.push({ url: u, dataUrl: media?.dataUrl || '', mime: media?.mime || 'video/mp4' });
         }
-        const media = await toDataUrl(u);
-        return { status: 'ok', assets: [{ url: u, dataUrl: media?.dataUrl || '', mime: media?.mime || 'video/mp4' }] };
+        return { status: 'ok', assets };
       }
       const picked = collectStableImages(cfg, snap, ctx);
       if (!picked) return null;
@@ -362,19 +372,42 @@ const FLOW_RUNTIME = `
       const needsUpscale = cfg.resolution === '2K' || cfg.resolution === '4K';
       const galleryImgs = listFlowGalleryImages();
       const projectUrl = /[/]project[/]/i.test(location.pathname || '') ? location.href : undefined;
+      const upgradeFlowFifeUrl = u => {
+        if (!/googleusercontent[.]com/i.test(String(u || ''))) return u;
+        const eq = u.lastIndexOf('=');
+        const slash = u.lastIndexOf('/');
+        return (eq > slash ? u.slice(0, eq) : u) + '=s0';
+      };
+      const measureDataUrl = dataUrl => new Promise(resolve => {
+        if (!dataUrl) { resolve(null); return; }
+        const probe = new Image();
+        probe.onload = () => resolve({ w: probe.naturalWidth || 0, h: probe.naturalHeight || 0 });
+        probe.onerror = () => resolve(null);
+        probe.src = dataUrl;
+      });
       for (const img of picked) {
         const cardUrl = img.currentSrc || img.src || '';
         const domIdx = galleryImgs.indexOf(img);
         const fromEndIndex = domIdx >= 0 ? (galleryImgs.length - 1 - domIdx) : undefined;
         const flowMeta = { ...(cardUrl ? { cardUrl } : {}), ...(projectUrl ? { projectUrl } : {}), ...(fromEndIndex !== undefined ? { fromEndIndex } : {}) };
-        if (needsUpscale) {
-          assets.push({ ...(await triggerFlowDownload(img, cfg.resolution, 'image/png')), ...flowMeta });
+        if (!needsUpscale) {
+          const directUrl = upgradeFlowFifeUrl(cardUrl);
+          let media = directUrl !== cardUrl ? await toDataUrl(directUrl, null) : null;
+          let dims = media?.dataUrl ? await measureDataUrl(media.dataUrl) : null;
+          if (!media?.dataUrl || !dims || Math.max(dims.w, dims.h) < 768) {
+            if (Math.max(img.naturalWidth, img.naturalHeight) >= 768) {
+              media = await toDataUrl(cardUrl, img);
+              dims = media?.dataUrl ? await measureDataUrl(media.dataUrl) : { w: img.naturalWidth || 0, h: img.naturalHeight || 0 };
+            }
+          }
+          if (media?.dataUrl && dims && Math.max(dims.w, dims.h) >= 768) {
+            assets.push({ url: directUrl || cardUrl, ...flowMeta, dataUrl: media.dataUrl, mime: media.mime || 'image/png', width: dims.w || img.naturalWidth || undefined, height: dims.h || img.naturalHeight || undefined });
+            continue;
+          }
+          assets.push({ ...(await triggerFlowDownload(img, '1K', 'image/png')), ...flowMeta });
           continue;
         }
-        const media = await toDataUrl(cardUrl, img);
-        if (media?.dataUrl || (cardUrl && /^https?:[/]{2}/i.test(cardUrl))) {
-          assets.push({ url: cardUrl, ...flowMeta, dataUrl: media?.dataUrl || '', mime: media?.mime || 'image/png', width: img.naturalWidth || undefined, height: img.naturalHeight || undefined });
-        }
+        assets.push({ ...(await triggerFlowDownload(img, cfg.resolution, 'image/png')), ...flowMeta });
       }
       return assets.length > 0 ? { status: 'ok', assets } : null;
     },

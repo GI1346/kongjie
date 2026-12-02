@@ -45,7 +45,7 @@ export interface WebChannelAccountStore {
   setDefault(id: string): Promise<WebChannelAccountPool>
   setAutoRotate(siteId: WebChannelId, on: boolean): Promise<WebChannelAccountPool>
   remove(id: string): Promise<WebChannelAccountPool>
-  markStatus(id: string, status: WebAccountStatus, extra?: { checked?: boolean; used?: boolean; identity?: string }): Promise<WebChannelAccountPool>
+  markStatus(id: string, status: WebAccountStatus, extra?: { checked?: boolean; used?: boolean; identity?: string; automatic?: boolean }): Promise<WebChannelAccountPool>
 }
 
 export function createWebChannelAccountStore(
@@ -92,6 +92,7 @@ export function createWebChannelAccountStore(
           ...legacyAccountFor(siteId, now()),
           id: `${profileKey}`,
           name: nextAccountName(current.accounts, siteId),
+          status: 'logged-out',
           profileKey,
         }
         return addAccount(current, created)
@@ -111,6 +112,9 @@ export function createWebChannelAccountStore(
       if (!target) return p
       const stamp = now()
       const identity = extra.identity?.trim()
+      const sameIdentity = !identity || target.identity === identity
+      if (extra.automatic && sameIdentity && ((target.lastCheckedAt !== undefined && status === target.status)
+        || (target.status === 'quota' && status === 'logged-in'))) return p
       return updateAccount(p, id, {
         status,
         ...(extra.checked ? { lastCheckedAt: stamp } : {}),

@@ -26,6 +26,7 @@ import { indexNodes } from '../../../domain/canvas/model/graph'
 import { expandInputs, expansionCount } from '../../../domain/canvas/execution/collectionExpand'
 import { createId } from '../../../shared/id'
 import { generatedNodeTitle } from '../../../domain/canvas/naming/autoTitle'
+import { defaultWebChannels, findWebChannelModel, parseWebModelId } from '../../../domain/shared/webChannels'
 
 export type { ExecutionMode }
 
@@ -107,6 +108,8 @@ export interface CanvasRunTask extends SharedRunTask {
   sourceData: NodeData
   /** 集合项节点类型；用于把结果缩略图安全投影回批量子节点 */
   collectionItemType?: NodeType | null
+  /** 网页单次请求动态返回多张图时（豆包/元宝/Grok），落位期按实际返回张数各建一节点 */
+  dynamicMultiOutput?: boolean
 }
 
 /**
@@ -323,20 +326,16 @@ export function buildRunPlan(
       })
       if (!request) return // 渠道或模型未配置 → 不入 plan
 
-      /**
-       * 「N张」= N 次独立调用（用户 2026-09-17）。
-       *
-       * 面板选 2张 / 4张 / 9张，此前是**一次调用 n=N**：渠道一次吐 N 张，
-       * 挤进一个结果组，下游只铺 1 个承载节点——用户看到的就是
-       * 「选了两张，下游只有一个，后面冒出个结果组」。
-       * 更糟的是图生图时一次调用只带一份参考图，中转对 n>1 的参考处理
-       * 不可控，出现了「有一张没吃到参考图」。
-       *
-       * 现在按 `callsPerRunOf` 把 N 拆成 N 次调用，每次 params.count 强制为 1
-       * （n=1），各自带参考图、各自按空槽规则落一个节点。
-       * 批量集合的展开（expansions）语义不变，两者相乘。
-       */
-      for (let c = 0; c < callsPerRunOf(node); c += 1) {
+      // 网页渠道按站点真实出图模型分流：
+      // - Flow（图/视频）：原生支持精确 N 张，用 outputBatch 预占 N 槽；
+      // - Gemini / ChatGPT（图片）：单次只出 1 张，多张拆成 N 个独立串行 task；
+      // - 豆包图片 / 腾讯元宝图片 / Grok 图片：单次请求可能返回 1..N 张，只建 1 个 task，落位期按实际返回张数动态各建一节点。
+      const webPlan = webRunModeOf(node)
+      const count = callsPerRunOf(node)
+      const batchedWebOutput = webPlan?.kind === 'batch'
+      const dynamicMultiOutput = webPlan?.kind === 'dynamic'
+      const batchId = batchedWebOutput && count > 1 ? createId('batch') : null
+      for (let c = 0; c < count; c += 1) {
         /**
          * 容器运行（分组 / 批量的「运行整个容器」）的产物**一律铺新节点**。
          *
@@ -436,7 +435,13 @@ export function buildRunPlan(
           ...request,
           params: {
             ...request.params,
-            count: 1,
+            count: webPlan
+              ? (webPlan.kind === 'dynamic'
+                  ? webPlan.requestedCount
+                  : batchedWebOutput
+                    ? count
+                    : 1)
+              : (batchId ? count : 1),
             ...(followSource
               ? {
                   ratio: followed
@@ -459,6 +464,7 @@ export function buildRunPlan(
 
         const task: CanvasRunTask = {
           id: createId('task'),
+          ...(batchId ? { outputBatch: { id: batchId, index: c, count } } : {}),
           nodeId: node.id,
           // 指纹仍按**真实收集到的输入**计算，避免刚生成完就把自己标陈旧
           request: { ...singleRequest, inputs: withSourceImage },
@@ -504,6 +510,7 @@ export function buildRunPlan(
           // 跨「集合展开 × 张数」连续编号：applyCallOrdinal 用它给 prompt
           // 加「第 n 次/项」后缀，保证多次调用的产物 hash 互不相同
           seq: seq * callsPerRunOf(node) + c,
+          ...(dynamicMultiOutput ? { dynamicMultiOutput: true } : {}),
         }
         tasks.push(task)
         slotCursor += 1
@@ -564,6 +571,41 @@ function callCountOf(node: NodeSnapshot, graph: GraphSnapshot): number {
   return expansionCount(spec.collectInputs({ node, graph }))
 }
 
+function webRunModeOf(node: NodeSnapshot): { kind: 'batch' | 'serial' | 'dynamic'; calls: number; requestedCount?: number } | null {
+  if (node.type !== 'generation') return null
+  const data = node.data as Partial<GenerationData>
+  const parsed = parseWebModelId(data.model)
+  const siteId = parsed?.siteId ?? (data.channelId?.startsWith('web:') ? data.channelId.slice(4) : null)
+  if (!siteId) return null
+  const site = defaultWebChannels().find((item) => item.id === siteId)
+  const model = parsed ? findWebChannelModel(site, parsed.modelId) : undefined
+  const raw = Math.floor(data.count ?? (model?.defaultCount ?? 1))
+  const validCounts = model?.counts
+  const normalized = validCounts?.length
+    ? (validCounts.includes(raw) ? raw : (model?.defaultCount ?? validCounts[0] ?? 1))
+    : (Number.isFinite(raw) && raw > 1 ? raw : 1)
+
+  if (siteId === 'flow') {
+    const calls = Math.max(1, normalized)
+    return { kind: 'batch', calls, requestedCount: calls }
+  }
+  if (data.mode === 'video') {
+    const calls = siteId === 'doubao' ? Math.max(1, normalized) : 1
+    return { kind: 'serial', calls, requestedCount: 1 }
+  }
+  if (siteId === 'gemini' || siteId === 'chatgpt') {
+    return { kind: 'serial', calls: Math.max(1, normalized), requestedCount: 1 }
+  }
+  if (siteId === 'doubao' || siteId === 'yuanbao' || siteId === 'grok') {
+    return {
+      kind: 'dynamic',
+      calls: 1,
+      requestedCount: Math.max(1, normalized),
+    }
+  }
+  return { kind: 'serial', calls: 1, requestedCount: 1 }
+}
+
 /**
  * 该节点一次「生成」要发起的调用数（面板「N张」）。
  *
@@ -574,6 +616,8 @@ function callCountOf(node: NodeSnapshot, graph: GraphSnapshot): number {
  */
 function callsPerRunOf(node: NodeSnapshot): number {
   if (node.type !== 'generation') return 1
+  const webPlan = webRunModeOf(node)
+  if (webPlan) return webPlan.calls
   const data = node.data as Partial<GenerationData>
   if (data.mode === 'video') return 1
   const n = Math.floor(data.count ?? 1)

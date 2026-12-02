@@ -24,16 +24,17 @@ export type NativeInputRequest =
   | { kind: 'type'; text: string }
   | { kind: 'clear' }
   | { kind: 'files'; files: Array<{ name: string; base64: string }> }
+  | { kind: 'chooseFiles' | 'dropFiles'; x: number; y: number; files: Array<{ name: string; base64: string }> }
   | { kind: 'downloadArm' }
   | { kind: 'downloadTake'; timeoutMs: number }
 
 /** 纯函数：校验并序列化一个原生请求（测试与脚本共用同一套规则）。 */
 export function serializeNativeRequest(req: NativeInputRequest): string {
-  if ((req.kind === 'move' || req.kind === 'click') && (!Number.isFinite(req.x) || !Number.isFinite(req.y) || req.x < 0 || req.y < 0)) {
+  if ('x' in req && (!Number.isFinite(req.x) || !Number.isFinite(req.y) || req.x < 0 || req.y < 0)) {
     throw new Error('原生点击坐标无效')
   }
   if (req.kind === 'type' && !req.text) throw new Error('原生输入文字为空')
-  if (req.kind === 'files' && (req.files.length === 0 || req.files.length > 8)) throw new Error('参考图数量无效（1–8 张）')
+  if ('files' in req && (req.files.length === 0 || req.files.length > 8)) throw new Error('参考图数量无效（1–8 张）')
   return JSON.stringify(req)
 }
 
@@ -84,7 +85,7 @@ export function buildBridgeRuntime(opts: WebChannelBridgeOptions): string {
     if (!el) return false;
     await bringIntoView(el);
     const { x, y } = centerOf(el);
-    const r = await nativeCall({ kind: 'move', x, y });
+    const r = await nativeCall({ kind: 'move', x, y }, 8000);
     if (r.ok) return true;
     if (STRICT_TRUSTED) strictFail('悬停', r.err);
     ${fallback(`el.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, clientX: x, clientY: y }));
@@ -96,7 +97,8 @@ export function buildBridgeRuntime(opts: WebChannelBridgeOptions): string {
     if (!el) return false;
     await bringIntoView(el);
     const { x, y } = centerOf(el);
-    const r = await nativeCall({ kind: 'click', x, y });
+    // 桌面端顺序等待三个鼠标事件，每步最多 5 秒，另留桥接轮询时间。
+    const r = await nativeCall({ kind: 'click', x, y }, 18000);
     if (r.ok) return true;
     if (STRICT_TRUSTED) strictFail('点击', r.err);
     ${fallback(`for (const [Ctor, t] of [[PointerEvent, 'pointerdown'], [MouseEvent, 'mousedown'], [PointerEvent, 'pointerup'], [MouseEvent, 'mouseup']]) {
@@ -123,8 +125,9 @@ export function buildBridgeRuntime(opts: WebChannelBridgeOptions): string {
   };
   const legacyFill = (editor, text) => {
     ${fallback(`editor.focus();
-    if (editor.tagName === 'TEXTAREA') {
-      const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')?.set;
+    if (editor.tagName === 'TEXTAREA' || editor.tagName === 'INPUT') {
+      const fieldType = editor.tagName === 'TEXTAREA' ? window.HTMLTextAreaElement : window.HTMLInputElement;
+      const setter = Object.getOwnPropertyDescriptor(fieldType.prototype, 'value')?.set;
       if (setter) setter.call(editor, text); else editor.value = text;
       editor.dispatchEvent(new Event('input', { bubbles: true }));
       return;
@@ -133,14 +136,38 @@ export function buildBridgeRuntime(opts: WebChannelBridgeOptions): string {
     if (sel) { const r = document.createRange(); r.selectNodeContents(editor); sel.removeAllRanges(); sel.addRange(r); }
     document.execCommand('insertText', false, text);`)}
   };
+  const moveCaretToEnd = (editor) => {
+    if (!editor || editor.tagName === 'TEXTAREA' || editor.tagName === 'INPUT') {
+      if (editor && typeof editor.setSelectionRange === 'function') {
+        const len = String(editor.value || '').length;
+        editor.setSelectionRange(len, len);
+      }
+      return;
+    }
+    const sel = window.getSelection?.();
+    if (!sel || typeof document.createRange !== 'function') return;
+    const range = document.createRange();
+    range.selectNodeContents(editor);
+    range.collapse(false);
+    sel.removeAllRanges();
+    sel.addRange(range);
+  };
   /** 点进输入框 → Ctrl+A / Backspace 清空 → CDP insertText 整段输入（等同输入法上屏）。 */
-  const tTypeInto = async (editor, text) => {
+  const tTypeInto = async (editor, text, append) => {
+    const targetNorm = squash(text);
+    const currentNorm = squash(editorText(editor));
+    if (append && targetNorm && currentNorm.includes(targetNorm) && currentNorm.indexOf(targetNorm) === currentNorm.lastIndexOf(targetNorm)) {
+      return true;
+    }
     await tClick(editor);
     await sleep(160);
-    if (squash(editorText(editor))) {
+    if (!append && squash(editorText(editor))) {
       const c = await nativeCall({ kind: 'clear' }, 3000);
       if (!c.ok && STRICT_TRUSTED) strictFail('清空输入框', c.err);
       await sleep(120);
+    } else if (append) {
+      moveCaretToEnd(editor);
+      await sleep(40);
     }
     const r = await nativeCall({ kind: 'type', text }, 8000);
     if (!r.ok) {
@@ -164,6 +191,12 @@ export function buildBridgeRuntime(opts: WebChannelBridgeOptions): string {
     } finally {
       bridge.fileTarget = null;
     }
+  };
+  /** 先拦截 CDP Page.fileChooserOpened 再原生点击上传入口，防止弹出系统文件选择框。 */
+  const tChooseFiles = async (el, files) => {
+    if (!el) return { ok: false, err: '缺少上传按钮' };
+    await bringIntoView(el);
+    return nativeCall({ kind: 'chooseFiles', ...centerOf(el), files: files.map((f) => ({ name: f.name || 'ref.png', base64: f.base64 })) }, 20000);
   };
   const tDownloadArm = async () => {
     const r = await nativeCall({ kind: 'downloadArm' }, 5000);

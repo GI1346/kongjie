@@ -1,4 +1,5 @@
-﻿import type { GenerationSource, SourcePick } from '../../../domain/canvas/model/generationSource'
+﻿import type { WebChatParams } from '../../../domain/canvas/model/node'
+import type { GenerationSource, SourcePick } from '../../../domain/canvas/model/generationSource'
 import type { NodeSnapshot } from '../../../domain/canvas/model/node'
 import type { MentionCandidate } from '../text/mentionValue'
 
@@ -154,6 +155,7 @@ export type PanelEvent =
   | { type: 'setResolution'; resolution: string; recipe?: RecipeSnapshot }
   | { type: 'setQuality'; quality: string; recipe?: RecipeSnapshot }
   /** 图片「背景」（2026-10-15 起两档）：`auto`（默认）/ `transparent`（透明底） */
+  | { type: 'setWebChatParams'; params: WebChatParams }
   | { type: 'setBackground'; background: string; recipe?: RecipeSnapshot }
   | { type: 'setCount'; count: number; recipe?: RecipeSnapshot }
   /**

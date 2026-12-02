@@ -260,6 +260,12 @@ describe('lightboxViewportGestureCoordinator', () => {
     expect(box.width / box.height).toBeCloseTo(landscape.w / landscape.h, 4)
   })
 
+  it('refits the first decoded original after a smaller metadata hint', () => {
+    const test = harness()
+    test.actions.settleMediaSize(1152, 2048, fitMediaViewport({ w: 576, h: 1024 }, stage))
+    expect(test.ports.setViewport).toHaveBeenCalledWith(fitMediaViewport({ w: 1152, h: 2048 }, stage))
+  })
+
   it('keeps the existing viewport when the same asset reports a new size outside a gallery switch (#1232 回归)', () => {
     const test = harness()
     test.actions.prepareAssetSwitch('asset-a', true)

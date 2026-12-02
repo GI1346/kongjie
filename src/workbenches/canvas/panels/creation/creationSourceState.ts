@@ -129,6 +129,7 @@ function blockedReasonOf(
     if (!input.webChannels.desktop) return '网页登录渠道需要桌面版：网页版无法调用共享浏览器'
     if (!webSite || !webSite.ready) return '该网页渠道尚未接入或配置不存在'
     if (!webSite.enabled) return `网页渠道「${webSite.name}」已停用，请去全局设置开启`
+    if (input.webChannels.unavailable?.has(webSite.id)) return `网页渠道「${webSite.name}」没有可用的已登录账号，请去全局设置登录并启用账号`
     if (!webModel || webModel.category !== input.wantedCategory) {
       return `「${webSite.name}」当前选中的模型不能${capabilityLabel(input.wantedCategory)}，请换一个模型`
     }

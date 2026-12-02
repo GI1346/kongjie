@@ -4,7 +4,26 @@
  * 依赖同一 IIFE 里先拼入的 `sleep` 与桥接运行时（`nativeCall / tClick`，见 webChannelBridge）。
  * 绝不绕过登录墙或验证码：遇到未登录或人机验证弹窗时立刻中止并交给用户窗口处理。
  */
+export const WEB_CAPTCHA_CHECK = `
+  const hasVisibleCaptchaChallenge = () => {
+    const els = document.querySelectorAll('iframe[src*="captcha"], iframe[src*="turnstile"], iframe[src*="recaptcha"], iframe[src*="hcaptcha"], [id*="captcha"]');
+    for (const el of els) {
+      if (el.closest('.grecaptcha-badge, [class*="grecaptcha-badge"]')) continue;
+      const src = (el.getAttribute('src') || '').toLowerCase();
+      if (src.includes('recaptcha') && !src.includes('bframe')) continue;
+      const st = window.getComputedStyle(el);
+      if (st.display === 'none' || st.visibility === 'hidden' || parseFloat(st.opacity || '1') < 0.5) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width >= 180 && r.height >= 120) return true;
+    }
+    return false;
+  };
+`
+
+import { WEB_SUBMIT_GATE } from './webSubmitGate'
+
 export const WEB_CHANNEL_DOM_HELPERS = `
+  ${WEB_SUBMIT_GATE}
   const perfLen = () => (performance && performance.getEntriesByType) ? performance.getEntriesByType('resource').length : 0;
   const countPerfReqsSince = (since) => (performance && performance.getEntriesByType)
     ? performance.getEntriesByType('resource').slice(since || 0).filter((e) => e.initiatorType === 'fetch' || e.initiatorType === 'xmlhttprequest').length
@@ -46,22 +65,9 @@ export const WEB_CHANNEL_DOM_HELPERS = `
     } catch { return false; }
   };
 
-  const hasVisibleCaptchaChallenge = () => {
-    const els = document.querySelectorAll('iframe[src*="captcha"], iframe[src*="turnstile"], iframe[src*="recaptcha"], iframe[src*="hcaptcha"], [id*="captcha"]');
-    for (const el of els) {
-      if (el.closest('.grecaptcha-badge, [class*="grecaptcha-badge"]')) continue;
-      const src = (el.getAttribute('src') || '').toLowerCase();
-      // Google Flow 常驻不可见 reCAPTCHA v3/Enterprise anchor iframe，仅可见的 bframe 交互挑战弹窗才算人机校验
-      if (src.includes('recaptcha') && !src.includes('bframe')) continue;
-      const st = window.getComputedStyle(el);
-      if (st.display === 'none' || st.visibility === 'hidden' || parseFloat(st.opacity || '1') < 0.5) continue;
-      const r = el.getBoundingClientRect();
-      if (r.width >= 180 && r.height >= 120) return true;
-    }
-    return false;
-  };
+  ${WEB_CAPTCHA_CHECK}
 
-  const isFinishedResultImage = (img, seenImgs) => {
+  const isFinishedResultImage = (img, seenImgs, flowGallery) => {
     if (!img || img.closest('nav, header, aside, footer, [role="dialog"], [role="tooltip"], [class*="modal"], [class*="popover"], [class*="banner"], [class*="guide"], [class*="drag"]')) return false;
     const u = img.currentSrc || img.src || '';
     if (!u || seenImgs.has(u)) return false;
@@ -71,9 +77,14 @@ export const WEB_CHANNEL_DOM_HELPERS = `
       const pathOnly = u.split('?')[0] || u;
       if (/(?:^|[/._-])(avatar|favicon|placeholder|skeleton|loading|icon|logo|banner|guide|empty|onboarding|download|upload)(?:[/._-]|$)|web-cdn|[/]static[/]/i.test(pathOnly)) return false;
     }
-    if (!img.complete || img.naturalWidth < 512 || img.naturalHeight < 512) return false;
+    if (!img.complete) return false;
+    if (flowGallery) {
+      if (img.closest('[contenteditable], [role="menu"]')) return false;
+      if (Math.max(img.naturalWidth, img.naturalHeight) < 512 || Math.min(img.naturalWidth, img.naturalHeight) < 240) return false;
+    } else if (img.naturalWidth < 512 || img.naturalHeight < 512) return false;
     const r = img.getBoundingClientRect();
-    if (r.width < 120 || r.height < 120) return false;
+    const minDisplay = flowGallery ? 80 : 120;
+    if (r.width < minDisplay || r.height < minDisplay) return false;
     const st = window.getComputedStyle(img);
     if (st.display === 'none' || st.visibility === 'hidden' || parseFloat(st.opacity || '1') < 0.85) return false;
     if (st.filter && st.filter !== 'none' && /blur/i.test(st.filter)) return false;
@@ -140,9 +151,11 @@ export const WEB_CHANNEL_DOM_HELPERS = `
     if (hit) await tClick(hit);
     return hit;
   };
-  const pickFileInput = (root = document) => {
+  const pickFileInput = (root = document, multi = false) => {
     const all = [...root.querySelectorAll('input[type="file"]')];
-    return all.find((i) => /image/i.test(i.accept || '')) || all[all.length - 1] || null;
+    const isMulti = (i) => Boolean(i.multiple || i.hasAttribute?.('multiple'));
+    const isImage = (i) => /image/i.test(i.accept || '');
+    return all.find((i) => isMulti(i) && isImage(i)) || (multi && all.find(isMulti)) || all.find(isImage) || all[all.length - 1] || null;
   };
   const isOn = (el) => Boolean(el) && (el.getAttribute('aria-checked') === 'true' || el.getAttribute('aria-pressed') === 'true' || el.getAttribute('aria-selected') === 'true' || el.getAttribute('data-state') === 'on' || el.getAttribute('data-state') === 'active' || el.getAttribute('data-state') === 'checked');
   const pickEditor = () => [...document.querySelectorAll('textarea, div[contenteditable="true"], [role="textbox"][contenteditable="true"]')].filter((el) => {
@@ -164,8 +177,8 @@ export const WEB_CHANNEL_DOM_HELPERS = `
       if (b.getAttribute('role') === 'switch' || b.hasAttribute('aria-checked')) return true;
       const t = normText(b); const m = metaOf(b);
       if (extraIgnore && extraIgnore.test(m)) return true;
-      return /^(模型|比例|图片生成|视频生成|深度思考|[+]|×|x|add|close|clear)$/i.test(t)
-        || /upload|attach|voice|mic|clear|close|remove|delete|settings|tune|filter|enhance|magic|新建项目|创建工具|语音|上传|清除|关闭|设置|优化|Nano Banana|Omni|Veo/i.test(m);
+      return /^(模型|比例|图片生成|视频生成|深度思考|对话|快速|专家|[+]|×|x|add|close|clear)$/i.test(t)
+        || /upload|attach|voice|mic|clear|close|remove|delete|settings|tune|filter|enhance|magic|expand|fullscreen|新建项目|创建工具|语音|上传|清除|关闭|设置|优化|展开|放大|收起|全屏|Nano Banana|Omni|Veo/i.test(m);
     };
     const byRightDesc = (a, b) => b.getBoundingClientRect().right - a.getBoundingClientRect().right;
     const scopeBtns = [...(container || document).querySelectorAll('button, [role="button"], input[type="submit"]')];
@@ -176,7 +189,7 @@ export const WEB_CHANNEL_DOM_HELPERS = `
     });
     const pickSubmit = (list) => {
       const ok = list.filter((b) => isClickableBtn(b) && !isIgnoredBtn(b));
-      const exact = ok.filter((b) => /arrow_forward|arrow_upward|^(send|submit|generate|create|发送|生成|创作|创建|提交)$/i.test(metaOf(b))).sort(byRightDesc);
+      const exact = ok.filter((b) => /chat_input_send_button|flow-end-msg-send|arrow_forward|arrow_upward|^(send|submit|generate|create|发送|生成|创作|创建|提交)$/i.test(metaOf(b))).sort(byRightDesc);
       return exact[0] || ok.sort(byRightDesc)[0] || null;
     };
     const allNear = [...new Set([...scopeBtns, ...rowBtns])];

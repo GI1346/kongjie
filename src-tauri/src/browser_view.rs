@@ -18,6 +18,14 @@
 //! Windows 上创建 webview 不能在同步命令里做（WebView2 会死锁，见 wry#583），
 //! 所以所有命令都是 `async`。
 
+#[path = "browser_view_placement.rs"]
+mod placement;
+#[path = "browser_view_compat.rs"]
+mod compat;
+#[cfg(windows)]
+#[path = "browser_view_file_chooser.rs"]
+mod file_chooser;
+use placement::{Placement, RunGuard, VIEWS};
 use crate::agent_browser::{decode_script_result, eval_capture, same_web_site};
 use crate::agent_browser_rules::{is_ready, mark_script, ready_probe_script, unquote_simple};
 use crate::browser_view_input::{
@@ -26,7 +34,7 @@ use crate::browser_view_input::{
 };
 #[cfg(windows)]
 use crate::browser_view_input::{
-    clear_field_payloads, file_target_eval_payload, key_event_payloads, mouse_payload, parse_object_id,
+    clear_field_payloads, file_target_eval_payload, key_event_payloads, mouse_payload, parse_object_id, FileTarget,
 };
 use crate::browser_view_rules::{
     is_allowed_navigation, view_id_of_label, view_label, EVENT_NAME, PROFILE_DIR,
@@ -115,9 +123,15 @@ fn builder(
     let popup_label = label.to_string();
     // 账号池：`wa-<profileKey>` 视图各用独立数据目录，其余（含账号 1 的 `web-<site>`）用共享默认目录
     let (data_dir, store_id) = crate::browser_profiles::data_dir_for_label(app, label)?;
-    Ok(WebviewBuilder::new(label, WebviewUrl::External(url))
+    let yuanbao = compat::is_yuanbao_url(&url);
+    let mut wb = WebviewBuilder::new(label, WebviewUrl::External(url))
         .data_directory(data_dir)
         .data_store_identifier(store_id)
+        .initialization_script(compat::WEB_COMPAT_INIT_SCRIPT);
+    if yuanbao {
+        wb = wb.user_agent(compat::YUANBAO_CHROME_UA);
+    }
+    Ok(wb
         .on_navigation(move |url| {
             let allowed = is_allowed_navigation(url.scheme(), url.host_str());
             if !allowed {
@@ -180,8 +194,23 @@ pub async fn browser_view_open(
 ) -> Result<(), String> {
     let label = view_label(&id)?;
     let target = parse_target(&url)?;
+    let yuanbao = compat::is_yuanbao_url(&target);
     if let Some(existing) = app.get_webview(&label) {
-        existing.set_bounds(bounds.rect()).map_err(|e| e.to_string())?;
+        if yuanbao {
+            #[cfg(windows)]
+            compat::attach_yuanbao_request_filter(&label, &existing);
+        }
+        {
+            let mut views = VIEWS.lock().unwrap();
+            let state = views.entry(label).or_default();
+            state.bounds = bounds;
+            state.visible = visible.unwrap_or(true);
+            state.apply(&existing)?;
+        }
+        if yuanbao {
+            #[cfg(windows)]
+            compat::apply_yuanbao_cdp_compat(&existing).await;
+        }
         let cur_url = existing.url().ok().filter(|u| u.as_str() != "about:blank");
         let keep_current = preserve_if_exists.unwrap_or(false) && cur_url.is_some();
         if let Some(ref cur) = cur_url.filter(|_| keep_current) {
@@ -198,9 +227,6 @@ pub async fn browser_view_open(
             existing.navigate(target).map_err(|e| e.to_string())?;
         }
         apply_zoom(&existing, zoom)?;
-        if visible.unwrap_or(true) {
-            existing.show().map_err(|e| e.to_string())?;
-        }
         return Ok(());
     }
     let window = app
@@ -210,11 +236,21 @@ pub async fn browser_view_open(
     let webview = window
         .add_child(builder(&app, &label, target)?, rect.position, rect.size)
         .map_err(|e| format!("打开浏览器视图失败：{e}"))?;
-    apply_zoom(&webview, zoom)?;
-    if !visible.unwrap_or(true) {
-        webview.hide().map_err(|e| e.to_string())?;
+    {
+        let mut views = VIEWS.lock().unwrap();
+        let state = views.entry(label).or_default();
+        state.bounds = bounds;
+        state.visible = visible.unwrap_or(true);
+        state.apply(&webview)?;
     }
-    Ok(())
+    if yuanbao {
+        #[cfg(windows)]
+        {
+            compat::attach_yuanbao_request_filter(webview.label(), &webview);
+            compat::apply_yuanbao_cdp_compat(&webview).await;
+        }
+    }
+    apply_zoom(&webview, zoom)
 }
 
 #[tauri::command]
@@ -251,9 +287,24 @@ pub async fn browser_view_forward(app: AppHandle, id: String) -> Result<(), Stri
     find(&app, &id)?.eval("history.forward()").map_err(|e| e.to_string())
 }
 
+async fn reload_bypass_cache(view: &Webview) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        let payload = serde_json::json!({ "ignoreCache": true }).to_string();
+        if call_cdp(view, "Page.reload", payload, Duration::from_secs(5))
+            .await
+            .is_ok()
+        {
+            return Ok(());
+        }
+    }
+    view.reload().map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub async fn browser_view_reload(app: AppHandle, id: String) -> Result<(), String> {
-    find(&app, &id)?.reload().map_err(|e| e.to_string())
+    let view = find(&app, &id)?;
+    reload_bypass_cache(&view).await
 }
 
 #[tauri::command]
@@ -267,27 +318,46 @@ pub async fn browser_view_set_bounds(
     id: String,
     bounds: ViewBounds,
 ) -> Result<(), String> {
-    find(&app, &id)?.set_bounds(bounds.rect()).map_err(|e| e.to_string())
+    let mut views = VIEWS.lock().unwrap();
+    let view = find(&app, &id)?;
+    let state = views.entry(view.label().into()).or_default();
+    state.bounds = bounds;
+    state.apply(&view)
 }
 
 #[tauri::command]
 pub async fn browser_view_show(app: AppHandle, id: String) -> Result<(), String> {
-    find(&app, &id)?.show().map_err(|e| e.to_string())
+    let mut views = VIEWS.lock().unwrap();
+    let view = find(&app, &id)?;
+    let state = views.entry(view.label().into()).or_default();
+    state.visible = true;
+    state.apply(&view)
 }
 
 #[tauri::command]
 pub async fn browser_view_hide(app: AppHandle, id: String) -> Result<(), String> {
     // 视图还没建好时隐藏是无害的空操作（前端浮层可能比视图先出现）
+    let mut views = VIEWS.lock().unwrap();
     match app.get_webview(&view_label(&id)?) {
-        Some(view) => view.hide().map_err(|e| e.to_string()),
+        Some(view) => {
+            let state = views.entry(view.label().into()).or_default();
+            state.visible = false;
+            state.apply(&view)
+        }
         None => Ok(()),
     }
 }
 
 #[tauri::command]
 pub async fn browser_view_close(app: AppHandle, id: String) -> Result<(), String> {
-    match app.get_webview(&view_label(&id)?) {
-        Some(view) => view.close().map_err(|e| e.to_string()),
+    let mut views = VIEWS.lock().unwrap();
+    let label = view_label(&id)?;
+    match app.get_webview(&label) {
+        Some(view) => {
+            view.close().map_err(|e| e.to_string())?;
+            views.remove(&label);
+            Ok(())
+        }
         None => Ok(()),
     }
 }
@@ -455,10 +525,11 @@ async fn cdp_mouse(view: &Webview, event_type: &str, x: f64, y: f64, pressed: bo
         view,
         "Input.dispatchMouseEvent",
         mouse_payload(event_type, x, y, pressed).to_string(),
-        CDP_INPUT_TIMEOUT,
+        Duration::from_secs(5),
     )
     .await
     .map(|_| ())
+    .map_err(|err| format!("{event_type}: {err}"))
 }
 
 /// 用 WebView2 的 DownloadStarting 事件接管下载：文件直接落到临时目录，不弹下载框，也不改页面里的任何原型。
@@ -574,7 +645,7 @@ async fn dispatch_trusted_input(
             call_cdp(view, "Input.insertText", payload.to_string(), CDP_FILE_TIMEOUT).await?;
             Ok(None)
         }
-        InputAction::Files { files } => {
+        InputAction::Files { files, target } => {
             let dir = webchannel_temp_dir("up");
             std::fs::create_dir_all(&dir).map_err(|e| format!("建上传临时目录失败：{e}"))?;
             state.temp_dirs.push(dir.clone());
@@ -583,6 +654,18 @@ async fn dispatch_trusted_input(
                 let path = dir.join(&file.name);
                 std::fs::write(&path, &file.bytes).map_err(|e| format!("写参考图临时文件失败：{e}"))?;
                 paths.push(path.to_string_lossy().to_string());
+            }
+            match target {
+                FileTarget::Chooser(x, y) => return file_chooser::upload(view, x, y, &paths).await.map(|_| None),
+                FileTarget::Drop(x, y) => {
+                    let data = serde_json::json!({ "items": [], "files": paths, "dragOperationsMask": 1 });
+                    for event in ["dragEnter", "dragOver", "drop"] {
+                        let payload = serde_json::json!({ "type": event, "x": x, "y": y, "data": data });
+                        call_cdp(view, "Input.dispatchDragEvent", payload.to_string(), CDP_FILE_TIMEOUT).await?;
+                    }
+                    return Ok(None);
+                }
+                FileTarget::Input => {}
             }
             let found = call_cdp(view, "Runtime.evaluate", file_target_eval_payload().to_string(), CDP_INPUT_TIMEOUT).await?;
             let object_id = parse_object_id(&found).ok_or_else(|| "页面没有给出要上传的文件输入框".to_string())?;
@@ -605,44 +688,76 @@ async fn dispatch_trusted_input(
     Err("当前系统没有原生可信输入通道（仅 Windows 版支持）".into())
 }
 
-async fn ensure_run_view(app: &AppHandle, label: &str, target: Url, fresh: bool, navigate: bool) -> Result<Webview, String> {
-    match app.get_webview(label) {
-        Some(existing) => {
-            let keep_current = existing
-                .url()
-                .map(|cur| same_web_site(&cur, &target))
-                .unwrap_or(false);
-            if !keep_current || fresh || navigate {
+fn acquire_run_view(app: &AppHandle, label: &str, target: &Url) -> Result<(RunGuard, bool), String> {
+    let token = VIEW_NONCE.fetch_add(1, Ordering::Relaxed);
+    let mut views = VIEWS.lock().unwrap();
+    let mut state = views.get(label).copied().unwrap_or_else(Placement::default);
+    state.begin(token)?;
+    let (view, created) = match app.get_webview(label) {
+        Some(view) => (view, false),
+        None => {
+            let window = app.get_window("main").ok_or_else(|| "主窗口不存在".to_string())?;
+            let rect = state.rect();
+            let view = window.add_child(builder(app, label, target.clone())?.focused(false), rect.position, rect.size)
+                .map_err(|e| format!("打开浏览器视图失败：{e}"))?;
+            (view, true)
+        }
+    };
+    state.apply(&view)?;
+    views.insert(label.into(), state);
+    Ok((RunGuard(view, token), created))
+}
+
+async fn ensure_run_view(app: &AppHandle, label: &str, target: Url, fresh: bool, navigate: bool) -> Result<RunGuard, String> {
+    let yuanbao = compat::is_yuanbao_url(&target);
+    let (guard, created) = acquire_run_view(app, label, &target)?;
+    let existing = &guard.0;
+    if created {
+        wait_webview_ready(existing, guard.1, 30_000).await?;
+        if yuanbao {
+            #[cfg(windows)]
+            {
+                compat::attach_yuanbao_request_filter(label, existing);
+                compat::apply_yuanbao_cdp_compat(existing).await;
                 let nonce = VIEW_NONCE.fetch_add(1, Ordering::Relaxed);
                 let _ = eval_capture(
                     |callback| existing.eval_with_callback(mark_script(nonce), callback),
                     Duration::from_millis(1_500),
                 )
                 .await;
-                if keep_current && !navigate {
-                    // 自动恢复：同站点直接刷新当前页（保住 Flow 项目），换一个全新的页面会话
-                    existing.reload().map_err(|e| e.to_string())?;
-                } else {
-                    existing.navigate(target).map_err(|e| e.to_string())?;
-                }
-                wait_webview_ready(&existing, nonce, 30_000).await?;
+                reload_bypass_cache(existing).await?;
+                wait_webview_ready(existing, nonce, 30_000).await?;
             }
-            Ok(existing)
         }
-        None => {
-            let window = app
-                .get_window("main")
-                .ok_or_else(|| "主窗口不存在".to_string())?;
+    } else {
+        if yuanbao {
+            #[cfg(windows)]
+            {
+                compat::attach_yuanbao_request_filter(label, existing);
+                compat::apply_yuanbao_cdp_compat(existing).await;
+            }
+        }
+        let keep_current = existing
+            .url()
+            .map(|cur| same_web_site(&cur, &target))
+            .unwrap_or(false);
+        if !keep_current || fresh || navigate {
             let nonce = VIEW_NONCE.fetch_add(1, Ordering::Relaxed);
-            let bounds = ViewBounds { x: 0.0, y: 0.0, width: 1280.0, height: 800.0 }.rect();
-            let created = window
-                .add_child(builder(app, label, target)?, bounds.position, bounds.size)
-                .map_err(|e| format!("打开浏览器视图失败：{e}"))?;
-            let _ = created.hide();
-            wait_webview_ready(&created, nonce, 30_000).await?;
-            Ok(created)
+            let _ = eval_capture(
+                |callback| existing.eval_with_callback(mark_script(nonce), callback),
+                Duration::from_millis(1_500),
+            )
+            .await;
+            if keep_current && !navigate {
+                // 自动恢复：同站点绕过缓存刷新当前页（保住 Flow 项目并清掉元宝等站点陈旧 SPA 缓存）
+                reload_bypass_cache(existing).await?;
+            } else {
+                existing.navigate(target).map_err(|e| e.to_string())?;
+            }
+            wait_webview_ready(existing, nonce, 30_000).await?;
         }
     }
+    Ok(guard)
 }
 
 async fn poll_run(view: &Webview, total: Duration, state: &mut NativeRunState) -> Result<String, String> {
@@ -689,7 +804,7 @@ async fn poll_run(view: &Webview, total: Duration, state: &mut NativeRunState) -
 /// 在项目浏览器的对应标签页子视图中运行异步网页渠道脚本，轮询 `window.__qhBridge.result` 取回 JSON 结果。
 /// 若标签页视图已打开且仍处于同一站点创作域，则直接复用当前页不重载（保住用户在 Flow/豆包中的上下文）；
 /// `fresh = true` 时先刷新当前页（Flow 报「异常活动」后的自动恢复用）。
-/// `navigate = true` 时无论是否同站点都打开 `url`（对话类站点每次任务新开一个对话，避免多个任务挤进同一对话）。
+/// `navigate = true` 时无论是否同站点都打开 `url`，用于核对历史列表、进入已确认的每日会话。
 #[tauri::command]
 pub async fn browser_view_run_async(
     app: AppHandle,
@@ -702,13 +817,14 @@ pub async fn browser_view_run_async(
 ) -> Result<String, String> {
     let label = view_label(&id)?;
     let target = parse_target(&url)?;
-    let total = Duration::from_millis(timeout_ms.unwrap_or(120_000).clamp(5_000, 300_000));
-    let view = ensure_run_view(&app, &label, target, fresh.unwrap_or(false), navigate.unwrap_or(false)).await?;
+    let total = Duration::from_millis(crate::browser_view_rules::channel_timeout_ms(&id, timeout_ms));
+    let guard = ensure_run_view(&app, &label, target, fresh.unwrap_or(false), navigate.unwrap_or(false)).await?;
+    let view = &guard.0;
     let _ = view.eval(&bridge_init_script());
     view.eval(&script)
         .map_err(|e| format!("注入网页渠道脚本失败：{e}"))?;
     let mut state = NativeRunState::default();
-    let result = poll_run(&view, total, &mut state).await;
-    state.cleanup(&view).await;
+    let result = poll_run(view, total, &mut state).await;
+    state.cleanup(view).await;
     result
 }

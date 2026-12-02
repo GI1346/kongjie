@@ -9,6 +9,12 @@ pub const LABEL_PREFIX: &str = "browser-view-";
 pub const EVENT_NAME: &str = "browser-view:event";
 pub const PROFILE_DIR: &str = "browser-profile";
 
+/// Allow the canvas node's generation deadline plus history, upload, and submission checks.
+pub fn channel_timeout_ms(id: &str, requested: Option<u64>) -> u64 {
+    let flow = id == "web-flow" || id == "web-channel-flow" || id.starts_with("wa-flow-");
+    requested.unwrap_or(120_000).clamp(5_000, if flow { 1_800_000 } else { 450_000 })
+}
+
 pub fn is_view_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 32
@@ -107,6 +113,15 @@ pub fn is_allowed_navigation(scheme: &str, host: Option<&str>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn channel_deadline_covers_uploads_and_history_for_both_browser_ports() {
+        for id in ["web-flow", "wa-flow-a2", "web-channel-flow"] {
+            assert_eq!(channel_timeout_ms(id, Some(1_800_000)), 1_800_000);
+        }
+        assert_eq!(channel_timeout_ms("web-doubao", Some(450_000)), 450_000);
+        assert_eq!(channel_timeout_ms("web-doubao", Some(u64::MAX)), 450_000);
+    }
 
     #[test]
     fn view_ids() {

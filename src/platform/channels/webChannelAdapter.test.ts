@@ -2,15 +2,23 @@ import { describe, expect, it, vi } from 'vitest'
 import { createMemoryPlatform } from '../memory'
 import { createWebChannelAdapter } from './webChannelAdapter'
 import { clearMemoryFlowCardRefsForTest } from './webChannelFlowRefs'
+import { createWebChannelAccountStore } from '../../state/project/webChannelAccountStore'
+import { createWebChannelStore } from '../../state/project/webChannelStore'
 import type { AgentBrowserPort } from '../agentBrowser'
 import type { BrowserViewPort } from '../browserView'
 import type { ResolvedChannelConfig } from './registry'
 
-function configFor(siteId: 'flow' | 'doubao'): ResolvedChannelConfig {
+function configFor(siteId: 'flow' | 'doubao' | 'yuanbao' | 'gemini'): ResolvedChannelConfig {
+  const urls = {
+    flow: 'https://labs.google/fx/tools/flow',
+    doubao: 'https://www.doubao.com/chat/',
+    yuanbao: 'https://yuanbao.tencent.com/chat/naQivTmsDa',
+    gemini: 'https://gemini.google.com/app',
+  }
   return {
     id: `web:${siteId}`,
     protocol: `web-channel:${siteId}`,
-    baseUrl: siteId === 'flow' ? 'https://labs.google/fx/tools/flow' : 'https://www.doubao.com/chat/',
+    baseUrl: urls[siteId],
     credentialRef: null,
     modelCache: [],
     apiKey: null,
@@ -48,7 +56,7 @@ function browserViewMock(reply: unknown): BrowserViewPort {
 }
 
 describe('webChannelAdapter', () => {
-  it('优先使用项目浏览器标签视图执行、豆包生图自动拼接数量、跨源图通过 remoteBytes 落物', async () => {
+  it('优先使用项目浏览器标签视图执行、豆包数量交给网页控件、跨源图通过 remoteBytes 落物', async () => {
     const mem = createMemoryPlatform()
     const viewPort = browserViewMock({
       status: 'ok',
@@ -72,7 +80,9 @@ describe('webChannelAdapter', () => {
     )
     expect(viewPort.runAsync).toHaveBeenCalledWith('web-doubao', 'https://www.doubao.com/chat/', expect.any(String), expect.any(Number), { navigate: true })
     const script = (viewPort.runAsync as ReturnType<typeof vi.fn>).mock.calls[0]?.[2] as string
-    expect(script).toContain('雪山小猫，生成3张图片')
+    expect(script).toContain('雪山小猫')
+    expect(script).toContain('生成要求')
+    expect(script).not.toContain('【节点参数】')
     expect(remoteReq).toHaveBeenCalledWith(expect.objectContaining({ url: 'https://p3-flow-sign.byteimg.com/mock-image.png', method: 'GET' }), expect.any(AbortSignal))
     expect(out).toHaveLength(1)
     expect(out[0]?.mime).toBe('image/png')
@@ -85,6 +95,17 @@ describe('webChannelAdapter', () => {
     expect(script).toContain('__qhBridge')
     expect(script).not.toContain('__qhNeedClick')
     expect(script).toContain('attachReferenceInputs')
+  })
+
+  it.each(['flow', 'doubao'] as const)('%s 参考文件缺失时停止提交', async (site) => {
+    const mem = createMemoryPlatform()
+    const browserView = browserViewMock({})
+    const adapter = createWebChannelAdapter(configFor(site), { network: mem.network, assets: mem.assets, browserView })
+    await expect(adapter.generateImage({
+      kind: 'image', channelId: `web:${site}`, model: site === 'flow' ? 'nano-banana-2.1' : 'seedream-5.5', prompt: '改比例', params: {},
+      inputs: [{ kind: 'asset', nodeId: 'ref', assetHash: 'missing', mime: 'image/png' }],
+    }, new AbortController().signal)).rejects.toMatchObject({ appError: { kind: 'validation', reason: expect.stringContaining('无法读取画布参考图') } })
+    expect(browserView.runAsync).not.toHaveBeenCalled()
   })
 
   it('将上游 NodeInput(assetHash) 真实读取字节并作为参考图 base64 注入网页脚本', async () => {
@@ -155,14 +176,45 @@ describe('webChannelAdapter', () => {
       new AbortController().signal,
     )
     const secondCall = (viewPort.runAsync as ReturnType<typeof vi.fn>).mock.calls[1]
-    expect(secondCall?.[1]).toBe(projectUrl)
+    expect(secondCall?.[1]).toBe(configFor('flow').baseUrl)
     const secondScript = secondCall?.[2] as string
     expect(secondScript).toContain(`"flowCardUrl":"${cardUrl}"`)
     expect(secondScript).toContain('"fromEndIndex":2')
-    expect(secondScript).toContain(`"preferredProjectUrl":"${projectUrl}"`)
+    expect(secondScript).toContain(`"projectUrl":"${projectUrl}"`)
+    expect(secondScript).toContain('"action":"index"')
     expect(secondScript).toContain('attachFlowCardToPrompt')
     expect(secondScript).not.toContain('window.fetch =')
     expect(secondScript).not.toContain('XMLHttpRequest.prototype.open =')
+  })
+
+  it('本地图上传后即使生成失败也记住准确素材，重启后按账号复用', async () => {
+    const mem = createMemoryPlatform()
+    const store = createWebChannelAccountStore(mem.storage)
+    const { account } = await store.createAccount('flow')
+    await store.markStatus(account.id, 'logged-in')
+    await store.setDefault(account.id)
+    const projectUrl = 'https://flow.google.com/project/upload-test'
+    const cardUrl = 'https://flow.google.com/asb/uploaded'
+    const browserView = browserViewMock({ status: 'error', message: '生成失败' })
+    const run = vi.mocked(browserView.runAsync!)
+    run.mockResolvedValueOnce(JSON.stringify({ status: 'error', message: '生成失败', inputRefs: [{ inputIndex: 0, cardUrl, projectUrl }] }))
+    const adapter = createWebChannelAdapter(configFor('flow'), {
+      ...mem, browserView, assets: { ...mem.assets, read: vi.fn().mockResolvedValue({ bytes: new Uint8Array([1]), mime: 'image/png' }) },
+    })
+    const generate = () => adapter.generateImage({
+      kind: 'image', channelId: 'web:flow', model: 'nano-banana-2.1', prompt: '用原图', params: {},
+      inputs: [{ kind: 'asset', nodeId: 'a', assetHash: 'external-photo', mime: 'image/png' }],
+    }, new AbortController().signal)
+    await expect(generate()).rejects.toThrow()
+    clearMemoryFlowCardRefsForTest()
+    await expect(generate()).rejects.toThrow()
+    expect(run.mock.calls[1]?.[1]).toBe(configFor('flow').baseUrl)
+    expect(run.mock.calls.slice(0, 2).map(call => call[0])).toEqual([`wa-${account.profileKey}`, `wa-${account.profileKey}`])
+    expect(run.mock.calls[1]?.[2]).toContain(JSON.stringify(cardUrl))
+    await store.setDefault('flow-default')
+    await expect(generate()).rejects.toThrow()
+    expect(run.mock.calls[2]?.[0]).toBe('web-flow')
+    expect(run.mock.calls[2]?.[2]).not.toContain(JSON.stringify(cardUrl))
   })
 
   it('拒绝把 SVG 占位图误当成最终生图产物落库', async () => {
@@ -351,8 +403,8 @@ describe('webChannelAdapter', () => {
     expect(out).toHaveLength(1)
     const calls = (viewPort.runAsync as ReturnType<typeof vi.fn>).mock.calls
     expect(calls).toHaveLength(2)
-    expect(calls[0]).toHaveLength(4)
-    expect(calls[1]?.[4]).toEqual({ fresh: true })
+    expect(calls[0]?.[4]).toEqual({ navigate: true })
+    expect(calls[1]?.[4]).toEqual({ fresh: true, navigate: true })
 
     ;(viewPort.runAsync as ReturnType<typeof vi.fn>).mockReset().mockResolvedValue(unusual)
     await expect(adapter.generateImage(
@@ -360,5 +412,100 @@ describe('webChannelAdapter', () => {
       new AbortController().signal,
     )).rejects.toMatchObject({ appError: { reason: expect.stringContaining('刷新标签页后仍提示') } })
     expect((viewPort.runAsync as ReturnType<typeof vi.fn>).mock.calls).toHaveLength(2)
+  })
+
+  it('元宝返回 stale-bundle 时自动绕过缓存硬刷新一次后继续出图', async () => {
+    const mem = createMemoryPlatform()
+    await createWebChannelStore(mem.storage).toggleSite('yuanbao', true)
+    const stale = JSON.stringify({ status: 'error', code: 'yuanbao-stale-bundle', message: '当前版本过低' })
+    const ok = JSON.stringify({ status: 'ok', assets: [{ dataUrl: 'data:image/png;base64,iVBORw0KGgoBAgME', mime: 'image/png' }] })
+    const viewPort = browserViewMock({})
+    ;(viewPort.runAsync as ReturnType<typeof vi.fn>).mockReset().mockResolvedValueOnce(stale).mockResolvedValueOnce(ok)
+    const adapter = createWebChannelAdapter(configFor('yuanbao'), { network: mem.network, storage: mem.storage, assets: mem.assets, browserView: viewPort })
+    const out = await adapter.generateImage(
+      { kind: 'image', channelId: 'web:yuanbao', model: 'hy-image-3.5-preview', prompt: '小猫', inputs: [], params: {} },
+      new AbortController().signal,
+    )
+    expect(out).toHaveLength(1)
+    const calls = (viewPort.runAsync as ReturnType<typeof vi.fn>).mock.calls
+    expect(calls).toHaveLength(2)
+    expect(calls[0]?.[4]).toEqual({ navigate: true })
+    expect(calls[1]?.[4]).toEqual({ fresh: true, navigate: false })
+  })
+
+  it('WebP 参考图在存在浏览器的 canvas 编码环境时转为 PNG 再投递，无编码环境时安全保留原格式', async () => {
+    const mem = createMemoryPlatform()
+    const webpBytes = new Uint8Array([82, 73, 70, 70, 1, 2, 3, 4])
+    const viewPort = browserViewMock({ status: 'ok', assets: [{ dataUrl: 'data:image/png;base64,iVBORw0KGgoBAgME', mime: 'image/png' }] })
+    const adapter = createWebChannelAdapter(configFor('flow'), {
+      network: mem.network,
+      browserView: viewPort,
+      assets: { ...mem.assets, read: vi.fn().mockResolvedValue({ bytes: webpBytes, mime: 'image/webp' }) },
+    })
+    await adapter.generateImage(
+      { kind: 'image', channelId: 'web:flow', model: 'nano-banana-2.1', prompt: '加草帽', inputs: [{ kind: 'asset', nodeId: 'n1', assetHash: 'webp123456', mime: 'image/webp' }], params: {} },
+      new AbortController().signal,
+    )
+    const fallbackScript = (viewPort.runAsync as ReturnType<typeof vi.fn>).mock.calls[0]?.[2] as string
+    expect(fallbackScript).toContain('"name":"webp1234.webp"')
+
+    const pngBytes = new Uint8Array([137, 80, 78, 71])
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:mock-webp'), revokeObjectURL: vi.fn() }))
+    vi.stubGlobal('Image', class MockImage {
+      naturalWidth = 64
+      naturalHeight = 64
+      onload: (() => void) | null = null
+      set src(_v: string) { queueMicrotask(() => this.onload?.()) }
+    })
+    vi.stubGlobal('document', {
+      createElement: () => ({
+        width: 0,
+        height: 0,
+        getContext: () => ({ drawImage: vi.fn() }),
+        toBlob: (cb: (b: Blob | null) => void, mime: string) => cb(new Blob([pngBytes], { type: mime })),
+      }),
+    })
+    try {
+      await adapter.generateImage(
+        { kind: 'image', channelId: 'web:flow', model: 'nano-banana-2.1', prompt: '加草帽2', inputs: [{ kind: 'asset', nodeId: 'n1', assetHash: 'webp123456', mime: 'image/webp' }], params: {} },
+        new AbortController().signal,
+      )
+      const convertedScript = (viewPort.runAsync as ReturnType<typeof vi.fn>).mock.calls[1]?.[2] as string
+      expect(convertedScript).toContain('"name":"webp1234.png"')
+      expect(convertedScript).toContain('"mime":"image/png"')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('元宝与 Gemini 回传下载原图或升档大图时，从图像文件头解析真实像素尺寸而非沿用缩略图尺寸', async () => {
+    const mem = createMemoryPlatform()
+    // 1920x1080 PNG header (IHDR: 0x00000780 x 0x00000438)
+    const png1920 = Uint8Array.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+      0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+      0x00, 0x00, 0x07, 0x80, 0x00, 0x00, 0x04, 0x38,
+      0x08, 0x06, 0x00, 0x00, 0x00,
+    ])
+    const b64 = btoa(String.fromCharCode(...png1920))
+    for (const siteId of ['yuanbao', 'gemini'] as const) {
+      await createWebChannelStore(mem.storage).toggleSite(siteId, true)
+      const adapter = createWebChannelAdapter(configFor(siteId), {
+        network: mem.network,
+        storage: mem.storage,
+        assets: mem.assets,
+        agentBrowser: browserMock({
+          status: 'ok',
+          assets: [{ dataUrl: `data:image/png;base64,${b64}`, width: 480, height: 270 }],
+        }),
+      })
+      const model = siteId === 'yuanbao' ? 'hy-image-3.5-preview' : 'imagen'
+      const out = await adapter.generateImage(
+        { kind: 'image', channelId: `web:${siteId}`, model, prompt: '短发美女', inputs: [], params: {} },
+        new AbortController().signal,
+      )
+      expect(out[0]?.width).toBe(1920)
+      expect(out[0]?.height).toBe(1080)
+    }
   })
 })

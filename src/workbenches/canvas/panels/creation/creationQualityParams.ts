@@ -8,6 +8,8 @@ import {
   COUNT_OPTIONS,
   DEFAULT_DURATION,
   QUALITY_OPTIONS,
+  RATIO_OPTIONS,
+  RESOLUTION_OPTIONS,
   RESOLUTION_CUSTOM,
   SIZE_OPTIONS,
   backgroundLabelOf as backgroundLabel,
@@ -85,14 +87,12 @@ export function customSizeHintOf(value: string): { text: string; tone: 'muted' |
 export function deriveCreationQualityParams(input: CreationQualityInput): CreationQualityParams {
   const { data, activeModel, imageSpec, videoSpec, hasSourceImage, customModeOn } = input
   const ratios = withFollowRatio(
-    videoSpec ? videoSpec.ratios : imageSpec ? imageSpec.ratios : [
-      '1:1', '1:2', '2:1', '9:16', '16:9', '3:4', '4:3', '3:2', '2:3', '5:4', '4:5', '21:9', '9:21',
-    ],
+    videoSpec ? videoSpec.ratios : imageSpec ? imageSpec.ratios : RATIO_OPTIONS,
     hasSourceImage,
   )
   const storedRatio = String(data.ratio ?? '')
   const shownRatio = storedRatio === RATIO_FOLLOW_SOURCE && !hasSourceImage ? '' : storedRatio
-  const resolutions: readonly string[] = imageSpec ? [...imageSpec.sizes] : ['auto', '1k', '2k', '4k']
+  const resolutions: readonly string[] = imageSpec?.sizes ?? RESOLUTION_OPTIONS.map(option => option.value)
   const declaredMax = activeModel?.maxCount
   const maxCount = imageSpec
     ? Math.max(...imageSpec.counts)

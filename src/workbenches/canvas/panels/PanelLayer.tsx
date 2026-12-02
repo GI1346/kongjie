@@ -1,3 +1,4 @@
+import { webChatParamsOf } from '../../../domain/shared/webChannelChatParams'
 import { useMemo, useRef, useSyncExternalStore } from 'react'
 import type { NodeSnapshot, GenerationData, GroupData, BatchData, PromptData } from '../../../domain/canvas/model/node'
 import { directUpstream } from '../../../domain/canvas/graph/upstreamOf'
@@ -130,7 +131,7 @@ const workflowSources = useWorkflowPanelSources()
     [selectedNode, graph],
   )
   const promptTools = usePromptTools({
-    completeText: exec.completeText,
+    completeText: req => exec.completeText({ ...req, params: webChatParamsOf(promptData ?? {}) }),
     subjectId: selectedNode?.id ?? '',
     channelId: promptData?.channelId,
     model: promptData?.model,
@@ -655,6 +656,9 @@ function handlePanelEvent(
     case 'setQuality':
       patch({ quality: event.quality as GenerationData['quality'] })
       remember(event.type, event.recipe)
+      break
+    case 'setWebChatParams':
+      patch(event.params)
       break
     case 'setBackground':
       patch({ background: event.background })

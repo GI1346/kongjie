@@ -15,11 +15,18 @@ import {
   FOLLOW_BAR_GAP,
   NODE_TITLE_BAND,
 } from './followBarAnchor'
+import { hasChannelSettingsEntry } from './NodeFollowBar'
 
 const vp = (x: number, y: number, zoom = 1): Viewport => ({ x, y, zoom })
 const rect = (x: number, y: number, w = 240, h = 240): Rect => ({ x, y, w, h })
 
 describe('followBarAnchor / 跟随栏锚点', () => {
+  it('生成节点与提示词节点始终保留渠道设置入口', () => {
+    expect(hasChannelSettingsEntry('generation')).toBe(true)
+    expect(hasChannelSettingsEntry('prompt')).toBe(true)
+    expect(hasChannelSettingsEntry('group')).toBe(false)
+  })
+
   it('挂在节点**上方**且水平居中（与创作面板同一套 screen 换算）', () => {
     // 节点世界坐标 (100, 200)，视口在原点、zoom=1 → 屏幕坐标同值
     const a = followBarAnchor(rect(100, 200), vp(0, 0))

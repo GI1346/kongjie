@@ -52,6 +52,20 @@ function makePlan(): RunPlan<RunTask> {
 }
 
 describe('runEngine / 回调参数契约', () => {
+  it('同批两槽只提交一次并依序领取两张不同原图', async () => {
+    const plan = makePlan()
+    const task = plan.tasks[0]!
+    plan.tasks = [0, 1].map(index => ({ ...task, id: 'slot' + index, outputBatch: { id: 'batch', index, count: 2 } }))
+    const generateImage = vi.fn(async () => ['a', 'b'].map(hash => ({ hash, mime: 'image/png', bytes: new Uint8Array(1) })))
+    const summary = await runEngine(plan, {
+      projectId: 'p', signal: new AbortController().signal, recordScope: scopeOf,
+      channelResolver: () => ({ generateImage }) as never, writeBack: () => {},
+      placement: { begin: t => ({ targetId: t.id, commands: [] }), commit: () => [], shouldCollect: () => false, record: () => null, finalize: () => [] },
+    })
+    expect(generateImage).toHaveBeenCalledTimes(1)
+    expect(summary.records.map(r => r.outputHashes)).toEqual([['a'], ['b']])
+  })
+
   it('★★ RunRecord.params.prompt 保存实际提交后的最终文案', async () => {
     const plan = makePlan()
     plan.tasks[0]!.seq = 2

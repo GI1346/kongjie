@@ -52,6 +52,13 @@ pub(crate) struct InputFile {
     pub bytes: Vec<u8>,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum FileTarget {
+    Input,
+    Chooser(f64, f64),
+    Drop(f64, f64),
+}
+
 /// 页面能请求的原生动作。
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum InputAction {
@@ -66,7 +73,7 @@ pub(crate) enum InputAction {
     /// 清空当前焦点输入框：Ctrl+A 再 Backspace
     ClearField,
     /// 把文件塞进 `__qhBridge.fileTarget` 指向的 `<input type=file>`
-    Files { files: Vec<InputFile> },
+    Files { files: Vec<InputFile>, target: FileTarget },
     /// 开始接管下载（之后页面点「下载」时，文件落到临时目录而不弹下载框）
     DownloadArm,
     /// 等待一个接管到的下载完成，回给页面一个令牌
@@ -113,7 +120,7 @@ pub(crate) fn parse_input_request(raw: &str) -> Result<InputAction, String> {
             Ok(InputAction::Type { text })
         }
         "clear" => Ok(InputAction::ClearField),
-        "files" => {
+        "files" | "chooseFiles" | "dropFiles" => {
             let raw_files = req.files.unwrap_or_default();
             if raw_files.is_empty() || raw_files.len() > MAX_FILES {
                 return Err("参考图数量无效（1–8 张）".into());
@@ -128,7 +135,14 @@ pub(crate) fn parse_input_request(raw: &str) -> Result<InputAction, String> {
                 }
                 files.push(InputFile { name: sanitize_file_name(f.name.as_deref(), idx), bytes });
             }
-            Ok(InputAction::Files { files })
+            let target = match kind {
+                "files" => FileTarget::Input,
+                _ => {
+                    let (x, y) = finite_point(req.x, req.y)?;
+                    if kind == "chooseFiles" { FileTarget::Chooser(x, y) } else { FileTarget::Drop(x, y) }
+                }
+            };
+            Ok(InputAction::Files { files, target })
         }
         "downloadArm" => Ok(InputAction::DownloadArm),
         "downloadTake" => Ok(InputAction::DownloadTake {
@@ -293,7 +307,7 @@ pub(crate) fn bridge_take_need_script() -> String {
 
 /// 取走页面的最终结果。
 pub(crate) fn bridge_take_result_script() -> String {
-    format!("(function(){{var b=window.{BRIDGE};if(!b||!b.result)return null;var r=b.result;b.result=null;b.need=null;return r}})()")
+    format!("(function(){{var b=window.{BRIDGE};if(!b)return JSON.stringify({{status:'web-document-changed',url:location.href}});if(!b.result)return null;var r=b.result;b.result=null;b.need=null;return r}})()")
 }
 
 /// 回写原生动作的完成状态（err 为空表示成功；reply 是给页面的附加值，例如下载令牌）。
@@ -338,11 +352,17 @@ mod tests {
     #[test]
     fn parses_files_and_sanitizes_names() {
         let req = r#"{"kind":"files","files":[{"name":"../../etc/pa ss.png","base64":"iVBORw0KGgo="}]}"#;
-        let InputAction::Files { files } = parse_input_request(req).unwrap() else { panic!("not files") };
+        let InputAction::Files { files, target: FileTarget::Input } = parse_input_request(req).unwrap() else { panic!("not files") };
         assert_eq!(files[0].name, "0-etcpass.png");
         assert_eq!(&files[0].bytes[0..4], &[0x89, b'P', b'N', b'G']);
         assert!(parse_input_request(r#"{"kind":"files","files":[]}"#).is_err());
         assert!(parse_input_request(r#"{"kind":"files","files":[{"name":"a","base64":"@@@"}]}"#).is_err());
+        let chooser = req.replace("files\",", "chooseFiles\",\"x\":30,\"y\":40,");
+        assert!(matches!(parse_input_request(&chooser), Ok(InputAction::Files { target: FileTarget::Chooser(30.0, 40.0), .. })));
+        assert!(parse_input_request(&req.replace("files\",", "chooseFiles\",")).is_err());
+        let drop = chooser.replace("chooseFiles", "dropFiles");
+        assert!(matches!(parse_input_request(&drop), Ok(InputAction::Files { target: FileTarget::Drop(30.0, 40.0), .. })));
+        assert!(parse_input_request(&req.replace("files\",", "dropFiles\",")).is_err());
         assert_eq!(sanitize_file_name(None, 2), "ref-2.png");
     }
 
@@ -415,6 +435,7 @@ mod tests {
         assert!(init.contains(BRIDGE));
         assert!(!init.contains("__qhNeedClick"));
         assert!(bridge_take_need_script().contains("b.need=null"));
+        assert!(bridge_take_result_script().contains("web-document-changed"));
         assert!(bridge_done_script(Some("坏了"), Some("dl-1")).contains("\"dl-1\""));
     }
 }

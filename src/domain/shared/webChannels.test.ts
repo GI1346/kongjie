@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { RATIO_OPTIONS, QUALITY_OPTIONS, RESOLUTION_OPTIONS, COUNT_OPTIONS } from './modelParams/imageFallback'
+import { imageParamsFor } from './modelParams/imageParams'
 import {
   defaultWebChannels,
   defaultWebModelParams,
@@ -15,6 +17,26 @@ import {
 } from './webChannels'
 
 describe('webChannels', () => {
+  it('对话站点从实际模型表派生参数，Grok 自动数量与单张可区分', () => {
+    const sites = defaultWebChannels()
+    const model = (id: string, key: string) => findWebChannelModel(sites.find(site => site.id === id), key)!
+    const gemini = model('gemini', 'image')
+    const banana = imageParamsFor('Nano Banana 2.1')!
+    expect(gemini.ratios).toBe(banana.ratios)
+    expect(gemini.counts).toBe(banana.counts)
+    expect(gemini.resolutions?.map(item => item.value)).toEqual(banana.sizes)
+    expect(model('chatgpt', 'image')).toMatchObject({ ratios: RATIO_OPTIONS, qualities: QUALITY_OPTIONS, resolutions: RESOLUTION_OPTIONS, counts: COUNT_OPTIONS })
+    expect(model('grok', 'image')).toMatchObject({ ratios: ['Auto', '2:3', '3:2', '1:1', '9:16', '16:9'], counts: [1, 2, 3, 4], defaultCount: 1 })
+    expect(defaultWebModelParams(model('grok', 'image'))).toEqual({ ratio: 'Auto', count: 1 })
+    expect(defaultWebModelParams(model('deepseek', 'chat-thinking'))).toEqual({ deepThinking: true, smartSearch: false })
+    expect(defaultWebModelParams(model('deepseek', 'chat'))).toEqual({ deepThinking: false, smartSearch: false })
+    const yuanbao = sites.find(s => s.id === 'yuanbao')!
+    expect(webChannelVendor(yuanbao.id)).toBe('tencent')
+    expect(yuanbao.models.filter(m => m.category === 'chat').map(m => m.name)).toEqual(['Hy4', 'Hy3', 'DeepSeek'])
+    expect(model('yuanbao', 'deepseek').vendor).toBe('deepseek')
+    expect(model('yuanbao', 'hy3').answerModes?.map(m => m.value)).toEqual(['快速回答', '深度思考', '专家模式'])
+    expect(model('yuanbao', 'hy-image-3.5-preview')).toMatchObject({ name: 'Hy Image3.5 preview', ratios: ['智能比例', '1:1', '4:3', '3:4', '16:9', '9:16'], resolutions: [{ value: '1.5K' }, { value: '2K' }], counts: [1, 2, 4], defaultCount: 4 })
+  })
   it('webModelId 与 parseWebModelId 支持往返', () => {
     expect(webModelId('flow', 'nano-banana-2.1')).toBe('web:flow:nano-banana-2.1')
     expect(parseWebModelId('web:flow:nano-banana-2.1')).toEqual({ siteId: 'flow', modelId: 'nano-banana-2.1' })
@@ -34,9 +56,11 @@ describe('webChannels', () => {
     expect(webChannelViewId('doubao')).toBe('web-doubao')
   })
 
-  it('formatDoubaoImagePrompt 为豆包生图提示词自动拼接数量，并避免重复拼接', () => {
+  it('formatDoubaoImagePrompt 为豆包生图提示词自动拼接数量（含 1 张），并避免重复拼接', () => {
+    expect(formatDoubaoImagePrompt('变成短发美女', 1)).toBe('变成短发美女，生成1张图片')
+    expect(formatDoubaoImagePrompt('变成短发美女，生成1张图片', 1)).toBe('变成短发美女，生成1张图片')
     expect(formatDoubaoImagePrompt('  雪山小猫  ', 3)).toBe('雪山小猫，生成3张图片')
-    expect(formatDoubaoImagePrompt('雪山小猫，帮我画 2 张', 3)).toBe('雪山小猫，帮我画 2 张')
+    expect(formatDoubaoImagePrompt('雪山小猫，帮我画 2 张', 3)).toBe('雪山小猫，帮我画 2 张，生成3张图片')
     expect(formatDoubaoImagePrompt('   ', 2)).toBe('')
   })
 
@@ -76,8 +100,8 @@ describe('webChannels', () => {
     ])
     expect(doubaoImages[0]!.ratios).toEqual(['自动', '9:16', '2:3', '3:4', '1:1', '4:3', '3:2', '16:9'])
     expect(doubaoImages[0]!.counts).toEqual([1, 2, 3, 4])
-    expect(defaultWebModelParams(doubaoImages[0]!)).toEqual({ ratio: '自动', count: 1 })
-    expect(doubao.models.filter((m) => m.category === 'video').map((m) => m.name)).toEqual(['Seedance 2.0'])
+    expect(defaultWebModelParams(doubaoImages[0]!)).toEqual({ ratio: '自动', resolution: 'auto', count: 1 })
+    expect(doubao.models.filter((m) => m.category === 'video').map((m) => m.name)).toEqual(['Seedance 2.0 Mini', 'Seedance 2.0 Fast', 'Seedance 2.0'])
     expect(doubao.models.filter((m) => m.category === 'chat').map((m) => m.name)).toEqual(['快速对话', '深度思考'])
     expect(webCapabilityLabel('video')).toBe('视频')
   })

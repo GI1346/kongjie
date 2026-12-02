@@ -38,6 +38,7 @@ export {
   Circle,
   CircleAlert,
   CircleHelp,
+  CircleStop,
   Clapperboard,
   CloudUpload,
   Code,

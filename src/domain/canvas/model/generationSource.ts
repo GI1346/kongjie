@@ -54,7 +54,7 @@ export const WORKFLOW_PARAM_KEYS = ['workflowNodeInfoList', 'workflowJson', 'wor
 
 /** 网页渠道来源可调节参数：换同源不同模型时清理，换跨源时整体收进/放回 sourceSlots */
 export const WEB_PARAM_KEYS = [
-  'ratio', 'resolution', 'quality', 'count', 'size', 'durationSec', 'videoMode',
+  'ratio', 'resolution', 'quality', 'count', 'size', 'durationSec', 'videoMode', 'background', 'deepThinking', 'smartSearch', 'answerMode',
 ] as const satisfies readonly (keyof GenerationData)[]
 
 /** CLI 来源的参数就是本机工具的参数模板（存在全局 CLI 设置里），节点上不另存 */

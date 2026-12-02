@@ -1,3 +1,4 @@
+import { parseWebModelId } from '../../../domain/shared/webChannels'
 import {
   channelIdForLogical,
   toLogicalName,
@@ -30,6 +31,8 @@ export function resolveTextRoute(
 ): TextRoute | null {
   const requested = (model ?? '').trim()
   if (!requested) return null
+  const web = parseWebModelId(requested)
+  if (web) return { channelId: 'web:' + web.siteId, model: requested }
   const logical = toLogicalName(channels, requested)
   const channelId = channelIdForLogical(
     channels.filter((channel) => channel.enabled),

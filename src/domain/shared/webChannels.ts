@@ -1,8 +1,10 @@
-export type WebChannelId = 'flow' | 'doubao' | 'deepseek' | 'grok' | 'chatgpt' | 'gemini'
+import { chatWebChannels } from './webChatCatalog'
+
+export type WebChannelId = 'flow' | 'doubao' | 'deepseek' | 'grok' | 'chatgpt' | 'gemini' | 'yuanbao'
 
 export type WebChannelCapability = 'image' | 'video' | 'chat'
 
-export type WebChannelVendor = 'google' | 'doubao' | 'deepseek' | 'xai' | 'openai'
+export type WebChannelVendor = 'google' | 'doubao' | 'deepseek' | 'xai' | 'openai' | 'tencent'
 
 export interface WebChannelOption {
   value: string
@@ -15,8 +17,15 @@ export interface WebChannelModel {
   name: string
   category: WebChannelCapability
   hint: string
+  vendor?: WebChannelVendor
+  deepSeekToggles?: boolean
+  answerModes?: readonly WebChannelOption[]
+  defaultAnswerMode?: string
+  qualities?: readonly WebChannelOption[]
   ratios?: readonly string[]
   defaultRatio?: string
+  backgroundOptions?: readonly WebChannelOption[]
+  promptQuality?: boolean
   resolutions?: readonly WebChannelOption[]
   defaultResolution?: string
   counts?: readonly number[]
@@ -53,6 +62,7 @@ const SITE_VENDOR: Record<WebChannelId, WebChannelVendor> = {
   grok: 'xai',
   chatgpt: 'openai',
   gemini: 'google',
+  yuanbao: 'tencent',
 }
 
 export function webChannelVendor(siteId: WebChannelId): WebChannelVendor {
@@ -84,21 +94,7 @@ export function webChannelViewId(siteId: WebChannelId): string {
   return `web-${siteId}`
 }
 
-/** 豆包生图提示词自动拼接数量要求（若提示词未显式声明 N 张）。 */
-export function formatDoubaoImagePrompt(prompt: string, count?: number): string {
-  const trimmed = prompt.trim()
-  if (!trimmed) return ''
-  if (
-    typeof count === 'number' &&
-    Number.isInteger(count) &&
-    count >= 1 &&
-    count <= 4 &&
-    !/(\d+|[一二两三四五六七八九十])\s*张/.test(trimmed)
-  ) {
-    return `${trimmed}，生成${count}张图片`
-  }
-  return trimmed
-}
+export { formatDoubaoImagePrompt } from './doubaoPrompt'
 
 export function siteIdOfWebProtocol(protocol: string | undefined): WebChannelId | null {
   const text = String(protocol ?? '').trim()
@@ -148,7 +144,10 @@ export interface WebModelDefaultParams {
   ratio?: string
   resolution?: string
   count?: number
-  quality?: 'low' | 'medium' | 'high'
+  quality?: 'auto' | 'low' | 'medium' | 'high'
+  answerMode?: string
+  deepThinking?: boolean
+  smartSearch?: boolean
   videoMode?: string
   size?: string
   durationSec?: number
@@ -156,6 +155,9 @@ export interface WebModelDefaultParams {
 
 export function defaultWebModelParams(model: WebChannelModel): WebModelDefaultParams {
   return {
+    ...(model.deepSeekToggles ? { deepThinking: model.id === 'chat-thinking', smartSearch: false } : {}),
+    ...(model.defaultAnswerMode ? { answerMode: model.defaultAnswerMode } : {}),
+    ...(model.qualities?.length ? { quality: 'auto' as const } : {}),
     ...(model.defaultRatio ? { ratio: model.defaultRatio } : {}),
     ...(model.defaultResolution ? { resolution: model.defaultResolution } : {}),
     ...(model.defaultCount !== undefined ? { count: model.defaultCount } : {}),
@@ -199,10 +201,12 @@ const FLOW_VIDEO_SHARED = {
   defaultCount: 1,
 } as const
 
-/** 对话类站点没有独立比例开关：比例写进提示词（见 webSites/chatCommon formatChatImagePrompt）。 */
-const CHAT_IMAGE_RATIOS: readonly string[] = ['1:1', '16:9', '9:16', '4:3', '3:4']
-
+const DOUBAO_BACKGROUNDS = [{ value: 'auto', label: '保留背景' }, { value: 'transparent', label: '透明背景' }] as const
 const DOUBAO_IMAGE_SHARED = {
+  backgroundOptions: DOUBAO_BACKGROUNDS,
+  promptQuality: true,
+  resolutions: [{ value: 'auto', label: '默认' }, { value: '2K', label: '2K' }, { value: '4K', label: '4K' }],
+  defaultResolution: 'auto',
   ratios: ['自动', '9:16', '2:3', '3:4', '1:1', '4:3', '3:2', '16:9'],
   defaultRatio: '自动',
   counts: [1, 2, 3, 4],
@@ -256,85 +260,36 @@ export function defaultWebChannels(): WebChannelSite[] {
         { id: 'seedream-5.0-flash', name: 'Seedream 5.0 Flash', category: 'image', hint: '专业快速', ...DOUBAO_IMAGE_SHARED },
         { id: 'seedream-4.5', name: 'Seedream 4.5', category: 'image', hint: '日常生成', ...DOUBAO_IMAGE_SHARED },
         { id: 'seedream-4.0', name: 'Seedream 4.0', category: 'image', hint: '基础生图', ...DOUBAO_IMAGE_SHARED },
-        {
-          id: 'seedance-2.0',
-          name: 'Seedance 2.0',
-          category: 'video',
-          hint: '原声音画同步 · 文/图生视频',
+        ...['Seedance 2.0 Mini', 'Seedance 2.0 Fast', 'Seedance 2.0'].map(name => ({
+          id: name.toLowerCase().replaceAll(' ', '-'),
+          name,
+          promptQuality: true,
+          backgroundOptions: DOUBAO_BACKGROUNDS,
+          category: 'video' as const,
+          hint: name === 'Seedance 2.0' ? '进阶画面表现 · 需升级' : '文/图生视频',
           videoModes: [
             { value: 'first-frame', label: '首帧', hint: '首帧图生视频' },
             { value: 'text-to-video', label: '文生', hint: '纯文本生成视频' },
             { value: 'first-last-frame', label: '首尾帧', hint: '首尾帧过渡生视频' },
           ],
           defaultVideoMode: 'first-frame',
-          ratios: ['16:9', '9:16', '1:1', '4:3', '3:4'],
-          defaultRatio: '16:9',
+          ratios: ['自动', '3:4', '4:3', '9:16', '16:9', '1:1', '21:9'],
+          defaultRatio: '自动',
           videoSizes: [
             { value: '720p', label: '720p', hint: '标准清晰度' },
             { value: '1080p', label: '1080p', hint: '高清输出' },
           ],
           defaultVideoSize: '720p',
-          durations: [5, 10],
-          defaultDuration: 5,
+          durations: Array.from({ length: 12 }, (_, i) => i + 4),
+          defaultDuration: 10,
           counts: [1, 2],
           defaultCount: 1,
-        },
+        })),
         { id: 'chat-fast', name: '快速对话', category: 'chat', hint: '极速响应 · 提示词润色与扩写' },
         { id: 'chat-thinking', name: '深度思考', category: 'chat', hint: '深度推理 · 复杂分镜与脚本策划' },
       ],
     },
-    {
-      id: 'deepseek',
-      name: 'DeepSeek',
-      shortLabel: 'DeepSeek',
-      url: 'https://chat.deepseek.com/',
-      enabled: false,
-      ready: true,
-      description: '使用项目浏览器里已登录的 DeepSeek 网页版对话（快速 / 深度思考）。驱动已接入但未实测，首次使用请在设置里启用后先试一次。',
-      models: [
-        { id: 'chat', name: '默认模型', category: 'chat', hint: '网页当前默认模型 · 未实测' },
-        { id: 'chat-thinking', name: '深度思考', category: 'chat', hint: '打开网页「深度思考」开关 · 未实测' },
-      ],
-    },
-    {
-      id: 'grok',
-      name: 'Grok',
-      shortLabel: 'Grok',
-      url: 'https://grok.com/',
-      enabled: false,
-      ready: true,
-      description: '使用项目浏览器里已登录的 Grok 网页版对话与生图。驱动已接入但未实测，首次使用请在设置里启用后先试一次。',
-      models: [
-        { id: 'image', name: '默认生图', category: 'image', hint: '在对话里让 Grok 出图 · 未实测', ratios: CHAT_IMAGE_RATIOS, counts: [1, 2], defaultCount: 1 },
-        { id: 'chat', name: '默认模型', category: 'chat', hint: '网页当前默认模型 · 未实测' },
-      ],
-    },
-    {
-      id: 'chatgpt',
-      name: 'ChatGPT',
-      shortLabel: 'GPT',
-      url: 'https://chatgpt.com/',
-      enabled: false,
-      ready: true,
-      description: '使用项目浏览器里已登录的 ChatGPT 网页版对话与生图。驱动已接入但未实测，首次使用请在设置里启用后先试一次。',
-      models: [
-        { id: 'image', name: '默认生图', category: 'image', hint: '在对话里让 ChatGPT 出图 · 未实测', ratios: CHAT_IMAGE_RATIOS, counts: [1], defaultCount: 1 },
-        { id: 'chat', name: '默认模型', category: 'chat', hint: '网页当前默认模型 · 未实测' },
-      ],
-    },
-    {
-      id: 'gemini',
-      name: 'Gemini',
-      shortLabel: 'Gemini',
-      url: 'https://gemini.google.com/app',
-      enabled: false,
-      ready: true,
-      description: '使用项目浏览器里已登录的 Gemini 网页版对话与生图（只用原生输入）。驱动已接入但未实测，首次使用请在设置里启用后先试一次。',
-      models: [
-        { id: 'image', name: '默认生图', category: 'image', hint: 'Gemini 内置生图（尽量取原图）· 未实测', ratios: CHAT_IMAGE_RATIOS, counts: [1], defaultCount: 1 },
-        { id: 'chat', name: '默认模型', category: 'chat', hint: '网页当前默认模型 · 未实测' },
-      ],
-    },
+    ...chatWebChannels(),
   ]
 }
 

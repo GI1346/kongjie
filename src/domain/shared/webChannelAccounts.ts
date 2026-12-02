@@ -188,9 +188,10 @@ export function accountsOfSite(pool: WebChannelAccountPool, siteId: WebChannelId
   return pool.accounts.filter((a) => a.siteId === siteId)
 }
 
-/** 运行时用的账号：指定的默认账号（启用中）优先，否则该站第一个启用账号；都没有返回 null */
+/** 共享账号 1 在首次探测前沿用旧登录。已知不可用的账号和新建待登录的隔离账号不参与选路。 */
 export function selectDefaultAccount(pool: WebChannelAccountPool, siteId: WebChannelId): WebChannelAccount | null {
-  const list = accountsOfSite(pool, siteId).filter((a) => a.enabled)
+  const list = accountsOfSite(pool, siteId).filter((a) => a.enabled &&
+    (a.status === 'logged-in' || (a.status === 'unknown' && usesSharedProfile(a))))
   return list.find((a) => a.id === pool.defaults[siteId]) ?? list[0] ?? null
 }
 

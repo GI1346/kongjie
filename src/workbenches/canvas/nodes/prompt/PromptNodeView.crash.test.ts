@@ -1,5 +1,7 @@
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
+// @ts-expect-error -- tests read CSS source without adding Node types
+import fs from 'node:fs'
 import { describe, it, expect } from 'vitest'
 import { createMemoryPlatform } from '../../../../platform/memory'
 import { createCanvasStore } from '../../../../state/workbenches/canvas/store'
@@ -29,13 +31,13 @@ registerAllSpecs()
  * 用 SSR 渲染（项目测试环境是 node，无 testing-library）：崩了会直接抛异常，
  * 比断言 DOM 更早、更明确地失败。
  */
-function render(data: unknown): string {
+function render(data: unknown, running = false): string {
   const props = {
     node: { id: 'n1', type: 'prompt', x: 0, y: 0, w: 240, h: 160, parentId: null, data },
     size: { w: 240, h: 160 },
     scale: 1,
     selected: false,
-    running: false,
+    running,
     globalRunning: false,
     runMode: undefined,
     error: null,
@@ -111,5 +113,20 @@ describe('PromptNodeView · 小倍率滚轮交还画布', () => {
     expect(promptOwnsWheel(160, true)).toBe(true)
     expect(promptOwnsWheel(160, false)).toBe(false)
     expect(promptOwnsWheel(26, true)).toBe(false)
+  })
+
+  it('running=true 时渲染「撰写中 0s」与骨架光标遮罩，且内层带同心圆角裁切', () => {
+    const html = stripComments(render({ text: '写一个小乌龟的故事', upstreamPromptLinked: false }, true))
+    const css = fs.readFileSync(new URL('./PromptNodeView.module.css', import.meta.url), 'utf8')
+    expect(html).toContain('data-node-status="running"')
+    expect(html).toContain('data-node-running')
+    expect(html).toContain('撰写中 0s')
+    expect(html).toContain('lucide-pen-line')
+    expect(html).not.toContain('data-prompt-tools')
+    expect(html).not.toContain('优化')
+    expect(html).not.toContain('翻译')
+    expect(html).not.toContain('反推')
+    expect(css).toMatch(/\.body\s*\{[^}]*border-radius:\s*var\(--radius-node-inner\);[^}]*overflow:\s*hidden;/s)
+    expect(css).toMatch(/\.countRunning\s*\{[^}]*white-space:\s*nowrap;/s)
   })
 })

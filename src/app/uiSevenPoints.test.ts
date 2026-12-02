@@ -1,3 +1,5 @@
+// @ts-expect-error -- tests read CSS source without adding Node types
+import fs from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 const sources = {
@@ -277,5 +279,6 @@ describe('seven UI placement fixes', () => {
     expect(cli).toContain('hasReadableCliOutput')
     expect(cliText).toContain('CSI_OR_OSC')
     expect(read('app/GlobalSettingsOverlay.tsx')).toContain('data-settings-section-body')
+    expect(fs.readFileSync(new URL('./GlobalSettingsOverlay.module.css', import.meta.url), 'utf8')).toMatch(/:is\(\[data-cli-panel\],\s*\[data-hosting-page\],\s*\[data-web-channels-panel\]\)/)
   })
 })

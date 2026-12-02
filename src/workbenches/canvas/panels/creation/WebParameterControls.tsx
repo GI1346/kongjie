@@ -1,15 +1,21 @@
 import {
   defaultWebModelParams,
+  parseWebModelId,
+  type WebChannelId,
   type WebChannelModel,
 } from '../../../../domain/shared/webChannels'
 import type { GenerationData } from '../../../../domain/canvas/model/node'
 import type { PanelEvent } from '../panelModel'
 import { ParamPicker, type ParamSection } from '../ParamPicker'
+import picker from '../ParamPicker.module.css'
 import { creationStyles } from './creationStyles'
+import { WebChatParameterControls } from './WebChatParameterControls'
+import { WebVideoParameterControls } from './WebVideoParameterControls'
 
 export interface WebParameterControlsProps {
+  siteId?: WebChannelId | null
   model: WebChannelModel | null
-  data: Pick<GenerationData, 'ratio' | 'resolution' | 'quality' | 'count' | 'videoMode' | 'size' | 'durationSec'>
+  data: Pick<GenerationData, 'model' | 'ratio' | 'resolution' | 'quality' | 'background' | 'count' | 'videoMode' | 'size' | 'durationSec' | 'deepThinking' | 'smartSearch' | 'answerMode' | 'forceNewWebSession'>
   promptMode: boolean
   videoMode: boolean
   blockedReason: string | null
@@ -20,23 +26,36 @@ export interface WebParameterControlsProps {
   disabled?: boolean
 }
 
-/**
- * 纯投影：把当前网页渠道模型 + 节点数据映射成生图参数分区（供组件渲染与单测共享）。
- */
+export function forceNewSessionControl(
+  checked: boolean,
+  onEvent: (event: PanelEvent) => void,
+  disabled?: boolean,
+) {
+  return <button type="button" role="switch" aria-checked={checked} aria-label="强制新对话"
+    title="开启后下一轮将新建当天网页对话" className={picker.chip}
+    data-web-new-session disabled={disabled}
+    onClick={() => onEvent({ type: 'setWebChatParams', params: { forceNewWebSession: !checked } })}>
+    新对话 · {checked ? '开' : '关'}
+  </button>
+}
+
+/** 网页模型的图片参数分区。 */
 export function buildWebImageSections(
   model: WebChannelModel,
-  data: Pick<GenerationData, 'ratio' | 'resolution' | 'quality' | 'count'>,
+  data: Pick<GenerationData, 'ratio' | 'resolution' | 'quality' | 'background' | 'count'>,
   handlers: {
     onSelectRatio: (v: string) => void
     onSelectResolution: (v: string) => void
     onSelectQuality: (v: string) => void
     onSelectCount: (v: string) => void
+    onSelectBackground: (v: string) => void
   },
 ): { label: string; sections: ParamSection[] } {
   const defaults = defaultWebModelParams(model)
-  const ratio = data.ratio || defaults.ratio || '16:9'
-  const resolution = data.resolution || defaults.resolution || '1K'
-  const count = data.count || defaults.count || 1
+  const ratio = model.ratios?.includes(data.ratio ?? '') ? data.ratio! : defaults.ratio ?? ''
+  const resolution = model.resolutions?.find(r => r.value === data.resolution)?.value ?? defaults.resolution ?? '1K'
+  const count = model.counts?.includes(data.count ?? -1) ? data.count! : defaults.count ?? 1
+  const countLabel = (n: number) => model.counts?.includes(0) ? n === 0 ? 'Auto' : '×' + n : n + ' 张'
   const thinking = data.quality || defaults.quality || 'high'
 
   const sections: ParamSection[] = []
@@ -53,7 +72,7 @@ export function buildWebImageSections(
   if (model.resolutions?.length) {
     sections.push({
       name: 'resolution',
-      label: '清晰度（选 2K / 4K 生成后自动重塑并下载）',
+      label: model.promptQuality ? '画质要求（随提示词发送）' : '分辨率',
       variant: 'pill',
       options: model.resolutions.map((r) => ({ value: r.value, label: r.label, title: r.hint })),
       value: resolution,
@@ -65,10 +84,18 @@ export function buildWebImageSections(
       name: 'count',
       label: '输出数量',
       variant: 'pill',
-      options: model.counts.map((n) => ({ value: String(n), label: `${n} 张` })),
+      options: model.counts.map((n) => ({ value: String(n), label: countLabel(n) })),
       value: String(count),
       onSelect: handlers.onSelectCount,
     })
+  }
+  const quality = model.qualities?.find(o => o.value === data.quality) ?? model.qualities?.[0]
+  if (quality && model.qualities) {
+    sections.push({ name: 'quality', label: '质量', variant: 'pill', options: [...model.qualities], value: quality.value, onSelect: handlers.onSelectQuality })
+  }
+  const background = model.backgroundOptions?.find(o => o.value === data.background) ?? model.backgroundOptions?.[0]
+  if (background && model.backgroundOptions) {
+    sections.push({ name: 'background', label: '背景', variant: 'pill', options: model.backgroundOptions.map(o => ({ ...o })), value: background.value, onSelect: handlers.onSelectBackground })
   }
   if (model.thinkingLevels?.length) {
     sections.push({
@@ -84,13 +111,16 @@ export function buildWebImageSections(
   const thinkingLabel = model.thinkingLevels?.find((o) => o.value === thinking)?.label
   const parts: string[] = []
   if (model.ratios?.length) parts.push(ratio)
-  if (model.resolutions?.length) parts.push(resolution)
-  if (model.counts && model.counts.length > 1) parts.push(`${count} 张`)
+  if (model.resolutions?.length) parts.push(model.resolutions.find(r => r.value === resolution)?.label ?? resolution)
+  if (model.counts && model.counts.length > 1) parts.push(countLabel(count))
+  if (quality) parts.push(quality.label)
+  if (background) parts.push(background.label)
   if (thinkingLabel) parts.push(`${thinkingLabel}思考`)
   return { label: parts.join(' · ') || '参数', sections }
 }
 
 export function WebParameterControls({
+  siteId,
   model,
   data,
   promptMode,
@@ -102,22 +132,26 @@ export function WebParameterControls({
   onEvent,
   disabled,
 }: WebParameterControlsProps) {
+  const resolvedSiteId = siteId ?? parseWebModelId(data.model)?.siteId ?? null
+  const showNewSession = Boolean(model && resolvedSiteId !== 'flow')
   if (promptMode) {
-    return blockedReason ? (
-      <span className={creationStyles.paramHint} data-source-blocked="web" title={blockedReason}>
-        {blockedReason}
-      </span>
-    ) : null
+    return <>
+      <WebChatParameterControls
+        model={model} data={data} blockedReason={blockedReason} openPicker={openPicker}
+        onTogglePicker={onTogglePicker} onClosePicker={onClosePicker}
+        onEvent={onEvent} disabled={disabled}
+      />
+      {showNewSession && forceNewSessionControl(data.forceNewWebSession === true, onEvent, disabled)}
+    </>
   }
-
-  const defaults = model ? defaultWebModelParams(model) : {}
 
   if (!videoMode && model) {
     const { label, sections } = buildWebImageSections(model, data, {
       onSelectRatio: (ratio) => onEvent({ type: 'setRatio', ratio }),
       onSelectResolution: (resolution) => onEvent({ type: 'setResolution', resolution }),
       onSelectQuality: (quality) => onEvent({ type: 'setQuality', quality }),
-      onSelectCount: (v) => onEvent({ type: 'setCount', count: Number(v) || 1 }),
+      onSelectBackground: (background) => onEvent({ type: 'setBackground', background }),
+      onSelectCount: (v) => onEvent({ type: 'setCount', count: Number(v) }),
     })
     return (
       <>
@@ -141,108 +175,17 @@ export function WebParameterControls({
             {blockedReason}
           </span>
         ) : null}
+        {showNewSession && forceNewSessionControl(data.forceNewWebSession === true, onEvent, disabled)}
       </>
     )
   }
 
-  const videoModeVal = data.videoMode || defaults.videoMode || 'ingredients'
-  const videoModeLabel = model?.videoModes?.find((o) => o.value === videoModeVal)?.label || videoModeVal
-  const ratioVal = data.ratio || defaults.ratio || '16:9'
-  const sizeVal = data.size || defaults.size || '720p'
-  const sizeLabel = model?.videoSizes?.find((o) => o.value === sizeVal)?.label || sizeVal
-  const durationVal = String(data.durationSec || defaults.durationSec || 8)
-  const countVal = String(data.count || defaults.count || 1)
-
-  return (
-    <>
-      {model ? (
-        <>
-          <span className={creationStyles.paramDivider} data-param-divider aria-hidden="true" />
-          {model.videoModes?.length ? (
-            <ParamPicker
-              name="videoMode"
-              ariaLabel="视频参考模式"
-              label={videoModeLabel}
-              options={model.videoModes.map((o) => ({ value: o.value, label: o.label, hint: o.hint }))}
-              value={videoModeVal}
-              variant="list"
-              open={openPicker === 'videoMode'}
-              onToggle={() => onTogglePicker('videoMode')}
-              onClose={onClosePicker}
-              onSelect={(videoModeValue) => onEvent({ type: 'setVideoMode', videoMode: videoModeValue })}
-              disabled={disabled}
-            />
-          ) : null}
-          {model.ratios?.length ? (
-            <ParamPicker
-              name="ratio"
-              ariaLabel="画面比例"
-              label={ratioVal}
-              options={model.ratios.map((r) => ({ value: r, label: r }))}
-              value={ratioVal}
-              variant="ratioGrid"
-              open={openPicker === 'ratio'}
-              onToggle={() => onTogglePicker('ratio')}
-              onClose={onClosePicker}
-              onSelect={(ratio) => onEvent({ type: 'setRatio', ratio })}
-              disabled={disabled}
-            />
-          ) : null}
-          {model.videoSizes?.length ? (
-            <ParamPicker
-              name="size"
-              ariaLabel="视频清晰度"
-              label={sizeLabel}
-              options={model.videoSizes.map((s) => ({ value: s.value, label: s.label, hint: s.hint }))}
-              value={sizeVal}
-              variant="list"
-              open={openPicker === 'size'}
-              onToggle={() => onTogglePicker('size')}
-              onClose={onClosePicker}
-              onSelect={(size) => onEvent({ type: 'setSize', size })}
-              disabled={disabled}
-            />
-          ) : null}
-          {model.durations?.length ? (
-            <ParamPicker
-              name="duration"
-              ariaLabel="视频时长"
-              label={`${durationVal} 秒`}
-              options={model.durations.map((sec) => ({ value: String(sec), label: `${sec} 秒` }))}
-              value={durationVal}
-              variant="pill"
-              open={openPicker === 'duration'}
-              onToggle={() => onTogglePicker('duration')}
-              onClose={onClosePicker}
-              onSelect={(sec) => {
-                const val = Number(sec)
-                if (Number.isFinite(val)) onEvent({ type: 'setDurationSec', sec: val })
-              }}
-              disabled={disabled}
-            />
-          ) : null}
-          {model.counts && model.counts.length > 1 ? (
-            <ParamPicker
-              name="count"
-              ariaLabel="生成数量"
-              label={`${countVal} 个`}
-              options={model.counts.map((n) => ({ value: String(n), label: `${n} 个` }))}
-              value={countVal}
-              variant="pill"
-              open={openPicker === 'count'}
-              onToggle={() => onTogglePicker('count')}
-              onClose={onClosePicker}
-              onSelect={(v) => onEvent({ type: 'setCount', count: Number(v) || 1 })}
-              disabled={disabled}
-            />
-          ) : null}
-        </>
-      ) : null}
-      {blockedReason ? (
-        <span className={creationStyles.paramHint} data-source-blocked="web" title={blockedReason}>
-          {blockedReason}
-        </span>
-      ) : null}
-    </>
-  )
+  return <>
+    <WebVideoParameterControls
+      model={model} data={data} blockedReason={blockedReason} openPicker={openPicker}
+      onTogglePicker={onTogglePicker} onClosePicker={onClosePicker}
+      onEvent={onEvent} disabled={disabled}
+    />
+    {showNewSession && forceNewSessionControl(data.forceNewWebSession === true, onEvent, disabled)}
+  </>
 }

@@ -1,139 +1,67 @@
-import type { WebChannelCapability, WebChannelId } from '../../domain/shared/webChannels'
-import type { FlowCardRef } from './webChannelFlowRefs'
-import { buildBridgeRuntime, type WebChannelBridgeMode } from './webChannelBridge'
-import { WEB_CHANNEL_DOM_HELPERS } from './webChannelDomHelpers'
-import { WEB_CHANNEL_LEGACY_HELPERS } from './webChannelLegacyHelpers'
-import { WEB_CHANNEL_MEDIA_HELPERS } from './webChannelMediaHelpers'
+import type { WebChannelId } from '../../domain/shared/webChannels'
+import { WEB_CAPTCHA_CHECK } from './webChannelDomHelpers'
+import { parseWebAccountIdentity, webAccountIdentityExpression } from './webChannelAccountProbe'
 import { getWebSiteDriver } from './webSites'
 
 export interface WebChannelProbeResult {
   loggedIn: boolean
+  status?: 'logged-in' | 'logged-out' | 'needs-verify' | 'unknown'
+  identity?: string
   reason?: string
   discoveredModels?: string[]
 }
 
-export interface WebChannelInputImage {
-  name: string
-  mime: string
-  base64: string
-  flowCardUrl?: string
-  flowRef?: FlowCardRef
-}
-
-export interface WebChannelRunPayload {
-  siteId: WebChannelId
-  kind: WebChannelCapability
-  modelId: string
-  modelLabel: string
-  prompt: string
-  preferredProjectUrl?: string
-  ratio?: string
-  resolution?: string
-  size?: string
-  count?: number
-  thinkingLevel?: string
-  videoMode?: string
-  durationSec?: number
-  inputs: WebChannelInputImage[]
-  timeoutMs: number
-  /** 结果回写方式：项目浏览器标签页 = bridge（默认，带原生可信输入）；老 Agent 隐藏窗口 = legacy */
-  bridgeMode?: WebChannelBridgeMode
-}
-
-export function webChannelWindowId(siteId: WebChannelId): string {
-  return `web-channel-${siteId}`
-}
-
 /** 同步登录态与页内模型探测脚本：在不刷新页面的前提下读取当前状态与可用模型（站点规则见 `webSites/*`）。 */
-export function webChannelProbeScript(siteId: WebChannelId): string {
+export function webChannelProbeScript(siteId: WebChannelId, siteUrl?: string): string {
   const driver = getWebSiteDriver(siteId)
+  const expectedHost = siteUrl ? new URL(siteUrl).hostname.toLowerCase().replace(/^www\./, '') : ''
   return `(() => {
     const host = (location.hostname || '').toLowerCase();
     const path = (location.pathname || '/').toLowerCase();
-    const text = (document.body ? document.body.innerText : '') || '';
-    const hasPw = Boolean(document.querySelector('input[type="password"]'));
-    const hasEditor = Boolean(document.querySelector('textarea, [contenteditable="true"]'));
-    const discover = (pats) => pats.filter((p) => text.includes(p));
-    const visibleEl = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+    const discover = (pats) => {
+      const text = (document.body ? document.body.innerText : '') || '';
+      return pats.filter((p) => text.includes(p));
+    };
+    const visibleEl = (el) => { const r = el.getBoundingClientRect(); return !el.closest('[hidden],[aria-hidden="true"]') && r.width > 0 && r.height > 0; };
+    const hasPw = [...document.querySelectorAll('input[type="password"]')].some(visibleEl);
+    const hasEditor = [...document.querySelectorAll('textarea, [contenteditable="true"]')].some(visibleEl);
+    const domain = ${JSON.stringify(expectedHost)};
+    const flowAlias = ${siteId === 'flow'} && (host === 'flow.google.com' || host.endsWith('.flow.google.com'));
+    if (domain && !flowAlias && host !== domain && !host.endsWith('.' + domain)) {
+      const auth = /^(?:accounts\\.google\\.com|auth\\.openai\\.com|sso\\.x\\.ai|open\\.weixin\\.qq\\.com|xui\\.ptlogin2\\.qq\\.com)$/.test(host);
+      return JSON.stringify({ loggedIn: false, status: auth ? 'logged-out' : 'unknown', reason: auth ? '正在登录' : '当前页面不属于这个网页渠道' });
+    }
+    ${WEB_CAPTCHA_CHECK}
+    if (hasVisibleCaptchaChallenge()) return JSON.stringify({loggedIn:false,status:'needs-verify',reason:'网页正在等待人机验证'});
     const probe = () => {
       ${driver.probe}
     };
-    return JSON.stringify(probe());
+    const result = probe();
+    const identity = result.loggedIn ? ${webAccountIdentityExpression(siteId)} : null;
+    const status = result.loggedIn ? 'logged-in' : result.status || (hasPw || /尚未登录|登录页|正在登录/.test(result.reason || '') ? 'logged-out' : 'unknown');
+    return JSON.stringify({ ...result, identity, status });
   })()`
 }
 
 export function parseWebChannelProbe(raw: string): WebChannelProbeResult {
   const parsed = JSON.parse(raw) as Record<string, unknown>
+  const status = parsed.status
+  const identity = parseWebAccountIdentity(parsed.identity)
   const discoveredModels = Array.isArray(parsed.discoveredModels)
     ? parsed.discoveredModels.filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
     : undefined
   return {
     loggedIn: Boolean(parsed.loggedIn),
+    ...(status === 'logged-in' || status === 'logged-out' || status === 'unknown' || status === 'needs-verify' ? { status } : {}),
+    ...(identity ? { identity } : {}),
     ...(typeof parsed.reason === 'string' && parsed.reason.trim() ? { reason: parsed.reason.trim() } : {}),
     ...(discoveredModels?.length ? { discoveredModels } : {}),
   }
 }
 
-/**
- * 注入项目浏览器标签页的异步执行脚本：通用流程 + 站点驱动（`webSites/*`）。
- * 结果写回不可枚举的 `window.__qhBridge.result`（老 Agent 窗口写 `window.__qhWebAsync`）。
- * 绝不尝试任何验证码/人机校验绕过：遇到登录墙或校验弹窗立即停止并上报 `needs-auth` / `needs-verify`。
- */
-export function buildWebChannelRunScript(payload: WebChannelRunPayload): string {
-  const driver = getWebSiteDriver(payload.siteId)
-  const { bridgeMode = 'bridge', ...cfg } = payload
-  return `(async () => {
-    const cfg = ${JSON.stringify(cfg)};
-    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-    ${buildBridgeRuntime({ mode: bridgeMode, strict: driver.strictTrusted })}
-    try {
-      const host = (location.hostname || '').toLowerCase();
-      const path = (location.pathname || '/').toLowerCase();
-      if (host.includes('accounts.google') || path.includes('servicelogin') || path.includes('/login') || document.querySelector('input[type="password"]')) {
-        finish({ status: 'needs-auth', message: '网页渠道尚未登录，请在项目浏览器标签页完成登录' });
-        return;
-      }
-      ${WEB_CHANNEL_DOM_HELPERS}
-      ${WEB_CHANNEL_MEDIA_HELPERS}
-      ${driver.legacyHelpers && !driver.strictTrusted ? WEB_CHANNEL_LEGACY_HELPERS : ''}
-      ${driver.runtime}
-      if (hasVisibleCaptchaChallenge()) {
-        finish({ status: 'needs-verify', message: '网页触发人机校验，请在项目浏览器标签页完成验证' });
-        return;
-      }
-      const early = await site.prepare(cfg);
-      if (early) { finish(early); return; }
-      let editor = await site.findEditor(cfg);
-      if (!editor) { finish({ status: 'needs-auth', message: '未检测到网页输入框，请确认已登录并进入创作界面' }); return; }
-      await site.applyConfig(cfg, editor);
-      if (Array.isArray(cfg.inputs) && cfg.inputs.length > 0) {
-        editor = (await site.findEditor(cfg)) || editor;
-        await site.attachInputs(editor, cfg.inputs, cfg);
-      }
-      const snap = site.snapshot(cfg);
-      editor = (await site.findEditor(cfg)) || editor;
-      const ctx = { editor, submitInfo: null, submittedAt: 0, sawActivity: false, deadline: 0 };
-      ctx.submitInfo = await site.submit(editor, cfg.prompt, cfg);
-      ctx.submittedAt = Date.now();
-      ctx.deadline = Date.now() + Math.max(20000, Number(cfg.timeoutMs) || 120000);
-      while (Date.now() < ctx.deadline) {
-        await sleep(750);
-        if (document.querySelector('input[type="password"]') || hasVisibleCaptchaChallenge()) {
-          finish({ status: 'needs-verify', message: '网页请求期间弹出登录或人机验证，请在项目浏览器中完成' });
-          return;
-        }
-        const failed = site.failure(snap, cfg, ctx);
-        if (failed) { finish(failed); return; }
-        const out = await site.collect(cfg, snap, ctx);
-        if (out) { finish(out); return; }
-      }
-      const late = site.onTimeout(cfg, snap, ctx);
-      if (late) { finish(late); return; }
-      const s = ctx.submitInfo || {};
-      finish({ status: 'error', message: '等待网页生成结果超时（已点：' + s.btn + '，RES=' + countPerfReqsSince(s.perfBefore) + '）' });
-    } catch (err) {
-      const status = err && err.qhStatus ? err.qhStatus : 'error';
-      finish({ status, message: String(err && err.message ? err.message : err) });
-    }
-  })();`
-}
+export {
+  buildWebChannelRunScript,
+  webChannelWindowId,
+  type WebChannelInputImage,
+  type WebChannelRunPayload,
+} from './webChannelRunScript'

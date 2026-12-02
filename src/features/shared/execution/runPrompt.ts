@@ -1,7 +1,7 @@
 import type { RunTask } from '../../../domain/shared/execution/plan'
 import type { RunRequest } from '../../../domain/shared/execution/types'
 
-type PromptTask = Pick<RunTask, 'seq' | 'collectionItemId'>
+type PromptTask = Pick<RunTask, 'seq' | 'collectionItemId' | 'outputBatch'>
 
 /**
  * 渠道请求的最终 prompt 修饰。
@@ -14,8 +14,10 @@ export function applyCallOrdinal<T extends RunRequest>(
   task: PromptTask,
   request: T,
 ): T {
-  const seq = task.seq ?? 0
+  const seq = task.outputBatch ? Math.floor((task.seq ?? 0) / task.outputBatch.count) : task.seq ?? 0
   if (seq <= 0) return request
+  // 豆包一轮图片共用原提示词，批次位置仅用于落位。
+  if (request.kind === 'image' && request.channelId === 'web:doubao' && !task.collectionItemId) return request
   const mark = task.collectionItemId ? `第 ${seq + 1} 项` : `第 ${seq + 1} 次`
   return { ...request, prompt: `${request.prompt}（${mark}）` }
 }

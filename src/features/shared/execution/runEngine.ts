@@ -302,6 +302,7 @@ export async function runEngine<TTask extends RunTask, TCommand>(
   const update = (taskId: string, state: RunTaskState) =>
     deps.onTaskUpdate?.(plan.id, taskId, state)
   const placement = deps.placement
+  const batches = new Map<string, Promise<GeneratedAsset[]>>()
 
   const startedAt = now()
   const taskResults: RunSummary['taskResults'] = []
@@ -425,7 +426,34 @@ export async function runEngine<TTask extends RunTask, TCommand>(
         })
         const callRequest = applyCallOrdinal(task, attemptRequest)
         callStarted = true
-        assets = await callChannel(adapter, callRequest, deps.signal)
+        if (task.outputBatch) {
+          const { id, index, count } = task.outputBatch
+          const key = id + '/' + attempt
+          let pending = batches.get(key)
+          if (!pending) {
+            pending = callChannel(adapter, callRequest, deps.signal)
+            batches.set(key, pending)
+          }
+          const outputs = await pending
+          const uniqueOutputs: GeneratedAsset[] = []
+          const seenHashes = new Set<string>()
+          for (const out of outputs) {
+            if (!seenHashes.has(out.hash)) {
+              seenHashes.add(out.hash)
+              uniqueOutputs.push(out)
+            }
+          }
+          if (uniqueOutputs.length < count) {
+            throw new ChannelError({
+              kind: 'validation',
+              field: '生成数量',
+              reason: `请求生成 ${count} 张独立成图，实际仅返回 ${uniqueOutputs.length} 张`,
+            })
+          }
+          assets = [uniqueOutputs[index]!]
+        } else {
+          assets = await callChannel(adapter, callRequest, deps.signal)
+        }
         const attemptFinishedAt = now()
         if (deps.signal.aborted) {
           attempts.push({

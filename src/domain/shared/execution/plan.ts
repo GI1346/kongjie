@@ -17,6 +17,8 @@ export interface RunTask {
   /** 执行主体 id：canvas = 画布节点、comic = 分镜格 */
   nodeId: string
   request: RunRequest
+  /** 同一次多输出请求的独立落点，在计划执行期间共享结果。 */
+  outputBatch?: { id: string; index: number; count: number }
   dependsOn: string[]
   /** 执行前冻结的指纹（引擎无状态，靠它写 RunRecord） */
   fingerprint: string

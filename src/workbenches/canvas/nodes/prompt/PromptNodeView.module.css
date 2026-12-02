@@ -1,6 +1,9 @@
 .body {
+  position: relative;
   width: 100%;
   height: 100%;
+  border-radius: var(--radius-node-inner);
+  overflow: hidden;
   /* 滚动条属于正文/编辑框；横向内距下沉到它们内部，滚动条才能贴节点右沿。 */
   padding: var(--space-2) 0;
   box-sizing: border-box;
@@ -111,6 +114,7 @@
 
 .footer {
   flex: none;
+  min-height: 22px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -182,4 +186,111 @@
   color: var(--danger);
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+.footerBusy {
+  position: relative;
+  z-index: 3;
+}
+
+.countRunning {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  white-space: nowrap;
+  gap: 5px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.countRunning svg {
+  flex: none;
+}
+
+.runningOverlay {
+  position: absolute;
+  inset: 0 0 28px 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 9px;
+  padding: var(--space-3);
+  background: color-mix(in srgb, var(--node-inset) 86%, transparent);
+  backdrop-filter: blur(2px);
+  box-sizing: border-box;
+}
+
+.skelRow {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.skelBar {
+  height: 10px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--text-1) 7%, transparent) 25%,
+    color-mix(in srgb, var(--text-1) 14%, transparent) 50%,
+    color-mix(in srgb, var(--text-1) 7%, transparent) 75%
+  );
+  background-size: 200% 100%;
+  animation: promptSkelSweep 1.6s ease-in-out infinite;
+}
+
+.skelW1 {
+  width: 88%;
+}
+
+.skelW2 {
+  width: 96%;
+  animation-delay: 150ms;
+}
+
+.skelW3 {
+  width: 72%;
+  animation-delay: 300ms;
+}
+
+.skelW4 {
+  width: 44%;
+  animation-delay: 450ms;
+}
+
+.caret {
+  width: 2px;
+  height: 15px;
+  border-radius: 1px;
+  background: var(--accent);
+  flex: none;
+  animation: promptCaretBlink 0.95s steps(1) infinite;
+}
+
+@keyframes promptSkelSweep {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: -100% 0;
+  }
+}
+
+@keyframes promptCaretBlink {
+  0%,
+  55% {
+    opacity: 1;
+  }
+  56%,
+  100% {
+    opacity: 0.15;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skelBar,
+  .caret {
+    animation: none;
+  }
 }

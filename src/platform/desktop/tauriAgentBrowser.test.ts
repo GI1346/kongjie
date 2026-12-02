@@ -30,12 +30,14 @@ describe('桌面 Agent 后台浏览器端口', () => {
     await expect(port.load('dribbble', 'https://dribbble.com/search/tea', 'S', { scrollSteps: 2 }))
       .resolves.toBe('{"images":[]}')
     await port.snapshot('dribbble', 'S')
+    await port.runAsync?.('web-doubao', 'https://www.doubao.com/chat/123', 'S', 9000, { navigate: true })
     await port.show('dribbble', '标题')
     await port.hide('dribbble')
     await port.close('dribbble')
     expect(mocks.invoke.mock.calls).toEqual([
       ['agent_browser_load', { id: 'dribbble', url: 'https://dribbble.com/search/tea', script: 'S', options: { scrollSteps: 2 } }],
       ['agent_browser_snapshot', { id: 'dribbble', script: 'S' }],
+      ['agent_browser_run_async', { id: 'web-doubao', url: 'https://www.doubao.com/chat/123', script: 'S', timeoutMs: 9000, navigate: true }],
       ['agent_browser_show', { id: 'dribbble', title: '标题' }],
       ['agent_browser_hide', { id: 'dribbble' }],
       ['agent_browser_close', { id: 'dribbble' }],

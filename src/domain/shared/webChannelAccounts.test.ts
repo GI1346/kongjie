@@ -114,6 +114,14 @@ describe('webChannelAccounts · 选号', () => {
     expect(selectRotationCandidate(pool, 'flow', 'flow-default')).toBeNull()
   })
 
+  it('明确不可用的默认账号会让位给已登录账号；新建的隔离账号不能借用共享登录', () => {
+    let pool = updateAccount(base(), 'flow-default', { status: 'logged-out' })
+    expect(selectDefaultAccount(pool, 'flow')?.id).toBe('b')
+    pool = updateAccount(pool, 'b', { status: 'quota' })
+    pool = updateAccount(pool, 'c', { status: 'unknown' })
+    expect(selectDefaultAccount(pool, 'flow')).toBeNull()
+  })
+
   it('删除默认账号后默认改到同站下一个启用账号', () => {
     const pool = removeAccount(base(), 'flow-default')
     expect(pool.defaults.flow).toBe('b')

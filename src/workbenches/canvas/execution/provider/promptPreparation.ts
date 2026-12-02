@@ -2,6 +2,7 @@
  * 提示词节点执行前的准备编排：技能 -> 文本模型 -> 正文，或草稿 -> 正文。
  * 不拥有技能库、渠道状态或 React 生命周期；所有业务动作经显式端口调用。
  */
+import { webChatParamsOf } from '../../../../domain/shared/webChannelChatParams'
 import { composePromptFromDraft } from '../../../../features/canvas/execution/composePrompt'
 import { promptSpec } from '../../../../domain/canvas/nodeSpecs/prompt'
 import type { GraphSnapshot } from '../../../../domain/canvas/model/graph'
@@ -11,16 +12,13 @@ import type { PromptToolAction } from '../../../../domain/prompt/presetText'
 import { trimToolResult } from '../../../../features/shared/promptTools/promptTools'
 import { asAppError, describeError } from '../../../../shared/result'
 import type { CanvasCompleteText } from './textExecution'
-
 export type PromptPreparationResult = 'none' | 'applied' | 'failed'
-
 export interface PromptSkill {
   id: string
   name: string
   content: string
   inputMode: 'text' | 'image' | 'text-image' | 'any'
 }
-
 export interface CanvasPromptPreparationPorts {
   graph: () => GraphSnapshot
   dispatch: (command: {
@@ -92,6 +90,7 @@ export async function applySelectedSkill(
       model,
       subjectId: node.id,
       purpose: 'skill',
+      params: webChatParamsOf(node.data),
       system: skill.content,
       text,
       inputs,
@@ -134,6 +133,7 @@ export async function applyComposeFromDraft(
         model,
         subjectId: node.id,
         purpose: 'compose',
+        params: webChatParamsOf(node.data),
         system,
         text,
         inputs,

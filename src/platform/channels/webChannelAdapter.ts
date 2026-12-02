@@ -1,6 +1,5 @@
 import {
   defaultWebChannels,
-  defaultWebModelParams,
   findWebChannelModel,
   siteIdOfWebProtocol,
   webCapabilityLabel,
@@ -20,14 +19,20 @@ import {
   webChannelWindowId,
   type WebChannelInputImage,
 } from './webChannelScripts'
+import { formatWebRunPrompt, webRunConfig } from './webChannelRunConfig'
 import { createWebChannelStore } from '../../state/project/webChannelStore'
-import { lookupFlowCardRef, lookupLastFlowProjectUrl, rememberFlowCardRef } from './webChannelFlowRefs'
+import { lookupFlowCardRef, rememberFlowCardRef } from './webChannelFlowRefs'
+import { dailyWebSessionName, runDailyWebPages, type DailyPage } from './webChannelDailyRun'
+import { base64ToBytes, bytesToBase64 } from '../../domain/shared/base64'
+import { imageSizeFromHeader } from '../../domain/shared/imageSize'
 import { fingerprintBytes } from '../../domain/shared/hash'
 import { usesSharedProfile } from '../../domain/shared/webChannelAccounts'
 import { resolveWebAccountTarget, runWithWebAccount } from './webChannelAccountRouter'
-import { FLOW_UNUSUAL_ACTIVITY_CODE, getWebSiteDriver } from './webSites'
+import { FLOW_UNUSUAL_ACTIVITY_CODE, YUANBAO_STALE_BUNDLE_CODE } from './webSites'
+import { normalizeWebUploadImage } from './chatImageInput'
 
 const PROJECT_BROWSER_OPEN_EVENT = 'qinghua:open-project-browser'
+const dailySessionUrlCache = new Map<string, { day: string; url: string }>()
 
 function dispatchProjectBrowserEvent(detail: {
   tabId: string
@@ -39,13 +44,6 @@ function dispatchProjectBrowserEvent(detail: {
   if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
     window.dispatchEvent(new CustomEvent(PROJECT_BROWSER_OPEN_EVENT, { detail }))
   }
-}
-
-function base64ToBytes(payload: string): Uint8Array {
-  const bin = atob(payload)
-  const out = new Uint8Array(bin.length)
-  for (let i = 0; i < bin.length; i += 1) out[i] = bin.charCodeAt(i)
-  return out
 }
 
 async function fetchRemoteMediaBytes(
@@ -74,25 +72,13 @@ async function fetchRemoteMediaBytes(
   }
 }
 
-function bytesToBase64(bytes: Uint8Array): string {
-  let bin = ''
-  const chunk = 0x8000
-  for (let i = 0; i < bytes.length; i += chunk) {
-    bin += String.fromCharCode(...bytes.subarray(i, i + chunk))
-  }
-  return btoa(bin)
-}
-
 function dataUrlToBytes(dataUrl: string, fallbackMime: string): { mime: string; bytes: Uint8Array } | null {
   const m = dataUrl.match(/^data:([^;,]+)?(;base64)?,(.*)$/i)
   if (!m) return null
   const mime = m[1] || fallbackMime
   const payload = m[3] || ''
   if (m[2]) {
-    const bin = atob(payload)
-    const out = new Uint8Array(bin.length)
-    for (let i = 0; i < bin.length; i += 1) out[i] = bin.charCodeAt(i)
-    return { mime, bytes: out }
+    return { mime, bytes: base64ToBytes(payload) }
   }
   return { mime, bytes: new TextEncoder().encode(decodeURIComponent(payload)) }
 }
@@ -107,13 +93,16 @@ function modelsForSite(site: WebChannelSite): ModelCapability[] {
 
 interface RawAsyncOutput {
   status: 'ok' | 'needs-auth' | 'needs-verify' | 'error'
+  dailyNotice?: string
+  dailySessionUrl?: string
   /** 站点驱动给出的细分原因；`flow-unusual-activity` 会触发一次「刷新标签页后自动重试」 */
   code?: string
   message?: string
   text?: string
   assets?: Array<{ dataUrl?: string; url?: string; cardUrl?: string; projectUrl?: string; fromEndIndex?: number; mime?: string; width?: number; height?: number }>
-  /** 账号池：false = 跑在账号 2+ 的独立浏览器数据里（Flow 站内引用只记账号 1 的） */
-  sharedProfile?: boolean
+  /** 账号 1 沿用旧素材记录，独立账号使用各自的 profileKey。 */
+  flowProfile?: string
+  inputRefs?: Array<{ inputIndex: number; cardUrl: string; projectUrl: string }>
 }
 
 function validationError(reason: string): ChannelError {
@@ -144,83 +133,98 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
     const site = await loadSite()
     if (!site.enabled || !site.ready) throw validationError(`网页渠道「${site.name}」已停用或尚未开放`)
     const model = findWebChannelModel(site, modelId)
-    const defaults = model ? defaultWebModelParams(model) : {}
+    if (!model || model.category !== kind) throw validationError('该模型不支持当前网页任务，请重新选择模型')
 
     const imageInputs: WebChannelInputImage[] = []
+    const hashes: string[] = []
     for (const input of inputs) {
       if (input.kind !== 'asset' || !input.assetHash) continue
       if (input.mime && !input.mime.startsWith('image/')) continue
       const asset = await deps.assets.read(input.assetHash)
-      if (!asset) continue
-      const mime = asset.mime || input.mime || 'image/png'
+      if (!asset) {
+        throw validationError('无法读取画布参考图，请重新关联该图片后再生成')
+      }
+      const rawMime = asset.mime || input.mime || 'image/png'
+      const normalized = await normalizeWebUploadImage(asset.bytes, rawMime)
+      const mime = normalized.mime
       const ext = mime.includes('jpeg') || mime.includes('jpg') ? 'jpg' : mime.includes('webp') ? 'webp' : 'png'
-      const flowRef = site.id === 'flow' ? await lookupFlowCardRef(deps.storage, input.assetHash) : undefined
+      hashes.push(input.assetHash)
       imageInputs.push({
         name: `${input.assetHash.slice(0, 8)}.${ext}`,
         mime,
-        base64: bytesToBase64(asset.bytes),
-        ...(flowRef ? { flowRef, ...(flowRef.cardUrl ? { flowCardUrl: flowRef.cardUrl } : {}) } : {}),
+        base64: bytesToBase64(normalized.bytes),
       })
     }
 
-    const ratio = typeof params.ratio === 'string' && params.ratio ? params.ratio : defaults.ratio
-    const resolution = typeof params.resolution === 'string' && params.resolution ? params.resolution : defaults.resolution
-    const size = typeof params.size === 'string' && params.size ? params.size : defaults.size
-    const count = typeof params.count === 'number' && params.count > 0 ? params.count : defaults.count
-    const thinkingLevel = model?.thinkingLevels?.length
-      ? (typeof params.quality === 'string' && params.quality ? params.quality : defaults.quality)
-      : undefined
-    const videoMode = typeof params.videoMode === 'string' && params.videoMode ? params.videoMode : defaults.videoMode
-    const durationSec = typeof params.durationSec === 'number' && params.durationSec > 0 ? params.durationSec : defaults.durationSec
+    const config = webRunConfig(model, params)
+    const { resolution, size } = config
     const needsUpscale = (kind === 'image' && (resolution === '2K' || resolution === '4K')) || (kind === 'video' && (size === '1080p' || size === '4K' || size === '270p-gif'))
     const scriptTimeoutMs = kind === 'video' ? (needsUpscale ? 240_000 : 180_000) : (needsUpscale ? 180_000 : 110_000)
-    const driver = getWebSiteDriver(site.id)
-    const effectivePrompt = driver.formatPrompt ? driver.formatPrompt(kind, prompt, { count, ratio }) : prompt
+    // Deadline includes the history lookup, settings, 40s submit gate, uploads and deferred rename.
+    const runTimeoutMs = scriptTimeoutMs + 120_000 + (site.id === 'flow' ? 180_000 * imageInputs.length : imageInputs.length ? 90_000 : 0)
+    const effectivePrompt = formatWebRunPrompt(site.id, prompt, model, config)
 
-    const preferredProjectUrl = site.id === 'flow'
-      ? (imageInputs.find((i) => i.flowRef?.projectUrl)?.flowRef?.projectUrl ?? await lookupLastFlowProjectUrl(deps.storage))
-      : undefined
     const useProjectView = Boolean(viewRunner)
-    // 账号池钩子：选默认账号 → 该账号的标签页；Flow 站内项目 / 卡片引用只属于账号 1 的共享数据
-    const plainInputs = imageInputs.map((i) => ({ name: i.name, mime: i.mime, base64: i.base64 }))
     const outcome = await runWithWebAccount({
       storage: useProjectView ? deps.storage : undefined,
       siteId: site.id,
       legacyViewId: useProjectView ? webChannelViewId(site.id) : webChannelWindowId(site.id),
       run: async ({ viewId: runViewId, account }) => {
         const shared = !account || usesSharedProfile(account)
-        // 对话类站点每次任务都新开一个对话（driver.newChatUrl），Flow 仍复用站内项目
-        const runUrl = driver.newChatUrl || (shared ? preferredProjectUrl : undefined) || site.url
+        const profile = shared ? undefined : account.profileKey
+        const resolvedInputs = site.id === 'flow' ? await Promise.all(imageInputs.map(async (item, i) => {
+          const flowRef = await lookupFlowCardRef(deps.storage, hashes[i]!, profile)
+          return { ...item, flowRef, flowCardUrl: flowRef?.cardUrl }
+        })) : imageInputs
+        const dailyName = dailyWebSessionName()
+        const runUrl = site.url
         if (useProjectView) {
           dispatchProjectBrowserEvent({ tabId: runViewId, url: runUrl, title: account ? `${site.name} · ${account.name}` : site.name, webChannelId: site.id, show: false })
         }
-        const script = buildWebChannelRunScript({
+        const makeScript = (dailyPage: DailyPage) => buildWebChannelRunScript({
           siteId: site.id,
           kind,
           modelId: model?.id ?? modelId,
           modelLabel: model?.name ?? modelId,
           prompt: effectivePrompt,
-          ...(shared && preferredProjectUrl ? { preferredProjectUrl } : {}),
-          ratio,
-          resolution,
-          size,
-          count,
-          thinkingLevel,
-          videoMode,
-          durationSec,
-          inputs: shared ? imageInputs : plainInputs,
+          indexUrl: runUrl,
+          dailyName, dailyAccount: runViewId, dailyPage,
+          ...config,
+          background: config.backgroundLabel,
+          inputs: resolvedInputs,
           timeoutMs: scriptTimeoutMs,
           bridgeMode: useProjectView ? 'bridge' : 'legacy',
         })
-        const runOnce = async (fresh: boolean) => JSON.parse(
-          viewRunner
-            ? await (fresh
-              ? viewRunner(runViewId, runUrl, script, scriptTimeoutMs + 30_000, { fresh: true })
-              : driver.newChatUrl
-                ? viewRunner(runViewId, runUrl, script, scriptTimeoutMs + 30_000, { navigate: true })
-                : viewRunner(runViewId, runUrl, script, scriptTimeoutMs + 30_000))
-            : await agentRunner!(runViewId, runUrl, script, scriptTimeoutMs + 30_000),
-        ) as RawAsyncOutput
+        const cacheKey = `${runViewId}:${site.id}`
+        const cached = dailySessionUrlCache.get(cacheKey)
+        const initialPage: DailyPage | undefined =
+          !config.forceNewWebSession && cached && cached.day === dailyName
+            ? { action: 'reuse', url: cached.url }
+            : undefined
+        const runOnce = async (fresh: boolean, forceNavigate?: boolean) => {
+          const output = await runDailyWebPages(site.id, runUrl, async (page) => {
+            if (signal.aborted) throw new DOMException('已取消', 'AbortError')
+            const script = makeScript(page)
+            const navigate = forceNavigate ?? page.action !== 'reuse'
+            const raw = viewRunner
+              ? await viewRunner(runViewId, page.url, script, runTimeoutMs, { navigate, ...(fresh ? { fresh } : {}) })
+              : await agentRunner!(runViewId, page.url, script, runTimeoutMs, { navigate: true })
+            return JSON.parse(raw) as RawAsyncOutput
+          }, fresh ? undefined : initialPage)
+          if (output.status === 'ok' && output.dailySessionUrl && /^https?:[/][/]/i.test(output.dailySessionUrl)) {
+            dailySessionUrlCache.set(cacheKey, { day: dailyName, url: output.dailySessionUrl })
+          }
+          if (site.id === 'flow' && Array.isArray(output.inputRefs)) {
+            for (const ref of output.inputRefs) {
+              const hash = hashes[ref?.inputIndex]
+              if (hash && Number.isInteger(ref.inputIndex) && /^https?:[/][/]/i.test(ref.cardUrl)) {
+                resolvedInputs[ref.inputIndex] = { ...resolvedInputs[ref.inputIndex]!, flowRef: ref, flowCardUrl: ref.cardUrl }
+                await rememberFlowCardRef(deps.storage, hash, ref, profile)
+              }
+            }
+          }
+          return output
+        }
         let once = await runOnce(false)
         if (once.status === 'needs-verify' && once.code === FLOW_UNUSUAL_ACTIVITY_CODE && viewRunner && !signal.aborted) {
           // Flow「异常活动」后同一标签页连手动生成都会失败：刷新标签页换一个全新会话，自动重试一次
@@ -228,11 +232,19 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
           if (once.status === 'needs-verify' && once.code === FLOW_UNUSUAL_ACTIVITY_CODE) {
             once = { ...once, message: 'Google Flow 刷新标签页后仍提示「异常活动」（本次不计费）。请在项目浏览器里手动生成一张确认账号正常，或重新登录 Google 后再试' }
           }
+        } else if (site.id === 'yuanbao' && once.code === YUANBAO_STALE_BUNDLE_CODE && viewRunner && !signal.aborted) {
+          // 元宝网页缓存了旧前端包时会触发「当前版本过低」：绕过缓存硬刷新一次后自动重试
+          dailySessionUrlCache.delete(cacheKey)
+          once = await runOnce(true, false)
+          if (once.code === YUANBAO_STALE_BUNDLE_CODE) {
+            once = { ...once, message: '腾讯元宝硬刷新后仍提示「当前版本过低」，请在项目浏览器打开元宝标签页清除站点缓存并刷新后重试' }
+          }
         }
-        return { ...once, sharedProfile: shared }
+        return { ...once, flowProfile: profile }
       },
     })
     const parsed = outcome.result
+    if (parsed.dailyNotice) console.warn('[网页渠道] 已收取生成结果，待恢复每日会话名称：', parsed.dailyNotice)
     const viewId = outcome.viewId
     if (parsed.status === 'needs-auth' || parsed.status === 'needs-verify') {
       if (useProjectView) {
@@ -261,20 +273,20 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
       }
       if (decoded) {
         const hash = await fingerprintBytes(decoded.bytes)
-        if (siteId === 'flow' && out.sharedProfile !== false) {
+        if (siteId === 'flow') {
           await rememberFlowCardRef(deps.storage, hash, {
             cardUrl: item.cardUrl || item.url || '',
             ...(item.projectUrl ? { projectUrl: item.projectUrl } : {}),
             ...(item.fromEndIndex !== undefined ? { fromEndIndex: item.fromEndIndex } : {}),
             ...(prompt ? { prompt } : {}),
-          })
+          }, out.flowProfile)
         }
+        const dimensions = kind === 'image' ? imageSizeFromHeader(decoded.bytes) : null
         result.push({
           hash,
           mime: decoded.mime,
           bytes: decoded.bytes,
-          ...(item.width ? { width: item.width } : {}),
-          ...(item.height ? { height: item.height } : {}),
+          ...(dimensions ?? { width: item.width, height: item.height }),
         })
       } else if (item.url && kind === 'video') {
         const placeholder = new Uint8Array(0)
@@ -289,7 +301,7 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
     protocol: config.protocol,
     async verify() {
       const site = await loadSite()
-      const script = webChannelProbeScript(site.id)
+      const script = webChannelProbeScript(site.id, site.url)
       let raw: string
       if (deps.browserView?.extract) {
         const legacyViewId = webChannelViewId(site.id)
@@ -336,5 +348,5 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
 }
 
 export function isSupportedWebChannelId(value: string): value is WebChannelId {
-  return value === 'flow' || value === 'doubao' || value === 'deepseek' || value === 'grok' || value === 'chatgpt' || value === 'gemini'
+  return defaultWebChannels().some(site => site.id === value)
 }

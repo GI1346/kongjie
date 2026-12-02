@@ -49,7 +49,7 @@ export async function resolveWebAccountTarget(
   if (!storage) return { viewId: legacyViewId, account: null }
   const pool = await createWebChannelAccountStore(storage).load()
   const account = selectDefaultAccount(pool, siteId)
-  if (!account) throw new ChannelError({ kind: 'validation', field: '网页渠道', reason: '这个网页渠道没有启用的账号，请到 设置 → 网页渠道 添加或启用一个账号' })
+  if (!account) throw new ChannelError({ kind: 'validation', field: '网页渠道', reason: '这个网页渠道没有可用的已登录账号，请到 设置 → 网页渠道 登录并启用账号' })
   return { viewId: webAccountViewId(account), account }
 }
 

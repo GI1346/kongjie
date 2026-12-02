@@ -2,42 +2,13 @@
 import type { ModelCapability } from '../../../../domain/shared/capability'
 import { RATIO_FOLLOW_SOURCE } from '../../../../domain/canvas/layout/constants'
 
-export const COUNT_OPTIONS = [1, 2, 4, 9] as const
-
-export const RATIO_OPTIONS = [
-  '1:1',
-  '1:2',
-  '2:1',
-  '9:16',
-  '16:9',
-  '3:4',
-  '4:3',
-  '3:2',
-  '2:3',
-  '5:4',
-  '4:5',
-  '21:9',
-  '9:21',
-] as const
+import { QUALITY_OPTIONS, RATIO_OPTIONS, RESOLUTION_OPTIONS } from '../../../../domain/shared/modelParams/imageFallback'
+export { COUNT_OPTIONS, QUALITY_OPTIONS, RATIO_OPTIONS, RESOLUTION_OPTIONS } from '../../../../domain/shared/modelParams/imageFallback'
 
 export { RATIO_FOLLOW_SOURCE }
 
 export const RESOLUTION_CUSTOM = '自定义'
 export const CUSTOM_SIZE_SEED = '1024x1024'
-
-export const RESOLUTION_OPTIONS: { value: 'auto' | '1k' | '2k' | '4k'; label: string }[] = [
-  { value: 'auto', label: '自适应' },
-  { value: '1k', label: '1K' },
-  { value: '2k', label: '2K' },
-  { value: '4k', label: '4K' },
-]
-
-export const QUALITY_OPTIONS: { value: 'auto' | 'low' | 'medium' | 'high'; label: string }[] = [
-  { value: 'auto', label: '自动' },
-  { value: 'low', label: '低' },
-  { value: 'medium', label: '中' },
-  { value: 'high', label: '高' },
-]
 
 export const SIZE_OPTIONS: { value: 'auto' | '480p' | '720p' | '1080p'; label: string }[] = [
   { value: 'auto', label: '自动' },

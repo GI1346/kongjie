@@ -7,6 +7,7 @@ import type { PromptToolAction } from '../../../../features/shared/promptTools/p
 import { MarkdownBlocks } from '../../text/MarkdownBlocks'
 import { usePresetTextOptional } from '../../../../app/providers/PresetTextProvider'
 import { useChannels } from '../../../../app/providers/ChannelStoreProvider'
+import { Icon, PenLine } from '../../../../ui/icon'
 import { IconPrompt, IconStop } from '../../toolbar/icons'
 import { resolveTextRoute } from '../../execution/textRoute'
 import styles from './PromptNodeView.module.css'
@@ -115,6 +116,20 @@ export function PromptNodeView(props: NodeViewProps) {
     if (tools.status !== 'running') setActiveAction(null)
   }, [tools.status])
   const busy = tools.status === 'running'
+  const isRunning = props.running === true || busy
+  const [elapsed, setElapsed] = useState(0)
+  useEffect(() => {
+    if (!isRunning) {
+      setElapsed(0)
+      return
+    }
+    const startedAt = Date.now()
+    setElapsed(0)
+    const timer = window.setInterval(() => {
+      setElapsed(Math.floor((Date.now() - startedAt) / 1000))
+    }, 500)
+    return () => window.clearInterval(timer)
+  }, [isRunning])
 
   const runTool = (action: PromptToolAction) => {
     // 运行中再点 = 取消（§6.7「请求期间进入进行中状态并可取消」）
@@ -223,36 +238,62 @@ export function PromptNodeView(props: NodeViewProps) {
           )}
         </div>
       )}
-      <div className={styles.footer}>
-        <span className={styles.count} data-prompt-count>
-          {/*
-            必须和上面那个 `data.text ? ... : ...` 用同一个兜底（用户 2026-09-23 报黑屏）。
-
-            上面渲染正文时防了空值，这里却直接读 `.length` —— **同一份数据两处口径不一致**。
-            只要 `text` 是 undefined（老库数据、或某条创建路径漏带该字段），
-            这一行就抛 `Cannot read properties of undefined (reading 'length')`，
-            React 整棵树随之挂掉 ⇒ **整个画布黑屏**。
-
-            这里以「节点数据可能缺字段」为前提：视图层对数据一律按可选处理，
-            崩一次的代价（整页白屏、用户丢掉所有未保存操作）远大于多写一个 `?? ''`。
-          */}
-          {(data.text ?? '').length} 字
-        </span>
-        <span className={styles.tools} data-prompt-tools>
-          {toolButton('optimize', '优化', '用文本模型优化此提示词')}
-          {toolButton('translate', '翻译', '中文 ⇄ 英文互译')}
-          {toolButton(
-            'describe',
-            '反推',
-            imageInputs.length > 0
-              ? `把上游 ${imageInputs.length} 张图发给文本模型，反推出绘画提示词（覆盖当前文本）`
-              : '反推需要上游图片：先把一个已出图的生成节点连到本节点',
-          )}
-        </span>
+      <div className={isRunning ? `${styles.footer} ${styles.footerBusy}` : styles.footer}>
+        {isRunning ? (
+          <span
+            className={`${styles.count} ${styles.countRunning}`}
+            data-prompt-count
+            data-node-elapsed={elapsed}
+          >
+            <Icon icon={PenLine} px={13} />
+            <span>撰写中 {elapsed}s</span>
+          </span>
+        ) : (
+          <span className={styles.count} data-prompt-count>
+            {/* 读长度前先用 ?? '' 兜底（同正文处，避免老数据 text 缺失引发整页黑屏）。 */}
+            {(data.text ?? '').length} 字
+          </span>
+        )}
+        {isRunning ? (
+          busy && activeAction ? (
+            <span className={styles.tools} data-prompt-tools>
+              {toolButton(activeAction, '', '')}
+            </span>
+          ) : null
+        ) : (
+          <span className={styles.tools} data-prompt-tools>
+            {toolButton('optimize', '优化', '用文本模型优化此提示词')}
+            {toolButton('translate', '翻译', '中文 ⇄ 英文互译')}
+            {toolButton(
+              'describe',
+              '反推',
+              imageInputs.length > 0
+                ? `把上游 ${imageInputs.length} 张图发给文本模型，反推出绘画提示词（覆盖当前文本）`
+                : '反推需要上游图片：先把一个已出图的生成节点连到本节点',
+            )}
+          </span>
+        )}
       </div>
       {tools.error && (
         <div className={styles.toolError} data-prompt-tool-error>
           {tools.error}
+        </div>
+      )}
+      {isRunning && (
+        <div className={styles.runningOverlay} data-node-status="running" data-node-running>
+          <div className={styles.skelRow}>
+            <span className={`${styles.skelBar} ${styles.skelW1}`} />
+          </div>
+          <div className={styles.skelRow}>
+            <span className={`${styles.skelBar} ${styles.skelW2}`} />
+          </div>
+          <div className={styles.skelRow}>
+            <span className={`${styles.skelBar} ${styles.skelW3}`} />
+          </div>
+          <div className={styles.skelRow}>
+            <span className={`${styles.skelBar} ${styles.skelW4}`} />
+            <span className={styles.caret} aria-hidden="true" />
+          </div>
         </div>
       )}
     </div>

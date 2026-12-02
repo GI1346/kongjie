@@ -92,6 +92,11 @@ export interface NodeFollowBarProps {
   onDownload?: (nodeId: string) => void
 }
 
+/** 生成与提示词节点都应保留直达渠道设置的入口。 */
+export function hasChannelSettingsEntry(nodeType: NodeType): boolean {
+  return nodeType === 'generation' || nodeType === 'prompt'
+}
+
 export function NodeFollowBar({ onClose, onOpenSettings, onDownload }: NodeFollowBarProps = {}) {
   const store = useCanvasStore()
   const graph = useGraph()
@@ -240,7 +245,7 @@ function NodeActions({
    * 所以两处的按钮顺序、选中态、禁用逻辑永远一致。
    */
   if (node.type === 'prompt') {
-    return <PromptFormatActions node={node} onClose={onClose} />
+    return <PromptFormatActions node={node} onClose={onClose} onOpenSettings={hasChannelSettingsEntry(node.type) ? onOpenSettings : undefined} />
   }
 
   /**
@@ -557,7 +562,7 @@ function NodeActions({
       {!assetMode && (
         <FollowButton action="close" icon={<IconChevronDown />} label="关闭" onClick={onClose} />
       )}
-      {!assetMode && onOpenSettings && !running && (
+      {hasChannelSettingsEntry(node.type) && onOpenSettings && !running && (
         <FollowButton action="settings" icon={<IconSettings />} label="渠道设置" onClick={onOpenSettings} />
       )}
     </div>
@@ -743,7 +748,15 @@ function GroupActions({
   )
 }
 
-function PromptFormatActions({ node, onClose }: { node: NodeSnapshot; onClose: () => void }) {
+function PromptFormatActions({
+  node,
+  onClose,
+  onOpenSettings,
+}: {
+  node: NodeSnapshot
+  onClose: () => void
+  onOpenSettings?: () => void
+}) {
   const store = useCanvasStore()
   const text = (node.data as { text?: string }).text ?? ''
 
@@ -772,6 +785,7 @@ function PromptFormatActions({ node, onClose }: { node: NodeSnapshot; onClose: (
         italic: text.startsWith('*') && text.endsWith('*') && !text.startsWith('**'),
       }}
       onAction={onAction}
+      onOpenSettings={onOpenSettings}
       onToggleFullscreen={() => {
         store.openTextEditor(node.id)
         onClose()

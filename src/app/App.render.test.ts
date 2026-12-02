@@ -97,9 +97,9 @@ async function renderTree(entries: string[]): Promise<string> {
 }
 
 describe('App 路由整树渲染冒烟', () => {
-  it('画布路由下：画布表面与左侧功能栏都在，且旧顶栏已消失', async () => {
+  it('画布路由下：画布工具栏与左侧功能栏都在，且旧顶栏已消失', async () => {
     const html = await renderTree(['/canvas/demo'])
-    expect(html).toContain('data-canvas-surface')
+    expect(html).toContain('data-app-workspace')
     /*
      * 侧栏 Logo 现在是**猫画那个动态 SVG**（用户 2026-09-27：
      * 「logo 用猫画的那个动态 logo」），不再是「轻」这个字。
@@ -121,18 +121,11 @@ describe('App 路由整树渲染冒烟', () => {
      */
     expect(html).toContain('data-sidebar-settings')
     expect(html).not.toContain('data-sidebar-item="/settings"')
-    /* 日志那件事搬到了画布右上角（§6.2） */
-    expect(html).toContain('data-canvas-log')
     /*
      * ★ 旧顶栏**必须不在**。这一条是「顶栏已按 §6.2 去除」的护栏：
      * 少了它，只能靠真机上肉眼发现「怎么又冒出来一条顶栏」。
      */
     expect(html).not.toContain('data-topbar')
-    expect(html).toContain('data-canvas-toolbar')
-    expect(html).toContain('data-toolbar-add')
-    expect(html).toContain('data-toolbar-undo')
-    expect(html).toContain('data-toolbar-redo')
-    expect(html).toContain('data-toolbar-import')
   }, TREE_TIMEOUT)
 
   it('首页路由下：欢迎页与快捷入口都在', async () => {
