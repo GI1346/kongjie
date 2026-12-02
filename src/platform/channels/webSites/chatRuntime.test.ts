@@ -1419,11 +1419,36 @@ describe('对话站点运行时（假页面）', () => {
     document.querySelector('[data-turn="assistant"]')!.remove()
     document.body.insertAdjacentHTML('beforeend', '<div data-testid="canvas-editor"><div class="ProseMirror"><p>最终还是乐乐先冲过终点。</p></div></div>')
     let canvasOut = null
-    for (let i = 0; i < 4 && !canvasOut; i += 1) {
+    for (let i = 0; i < 6 && !canvasOut; i += 1) {
       canvasOut = await site.collect({ kind: 'chat', prompt: '写故事' }, snap, canvasCtx)
     }
     expect(canvasOut?.status).toBe('ok')
     expect(canvasOut?.text).toContain('最终还是乐乐先冲过终点')
+  })
+
+  it('ChatGPT 首页直接出词且DOM无助手角色与markdown类名（A=0/0）时，剔除回显提示词并提取完整回答', async () => {
+    const { site, document } = loadSite(
+      CHATGPT_DRIVER.runtime,
+      '<main><div>今天想聊点什么？</div></main><form><div id="prompt-textarea" contenteditable="true"></div></form>',
+    )
+    const prompt = '你是创作助手。请直接完成这个请求。\n\n写一个小乌龟的故事'
+    const snap = site.snapshot()
+    document.querySelector('main')!.innerHTML = `
+      <div>你说：</div>
+      <div>你是创作助手。请直接完成这个请求。</div>
+      <div>写一个小乌龟的故事</div>
+      <div>ChatGPT 说：</div>
+      <div><p>小乌龟乐乐住在森林边缘的小河旁。</p><p>虽然走得慢，它却一步步最先到达终点。</p></div>`
+    const ctx = { ...baseCtx(), editor: document.querySelector('#prompt-textarea') }
+    let out = null
+    for (let i = 0; i < 6 && !out; i += 1) {
+      out = await site.collect({ kind: 'chat', prompt }, snap, ctx)
+    }
+    expect(out?.status).toBe('ok')
+    expect(out?.text).toContain('小乌龟乐乐住在森林边缘的小河旁')
+    expect(out?.text).toContain('一步步最先到达终点')
+    expect(out?.text).not.toContain('你是创作助手')
+    expect(out?.text).not.toContain('你说')
   })
 
   it('ChatGPT 虚拟列表裁剪导致助手节点数量未增且末尾为空壳时，回扫近三条并提取新正文', async () => {

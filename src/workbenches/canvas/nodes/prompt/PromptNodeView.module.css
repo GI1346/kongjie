@@ -114,6 +114,7 @@
 
 .footer {
   flex: none;
+  min-height: 22px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -195,9 +196,15 @@
 .countRunning {
   display: inline-flex;
   align-items: center;
+  flex: none;
+  white-space: nowrap;
   gap: 5px;
   color: var(--text-2);
   font-variant-numeric: tabular-nums;
+}
+
+.countRunning svg {
+  flex: none;
 }
 
 .runningOverlay {

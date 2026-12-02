@@ -254,17 +254,25 @@ export function PromptNodeView(props: NodeViewProps) {
             {(data.text ?? '').length} 字
           </span>
         )}
-        <span className={styles.tools} data-prompt-tools>
-          {toolButton('optimize', '优化', '用文本模型优化此提示词')}
-          {toolButton('translate', '翻译', '中文 ⇄ 英文互译')}
-          {toolButton(
-            'describe',
-            '反推',
-            imageInputs.length > 0
-              ? `把上游 ${imageInputs.length} 张图发给文本模型，反推出绘画提示词（覆盖当前文本）`
-              : '反推需要上游图片：先把一个已出图的生成节点连到本节点',
-          )}
-        </span>
+        {isRunning ? (
+          busy && activeAction ? (
+            <span className={styles.tools} data-prompt-tools>
+              {toolButton(activeAction, '', '')}
+            </span>
+          ) : null
+        ) : (
+          <span className={styles.tools} data-prompt-tools>
+            {toolButton('optimize', '优化', '用文本模型优化此提示词')}
+            {toolButton('translate', '翻译', '中文 ⇄ 英文互译')}
+            {toolButton(
+              'describe',
+              '反推',
+              imageInputs.length > 0
+                ? `把上游 ${imageInputs.length} 张图发给文本模型，反推出绘画提示词（覆盖当前文本）`
+                : '反推需要上游图片：先把一个已出图的生成节点连到本节点',
+            )}
+          </span>
+        )}
       </div>
       {tools.error && (
         <div className={styles.toolError} data-prompt-tool-error>

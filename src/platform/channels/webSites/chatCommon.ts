@@ -189,7 +189,22 @@ export function buildChatSiteRuntime(spec: ChatSiteSpec, hooks: ChatSiteHooks = 
     return allowPartial ? assets : (assets.length === picked.length ? assets : []);
   };
   const mdNodes = () => [...document.querySelectorAll(SPEC.markdown || '.markdown')].filter((el) => !el.closest(USER_SKIP) && (!SPEC.strip || !el.closest(SPEC.strip)));
-  const fallbackChatText = (snap, prompt) => mdNodes().map(readText).filter((t) => t && t !== prompt && !(snap.seenMd && snap.seenMd.has(t))).at(-1) || '';
+  const mainLines = () => {
+    const root = document.querySelector('main, [role="main"]') || document.body;
+    const skip = (SPEC.strip ? SPEC.strip + ',' : '') + USER_SKIP + ',[contenteditable="true"],[role="dialog"],[role="menu"]';
+    return root ? textSkipping(root, skip).split('\\n').map((s) => s.trim()).filter(Boolean) : [];
+  };
+  const CHROME_RE = /^(?:你说[：:]?|You said[：:]?|ChatGPT\\s*(?:说|said)[：:]?|ChatGPT|内容由\\s*AI\\s*生成.*|ChatGPT\\s*(?:can|可能会).*|正在思考.*|思考中.*|Thought for.*)$/i;
+  const fallbackChatText = (snap, prompt) => {
+    const md = mdNodes().map(readText).filter((t) => t && t !== prompt && !(snap.seenMd && snap.seenMd.has(t))).at(-1);
+    if (md) return md;
+    const ps = squash(prompt), pLines = new Set([ps, ...String(prompt || '').split(/\\r?\\n/).map(squash).filter(Boolean)]);
+    return mainLines().filter((l) => {
+      if ((snap.seenLines && snap.seenLines.has(l)) || CHROME_RE.test(l)) return false;
+      const sl = squash(l);
+      return Boolean(sl) && !pLines.has(sl) && !(sl.length >= 4 && ps.includes(sl));
+    }).join('\\n\\n');
+  };
   const newAssistant = (snap) => {
     const list = chatAssistants();
     if (!list.length) return null;
@@ -206,39 +221,26 @@ export function buildChatSiteRuntime(spec: ChatSiteSpec, hooks: ChatSiteHooks = 
     if (chatAttachmentState(editor).images.length) throw new Error('参考图校验失败：输入框中存在其他草稿图片');
     const multi = inputs.length > 1;
     let input = pickFileInput(form, multi) || pickFileInput(document, multi);
-    if (input) {
-      const r = await tSetFiles(input, inputs);
-      if (!r.ok) throw new Error(SPEC.name + ' 参考图上传失败：' + r.err);
-      return;
-    }
+    if (input) { const r = await tSetFiles(input, inputs); if (!r.ok) throw new Error(SPEC.name + ' 参考图上传失败：' + r.err); return; }
     const ATTACH_RE = reOf(SPEC.attachLabel);
     const pickAttachBtn = (scope) => scope ? [...scope.querySelectorAll('button, [role="button"]')].find((b) => visible(b) && (ATTACH_RE.test((b.getAttribute('aria-label') || '') + ' ' + normText(b)) || normText(b) === '+')) : null;
     const btn = ATTACH_RE && (pickAttachBtn(form) || pickAttachBtn(document));
+    const tryChoose = async (el) => {
+      const chosen = await tChooseFiles(el, inputs);
+      if (!chosen.ok) return false;
+      if (document.querySelector('[role="menu"]')) await tEscape();
+      return true;
+    };
     if (btn) {
-      if (typeof tChooseFiles === 'function') {
-        const chosen = await tChooseFiles(btn, inputs);
-        if (chosen.ok) {
-          if (document.querySelector('[role="menu"]')) await tEscape();
-          return;
-        }
-      } else {
-        await tClick(btn);
-      }
+      if (typeof tChooseFiles === 'function') { if (await tryChoose(btn)) return; }
+      else await tClick(btn);
       await sleep(350);
       input = pickFileInput(form, multi) || pickFileInput(document, multi);
       if (!input && typeof tChooseFiles === 'function') {
         const MENU_RE = /上传图片|上传照片|上传参考图|上传文件|本地上传|从本地上传|添加参考图|添加图片|添加照片|添加文件|upload\\s*(?:image|photo|file)|add\\s*photos?/i;
         const menuItem = [...document.querySelectorAll('[role="menu"] button, [role="menu"] [role^="menuitem"], [role="listbox"] [role="option"], [data-radix-popper-content-wrapper] button, [popover] button, .t-popup__content button, .t-popup__content li, .yb-dropdown button, .yb-dropdown li, [class*="popover" i] button, [class*="dropdown" i] li')]
           .find((el) => visible(el) && MENU_RE.test((el.getAttribute('aria-label') || '') + ' ' + normText(el)));
-        if (menuItem) {
-          const chosen = await tChooseFiles(menuItem, inputs);
-          if (chosen.ok) {
-            if (document.querySelector('[role="menu"]')) await tEscape();
-            return;
-          }
-          await sleep(300);
-          input = pickFileInput(form, multi) || pickFileInput(document, multi);
-        }
+        if (menuItem) { if (await tryChoose(menuItem)) return; await sleep(300); input = pickFileInput(form, multi) || pickFileInput(document, multi); }
       }
     }
     if (!input) throw new Error(SPEC.name + ' 页面里没找到图片上传入口（已尝试原生拦截），请在项目浏览器里手动添加参考图后重试');
@@ -271,7 +273,7 @@ export function buildChatSiteRuntime(spec: ChatSiteSpec, hooks: ChatSiteHooks = 
     attachInputs: attachChatInputs,
     snapshot: () => {
       const list = chatAssistants();
-      return { count: list.length, lastText: list.length ? chatTextOf(list[list.length - 1]) : '', prevText: list.length > 1 ? chatTextOf(list[list.length - 2]) : '', seenMd: new Set(mdNodes().map(readText).filter(Boolean)), imgs: new Set([...document.querySelectorAll('img')].map((i) => upgradeImageUrl(i.currentSrc || i.src)).filter(Boolean)) };
+      return { count: list.length, lastText: list.length ? chatTextOf(list[list.length - 1]) : '', prevText: list.length > 1 ? chatTextOf(list[list.length - 2]) : '', seenMd: new Set(mdNodes().map(readText).filter(Boolean)), seenLines: new Set(mainLines()), imgs: new Set([...document.querySelectorAll('img')].map((i) => upgradeImageUrl(i.currentSrc || i.src)).filter(Boolean)) };
     },
     submit: async (editor, prompt, cfg) => {
       let current = chatEditor() || editor;
@@ -312,7 +314,8 @@ export function buildChatSiteRuntime(spec: ChatSiteSpec, hooks: ChatSiteHooks = 
       const busy = chatBusy();
       const node = newAssistant(snap);
       let text = node ? chatTextOf(node) : '';
-      if (cfg.kind === 'chat' && !text) text = fallbackChatText(snap, cfg.prompt);
+      const fromFallback = cfg.kind === 'chat' && !text;
+      if (fromFallback) text = fallbackChatText(snap, cfg.prompt);
       if (text && text === ctx.lastChat) ctx.stableTicks = (ctx.stableTicks || 0) + 1;
       else { ctx.lastChat = text; ctx.stableTicks = 0; }
       if (!busy && ERROR_RE && text && ERROR_RE.test(text) && ctx.stableTicks >= 1) {
@@ -343,14 +346,14 @@ export function buildChatSiteRuntime(spec: ChatSiteSpec, hooks: ChatSiteHooks = 
         return null;
       }
       if (!text || text === cfg.prompt) return null;
-      if (!busy && ctx.stableTicks >= 2 && Date.now() - ctx.submittedAt > 2500) return { status: 'ok', text };
+      if (!busy && ctx.stableTicks >= (fromFallback ? 4 : 2) && Date.now() - ctx.submittedAt > 2500) return { status: 'ok', text };
       return null;
     },
     onTimeout: async (cfg, snap, ctx) => {
       if (cfg.kind === 'image') { const assets = await chatImageAssets(chatImagesNew(snap), cfg, true); return assets.length ? { status: 'ok', assets } : null; }
       return cfg.kind === 'chat' && ctx.lastChat ? { status: 'ok', text: ctx.lastChat } : null;
     },
-    diag: (snap) => 'A=' + chatAssistants().length + '/' + (snap?.count ?? 0) + ',B=' + (chatBusy() ? 1 : 0),
+    diag: (snap) => 'A=' + chatAssistants().length + '/' + (snap?.count ?? 0) + ',B=' + (chatBusy() ? 1 : 0) + ',M=' + mainLines().length + ',U=' + location.pathname,
   };
 `
 }
