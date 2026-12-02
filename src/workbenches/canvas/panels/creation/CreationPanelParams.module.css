@@ -197,11 +197,22 @@
   box-sizing: border-box;
   background: transparent;
   color: var(--text-1);
-  border: 1.5px solid var(--text-1);
+  border: none;
+  overflow: visible;
 }
 
 .runCancel:hover:not(:disabled) {
   background: var(--bg-hover);
+}
+
+.runStopIcon {
+  display: block;
+  flex: none;
+}
+
+.runStopIcon rect {
+  fill: currentColor;
+  stroke: none;
 }
 
 .runBusy {
@@ -378,26 +389,7 @@
   background: var(--bg-hover);
 }
 
-/*
- * 当前预设那一条（图五：名称 + 右侧示例小字）。
- * 小字只做说明、不进提示词，长了就省略 —— 它旁边还有输入框，不能让它把行撑破。
- */
-/*
- * 正文里那几枚 chip（预设 / @ 引用）。
- *
- * 用户 2026-10-05 第 3 条：「需要像 agent 一样的插入正文 chip 一样的大小和功能，
- * 不是单独在一行」—— 所以预设现在**就是正文里的一枚 chip**（kind = `preset`），
- * 不再有「单独一行」的那套 `.presetLine/.presetChip/...` 样式。
- *
- * 尺寸按**屏幕**定（面板挂 0.75 缩放，所以下面写的是设计值）：
- * **字号与正文同为 20px**（用户 2026-10-05 第 4 批第 3 条：「预设功能里面的文字是 18px，
- * 正文是 20px，我需要两个文字要一样的大小」）；
- * 外框与图标各放大一档：高 38（屏幕 28.5）、图标 24（屏幕 18）——
- * 同一批原话：「预设框能大一点没事，图标需要大一点」。
- *
- * ⚠️ 这里用 `[data-token]` 这个**属性选择器**：chip 是编辑器命令式建的 DOM，
- * 类名在 `MentionEditor.module.css` 里，跨文件选不到。
- */
+/* 正文内预设/@ 引用 chip：20px 字号，高 38px（面板 0.75 缩放下屏幕 28.5px）；[data-token] 为命令式 DOM */
 :global([data-panel-prompt-box]) [data-token] {
   height: 38px;
   /* 内距对齐缩略图（#1160 五轮）：左 5 + 缩略图 28（38−上下各 5）→ 左/上/下同档，右留 10 给文字 */
@@ -417,11 +409,3 @@
   width: 24px;
   height: 24px;
 }
-
-/*
- * 预设 chip 右侧那枚小箭头**已删**（用户 2026-10-06：「不要右边的那个下方向符号了」）。
- *
- * 它原本是"点这枚 chip 能换一条 / 调搭配"的暗示，但 chip 整枚可点、点上去就出菜单，
- * 箭头属于冗余装饰；而且它是拿 `⌄` 这个**字形**画的（位置随字体飘，与仓库
- * 「不拿字形当图标」那条相悖）—— 一起清掉。
- */

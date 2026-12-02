@@ -1396,4 +1396,51 @@ describe('对话站点运行时（假页面）', () => {
     expect(out?.text).toContain('小乌龟乐乐的冒险')
     expect(out?.text).toContain('名字叫乐乐')
   })
+
+  it('ChatGPT 回复改用 section[data-turn="assistant"] 或打开右侧 Canvas 文档编辑器时仍准确提取正文', async () => {
+    const { site, document } = loadSite(
+      CHATGPT_DRIVER.runtime,
+      '<main><article><div data-message-author-role="assistant"><div class="markdown">旧对话</div></div></article></main><form><div id="prompt-textarea" contenteditable="true"></div></form>',
+    )
+    const snap = site.snapshot()
+    document.querySelector('main')!.insertAdjacentHTML('beforeend', `
+      <section data-testid="conversation-turn-2" data-turn="assistant">
+        <div class="prose markdown-new">森林里的比赛开始了，小乌龟乐乐一步一步往前爬。</div>
+      </section>`)
+    const ctx = { ...baseCtx(), editor: document.querySelector('#prompt-textarea') }
+    let out = null
+    for (let i = 0; i < 4 && !out; i += 1) {
+      out = await site.collect({ kind: 'chat', prompt: '写故事' }, snap, ctx)
+    }
+    expect(out?.status).toBe('ok')
+    expect(out?.text).toContain('森林里的比赛开始了')
+
+    const canvasCtx = { ...baseCtx(), editor: document.querySelector('#prompt-textarea') }
+    document.querySelector('[data-turn="assistant"]')!.remove()
+    document.body.insertAdjacentHTML('beforeend', '<div data-testid="canvas-editor"><div class="ProseMirror"><p>最终还是乐乐先冲过终点。</p></div></div>')
+    let canvasOut = null
+    for (let i = 0; i < 4 && !canvasOut; i += 1) {
+      canvasOut = await site.collect({ kind: 'chat', prompt: '写故事' }, snap, canvasCtx)
+    }
+    expect(canvasOut?.status).toBe('ok')
+    expect(canvasOut?.text).toContain('最终还是乐乐先冲过终点')
+  })
+
+  it('ChatGPT 虚拟列表裁剪导致助手节点数量未增且末尾为空壳时，回扫近三条并提取新正文', async () => {
+    const { site, document } = loadSite(
+      CHATGPT_DRIVER.runtime,
+      '<main><article><div data-message-author-role="assistant"><div class="markdown">第一轮回答</div></div></article><article><div data-message-author-role="assistant"><div class="markdown">第二轮回答</div></div></article></main><form><div id="prompt-textarea" contenteditable="true"></div></form>',
+    )
+    const snap = site.snapshot()
+    const main = document.querySelector('main')!
+    main.innerHTML = `
+      <article><div data-message-author-role="assistant"><div class="markdown">全新创作的小乌龟故事正文</div></div></article>
+      <article><div data-message-author-role="assistant"><div class="markdown"></div></div></article>`
+    const ctx = { ...baseCtx(), editor: document.querySelector('#prompt-textarea') }
+    let out = null
+    for (let i = 0; i < 4 && !out; i += 1) {
+      out = await site.collect({ kind: 'chat', prompt: '写故事' }, snap, ctx)
+    }
+    expect(out).toEqual({ status: 'ok', text: '全新创作的小乌龟故事正文' })
+  })
 })

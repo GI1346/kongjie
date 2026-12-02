@@ -115,7 +115,8 @@ export function buildWebChannelRunScript(payload: WebChannelRunPayload): string 
       const late = await site.onTimeout(cfg, snap, ctx);
       if (late) { await completeDailyResult(late); return; }
       const s = ctx.submitInfo || {};
-      complete({ status: 'error', message: '等待网页生成结果超时（已点：' + s.btn + '，RES=' + countPerfReqsSince(s.perfBefore) + '）' });
+      const diag = typeof site.diag === 'function' ? '，' + site.diag(snap) : '';
+      complete({ status: 'error', message: '等待网页生成结果超时（已点：' + s.btn + '，RES=' + countPerfReqsSince(s.perfBefore) + diag + '）' });
     } catch (err) {
       const status = err && err.qhStatus ? err.qhStatus : 'error';
       complete({ status, message: String(err && err.message ? err.message : err) });

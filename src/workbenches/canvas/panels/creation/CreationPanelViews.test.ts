@@ -242,7 +242,7 @@ describe('CreationPanel 视图拆分', () => {
     expect(html).not.toContain('data-panel-preset')
   })
 
-  it('生成中按钮保留与发送按钮等大的圆形描边，内部居中实心方块', () => {
+  it('生成中按钮切换为图标库 CircleStop，透明底且核心为实心方块', () => {
     const html = renderToStaticMarkup(
       createElement(CreationRunActionsView, {
         promptMode: true,
@@ -267,11 +267,12 @@ describe('CreationPanel 视图拆分', () => {
       }),
     )
 
+    expect(html).toContain('lucide-circle-stop')
+    expect(html).toContain('<circle')
     expect(html).toContain('<rect')
-    expect(html).toContain('fill="currentColor"')
-    expect(html).toContain('stroke="none"')
     expect(html).toContain('aria-label="取消当前生成"')
     expect(paramsCss).toMatch(/\.run\s*\{[^}]*width:\s*46px;[^}]*height:\s*46px;[^}]*box-sizing:\s*border-box;/s)
-    expect(paramsCss).toMatch(/\.runCancel\s*\{[^}]*background:\s*transparent;[^}]*border:\s*1\.5px solid var\(--text-1\);/s)
+    expect(paramsCss).toMatch(/\.runCancel\s*\{[^}]*background:\s*transparent;[^}]*border:\s*none;/s)
+    expect(paramsCss).toMatch(/\.runStopIcon rect\s*\{[^}]*fill:\s*currentColor;[^}]*stroke:\s*none;/s)
   })
 })

@@ -100,8 +100,12 @@ export function buildChatSiteRuntime(spec: ChatSiteSpec, hooks: ChatSiteHooks = 
     if ((SPEC.signedOut || []).some((sel) => [...document.querySelectorAll(sel)].some(visible))) return true;
     return Boolean(SIGNIN_RE && [...document.querySelectorAll('a, button')].some((el) => visible(el) && SIGNIN_RE.test(normText(el))));
   };
+  const USER_SKIP = '[data-message-author-role="user"],[data-turn="user"],[data-testid="send_message"],[data-testid="user-message"],nav,aside,header,footer,form';
   const chatAssistants = () => {
-    for (const sel of SPEC.assistant) { const list = [...document.querySelectorAll(sel)]; if (list.length) return list; }
+    for (const sel of SPEC.assistant) {
+      const list = [...document.querySelectorAll(sel)].filter((el) => !el.matches('[data-message-author-role="user"],[data-turn="user"]') && !el.querySelector('[data-message-author-role="user"],[data-turn="user"]'));
+      if (list.length) return list;
+    }
     return [];
   };
   const BLOCK_TAGS = new Set(['P', 'DIV', 'LI', 'PRE', 'TR', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'BLOCKQUOTE', 'TABLE', 'UL', 'OL']);
@@ -109,9 +113,7 @@ export function buildChatSiteRuntime(spec: ChatSiteSpec, hooks: ChatSiteHooks = 
     let out = '';
     const walk = (node) => {
       if (node.nodeType === 3) { out += node.nodeValue; return; }
-      if (node.nodeType !== 1) return;
-      if (skipSel && node.matches(skipSel)) return;
-      if (/^(SCRIPT|STYLE|BUTTON|SVG|TEXTAREA)$/i.test(node.tagName)) return;
+      if (node.nodeType !== 1 || (skipSel && node.matches(skipSel)) || /^(SCRIPT|STYLE|BUTTON|SVG|TEXTAREA)$/i.test(node.tagName)) return;
       if (node.tagName === 'BR') { out += '\\n'; return; }
       for (const child of node.childNodes) walk(child);
       if (BLOCK_TAGS.has(node.tagName)) out += '\\n';
@@ -119,11 +121,10 @@ export function buildChatSiteRuntime(spec: ChatSiteSpec, hooks: ChatSiteHooks = 
     walk(root);
     return out.replace(/[ \\t]+\\n/g, '\\n').replace(/\\n{3,}/g, '\\n\\n').trim();
   };
+  const readText = (el) => (SPEC.strip ? textSkipping(el, SPEC.strip) : String(el.innerText || el.textContent || '').trim());
   const chatTextOf = (node) => {
-    const readText = (el) => (SPEC.strip ? textSkipping(el, SPEC.strip) : String(el.innerText || el.textContent || '').trim());
     if (SPEC.markdown) {
-      const mdsOf = (scope) => (scope.matches(SPEC.markdown) ? [scope] : [...scope.querySelectorAll(SPEC.markdown)])
-        .filter((m) => !SPEC.strip || !m.closest(SPEC.strip));
+      const mdsOf = (scope) => (scope.matches(SPEC.markdown) ? [scope] : [...scope.querySelectorAll(SPEC.markdown)]).filter((m) => !SPEC.strip || !m.closest(SPEC.strip));
       let parts = mdsOf(node).map(readText).filter(Boolean);
       if (!parts.length && SPEC.turn && node.closest(SPEC.turn)) parts = mdsOf(node.closest(SPEC.turn)).map(readText).filter(Boolean);
       if (parts.length) return parts.join('\\n\\n');
@@ -187,15 +188,17 @@ export function buildChatSiteRuntime(spec: ChatSiteSpec, hooks: ChatSiteHooks = 
     if (!assets.length) return [];
     return allowPartial ? assets : (assets.length === picked.length ? assets : []);
   };
+  const mdNodes = () => [...document.querySelectorAll(SPEC.markdown || '.markdown')].filter((el) => !el.closest(USER_SKIP) && (!SPEC.strip || !el.closest(SPEC.strip)));
+  const fallbackChatText = (snap, prompt) => mdNodes().map(readText).filter((t) => t && t !== prompt && !(snap.seenMd && snap.seenMd.has(t))).at(-1) || '';
   const newAssistant = (snap) => {
     const list = chatAssistants();
     if (!list.length) return null;
-    if (list.length > snap.count) {
-      return list.slice(snap.count).filter((el) => chatTextOf(el)).pop() || list[list.length - 1];
+    if (list.length > snap.count) return list.slice(snap.count).filter((el) => chatTextOf(el)).pop() || list[list.length - 1];
+    for (let i = list.length - 1; i >= Math.max(0, list.length - 3); i -= 1) {
+      const t = chatTextOf(list[i]);
+      if (t && t !== snap.lastText && t !== snap.prevText) return list[i];
     }
-    const last = list[list.length - 1];
-    const t = chatTextOf(last);
-    return t && t !== snap.lastText ? last : null;
+    return null;
   };
   const attachChatInputs = async (editor, inputs) => {
     if (!Array.isArray(inputs) || inputs.length === 0) return;
@@ -268,7 +271,7 @@ export function buildChatSiteRuntime(spec: ChatSiteSpec, hooks: ChatSiteHooks = 
     attachInputs: attachChatInputs,
     snapshot: () => {
       const list = chatAssistants();
-      return { count: list.length, lastText: list.length ? chatTextOf(list[list.length - 1]) : '', imgs: new Set([...document.querySelectorAll('img')].map((i) => upgradeImageUrl(i.currentSrc || i.src)).filter(Boolean)) };
+      return { count: list.length, lastText: list.length ? chatTextOf(list[list.length - 1]) : '', prevText: list.length > 1 ? chatTextOf(list[list.length - 2]) : '', seenMd: new Set(mdNodes().map(readText).filter(Boolean)), imgs: new Set([...document.querySelectorAll('img')].map((i) => upgradeImageUrl(i.currentSrc || i.src)).filter(Boolean)) };
     },
     submit: async (editor, prompt, cfg) => {
       let current = chatEditor() || editor;
@@ -308,15 +311,12 @@ export function buildChatSiteRuntime(spec: ChatSiteSpec, hooks: ChatSiteHooks = 
       if (notSubmitted) return notSubmitted;
       const busy = chatBusy();
       const node = newAssistant(snap);
-      const text = node ? chatTextOf(node) : '';
+      let text = node ? chatTextOf(node) : '';
+      if (cfg.kind === 'chat' && !text) text = fallbackChatText(snap, cfg.prompt);
       if (text && text === ctx.lastChat) ctx.stableTicks = (ctx.stableTicks || 0) + 1;
       else { ctx.lastChat = text; ctx.stableTicks = 0; }
       if (!busy && ERROR_RE && text && ERROR_RE.test(text) && ctx.stableTicks >= 1) {
-        return {
-          status: 'error',
-          ...(/当前版本过低/.test(text) ? { code: 'yuanbao-stale-bundle' } : {}),
-          message: SPEC.name + ' 回复：' + text.slice(0, 160),
-        };
+        return { status: 'error', ...(/当前版本过低/.test(text) ? { code: 'yuanbao-stale-bundle' } : {}), message: SPEC.name + ' 回复：' + text.slice(0, 160) };
       }
       if (cfg.kind === 'image') {
         if (node && !busy) {
@@ -347,13 +347,10 @@ export function buildChatSiteRuntime(spec: ChatSiteSpec, hooks: ChatSiteHooks = 
       return null;
     },
     onTimeout: async (cfg, snap, ctx) => {
-      if (cfg.kind === 'image') {
-        const assets = await chatImageAssets(chatImagesNew(snap), cfg, true);
-        if (assets.length) return { status: 'ok', assets };
-        return null;
-      }
+      if (cfg.kind === 'image') { const assets = await chatImageAssets(chatImagesNew(snap), cfg, true); return assets.length ? { status: 'ok', assets } : null; }
       return cfg.kind === 'chat' && ctx.lastChat ? { status: 'ok', text: ctx.lastChat } : null;
     },
+    diag: (snap) => 'A=' + chatAssistants().length + '/' + (snap?.count ?? 0) + ',B=' + (chatBusy() ? 1 : 0),
   };
 `
 }

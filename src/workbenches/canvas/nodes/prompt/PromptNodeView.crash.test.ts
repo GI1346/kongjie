@@ -1,5 +1,7 @@
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
+// @ts-expect-error -- tests read CSS source without adding Node types
+import fs from 'node:fs'
 import { describe, it, expect } from 'vitest'
 import { createMemoryPlatform } from '../../../../platform/memory'
 import { createCanvasStore } from '../../../../state/workbenches/canvas/store'
@@ -113,10 +115,13 @@ describe('PromptNodeView · 小倍率滚轮交还画布', () => {
     expect(promptOwnsWheel(26, true)).toBe(false)
   })
 
-  it('running=true 时渲染「生成中 0s」与旋转光环覆盖层', () => {
+  it('running=true 时渲染「撰写中 0s」与骨架光标遮罩，且内层带同心圆角裁切', () => {
     const html = stripComments(render({ text: '写一个小乌龟的故事', upstreamPromptLinked: false }, true))
+    const css = fs.readFileSync(new URL('./PromptNodeView.module.css', import.meta.url), 'utf8')
     expect(html).toContain('data-node-status="running"')
     expect(html).toContain('data-node-running')
-    expect(html).toContain('生成中 0s')
+    expect(html).toContain('撰写中 0s')
+    expect(html).toContain('lucide-pen-line')
+    expect(css).toMatch(/\.body\s*\{[^}]*border-radius:\s*var\(--radius-node-inner\);[^}]*overflow:\s*hidden;/s)
   })
 })
