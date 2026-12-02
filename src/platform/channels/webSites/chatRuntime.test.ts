@@ -1275,4 +1275,125 @@ describe('对话站点运行时（假页面）', () => {
     }
     expect(out).toMatchObject({ status: 'ok', assets: [{ url: 'https://assets.grok.com/final-crisp.png', width: 1280, height: 720 }] })
   })
+
+  it('豆包多行提示词存在右上角展开按钮与快速下拉时，仍精准点中发送按钮并提交成功', async () => {
+    const prompt = '你是创作助手。请直接完成这个请求。\n\n写一个小乌龟的故事'
+    const clicked: string[] = []
+    const html = `
+      <div class="chat-input-container" data-testid="chat_input_container">
+        <textarea></textarea>
+        <button id="expand-btn" aria-label="展开"></button>
+        <button id="chat-tab" aria-pressed="true">对话</button>
+        <button id="project-tab">项目</button>
+        <button id="img-tab">图片生成</button>
+        <button id="fast-btn">快速</button>
+        <button id="flow-end-msg-send" data-testid="chat_input_send_button" aria-label="发送"></button>
+      </div>`
+    const bridge = {
+      done: false,
+      set need(raw: string) {
+        const action = JSON.parse(raw)
+        if (action.kind === 'click') {
+          const hit = (document as unknown as { elementFromPoint: (x: number, y: number) => Element | null }).elementFromPoint(action.x, action.y)
+          if (hit) {
+            clicked.push(hit.id || hit.textContent || '')
+            if (hit.id === 'flow-end-msg-send') {
+              ;(document.querySelector('textarea') as HTMLTextAreaElement).value = ''
+              document.body.insertAdjacentHTML('beforeend', '<div data-testid="send_message"></div>')
+            }
+          }
+        }
+        bridge.done = true
+      },
+    }
+    const { site, document } = loadSite(WEB_CHANNEL_LEGACY_HELPERS + DOUBAO_DRIVER.runtime, html, bridge)
+    const rects: Record<string, { left: number; top: number; width: number; height: number }> = {
+      expand: { left: 480, top: 10, width: 32, height: 32 },
+      chat: { left: 40, top: 80, width: 50, height: 28 },
+      project: { left: 100, top: 80, width: 50, height: 28 },
+      img: { left: 160, top: 80, width: 64, height: 28 },
+      fast: { left: 420, top: 80, width: 48, height: 28 },
+      send: { left: 472, top: 80, width: 32, height: 32 },
+    }
+    const setRect = (sel: string, r: { left: number; top: number; width: number; height: number }) => {
+      const el = document.querySelector(sel) as HTMLElement & { scrollIntoView?: () => void }
+      el.getBoundingClientRect = () => ({ ...r, right: r.left + r.width, bottom: r.top + r.height } as DOMRect)
+      el.scrollIntoView = () => {}
+    }
+    setRect('#expand-btn', rects.expand)
+    setRect('#chat-tab', rects.chat)
+    setRect('#project-tab', rects.project)
+    setRect('#img-tab', rects.img)
+    setRect('#fast-btn', rects.fast)
+    setRect('#flow-end-msg-send', rects.send)
+    Object.assign(document, {
+      elementFromPoint: (x: number, y: number) => {
+        for (const el of document.querySelectorAll('button')) {
+          const r = el.getBoundingClientRect()
+          if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return el
+        }
+        return null
+      },
+    })
+    const cfg = { kind: 'chat', prompt }
+    const editor = await site.findEditor(cfg) as HTMLTextAreaElement
+    editor.dispatchEvent = () => true
+    await site.applyConfig(cfg, editor)
+    expect((editor as HTMLTextAreaElement).value).toBe(prompt)
+    const info = await site.submit(editor as Element, prompt, cfg)
+    expect(clicked).toEqual(['flow-end-msg-send'])
+    expect((editor as HTMLTextAreaElement).value).toBe('')
+    expect(info).toMatchObject({ topHit: 'self' })
+  })
+
+  it('ChatGPT 对话请求会先退出图像模式，且图文混排带尾随空块时完整提取正文', async () => {
+    const clicks: string[] = []
+    const bridge = {
+      done: false,
+      set need(raw: string) {
+        const action = JSON.parse(raw)
+        if (action.kind === 'click') {
+          const exitBtn = document.querySelector('#exit-img') as HTMLElement | null
+          if (exitBtn) {
+            clicks.push('exit-img')
+            exitBtn.remove()
+            document.querySelector('#prompt-textarea')!.textContent = ''
+          }
+        }
+        if (action.kind === 'type') {
+          const ed = document.querySelector('#prompt-textarea')!
+          ed.textContent = String(ed.textContent || '') + action.text
+        }
+        this.done = true
+      },
+    }
+    const { site, document } = loadSite(
+      CHATGPT_DRIVER.runtime,
+      '<main><article><div data-message-author-role="assistant"><div class="markdown">旧对话</div></div></article></main><form><button id="exit-img" aria-label="移除图像">创建图像</button><div id="prompt-textarea" contenteditable="true">创建图像</div></form>',
+      bridge,
+    )
+    const editor = await site.findEditor()
+    await site.applyConfig({ kind: 'chat', prompt: '写一个小乌龟的故事' }, editor as Element)
+    expect(clicks).toEqual(['exit-img'])
+    expect(document.querySelector('#exit-img')).toBeNull()
+    expect(document.querySelector('#prompt-textarea')!.textContent).toContain('写一个小乌龟的故事')
+
+    const snap = site.snapshot()
+    document.querySelector('main')!.insertAdjacentHTML('beforeend', `
+      <article>
+        <div data-message-author-role="assistant">
+          <img src="https://files.oaiusercontent.com/turtle.png">
+          <div class="markdown">小乌龟乐乐的冒险\n\n从前，在一片美丽的大森林里，住着一只可爱的小乌龟，名字叫乐乐。</div>
+        </div>
+        <div data-message-author-role="assistant"><div class="markdown"></div></div>
+      </article>`)
+    const ctx = { ...baseCtx(), editor }
+    let out = null
+    for (let i = 0; i < 4 && !out; i += 1) {
+      out = await site.collect({ kind: 'chat', prompt: '写一个小乌龟的故事' }, snap, ctx)
+    }
+    expect(out?.status).toBe('ok')
+    expect(out?.text).toContain('小乌龟乐乐的冒险')
+    expect(out?.text).toContain('名字叫乐乐')
+  })
 })

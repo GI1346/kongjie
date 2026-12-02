@@ -3,16 +3,8 @@ import { CHATGPT_RESOLVE_IMAGE_ASSET_JS } from './chatOriginalImage'
 import type { WebSiteDriver } from './types'
 
 /**
- * ChatGPT（chatgpt.com）驱动：对话 + 生图。未在真实账号上实测。
- *
- * 选择器来源（2026-11 查阅的公开项目）：
- * - 输入框 `#prompt-textarea`（ProseMirror contenteditable）/ `[data-testid="prompt-textarea"]`：miuuyy/codex-chatgpt-web
- *   `src/chatgpt-session.ts`、Deng-Xian-Sheng/cmd-ai-dev `test_chatgpt.py`；
- * - 发送 `button[data-testid="send-button"]` / `#composer-submit-button`、停止 `button[data-testid="stop-button"]`、
- *   助手消息 `[data-message-author-role="assistant"] .markdown`：sdlab1/uwa、Dworrall21/chatgpt-bridge `dom-selectors.md`；
- * - 结果图 `img[src*="files.oaiusercontent.com"]` / `blob:` / alt 含 Generated：lunkerchen/chatgpt-web-gen `gen.py`；
- * - 等停止按钮消失再取结果：kev489/gpt-tool-use、Deng-Xian-Sheng/cmd-ai-dev。
- * 注意 halochamp/MCP-ChatBridge 记录 2026-10-31 ChatGPT 曾短暂去掉 data-message-author-role，所以保留了 article 兜底。
+ * ChatGPT（chatgpt.com）驱动：对话 + 生图。
+ * 选择器：#prompt-textarea / send-button / stop-button / assistant-message .markdown（codex-chatgpt-web / cmd-ai-dev / chatgpt-bridge）。
  */
 export const CHATGPT_SPEC: ChatSiteSpec = {
   name: 'ChatGPT',
@@ -105,8 +97,18 @@ export const CHATGPT_DRIVER: WebSiteDriver = {
         appendPromptAfterMode = true;
       };
       const configureChatSite = async (cfg, editor, verify) => {
-        if (cfg.kind === 'image') await selectChatgptImageMode(verify, editor, cfg);
-        if (cfg.kind !== 'image' || !cfg.ratio) return;
+        if (cfg.kind !== 'image') {
+          if (chatgptImageMode(editor)) {
+            if (verify) configError('对话模式');
+            const r = controlRoot(chatEditor() || editor);
+            const exitBtn = r && [...r.querySelectorAll('button, [role="button"]')].find(el =>
+              visible(el) && /(移除|取消).{0,4}(图像|图片)|remove.{0,8}image/i.test((el.getAttribute('aria-label') || '') + ' ' + normText(el)));
+            if (exitBtn) { await pressControl(exitBtn, '对话模式'); await waitControl(() => !chatgptImageMode(editor), 10); }
+          }
+          return;
+        }
+        await selectChatgptImageMode(verify, editor, cfg);
+        if (!cfg.ratio) return;
         const names = ['Aspect ratio', '画面比例', '宽高比', '比例'];
         const root = () => controlRoot(chatEditor() || editor);
         const group = () => configGroup(root(), names);

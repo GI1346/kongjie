@@ -166,6 +166,7 @@
   margin-left: auto;
   width: 46px;
   height: 46px;
+  box-sizing: border-box;
   flex: 0 0 auto;
   border: none;
   border-radius: 999px;
@@ -193,9 +194,14 @@
 }
 
 .runCancel {
-  background: var(--bg-surface);
+  box-sizing: border-box;
+  background: transparent;
   color: var(--text-1);
-  border: none;
+  border: 1.5px solid var(--text-1);
+}
+
+.runCancel:hover:not(:disabled) {
+  background: var(--bg-hover);
 }
 
 .runBusy {

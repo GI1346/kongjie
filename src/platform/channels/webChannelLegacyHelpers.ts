@@ -45,7 +45,8 @@ export const WEB_CHANNEL_LEGACY_HELPERS = `
     if (!editor.isConnected || squash(readVal()) !== squash(promptText)) throw new Error('豆包输入框未完整接收提示词，已停止发送');
     const { diagBtns, metaOf } = findSendButtonNear(editor);
     const verified = await verifyWebSubmission(pickEditor, promptText, ed =>
-      ed.closest('[data-testid="chat_input"]')?.querySelector('[data-testid="chat_input_send_button"], [data-chat-action="send"]') ||
+      ed.closest('[data-testid="chat_input"], [data-testid="chat_input_container"], [data-testid="chat-input-container"], form')
+        ?.querySelector('[data-testid="chat_input_send_button"], #flow-end-msg-send, [data-chat-action="send"], button[aria-label="发送"], [role="button"][aria-label="发送"]') ||
       findSendButtonNear(ed).sendBtn, confirmConfig, confirmInputs);
     const { send: sendBtn, warnings } = verified;
     sendBtn.scrollIntoView({ block: 'center', inline: 'center' });
@@ -70,6 +71,17 @@ export const WEB_CHANNEL_LEGACY_HELPERS = `
       ![...document.querySelectorAll('[data-testid="stop_button"], [aria-label*="停止生成"]')].some(visible)
     ) {
       sendBtn.click();
+      await sleep(300);
+      if (
+        editor.isConnected &&
+        squash(readVal()) === squash(promptText) &&
+        document.querySelectorAll('[data-testid="send_message"]').length === sentBefore &&
+        ![...document.querySelectorAll('[data-testid="stop_button"], [aria-label*="停止生成"]')].some(visible) &&
+        typeof tKey === 'function'
+      ) {
+        editor.focus?.();
+        await tKey('Enter');
+      }
     }
     return { btn: metaOf(sendBtn) || sendBtn.tagName, diagBtns, perfBefore, nativeClicked: true, nativeErr: '', topHit, warnings };
   };

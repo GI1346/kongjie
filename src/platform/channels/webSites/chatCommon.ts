@@ -1,12 +1,7 @@
 import { CHAT_NATIVE_CONTROLS } from './chatNativeControls'
 
 /**
- * 对话类站点（Gemini / DeepSeek / Grok / ChatGPT）共用的驱动骨架。
- *
- * 每个站点只给一份「选择器规格」+ 少量钩子；交互全部走原生可信输入（`tTypeInto / tClick / tKey / tSetFiles`）。
- * 结果判定：
- * - 文字：新的助手消息出现 → 停止按钮消失（或检测不到停止按钮时）文字连续稳定 → 取最后一条助手消息；
- * - 图片：新助手消息里出现已加载完的大图 → 停止生成且连续两轮不变 → 优先取原图地址（`upgradeImageUrl`）。
+ * 对话类站点（Gemini / DeepSeek / Grok / ChatGPT）共用的驱动骨架：原生可信输入与文字/图片收集。
  */
 export interface ChatSiteSpec {
   /** 中文站点名（出现在报错里） */
@@ -125,13 +120,15 @@ export function buildChatSiteRuntime(spec: ChatSiteSpec, hooks: ChatSiteHooks = 
     return out.replace(/[ \\t]+\\n/g, '\\n').replace(/\\n{3,}/g, '\\n\\n').trim();
   };
   const chatTextOf = (node) => {
-    let src = node;
+    const readText = (el) => (SPEC.strip ? textSkipping(el, SPEC.strip) : String(el.innerText || el.textContent || '').trim());
     if (SPEC.markdown) {
-      const mds = node.matches(SPEC.markdown) ? [node] : [...node.querySelectorAll(SPEC.markdown)];
-      const md = mds.filter((m) => !SPEC.strip || !m.closest(SPEC.strip)).pop();
-      if (md) src = md;
+      const mdsOf = (scope) => (scope.matches(SPEC.markdown) ? [scope] : [...scope.querySelectorAll(SPEC.markdown)])
+        .filter((m) => !SPEC.strip || !m.closest(SPEC.strip));
+      let parts = mdsOf(node).map(readText).filter(Boolean);
+      if (!parts.length && SPEC.turn && node.closest(SPEC.turn)) parts = mdsOf(node.closest(SPEC.turn)).map(readText).filter(Boolean);
+      if (parts.length) return parts.join('\\n\\n');
     }
-    return SPEC.strip ? textSkipping(src, SPEC.strip) : String(src.innerText || src.textContent || '').trim();
+    return readText(node);
   };
   const chatImagesIn = (node, snap) => {
     const scope = (SPEC.turn && node.closest(SPEC.turn)) || node;
@@ -193,8 +190,10 @@ export function buildChatSiteRuntime(spec: ChatSiteSpec, hooks: ChatSiteHooks = 
   const newAssistant = (snap) => {
     const list = chatAssistants();
     if (!list.length) return null;
+    if (list.length > snap.count) {
+      return list.slice(snap.count).filter((el) => chatTextOf(el)).pop() || list[list.length - 1];
+    }
     const last = list[list.length - 1];
-    if (list.length > snap.count) return last;
     const t = chatTextOf(last);
     return t && t !== snap.lastText ? last : null;
   };

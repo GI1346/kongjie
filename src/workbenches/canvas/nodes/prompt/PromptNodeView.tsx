@@ -115,6 +115,20 @@ export function PromptNodeView(props: NodeViewProps) {
     if (tools.status !== 'running') setActiveAction(null)
   }, [tools.status])
   const busy = tools.status === 'running'
+  const isRunning = props.running === true || busy
+  const [elapsed, setElapsed] = useState(0)
+  useEffect(() => {
+    if (!isRunning) {
+      setElapsed(0)
+      return
+    }
+    const startedAt = Date.now()
+    setElapsed(0)
+    const timer = window.setInterval(() => {
+      setElapsed(Math.floor((Date.now() - startedAt) / 1000))
+    }, 500)
+    return () => window.clearInterval(timer)
+  }, [isRunning])
 
   const runTool = (action: PromptToolAction) => {
     // 运行中再点 = 取消（§6.7「请求期间进入进行中状态并可取消」）
@@ -223,7 +237,7 @@ export function PromptNodeView(props: NodeViewProps) {
           )}
         </div>
       )}
-      <div className={styles.footer}>
+      <div className={busy ? `${styles.footer} ${styles.footerBusy}` : styles.footer}>
         <span className={styles.count} data-prompt-count>
           {/*
             必须和上面那个 `data.text ? ... : ...` 用同一个兜底（用户 2026-09-23 报黑屏）。
@@ -253,6 +267,16 @@ export function PromptNodeView(props: NodeViewProps) {
       {tools.error && (
         <div className={styles.toolError} data-prompt-tool-error>
           {tools.error}
+        </div>
+      )}
+      {isRunning && (
+        <div className={styles.runningOverlay} data-node-status="running" data-node-running>
+          <div className={styles.running}>
+            <span className={styles.orbit} aria-hidden="true" />
+            <span className={styles.runningText} data-node-elapsed={elapsed}>
+              生成中 {elapsed}s
+            </span>
+          </div>
         </div>
       )}
     </div>

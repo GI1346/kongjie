@@ -25,7 +25,7 @@ export const DOUBAO_CONTROLS = String.raw`
       if (active.some(el => labelOf(el) === modeNames[kind]) ||
           media.some(el => /^(?:模型[: ]*)?(?:Seedream|Seedance)\b/i.test(labelOf(el)) && family.test(labelOf(el)) && labelOf(el).length < 45)) return kind;
     }
-    return active.some(el => labelOf(el) === '对话') ? 'chat' : null;
+    return (active.some(el => labelOf(el) === '对话') || (!skill.length && local().some(el => /^(?:快速|深度思考|专家)$/.test(labelOf(el))))) ? 'chat' : null;
   };
   const chooseMode = async kind => {
     if (modeOf() === kind) return;
@@ -70,11 +70,7 @@ export const DOUBAO_CONTROLS = String.raw`
     await press(option);
     await sleep(250);
     chip = await waitFor(trigger, '未找到' + name + '选择结果');
-    if (shows(chip)) {
-      if (option.isConnected && visible(option)) await tEscape();
-      return;
-    }
-    // 部分版本的按钮始终只写“比例”，应从重新打开的菜单读取已选项。
+    if (shows(chip)) { if (option.isConnected && visible(option)) await tEscape(); return; }
     if (!visible(option) || !option.isConnected) {
       const chosen = await open();
       const selected = chosen.closest('[aria-selected="true"], [aria-checked="true"], [data-state="checked"], [data-state="on"], [class~="selected"], [class*="selected-"]');
@@ -85,9 +81,16 @@ export const DOUBAO_CONTROLS = String.raw`
   };
   const applyDoubaoConfig = async cfg => {
     if (cfg.kind === 'chat') {
-      const think = local().find(el => el.matches('button, [role="switch"]') && /深度思考|Think/i.test(labelOf(el)));
+      const want = cfg.modelId === 'chat-thinking', speedRe = /^(?:快速|深度思考|专家|极速|自动)$/;
+      const think = local().find(el => el.matches('[role="switch"], [aria-pressed], [aria-checked]') && /深度思考|Think/i.test(labelOf(el)))
+        || local().find(el => el.matches('button, [role="switch"]') && /深度思考|Think/i.test(labelOf(el)) && !el.getAttribute('aria-haspopup'));
+      const speed = !think && local().find(el => el.matches('button, [role="button"], [role="combobox"]') && speedRe.test(labelOf(el)));
+      if (speed) {
+        if (want) await setChoice('思考模式', '深度思考', t => speedRe.test(t), t => /深度思考/i.test(t));
+        else if (/深度思考/i.test(labelOf(speed))) await setChoice('思考模式', '快速', t => speedRe.test(t), t => /快速/i.test(t));
+        return;
+      }
       const enabled = () => Boolean(think && (isOn(think) || /(?:^|[ _-])(?:active|checked|selected)(?:$|[ _-])/i.test(think.className)));
-      const want = cfg.modelId === 'chat-thinking';
       if (think && enabled() !== want) await press(think);
       if (enabled() !== want) throw new Error('豆包未确认对话思考模式，已停止发送');
       return;
@@ -114,10 +117,7 @@ export const DOUBAO_CONTROLS = String.raw`
       await press(chip);
       const slider = await waitFor(() => items(document, '[role="slider"]').at(-1), '未找到时长滑块');
       slider.focus();
-      for (let step = 0; step < Math.abs(cfg.durationSec - from); step++) {
-        await tKey(cfg.durationSec > from ? 'ArrowRight' : 'ArrowLeft');
-        await sleep(50);
-      }
+      for (let step = 0; step < Math.abs(cfg.durationSec - from); step++) { await tKey(cfg.durationSec > from ? 'ArrowRight' : 'ArrowLeft'); await sleep(50); }
       await tEscape();
       await waitFor(() => durationChip() && duration.test(labelOf(durationChip())), '未确认视频时长「' + cfg.durationSec + '秒」');
     }

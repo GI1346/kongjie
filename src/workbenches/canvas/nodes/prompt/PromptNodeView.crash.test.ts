@@ -29,13 +29,13 @@ registerAllSpecs()
  * 用 SSR 渲染（项目测试环境是 node，无 testing-library）：崩了会直接抛异常，
  * 比断言 DOM 更早、更明确地失败。
  */
-function render(data: unknown): string {
+function render(data: unknown, running = false): string {
   const props = {
     node: { id: 'n1', type: 'prompt', x: 0, y: 0, w: 240, h: 160, parentId: null, data },
     size: { w: 240, h: 160 },
     scale: 1,
     selected: false,
-    running: false,
+    running,
     globalRunning: false,
     runMode: undefined,
     error: null,
@@ -111,5 +111,12 @@ describe('PromptNodeView · 小倍率滚轮交还画布', () => {
     expect(promptOwnsWheel(160, true)).toBe(true)
     expect(promptOwnsWheel(160, false)).toBe(false)
     expect(promptOwnsWheel(26, true)).toBe(false)
+  })
+
+  it('running=true 时渲染「生成中 0s」与旋转光环覆盖层', () => {
+    const html = stripComments(render({ text: '写一个小乌龟的故事', upstreamPromptLinked: false }, true))
+    expect(html).toContain('data-node-status="running"')
+    expect(html).toContain('data-node-running')
+    expect(html).toContain('生成中 0s')
   })
 })

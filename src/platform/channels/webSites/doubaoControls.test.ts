@@ -102,4 +102,22 @@ describe('豆包节点模式与网页参数', () => {
     document.body.insertAdjacentHTML('afterbegin', '<article>9:16</article>')
     await expect(api.applyDoubaoConfig({ kind: 'image', ratio: '9:16' })).rejects.toThrow('菜单中未找到比例')
   })
+
+  it('新版对话工具栏只有「对话」与「快速/深度思考」下拉芯片时，正确识别 chat 模式并切换思考档位', async () => {
+    const { api, root, document } = fixture('chat')
+    root.innerHTML = '<textarea></textarea><button id="mode" aria-selected="true">对话</button><button id="speed" aria-haspopup="menu">快速</button>'
+    expect(api.modeOf()).toBe('chat')
+    await expect(api.applyDoubaoConfig({ kind: 'chat', modelId: 'chat-quick' } as Config & { modelId: string })).resolves.toBeUndefined()
+
+    const speed = root.querySelector<HTMLButtonElement>('#speed')!
+    speed.onclick = () => {
+      document.body.insertAdjacentHTML('beforeend', '<div role="menu"><button role="menuitem">快速</button><button id="opt-think" role="menuitem">深度思考</button></div>')
+      document.querySelector<HTMLButtonElement>('#opt-think')!.onclick = () => {
+        speed.textContent = '深度思考'
+        document.querySelector('[role="menu"]')?.remove()
+      }
+    }
+    await api.applyDoubaoConfig({ kind: 'chat', modelId: 'chat-thinking' } as Config & { modelId: string })
+    expect(speed.textContent).toBe('深度思考')
+  })
 })

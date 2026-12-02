@@ -177,8 +177,8 @@ export const WEB_CHANNEL_DOM_HELPERS = `
       if (b.getAttribute('role') === 'switch' || b.hasAttribute('aria-checked')) return true;
       const t = normText(b); const m = metaOf(b);
       if (extraIgnore && extraIgnore.test(m)) return true;
-      return /^(模型|比例|图片生成|视频生成|深度思考|[+]|×|x|add|close|clear)$/i.test(t)
-        || /upload|attach|voice|mic|clear|close|remove|delete|settings|tune|filter|enhance|magic|新建项目|创建工具|语音|上传|清除|关闭|设置|优化|Nano Banana|Omni|Veo/i.test(m);
+      return /^(模型|比例|图片生成|视频生成|深度思考|对话|快速|专家|[+]|×|x|add|close|clear)$/i.test(t)
+        || /upload|attach|voice|mic|clear|close|remove|delete|settings|tune|filter|enhance|magic|expand|fullscreen|新建项目|创建工具|语音|上传|清除|关闭|设置|优化|展开|放大|收起|全屏|Nano Banana|Omni|Veo/i.test(m);
     };
     const byRightDesc = (a, b) => b.getBoundingClientRect().right - a.getBoundingClientRect().right;
     const scopeBtns = [...(container || document).querySelectorAll('button, [role="button"], input[type="submit"]')];
@@ -189,7 +189,7 @@ export const WEB_CHANNEL_DOM_HELPERS = `
     });
     const pickSubmit = (list) => {
       const ok = list.filter((b) => isClickableBtn(b) && !isIgnoredBtn(b));
-      const exact = ok.filter((b) => /arrow_forward|arrow_upward|^(send|submit|generate|create|发送|生成|创作|创建|提交)$/i.test(metaOf(b))).sort(byRightDesc);
+      const exact = ok.filter((b) => /chat_input_send_button|flow-end-msg-send|arrow_forward|arrow_upward|^(send|submit|generate|create|发送|生成|创作|创建|提交)$/i.test(metaOf(b))).sort(byRightDesc);
       return exact[0] || ok.sort(byRightDesc)[0] || null;
     };
     const allNear = [...new Set([...scopeBtns, ...rowBtns])];
