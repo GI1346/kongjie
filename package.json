@@ -25,7 +25,6 @@
     "test:canvas-mcp": "node scripts/test-canvas-mcp.mjs",
     "test:canvas-mcp:inspector": "node scripts/test-canvas-mcp-inspector.mjs",
     "check:release-readiness": "node scripts/check-release-readiness.mjs",
-    "check:published-release": "node scripts/check-published-release.mjs",
     "verify:mcp:release": "node scripts/run-canvas-mcp-release.mjs",
     "perf:canvas:production": "node scripts/test-canvas-performance.mjs",
     "verify:cli:release": "node scripts/run-cli-key-status-ui.mjs",

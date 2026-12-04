@@ -1,67 +1,16 @@
 #!/usr/bin/env node
-/**
- * 桌面版发版（《轻画-桌面封装方案.md》§5.2 / 对账 #223）。
- *
- * 干三件事，**只在本机产出文件，不推任何东西**：
- *  1. 三方版本号对齐检查（`package.json` / `tauri.conf.json` / `Cargo.toml`）——
- *     它们不一致时安装包的版本、界面显示的版本、更新比较用的版本会各说各话；
- *  2. 构建 + **签名**（`npm run tauri build`，私钥来自 `TAURI_SIGNING_PRIVATE_KEY`）；
- *  3. 把安装包 + `latest.json`（Tauri 更新清单）整理进 `release/<版本>/`，可直接上传 ——
- *     顺带**核对签名**：这份 `.sig` 必须是 `tauri.conf.json` 里那枚公钥签的（Ed25519 真验签）。
- *  4. **交付门禁**：拿这份 release 产物真机启动一次（`scripts/check-release-shell.mjs`，对账 #438）——
- *     包"生成出来"不等于"装上去能打开"；不过门禁就不该上传。
- *
- * 用法：
- *   node scripts/release-desktop.mjs                     # 构建 + 出品
- *   node scripts/release-desktop.mjs --skip-build        # 复用已有产物，只出品
- *   node scripts/release-desktop.mjs --notes "改了啥"     # 写进清单，客户端会看到
- *   node scripts/release-desktop.mjs --notes-file x.txt  # 从 UTF-8 文件读取，避免 PowerShell 中文编码坑
- *   node scripts/release-desktop.mjs --base-url <地址>    # 覆盖下载地址前缀
- *   QH_SIGNTOOL / QH_SIGNTOOL_SUBJECT / QH_SIGNTOOL_THUMBPRINT  # 可选 Windows Authenticode 签名
- *   node scripts/release-desktop.mjs --no-shell-check    # 跳过启动自检（不推荐）
- */
-import { createHash, createPublicKey, verify } from 'node:crypto'
-import { execFileSync, execSync, spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+/** 在本机打包和验签。产物供本人验收后手动上传，脚本不访问 GitHub。 */
+import { execSync, spawnSync } from 'node:child_process'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
+import { assertOfflineUpdater, verifyUpdaterFile } from './updater-signature.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
 const args = process.argv.slice(2)
 const has = (name) => args.includes(name)
-const valueOf = (name) => {
-  const i = args.indexOf(name)
-  return i >= 0 ? args[i + 1] : null
-}
-
-/**
- * 取某个版本的更新说明。
- * 2026-11-14 起发行说明按版本拆成 `release-notes/v<版本>.md`（见 #1099），
- * 所以先找那一份；找不到再回退旧的单文件写法（老版本 / 手工补的情况）。
- */
-function releaseNotesFor(version) {
-  const splitFile = path.join(ROOT, 'release-notes', `v${version}.md`)
-  const candidates = [splitFile, path.join(ROOT, 'RELEASE_NOTES.md')]
-  for (const file of candidates) {
-    if (!existsSync(file)) continue
-    const lines = readFileSync(file, 'utf8').split(/\r?\n/)
-    const start = lines.findIndex((line) => line.startsWith(`## ${version} `))
-    if (start < 0) continue
-    const section = []
-    for (const line of lines.slice(start + 1)) {
-      if (line.trim() === '---') break
-      section.push(line)
-    }
-    const text = section.join('\n').trim()
-    if (text) return text
-  }
-  return `轻画 ${version}`
-}
-
-/** 产物名**必须 ASCII**：中文名在 URL 里要百分号编码，换一个宿主就可能取不到文件 */
-const assetName = (version) => `qinghua_${version}_x64-setup.exe`
-const TARGET = 'windows-x86_64'
+const assetName = (version) => `kongjie_${version}_x64-setup.exe`
 
 function readVersions() {
   const pkg = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
@@ -85,105 +34,14 @@ function assertVersionsAligned({ pkg, conf, cargo }) {
   return pkg
 }
 
-/**
- * 更新地址必须在配置里、且是**稳定别名**（对账 #239 的坑 / #439 状态④）。
- *
- * 这条链最隐蔽的一处：客户端只认**装包时写死**的那一个地址 ⇒
- * 地址里带了版本号，装出去的那一版就永远只看得见自己的清单、**永远发现不了新版**；
- * 地址为空则表现为"点检查更新只会说还没接更新地址"。两种都不会报错，只会在用户侧静默失效。
- *
- * 放在构建**之前**：地址不对就别浪费 3 分钟去编 Rust。
- */
-function assertUpdaterEndpointWired(confJson) {
-  const list = confJson?.plugins?.updater?.endpoints
-  if (!Array.isArray(list) || list.length === 0) {
-    throw new Error(
-      'tauri.conf.json 的 plugins.updater.endpoints 是空的 —— 这种包发出去，用户永远收不到更新。\n' +
-        '先填好稳定别名（本项目：…/releases/latest/download/latest.json）再打包。',
-    )
-  }
-  const versioned = list.find((u) => /\/v?\d+\.\d+\.\d+(\/|$)/.test(String(u)))
-  if (versioned) {
-    throw new Error(
-      `更新地址里带了版本号：${versioned}\n` +
-        '客户端只认**装包时写死**的那一个 ⇒ 等于"装出去的那一版永远只看得见自己的清单"。\n' +
-        '改成稳定别名：…/releases/latest/download/latest.json',
-    )
-  }
-  console.log(`[release] 更新地址：${list[0]}（稳定别名，不带版本号）`)
-}
-
 function privateKeyPath() {
-  const fromEnv = process.env.TAURI_SIGNING_PRIVATE_KEY
-  if (fromEnv && existsSync(fromEnv)) return fromEnv
-  if (fromEnv) return fromEnv // 也可能直接是密钥字符串
-  return path.join(homedir(), '.tauri', 'qinghua-updater.key')
-}
-
-/**
- * 签名核对（2026-10-12 加，对账 #439 状态③）：**签这个包的私钥，必须与配置里的公钥成对**。
- *
- * 为什么值得单独挡一道：签名是真的、脚本也跑得完，但**钥匙不对**时，
- * 已经装出去的老版本（它们只认自己配置文件里那枚公钥）更新时会验签失败 ——
- * 用户那边看到"更新失败"，发布机上却什么都看不出来。
- *
- * 做法不是"比 key id"而是**真验签**（对账 #439 状态③ 的故障注入暴露了比 key id 太松：
- * 改掉算法字节 key id 照样相等）：minisign 形态下
- * 公钥 42 B = alg(2) + keyid(8) + key(32)；签名 74 B = alg(2) + keyid(8) + sig(64)，
- * 第二字节 `D` 表示**预哈希** ⇒ 对 `BLAKE2b-512(安装包字节)` 做 Ed25519 验签。
- *
- * ⚠️ 两层编码：`.sig` 与配置里的 `pubkey` 都是**「minisign 文本」的 base64**
- * （文本里还有一行英文注释 + 一行 base64），少解一层就会拿注释的字节去当密钥
- * （那会得到 `alg=117,110` 这种一看就不对的数字）。
- */
-function unpackMinisign(outerBase64) {
-  const text = Buffer.from(String(outerBase64 ?? '').trim(), 'base64').toString('utf8')
-  const line = text
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .find((l) => /^[A-Za-z0-9+/=]{40,}$/.test(l))
-  if (!line) return null
-  return Buffer.from(line, 'base64')
-}
-
-function assertSignatureVerifies(confJson, setupFile, sigFile) {
-  const pub = unpackMinisign(confJson?.plugins?.updater?.pubkey)
-  const sig = unpackMinisign(readFileSync(sigFile, 'utf8'))
-  if (!pub || !sig) throw new Error('读不出签名密钥 id（pubkey 或 .sig 的格式变了？）')
-  const pubKeyId = pub.subarray(2, 10).toString('hex')
-  const sigKeyId = sig.subarray(2, 10).toString('hex')
-  if (pubKeyId !== sigKeyId) {
-    throw new Error(
-      `签名密钥与配置里的公钥不是同一把：配置 ${pubKeyId} / 本次签名 ${sigKeyId}\n` +
-        '后果很重：**已经装出去的老版本只认配置里那枚公钥**，钥匙换过就再也收不到自动更新\n' +
-        '（用户只能手动重装一次）。先确认 TAURI_SIGNING_PRIVATE_KEY 指的是当初那一把私钥。',
-    )
-  }
-  const SPKI_PREFIX = Buffer.from('302a300506032b6570032100', 'hex') // Ed25519 的 SPKI 头
-  const key = createPublicKey({
-    key: Buffer.concat([SPKI_PREFIX, pub.subarray(10, 42)]),
-    format: 'der',
-    type: 'spki',
-  })
-  const digest = createHash('blake2b512').update(readFileSync(setupFile)).digest()
-  const ok = verify(null, digest, key, sig.subarray(10, 74))
-  if (!ok) {
-    throw new Error(
-      '安装包的签名**验不过**（Ed25519 + BLAKE2b-512 预哈希）。\n' +
-        '别上传：老版本更新时会验签失败，而且发布机上其它检查全是绿的。\n' +
-        `  安装包：${setupFile}\n  签名：${sigFile}\n  配置公钥：src-tauri/tauri.conf.json → plugins.updater.pubkey`,
-    )
-  }
-  console.log(`[release] 签名核对：Ed25519 验签通过（keyid ${sigKeyId}，与配置里的公钥同一把）`)
+  const dir = process.platform === 'win32' ? 'D:/Codex/.tauri' : path.join(homedir(), '.tauri')
+  return process.env.TAURI_SIGNING_PRIVATE_KEY || path.join(dir, 'kongjie-updater.key')
 }
 
 function runBuild(key) {
   if (typeof key === 'string' && path.isAbsolute(key) && !existsSync(key)) {
-    throw new Error(
-      `找不到更新私钥：${key}\n` +
-        '没有它签不出更新包 —— 而**已经装出去的老版本只认这一对密钥**。\n' +
-        '找回来再发版；实在丢了，用户只能手动重装一次新版本（那是唯一一次必须手动的更新）。',
-    )
+    throw new Error('找不到签名私钥；请检查本机密钥文件或 TAURI_SIGNING_PRIVATE_KEY。')
   }
   console.log('[release] 构建中（前端 + Rust + NSIS 安装包 + 签名）…')
   execSync('npm run tauri build -- --bundles nsis', {
@@ -226,47 +84,11 @@ function signAuthenticode(setupPath) {
   return true
 }
 
-/** 从 origin 推出下载地址前缀（GitHub Releases 的固定形态）；推不出就返回 null */
-function defaultBaseUrl(version) {
-  try {
-    const remote = execFileSync('git', ['remote', 'get-url', 'origin'], { cwd: ROOT, encoding: 'utf8' }).trim()
-    const m = /github\.com[:/]([^/]+)\/([^/]+?)(?:\.git)?$/.exec(remote)
-    if (m) return `https://github.com/${m[1]}/${m[2]}/releases/download/v${version}`
-  } catch {
-    /* 没有 origin：回落到占位符，并大声提醒 */
-  }
-  return null
-}
-
-/**
- * 更新清单的**稳定**地址（要写进 `tauri.conf.json` 的那一行）。
- *
- * ⚠️ 它和上面那个 `defaultBaseUrl(version)` 是**两件事**，别混：
- *   - `defaultBaseUrl(version)` 是**这一次**安装包的下载前缀 ⇒ 写进 `latest.json` 的 `url`，**必须带版本号**；
- *   - 这里是**客户端去查"有没有新版"的地址** ⇒ 它被**写死在每个已装出去的包里**，老版本只认自己那一个。
- *     带上版本号的话，用户装的那一版就永远只看得见那一版的清单、永远发现不了新版。
- * 故这里用 GitHub 的 `releases/latest/download` **别名**：永远指向最新一次 Release 的同名资产。
- */
-function defaultEndpointUrl() {
-  try {
-    const remote = execFileSync('git', ['remote', 'get-url', 'origin'], { cwd: ROOT, encoding: 'utf8' }).trim()
-    const m = /github\.com[:/]([^/]+)\/([^/]+?)(?:\.git)?$/.exec(remote)
-    if (m) return `https://github.com/${m[1]}/${m[2]}/releases/latest/download/latest.json`
-  } catch {
-    /* 没有 origin：回落到本次地址，并在下面提醒 */
-  }
-  return null
-}
-
 const versions = readVersions()
 const version = assertVersionsAligned(versions)
-console.log(`[release] 版本 ${version}（三处一致）`)
-assertUpdaterEndpointWired(versions.conf_json)
-const notesFile = valueOf('--notes-file')
-const notes = notesFile
-  ? readFileSync(path.resolve(ROOT, notesFile), 'utf8').trim()
-  : (valueOf('--notes') ?? releaseNotesFor(version))
-
+const updater = versions.conf_json.plugins.updater
+assertOfflineUpdater(versions.conf_json)
+console.log(`[release] 空界 ${version}：离线更新，手动安装`)
 const key = privateKeyPath()
 if (!has('--skip-build')) runBuild(key)
 else console.log('[release] --skip-build：复用已有构建产物')
@@ -315,36 +137,27 @@ if (!setupName) {
 }
 const setupPath = path.join(nsisDir, setupName)
 const sigPath = `${setupPath}.sig`
-if (!existsSync(sigPath)) {
-  throw new Error(
-    `没有签名文件：${sigPath}\n` +
-      '说明这次构建没带更新私钥（TAURI_SIGNING_PRIVATE_KEY）—— 没有签名的包**不能**用于自动更新。',
-  )
-}
-assertSignatureVerifies(versions.conf_json, setupPath, sigPath)
+verifyUpdaterFile(updater.pubkey, setupPath, sigPath, version)
 
-const baseUrl = valueOf('--base-url') ?? defaultBaseUrl(version)
-const base = baseUrl ?? `https://REPLACE-ME.example.com/v${version}`
 const outDir = path.join(ROOT, 'release', version)
 mkdirSync(outDir, { recursive: true })
-
 const asset = assetName(version)
-copyFileSync(setupPath, path.join(outDir, asset))
-copyFileSync(sigPath, path.join(outDir, `${asset}.sig`))
-signAuthenticode(path.join(outDir, asset))
-
-const manifest = {
-  version,
-  notes,
-  pub_date: new Date().toISOString(),
-  platforms: {
-    [TARGET]: { signature: readFileSync(sigPath, 'utf8').trim(), url: `${base}/${asset}` },
-  },
+const output = path.join(outDir, asset)
+copyFileSync(setupPath, output)
+if (signAuthenticode(path.join(outDir, asset))) {
+  // Authenticode 修改了文件字节，必须对最终安装包重新生成独立签名。
+  const env = { ...process.env }
+  delete env.TAURI_SIGNING_PRIVATE_KEY
+  delete env.TAURI_SIGNING_PRIVATE_KEY_PATH
+  env[existsSync(key) ? 'TAURI_SIGNING_PRIVATE_KEY_PATH' : 'TAURI_SIGNING_PRIVATE_KEY'] = key
+  const cli = path.join(ROOT, 'node_modules/@tauri-apps/cli/tauri.js')
+  const result = spawnSync(process.execPath, [cli, 'signer', 'sign', '--app-version', version, output], { cwd: ROOT, env, stdio: 'inherit' })
+  if (result.status !== 0) throw new Error('最终安装包的 Tauri 签名失败')
+} else {
+  copyFileSync(sigPath, `${output}.sig`)
 }
-writeFileSync(path.join(outDir, 'latest.json'), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8')
-
-console.log(`\n[release] 出品目录：release/${version}`)
-for (const f of [asset, `${asset}.sig`, 'latest.json']) console.log(`  - ${f}`)
+const keyid = verifyUpdaterFile(updater.pubkey, output, `${output}.sig`, version)
+console.log(`[release] 本地出品：release/${version}/${asset} 及 .sig（验签通过：${keyid}）`)
 
 /**
  * 交付门禁（对账 #438）：**产物生成出来 ≠ 装上去能打开**。
@@ -375,14 +188,4 @@ if (!has('--no-shell-check')) {
   console.log('\n[release] ⚠️ 已跳过启动自检（--no-shell-check）：这一版没被真启动验证过。')
 }
 
-console.log('\n[release] 接下来（都在发布机外，脚本不代做）：')
-console.log(`  1. 把 release/${version}/ 里的 ${asset} 与 latest.json 上传到 tag v${version} 的 Release`)
-console.log(`  2. 让「更新地址」指向**稳定**清单：src-tauri/tauri.conf.json`)
-console.log(`     plugins.updater.endpoints = ["${defaultEndpointUrl() ?? `${base}/latest.json`}"]`)
-console.log('     （别用带版本号的地址：客户端只认**装包时写死**的那一个，带了版本号就永远发现不了新版）')
-console.log('  3. 之后每次发版：升三处版本号 → node scripts/release-desktop.mjs → 重复第 1 步')
-if (!baseUrl) {
-  console.log('\n⚠️ 没能从 git origin 推出下载地址：latest.json 里的 url 还是占位符，上传前用 --base-url 重跑一次。')
-}
-console.log('⚠️ 走 GitHub Releases 时仓库必须**公开**；私有仓库的直链要带 token，不能给客户端用。')
-console.log(`⚠️ 更新私钥（${key}）丢一次，所有已装出去的版本就再也收不到自动更新 —— 备份它。`)
+console.log('验收后可手动上传安装包与签名到自己的私有 Releases。')

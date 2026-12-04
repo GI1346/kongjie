@@ -65,10 +65,8 @@
       "windows": {
         "installMode": "quiet"
       },
-      "endpoints": [
-        "https://github.com/heyu1084916812/qinghua-canvas/releases/latest/download/latest.json"
-      ],
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEJGODIxQjI1RTE5OEVDN0MKUldSODdKamhKUnVDdnpYejBXcXVlaTdubGVIRWRIQ1dZVkVOSWVvTUpzNlRtajBxM2JBMTRRMlgK"
+      "endpoints": [],
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEE5QkMyOEQxNjhBNDVFNUYKUldSZlhxUm8wU2k4cVI4T1g0Z25rQXNNMUc1ZzVjK21Qd1JJQ1ljMWtpeWM2YVZkbE8xNURRbXAK"
     }
   }
 }

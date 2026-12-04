@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
-  "publish_repo": "E:\\软件\\无限画布\\轻画",
+  "publish_repo": "D:\\Codex\\空界画布",
   "remote": "origin",
   "branch": "main",
   "source_paths": [
     {
-      "from": "E:\\软件\\无限画布\\轻画",
+      "from": "D:\\Codex\\空界画布",
       "to": "."
     }
   ],
@@ -24,21 +24,17 @@
       "npm run verify:storage:release",
       "npm run verify:cli:release"
     ],
-    "artifact": "release/0.1.18/qinghua_0.1.18_x64-setup.exe"
-  },
-  "post_publish": {
-    "commands": [
-      "npm run check:published-release"
-    ]
+    "artifact": "release/0.1.0/kongjie_0.1.0_x64-setup.exe"
   },
   "github": {
-    "repository": "heyu1084916812/qinghua-canvas",
+    "repository": "GI1346/kongjie",
+    "visibility": "private",
     "release_tag": "v${version}",
-    "asset_name": "qinghua_${version}_x64-setup.exe"
+    "asset_name": "kongjie_${version}_x64-setup.exe"
   },
   "local_mirrors": {
     "current": [
-      "release/0.1.18"
+      "release/0.1.0"
     ],
     "history": "release",
     "archive_superseded": false

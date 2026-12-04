@@ -75,8 +75,8 @@ npm run build     # 前端生产构建
 node scripts/release-desktop.mjs
 ```
 
-发版脚本会构建前端 + Rust + NSIS、生成 updater 签名与 `latest.json`，并对 release 产物做真机启动门禁。
-更新私钥默认从 `%USERPROFILE%\.tauri\qinghua-updater.key` 读取，不会进入仓库。
+打包脚本在本机生成安装包和独立的 Ed25519 签名，不发布安装包，也不生成在线更新清单。
+Windows 私钥默认从 `D:\Codex\.tauri\kongjie-updater.key` 读取，也可用 `TAURI_SIGNING_PRIVATE_KEY` 指定。私钥不入库。
 如需 Windows Authenticode 签名，可在发布机设置 `QH_SIGNTOOL` 与 `QH_SIGNTOOL_SUBJECT`
 或 `QH_SIGNTOOL_THUMBPRINT`；未提供证书时发版脚本会明确记录安装包保持未签名。
 

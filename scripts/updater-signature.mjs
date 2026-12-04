@@ -1,0 +1,71 @@
+import { createHash, createPublicKey, verify } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+
+const UPSTREAM_KEYID = 'bf821b25e198ec7c'
+const UNSAFE_UPSTREAM = /heyu1084916812\/qinghua-canvas/i
+
+function decodeBase64(text) {
+  const value = Buffer.from(text, 'base64')
+  if (!text || value.toString('base64') !== text) throw new Error('Minisign Base64 格式无效')
+  return value
+}
+
+function minisignLines(text) {
+  const lines = decodeBase64(String(text ?? '').trim()).toString('utf8').trimEnd().split(/\r?\n/)
+  if (!lines[0]?.startsWith('untrusted comment: ')) throw new Error('Minisign 格式无效')
+  return lines
+}
+
+function readPublicKey(text) {
+  const lines = minisignLines(text)
+  const pub = decodeBase64(lines[1] ?? '')
+  if (lines.length !== 2 || pub.length !== 42 || pub.subarray(0, 2).toString() !== 'Ed') {
+    throw new Error('需要 Tauri Minisign 格式的 42 字节 Ed25519 公钥')
+  }
+  return pub
+}
+
+const keyId = (bytes) => Buffer.from(bytes.subarray(2, 10)).reverse().toString('hex')
+
+export function assertOfflineUpdater(conf) {
+  if (!/^com\.[a-z0-9][a-z0-9-]*\.kongjie$/.test(conf?.identifier ?? '')) {
+    throw new Error('空界必须使用自己的 Tauri identifier，不能使用 com.qinghua.canvas')
+  }
+  const updater = conf.plugins?.updater
+  if (UNSAFE_UPSTREAM.test(JSON.stringify(updater ?? {}))) throw new Error('禁止沿用上游更新地址')
+  if (!Array.isArray(updater?.endpoints) || updater.endpoints.length !== 0) {
+    throw new Error('个人版的 updater.endpoints 必须明确设为 []')
+  }
+  if (updater.windows?.installMode !== 'quiet') throw new Error('更新安装模式必须为 quiet')
+  if (conf.bundle?.createUpdaterArtifacts !== true) throw new Error('必须生成安装包签名')
+  const id = keyId(readPublicKey(updater.pubkey))
+  if (id === UPSTREAM_KEYID) throw new Error('禁止沿用上游的签名公钥')
+  return id
+}
+
+export function verifyUpdaterFile(pubkey, file, signature, version) {
+  const pub = readPublicKey(pubkey)
+  const lines = minisignLines(readFileSync(signature, 'utf8'))
+  const sig = decodeBase64(lines[1] ?? '')
+  const id = keyId(pub)
+  if (lines.length !== 4 || !lines[2]?.startsWith('trusted comment: ') ||
+    sig.length !== 74 || sig.subarray(0, 2).toString() !== 'ED' || keyId(sig) !== id) {
+    throw new Error('安装包签名的算法或 keyid 与配置不符')
+  }
+  const comment = lines[2].slice('trusted comment: '.length)
+  const payload = sig.subarray(10)
+  const key = createPublicKey({
+    key: Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), pub.subarray(10)]),
+    format: 'der',
+    type: 'spki',
+  })
+  const digest = createHash('blake2b512').update(readFileSync(file)).digest()
+  if (!verify(null, digest, key, payload) ||
+    !verify(null, Buffer.concat([payload, Buffer.from(comment)]), key, decodeBase64(lines[3]))) {
+    throw new Error('安装包或签名的可信注释验签失败')
+  }
+  if (version && !comment.split('\t').includes(`version:${version}`)) {
+    throw new Error(`Tauri 签名未绑定空界版本 ${version}`)
+  }
+  return id
+}

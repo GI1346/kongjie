@@ -49,7 +49,7 @@ const ROOT = process.cwd()
 /** 默认安装包按 `package.json` 的版本取 —— 写死版本号会在下次升版后指到旧产物（第一版就是写死的 0.1.0） */
 const VERSION = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version
 const SETUP =
-  process.env.QH_SETUP ?? path.join(ROOT, `release/${VERSION}/qinghua_${VERSION}_x64-setup.exe`)
+  process.env.QH_SETUP ?? path.join(ROOT, `release/${VERSION}/kongjie_${VERSION}_x64-setup.exe`)
 const BUILT = path.join(ROOT, 'src-tauri/target/release/kongjie.exe')
 const SCRATCH = path.join(ROOT, '.playwright-verify/install-check')
 /* Current packages install kongjie.exe and kongjie-data-v2 in the same product folder. */
@@ -175,7 +175,7 @@ function findPreviousSetup() {
   const found = []
   for (const v of readdirSync(root)) {
     if (v === VERSION) continue
-    const file = path.join(root, v, `qinghua_${v}_x64-setup.exe`)
+    const file = path.join(root, v, `kongjie_${v}_x64-setup.exe`)
     if (existsSync(file)) found.push({ version: v, file, parts: v.split('.').map(Number) })
   }
   found.sort((a, b) => {
@@ -259,7 +259,7 @@ async function launchAndRead(exe) {
 }
 
 // ── 前置：机器上不能已经有装好的正式版 ───────────────────────────────
-const defaultInstall = path.join(process.env.LOCALAPPDATA ?? '', '轻画')
+const defaultInstall = path.join(process.env.LOCALAPPDATA ?? '', '空界')
 if (existsSync(path.join(defaultInstall, 'kongjie.exe')) || regKeyExists(UNINSTALL_KEY)) {
   console.error(
     `本机已经有装好的轻画（${defaultInstall} 或 ${UNINSTALL_KEY}）——\n` +
