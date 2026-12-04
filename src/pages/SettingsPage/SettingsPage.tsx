@@ -256,7 +256,8 @@ export function SettingsPage({ embedded = false }: { embedded?: boolean } = {}) 
   const activeModels = activeGroup?.models ?? selected?.models ?? []
   const activeModelCache = activeGroup?.modelCache ?? selected?.modelCache ?? []
 
-  // 选中变化 → 同步表单。依赖刻意只放 selectedId；store 回写对象不能重置表单草稿。
+  // 深链接的渠道可能在第一次渲染后才加载；普通保存不得重置表单草稿。
+  const selectedLoaded = selected !== null
   useEffect(() => {
     const ch = channels.getState().channels.find((c) => c.id === selectedId) ?? null
     interactionLifecycle.applySelectedChannelChange(ch, {
@@ -268,7 +269,7 @@ export function SettingsPage({ embedded = false }: { embedded?: boolean } = {}) 
       setActiveGroupId,
       setForm: patchFormSetter(setName, setProtocol, setBaseUrl, setEnabled),
     })
-  }, [selectedId, channels])
+  }, [selectedId, selectedLoaded, channels])
 
   useEffect(
     () =>

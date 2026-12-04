@@ -226,7 +226,7 @@ describe('useAgentConversationController', () => {
     } as never
     function Probe() {
       hook = useAgentConversationController({
-        items: [],
+        items: [text('已有回复')],
         sessionId: 's1',
         messages: [{ id: 'm1' }] as never,
         status: null,

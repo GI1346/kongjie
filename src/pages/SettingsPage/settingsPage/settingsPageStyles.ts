@@ -4,6 +4,7 @@ import settingsChannelListDetailsStyles from '../SettingsChannelListDetails.modu
 import settingsRoutePolicyStyles from '../SettingsRoutePolicy.module.css'
 import settingsChannelFormStyles from '../SettingsChannelForm.module.css'
 import settingsChannelWorkspaceStyles from '../SettingsChannelWorkspace.module.css'
+import settingsModelsStyles from '../SettingsModels.module.css'
 import settingsAppearanceSystemStyles from '../SettingsAppearanceSystem.module.css'
 
 export const settingsPageStyles = {
@@ -13,6 +14,7 @@ export const settingsPageStyles = {
   ...settingsRoutePolicyStyles,
   ...settingsChannelFormStyles,
   ...settingsChannelWorkspaceStyles,
+  ...settingsModelsStyles,
   ...settingsAppearanceSystemStyles,
   // The facade composes both `.item` rules in CSS order; object spread would otherwise replace the details-row override.
   item: baseStyles.item,

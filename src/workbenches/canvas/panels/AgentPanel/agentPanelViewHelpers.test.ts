@@ -1,3 +1,4 @@
+import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   originOf,
@@ -14,15 +15,15 @@ describe('agentPanelViewHelpers', () => {
     const options = withModelIcons(
       ['A', 'B'],
       new Set(['B']),
-      (name) => (name === 'A' ? { vendor: 'openai' } : undefined),
+      (name) => (name === 'A' ? { vendor: 'openai' } : { protocol: 'runninghub-api' }),
     )
 
     expect(options.map((item) => [item.value, item.selected])).toEqual([
       ['A', false],
       ['B', true],
     ])
-    expect(options[0]?.icon).toBeTruthy()
-    expect(options[1]?.icon).toBeUndefined()
+    expect(renderToStaticMarkup(options[0]!.icon)).toContain('data-model-icon="openai"')
+    expect(renderToStaticMarkup(options[1]!.icon)).toContain('data-channel-icon="runninghub-api"')
   })
 
   it('新节点落点仍保持在当前视口内偏移', () => {

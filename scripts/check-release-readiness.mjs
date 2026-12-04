@@ -16,9 +16,11 @@ const installer = path.join(root, relative)
 
 function getAuthenticode() {
   if (process.platform !== 'win32') return 'not-checked'
+  // Let Windows PowerShell load its own modules even when invoked from PowerShell 7.
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => key.toLowerCase() !== 'psmodulepath'))
   const result = spawnSync('powershell.exe', ['-NoProfile', '-Command',
-    `(Get-AuthenticodeSignature -LiteralPath '${installer.replaceAll("'", "''")}').Status.ToString()`],
-  { encoding: 'utf8' })
+    `(Get-AuthenticodeSignature -LiteralPath '${relative.replaceAll("'", "''")}').Status.ToString()`],
+  { cwd: root, env, encoding: 'utf8' })
   return result.status === 0 ? result.stdout.trim() : 'check-failed'
 }
 

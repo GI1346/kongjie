@@ -185,6 +185,16 @@ describe('RoutePlan', () => {
     ])
   })
 
+  it('balances same-ID providers by weight without rewriting the requested model', () => {
+    const channels = [channel({ id: 'small', weight: 0 }), channel({ id: 'large', weight: 90 })]
+    const plan = (random: number) => buildRoutePlan({
+      channels, logicalModel: 'gpt-5', capability: 'chat', random,
+      policy: { strategy: 'balanced', maxAttempts: 1 },
+    })
+    expect(plan(0)).toMatchObject({ ok: true, plan: { candidates: [{ channelId: 'small', upstreamModel: 'gpt-5' }] } })
+    expect(plan(0.5)).toMatchObject({ ok: true, plan: { candidates: [{ channelId: 'large', upstreamModel: 'gpt-5' }] } })
+  })
+
   it('停用渠道即使有关键和模型，也不进入路由候选', () => {
     const result = buildRoutePlan({
       channels: [

@@ -158,9 +158,9 @@ export function useAgentConversationController(
     if (previous && previous.clientHeight > el.clientHeight) {
       el.scrollTop = agentScrollTopAfterShrink(previous, el.clientHeight)
     }
-    if (wasFollowing) el.scrollTop = el.scrollHeight
+    if (wasFollowing && items.length > 0) el.scrollTop = el.scrollHeight
     stickToLatestRef.current = agentShouldFollowLatest(el)
-    setShowJumpToLatest(agentShouldShowJumpLatest(el))
+    setShowJumpToLatest(items.length > 0 && agentShouldShowJumpLatest(el))
     conversationViewportRef.current = {
       clientHeight: el.clientHeight,
       scrollHeight: el.scrollHeight,
@@ -168,6 +168,7 @@ export function useAgentConversationController(
     }
   }, [
     conversationViewportRef,
+    items.length,
     messages,
     status,
     taskPlan,
@@ -182,13 +183,13 @@ export function useAgentConversationController(
     const el = scrollRef.current
     if (!el) return
     stickToLatestRef.current = agentShouldFollowLatest(el)
-    setShowJumpToLatest(agentShouldShowJumpLatest(el))
+    setShowJumpToLatest(items.length > 0 && agentShouldShowJumpLatest(el))
     conversationViewportRef.current = {
       clientHeight: el.clientHeight,
       scrollHeight: el.scrollHeight,
       scrollTop: el.scrollTop,
     }
-  }, [conversationViewportRef, scrollRef])
+  }, [conversationViewportRef, items.length, scrollRef])
 
   const jumpToLatest = useCallback(() => {
     const el = scrollRef.current

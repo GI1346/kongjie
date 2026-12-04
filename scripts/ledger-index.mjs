@@ -126,7 +126,7 @@ function main() {
   const target = join(DIR, 'README.md')
   if (process.argv.includes('--check')) {
     const current = readFileSync(target, 'utf8')
-    if (current.trim() !== text.trim()) {
+    if (current.replace(/\r\n/g, '\n').trim() !== text.trim()) {
       console.error('✘ ledger/README.md 已过期：重跑 node scripts/ledger-index.mjs')
       process.exit(1)
     }

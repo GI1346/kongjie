@@ -1,6 +1,7 @@
 import { useState, useSyncExternalStore } from 'react'
 import { selectedModelCatalog, toLogicalName } from '../../../domain/project/modelCatalog'
 import { useChannels } from '../../../app/providers/ChannelStoreProvider'
+import { ChannelIcon } from '../../../features/shared/channelIcon/ChannelIcon'
 import { ModelIcon } from '../../../features/shared/modelIcon/ModelIcon'
 import { COUNT_OPTIONS, RATIO_OPTIONS } from './CreationPanel'
 import { EmotionBox } from './EmotionBox'
@@ -58,11 +59,11 @@ export function EmotionPanel({
   const shownLogicalModel = toLogicalName(allChannels, shownModel)
   /** 与创作面板同一份「前端生图模型清单」（只有前端显示名，渠道模型不进这里 —— 对账 #371） */
   const modelOptions = selectedModelCatalog(allChannels, 'image').map(
-    ({ id: name, vendor }) => {
+    ({ id: name, vendor, protocol, channelIcon }) => {
       return {
         value: name,
         label: name,
-        ...(vendor ? { icon: <ModelIcon vendor={vendor} /> } : {}),
+        icon: vendor ? <ModelIcon vendor={vendor} /> : <ChannelIcon protocol={protocol ?? ''} icon={channelIcon} />,
       }
     },
   )

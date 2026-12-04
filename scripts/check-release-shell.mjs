@@ -134,6 +134,9 @@ const exePath = path.join(appDir, 'kongjie.exe')
 mkdirSync(appDir, { recursive: true })
 mkdirSync(localAppData, { recursive: true })
 copyFileSync(EXE_SRC, exePath)
+// The NSIS bundle includes this DLL when built with the GNU Windows toolchain.
+const loader = path.join(path.dirname(EXE_SRC), 'WebView2Loader.dll')
+if (existsSync(loader)) copyFileSync(loader, path.join(appDir, 'WebView2Loader.dll'))
 if (existsSync(RESOURCE_SRC)) {
   const resourceTarget = path.join(appDir, 'resources')
   copyDirectory(RESOURCE_SRC, resourceTarget)
@@ -183,7 +186,7 @@ const app = spawn(exePath, [], {
   env: {
     ...process.env,
     LOCALAPPDATA: localAppData,
-    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}`,
+    QH_CDP_PORT: String(PORT),
     QINGHUA_RELEASE_GATE: '1',
     QINGHUA_RELEASE_GATE_DATA_DIR: dataDir,
     QINGHUA_SHARED_STORE_PORT: String(SHARED_STORE_PORT),
@@ -303,6 +306,9 @@ const boot = await page.evaluate(() => ({
 check('跑的是内嵌前端（origin = http://tauri.localhost，不是 :1420）', boot.url.startsWith('http://tauri.localhost'), boot.url)
 check('平台判定 = desktop（壳里走 desktop 实现）', boot.platform === 'desktop', `data-platform=${boot.platform}`)
 check('首屏渲染出来（首页 + 侧栏占位）', homeOk && boot.home && boot.rail, JSON.stringify(boot))
+const updater = await page.evaluate(async () => window.__TAURI_INTERNALS__?.invoke('check_update'))
+  .catch((error) => ({ error: String(error) }))
+check('客户端停用在线更新', updater?.state === 'not-configured', JSON.stringify(updater))
 
 // ② 新 profile 的第一屏是首次引导浮层（它会盖住侧栏 ⇒ 不先关掉就点不到设置按钮）
 const skip = page.locator('[data-onboarding-skip]')

@@ -6,6 +6,7 @@ const PART_NAMES = [
   'SettingsRoutePolicy',
   'SettingsChannelForm',
   'SettingsChannelWorkspace',
+  'SettingsModels',
   'SettingsAppearanceSystem',
 ] as const
 const rawModules = import.meta.glob('./*.module.css', {
@@ -51,8 +52,8 @@ describe('SettingsPage CSS 模块结构护栏', () => {
     }
   })
 
-  it('组件样式保留六份且每份不超过预算', () => {
-    expect(Object.keys(PART_SOURCES)).toHaveLength(6)
+  it('组件样式保留七份且每份不超过预算', () => {
+    expect(Object.keys(PART_SOURCES)).toHaveLength(7)
     for (const [path, source] of Object.entries(PART_SOURCES)) {
       expect(source, path).toBeTypeOf('string')
       if (source) {

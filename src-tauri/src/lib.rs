@@ -384,6 +384,16 @@ pub fn run() {
                     ),
                 };
                 if release_gate {
+                    #[cfg(windows)]
+                    if let Some(port) = std::env::var("QH_CDP_PORT")
+                        .ok()
+                        .and_then(|value| value.parse::<u16>().ok())
+                        .filter(|&value| value >= 1024)
+                    {
+                        builder = builder.additional_browser_args(&format!(
+                            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-address=127.0.0.1 --remote-debugging-port={port}"
+                        ));
+                    }
                     builder = builder.initialization_script(format!(
                         "Object.defineProperty(window, '__QINGHUA_SHARED_STORE_PORT__', {{ value: {shared_store_port}, configurable: false }});"
                     ));

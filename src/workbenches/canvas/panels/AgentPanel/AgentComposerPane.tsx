@@ -112,7 +112,7 @@ export interface AgentComposerPaneProps {
   setOpenPicker: Dispatch<SetStateAction<string | null>>
   thumbOf(id: string): string | null
   channels: {
-    globalModelOf(name: string): { vendor?: PresetVendor } | undefined
+    globalModelOf(name: string): { vendor?: PresetVendor; protocol?: string; channelIcon?: string | null } | undefined
   }
   library: {
     load(): Promise<unknown>

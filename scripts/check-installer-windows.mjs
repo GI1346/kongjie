@@ -18,7 +18,7 @@
  * （判据落到可见处：侧栏「最近项目」条数不许变、数据根总字节不许缩水 ——
  * 覆盖安装若把库抹了，"能不能打开"照样是绿的）。
  * 没有旧包时这一段**如实打印"没跑"**，不算通过。
- * ✅ 安装器会往 `HKCU\Software\qinghua\轻画` 的默认值写"这次装到哪了"（静默升级要用），
+ * ✅ 安装器会往 `HKCU\Software\gi1346\空界` 的默认值写"这次装到哪了"（静默升级要用），
  *    脚本跑完会把**原值**写回去，并在最后一条断言里核对。
  *
  * 用法：先 `node scripts/release-desktop.mjs`，再
@@ -65,8 +65,8 @@ const STORAGE_CONFIG_BACKUP = USER_STORAGE_CONFIG
   : null
 const PORT = Number(process.env.QH_CDP_PORT ?? 9446)
 const SHARED_STORE_PORT = Number(process.env.QINGHUA_SHARED_STORE_PORT ?? 28767)
-const REMEMBER_KEY = 'HKCU\\Software\\qinghua\\轻画'
-const UNINSTALL_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\轻画'
+const REMEMBER_KEY = 'HKCU\\Software\\gi1346\\空界'
+const UNINSTALL_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\空界'
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const sha256 = (file) => createHash('sha256').update(readFileSync(file)).digest('hex')
 let storageConfigMoved = false
@@ -262,7 +262,7 @@ async function launchAndRead(exe) {
 const defaultInstall = path.join(process.env.LOCALAPPDATA ?? '', '空界')
 if (existsSync(path.join(defaultInstall, 'kongjie.exe')) || regKeyExists(UNINSTALL_KEY)) {
   console.error(
-    `本机已经有装好的轻画（${defaultInstall} 或 ${UNINSTALL_KEY}）——\n` +
+    `本机已经有装好的空界（${defaultInstall} 或 ${UNINSTALL_KEY}）——\n` +
       '这条门禁会写同一套注册表登记，别在有你正在用的安装版时跑。先卸载那个，或换一台机器。',
   )
   process.exit(1)
@@ -391,8 +391,8 @@ if (existsSync(uninstaller)) {
   spawnSync(uninstaller, ['/S'], { stdio: 'ignore', windowsHide: true })
   // NSIS 卸载器会把自己拷到临时目录再跑 ⇒ 不是"进程退出 = 卸完"
   const gone = await waitFor(() => !existsSync(installedExe), 90000)
-  const desktopLnk = path.join(process.env.USERPROFILE ?? '', 'Desktop/轻画.lnk')
-  const startMenu = path.join(process.env.APPDATA ?? '', 'Microsoft/Windows/Start Menu/Programs/轻画')
+  const desktopLnk = path.join(process.env.USERPROFILE ?? '', 'Desktop/空界.lnk')
+  const startMenu = path.join(process.env.APPDATA ?? '', 'Microsoft/Windows/Start Menu/Programs/空界')
   await waitFor(
     () =>
       !existsSync(desktopLnk) &&

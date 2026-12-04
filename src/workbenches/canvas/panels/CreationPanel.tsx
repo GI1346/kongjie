@@ -39,6 +39,7 @@ import {
   channelIdForLogical,
   toLogicalName,
 } from '../../../domain/project/modelCatalog'
+import { ChannelIcon } from '../../../features/shared/channelIcon/ChannelIcon'
 import { ModelIcon } from '../../../features/shared/modelIcon/ModelIcon'
 import {
   DEFAULT_EMOTION_ID,
@@ -72,7 +73,6 @@ import { CreationPromptView } from './creation/CreationPromptView'
 import { CreationRunActionsView } from './creation/CreationRunActionsView'
 import { WorkflowParameterControls } from './creation/WorkflowParameterControls'
 import { CliParameterControls } from './creation/CliParameterControls'
-import { channelIconFor } from './creation/SourceModelMenu'
 import { WebParameterControls } from './creation/WebParameterControls'
 import { useCreationSourceMenu } from './creation/useCreationSourceMenu'
 import type { CreationPanelProps } from './creation/creationPanelTypes'
@@ -478,11 +478,11 @@ export function CreationPanel(props: CreationPanelProps) {
         globalModelIds,
         iconFor: (name) => {
           const preset = channels.globalModelOf(name)
-          return preset?.vendor ? <ModelIcon vendor={preset.vendor} /> : channelIconFor(enabled.find((ch) => ch.id === preset?.channelId)?.protocol ?? '')
+          return preset?.vendor ? <ModelIcon vendor={preset.vendor} /> : <ChannelIcon protocol={preset?.protocol ?? ''} icon={preset?.channelIcon} />
         },
         labelFor: (name) => name,
       }),
-    [channels, globalModelIds, enabled],
+    [channels, globalModelIds],
   )
 /** 节点上存的模型名 → 逻辑名（老数据迁移）：见 `logicalModelNames` 处的说明 */
   const shownLogicalModel = toLogicalName(allChannels, shownModel)

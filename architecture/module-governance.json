@@ -15598,6 +15598,27 @@
         "src/domain/project/modelCatalog.test.ts"
       ],
       "budget": 100
+    },
+    {
+      "module": "src/pages/SettingsPage/SettingsModels.module.css",
+      "owner": "settings-ui",
+      "responsibility": "Preserve styling for the checked model list and selection panel.",
+      "owns": [
+        "Selected model chips",
+        "Cached model selection controls"
+      ],
+      "doesNotOwn": [
+        "Routing or credentials"
+      ],
+      "publicApi": [
+        "CSS_MODULE:SettingsModels",
+        "CSS_CLASS:modelsHead",
+        "CSS_CLASS:panelFoot"
+      ],
+      "test": [
+        "src/pages/SettingsPage/settingsPageCssArchitecture.test.ts"
+      ],
+      "budget": 250
     }
   ]
 }
