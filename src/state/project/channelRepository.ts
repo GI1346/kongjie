@@ -14,7 +14,6 @@ import {
   BUILTIN_CHANNELS,
   FORCED_RETIRED_BUILTIN_CHANNEL_IDS,
   LEGACY_BUILTIN_NAMES,
-  RETIRED_BUILTIN_CHANNEL_IDS,
   createBuiltinChannel,
   isBuiltinChannelId,
   builtinSpecOf,
@@ -82,38 +81,26 @@ const toChannel = (row: Record<string, unknown>): Channel => {
         ? [
             {
               id: `legacy-primary-${String(row.id)}`,
-              name: protocol === '65535' ? '对话分组' : '默认分组',
+              name: '默认分组',
               credentialRef,
               tokenTail,
               hasToken,
               priority: 0,
-              models:
-                protocol === '65535'
-                  ? models.filter((model) => model.category === 'chat')
-                  : models,
-              modelCache:
-                protocol === '65535'
-                  ? modelCache.filter((model) => model.category === 'chat')
-                  : modelCache,
+              models,
+              modelCache,
               createdAt: (row.createdAt as number) ?? 0,
             },
             ...(altCredentialRef
               ? [
                   {
                     id: `legacy-alt-${String(row.id)}`,
-                    name: protocol === '65535' ? '生图分组' : '备用 Key',
+                    name: '备用 Key',
                     credentialRef: altCredentialRef,
                     tokenTail: altTokenTail,
                     hasToken: hasAltToken,
                     priority: -1,
-                    models:
-                      protocol === '65535'
-                        ? models.filter((model) => model.category !== 'chat')
-                        : [],
-                    modelCache:
-                      protocol === '65535'
-                        ? modelCache.filter((model) => model.category !== 'chat')
-                        : [],
+                    models: [],
+                    modelCache: [],
                     createdAt: (row.createdAt as number) ?? 0,
                   },
                 ]
@@ -169,7 +156,7 @@ function initialCredentialGroup(
 ): ChannelCredentialGroup {
   return {
     id: createId('credgroup'),
-    name: channel.protocol === '65535' ? '对话分组' : '默认分组',
+    name: '默认分组',
     credentialRef,
     tokenTail: null,
     hasToken: false,
@@ -194,7 +181,7 @@ function withGroupAggregates(channel: Channel): Channel {
     return [...byId.values()]
   }
   const [primary, alt] = groups
-  const syncAltSlot = channel.protocol === '65535' || channel.protocol === 'runninghub-api'
+  const syncAltSlot = channel.protocol === 'runninghub-api'
   return {
     ...channel,
     credentialGroups: groups,
@@ -254,23 +241,9 @@ export function createChannelRepository(storage: StoragePort, credentials: Crede
   const seedBuiltins = async (): Promise<Channel[]> => {
     let current = await list()
     let changed = false
-    const forcedRetired = new Set<string>(FORCED_RETIRED_BUILTIN_CHANNEL_IDS)
-    const retired = new Set<string>([
-      ...RETIRED_BUILTIN_CHANNEL_IDS,
-      ...FORCED_RETIRED_BUILTIN_CHANNEL_IDS,
-    ])
+    const retired = new Set<string>(FORCED_RETIRED_BUILTIN_CHANNEL_IDS)
     for (const channel of current) {
       if (!retired.has(channel.id)) continue
-      /**
-       * 只清「从未配置过」的退役内置行。用户存过任意一把 Key、或勾过模型，
-       * 都说明这条渠道已经参与过真实工作，升级时不能替他删掉。
-       */
-      if (
-        !forcedRetired.has(channel.id) &&
-        (channel.hasToken || channel.hasAltToken || channel.models.length > 0)
-      ) {
-        continue
-      }
       const refs = new Set(
         [
           channel.credentialRef,
@@ -286,7 +259,6 @@ export function createChannelRepository(storage: StoragePort, credentials: Crede
 
     /**
      * 内置渠道只固定 id 与协议；名称和头像是用户可以编辑的资料。
-     * 旧版本可能把同一个 id 写成拆分协议（例如 `65535-chat`），这里同步回当前目录。
      */
     for (const spec of BUILTIN_CHANNELS) {
       const existing = current.find((channel) => channel.id === spec.id)
@@ -319,11 +291,11 @@ export function createChannelRepository(storage: StoragePort, credentials: Crede
       ch.altCredentialRef = createId('cred')
       ch.credentialGroups = [
         initialCredentialGroup(ch, ch.credentialRef),
-        ...(ch.protocol === '65535' || ch.protocol === 'runninghub-api'
+        ...(ch.protocol === 'runninghub-api'
           ? [
               {
                 ...initialCredentialGroup(ch, ch.altCredentialRef),
-                name: ch.protocol === '65535' ? '生图分组' : '备用 Key',
+                name: '备用 Key',
                 priority: -1,
               },
             ]
@@ -352,11 +324,11 @@ export function createChannelRepository(storage: StoragePort, credentials: Crede
     ch.altCredentialRef = createId('cred')
     ch.credentialGroups = [
       initialCredentialGroup(ch, ch.credentialRef),
-      ...(ch.protocol === '65535' || ch.protocol === 'runninghub-api'
+      ...(ch.protocol === 'runninghub-api'
         ? [
             {
               ...initialCredentialGroup(ch, ch.altCredentialRef),
-              name: ch.protocol === '65535' ? '生图分组' : '备用 Key',
+              name: '备用 Key',
               priority: -1,
             },
           ]

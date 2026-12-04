@@ -111,17 +111,13 @@ export interface ProtocolDefinition {
    * 同一站点的其他官方入口。
    *
    * 只用于「验证协议」按 host 反查站点身份，不参与适配器拼路径：渠道仍然只有
-   * 一个 `baseUrl`。65535 这类站会同时给国际 / 大陆两套域名，若只认默认域名，
-   * 用户填了大陆优化地址后会被探测改回普通的 `openai-compatible`，任务协议
-   * 也就丢了异步提交语义。
+   * 一个 `baseUrl`。
    */
   alternateBaseUrls?: readonly string[]
   /**
    * 按能力覆盖基址。
    *
-   * 65535 这类站把「对话」和「生图任务」放在两个域名下，但用户希望它们在
-   * 渠道列表里只占一行。渠道仍只填一个主地址（默认对话地址），生图能力由
-   * 这里给出的任务地址覆盖；适配器按能力分流，不把生图请求发到对话入口。
+   * 协议可声明单项能力使用的独立地址。
    */
   endpointBaseUrls?: Partial<Record<ProtocolCapability, string>>
   /**
@@ -355,79 +351,6 @@ export const BUILTIN_PROTOCOLS: ProtocolDefinition[] = [
      * 声明了却没有适配器分支，等于给用户一条跑不通的路。
      */
     note: '异步任务协议：提交后轮询 /v1/tasks/{task_id} 取结果（图像 / 视频）。对话请另建 OpenAI 兼容渠道。',
-  },
-  {
-    id: '65535',
-    name: '65535 · 对话 + 生图',
-    short: '65535',
-    family: 'openai-compatible',
-    kind: 'station',
-    status: 'ready',
-    capabilities: ['chat', 'image'],
-    defaultBaseUrl: 'https://api2.65535.space',
-    alternateBaseUrls: [
-      'https://api2-cn.65535.space',
-      'https://task-api-1.65535.space',
-      'https://task-api-1-cn.65535.space',
-    ],
-    endpointBaseUrls: { image: 'https://task-api-1.65535.space' },
-    versionPath: '/v1',
-    docUrl: 'https://my.65535.space/docs/daxiong',
-    credentials: [
-      {
-        id: 'chat',
-        label: '对话 Key（按模型选分组）',
-        hint: '用于对话、提示词优化。Gemini 3.8 Flash 选「Gemini - Std」；GPT 系选「OpenAi - Std / Pro」。',
-      },
-      {
-        id: 'image',
-        label: '生图 Key（任务专用分组）',
-        hint: '用于 /v1/tasks 异步生图。分组选「任务专用分组」（旧文案可能叫 image2专用分组）。',
-      },
-    ],
-    note: '一条渠道两把 Key：主令牌走对话 api2*，备用令牌走生图任务 task-api-1*。一个 Key 只能访问一个分组：Gemini 选 Gemini - Std，GPT 选 OpenAi - Std / Pro，Grok 选 Grok - Heavy；想同时用多个厂商的对话模型，站点侧就需要多把 Key。生图统一选任务专用分组。把地址改成 api2-cn 后生图会自动切到 task-api-1-cn。',
-  },
-  {
-    id: '65535-chat',
-    name: '65535 · 对话（拆分）',
-    short: '65535',
-    family: 'openai-compatible',
-    kind: 'hidden',
-    status: 'ready',
-    capabilities: ['chat'],
-    defaultBaseUrl: 'https://api2.65535.space',
-    /** 不参与站点反查：合并协议优先占住 api2*，这里只作手动拆分模式。 */
-    alternateBaseUrls: [],
-    versionPath: '/v1',
-    docUrl: 'https://my.65535.space/docs/Codex-app-start',
-    note: '拆分模式：只做对话。分组跟着模型走：Gemini 选 Gemini - Std，GPT 选 OpenAi - Std / Pro。新渠道优先用「65535 · 对话 + 生图」一条渠道。',
-  },
-  {
-    id: '65535-task',
-    name: '65535 · 生图任务',
-    short: '65535T',
-    family: 'async-task',
-    kind: 'hidden',
-    status: 'ready',
-    capabilities: ['image'],
-    defaultBaseUrl: 'https://task-api-1.65535.space',
-    alternateBaseUrls: [],
-    versionPath: '/v1',
-    docUrl: 'https://my.65535.space/docs/async-native-api',
-    note: '拆分模式：只做生图。分组选「任务专用分组」；原生入口 POST /v1/tasks 提交、GET /v1/tasks/{id} 轮询。新渠道优先用「65535 · 对话 + 生图」一条渠道。',
-  },
-  {
-    id: '65535-image-sync',
-    name: '65535 · 同步生图（分发）',
-    short: '65535S',
-    family: 'openai-compatible',
-    kind: 'hidden',
-    status: 'ready',
-    capabilities: ['image'],
-    defaultBaseUrl: 'https://sub-proxy-us.65535.space',
-    versionPath: '/v1',
-    docUrl: 'https://my.65535.space/docs/sub',
-    note: '分发专用同步图片入口：支持 Gemini / OpenAI 图片协议，可返回 Base64；服务器位于美国，没有大陆优化线路。常规生图优先用「65535 · 生图任务」的异步协议。',
   },
   {
     id: 'runninghub',

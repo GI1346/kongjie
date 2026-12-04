@@ -129,7 +129,7 @@ export function statusToFailure(status: number, body?: string): { error: AppErro
   const message = reason ? `${base}｜服务端：${reason}` : base
   /**
    * HTTP 401 说明请求已经发出且服务端拒绝了凭据，不能再说成“还没填 Key”。
-   * 本地无 Key 仍由 generationClient / 65535 等入口直接抛 missingKey；这里保留
+   * 本地无 Key 仍由 generationClient 等入口直接抛 missingKey；这里保留
    * `http 401` 与 body，让“未配置”和“填错 / 过期 / 无权限”保持可区分。
    */
   return { error: { kind: 'http', status, ...(body ? { body } : {}) }, message }

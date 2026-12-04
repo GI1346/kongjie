@@ -115,6 +115,16 @@ describe('channelStore', () => {
     expect(store.enabledChannels().map((c) => c.id)).toEqual([a.id])
   })
 
+  it('keeps retired provider rows in storage without exposing their models or routing to them', async () => {
+    const p = createMemoryPlatform()
+    await p.storage.put('channels', { id: 'old-provider', protocol: 'retired-provider', enabled: true, models: [{ id: 'old-image', category: 'image', inputTypes: ['text'] }] })
+    const store = createChannelStore(p, { seedBuiltins: false })
+    await store.load()
+    expect(store.getState().channels).toEqual([])
+    expect(store.globalModelsOf('image')).toEqual([])
+    expect(await p.storage.query('channels', { id: 'old-provider' })).toHaveLength(1)
+  })
+
   it('★ 启用开关是乐观更新：await 之前 store 就已是新值，且最终真的落库', async () => {
     const p = createMemoryPlatform()
     const store = createChannelStore(p, { seedBuiltins: false })

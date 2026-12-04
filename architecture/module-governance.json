@@ -557,7 +557,9 @@
     "src/pages/SettingsPage/settingsPage/SettingsModelCategoryTabs.tsx",
     "src/pages/SettingsPage/settingsPage/modelMappingActionCoordinator.ts",
     "src/pages/SettingsPage/settingsPage/useChannelMappingDraft.ts",
-    "src/pages/SettingsPage/settingsPage/useMappingTabAnchor.ts"
+    "src/pages/SettingsPage/settingsPage/useMappingTabAnchor.ts",
+    "src/platform/channels/s65535.ts",
+    "src/platform/channels/s65535Combined.ts"
   ],
   "moduleMoves": [],
   "modules": [

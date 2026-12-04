@@ -22,7 +22,6 @@ import {
 } from './openaiCommon'
 import { prepareModelImageInput } from './chatImageInput'
 
-const S65535_CHAT_RETRY_DELAYS_MS = [250, 900] as const
 
 export interface OpenAiChatConfig extends SafeChannelConfig {
   apiKey: string | null
@@ -671,72 +670,48 @@ export function createOpenAiChatAdapter(config: OpenAiChatConfig, deps: ChannelD
       timeoutMs: request.timeoutMs ?? CHAT_TIMEOUT_MS,
     }
 
-    for (let attempt = 0; attempt <= S65535_CHAT_RETRY_DELAYS_MS.length; attempt += 1) {
-      let yieldedOutput = false
-      let retry = false
-      for await (const chunk of deps.network.stream(streamRequest, signal)) {
-        if (chunk.type === 'error') {
-          const appError = chunk.error
-          const retryable65535 =
-            config.protocol === '65535' &&
-            appError?.kind === 'http' &&
-            [502, 503, 504].includes(appError.status)
-          if (
-            /gemini/i.test(request.model) &&
-            appError?.kind === 'http' &&
-            geminiNativeRequired(appError.status, appError.body ?? '')
-          ) {
-            const result = await completeGeminiNative(request, signal)
-            if (result.reasoning) yield { type: 'delta', reasoning: result.reasoning }
-            if (result.text) yield { type: 'delta', text: result.text }
-            if (result.toolCalls?.length) {
-              yield {
-                type: 'tool_call',
-                toolCallDeltas: result.toolCalls.map((call, index) => ({
-                  index,
-                  id: call.id,
-                  name: call.name,
-                  arguments: call.args,
-                })),
-              }
+    for await (const chunk of deps.network.stream(streamRequest, signal)) {
+      if (chunk.type === 'error') {
+        const appError = chunk.error
+        if (
+          /gemini/i.test(request.model) &&
+          appError?.kind === 'http' &&
+          geminiNativeRequired(appError.status, appError.body ?? '')
+        ) {
+          const result = await completeGeminiNative(request, signal)
+          if (result.reasoning) yield { type: 'delta', reasoning: result.reasoning }
+          if (result.text) yield { type: 'delta', text: result.text }
+          if (result.toolCalls?.length) {
+            yield {
+              type: 'tool_call',
+              toolCallDeltas: result.toolCalls.map((call, index) => ({
+                index,
+                id: call.id,
+                name: call.name,
+                arguments: call.args,
+              })),
             }
-            yield { type: 'done' }
-            return
           }
-          if (
-            retryable65535 &&
-            !yieldedOutput &&
-            attempt < S65535_CHAT_RETRY_DELAYS_MS.length
-          ) {
-            retry = true
-            break
-          }
-          if (
-            config.protocol !== '65535' &&
-            appError?.kind === 'http' &&
-            !upstreamAuthFailureOf(appError.body) &&
-            (appError.status === 408 || appError.status >= 500)
-          ) {
-            throw new ChannelError({
-              kind: 'execution',
-              detail: 'accepted',
-              message: `对话请求已提交，但流式结果未知：HTTP ${appError.status}`,
-            })
-          }
-          throw new ChannelError(
-            appError ?? { kind: 'network', detail: 'dns', sendPhase: 'unknown' },
-          )
+          yield { type: 'done' }
+          return
         }
-        if (chunk.type !== 'done') yieldedOutput = true
-        yield chunk
-        if (chunk.type === 'done') return
+        if (
+          appError?.kind === 'http' &&
+          !upstreamAuthFailureOf(appError.body) &&
+          (appError.status === 408 || appError.status >= 500)
+        ) {
+          throw new ChannelError({
+            kind: 'execution',
+            detail: 'accepted',
+            message: `对话请求已提交，但流式结果未知：HTTP ${appError.status}`,
+          })
+        }
+        throw new ChannelError(
+          appError ?? { kind: 'network', detail: 'dns', sendPhase: 'unknown' },
+        )
       }
-      if (!retry) return
-      await new Promise((resolve) => setTimeout(
-        resolve,
-        S65535_CHAT_RETRY_DELAYS_MS[attempt],
-      ))
-      if (signal.aborted) throw new DOMException('Aborted', 'AbortError')
+      yield chunk
+      if (chunk.type === 'done') return
     }
   }
 
@@ -851,20 +826,7 @@ export function createOpenAiChatAdapter(config: OpenAiChatConfig, deps: ChannelD
        */
       timeoutMs: request.timeoutMs ?? CHAT_TIMEOUT_MS,
     }
-    let res = await postTextRequest(deps, chatRequest, signal)
-    /**
-     * 65535 的 Gemini 上游会出现短暂「all upstream channels failed」。
-     * 同一个 Key / 模型稍后重发即可成功，因此只对网关 5xx 做两次退避重试；
-     * 业务 4xx、超时和已提交未知结果都不走这里。
-     */
-    if (config.protocol === '65535') {
-      for (const delay of S65535_CHAT_RETRY_DELAYS_MS) {
-        if (res.status !== 502 && res.status !== 503 && res.status !== 504) break
-        await new Promise((resolve) => setTimeout(resolve, delay))
-        if (signal.aborted) throw new DOMException('Aborted', 'AbortError')
-        res = await postTextRequest(deps, chatRequest, signal)
-      }
-    }
+    const res = await postTextRequest(deps, chatRequest, signal)
     if (res.status < 200 || res.status >= 300) {
       const detail = await res.text().catch(() => '')
       /**
@@ -879,7 +841,6 @@ export function createOpenAiChatAdapter(config: OpenAiChatConfig, deps: ChannelD
         return completeGeminiNative(request, signal)
       }
       if (
-        config.protocol !== '65535' &&
         !upstreamAuthFailureOf(detail) &&
         (res.status === 408 || res.status >= 500)
       ) {

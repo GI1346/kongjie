@@ -205,8 +205,6 @@ export function createChannelStore(
   const presets: PresetStore = createPresetStore(platform.storage)
   const routingPolicies = createRoutingPolicyStore(platform.storage)
   const removingChannelIds = new Set<string>()
-  const visibleChannels = (channels: Channel[]): Channel[] =>
-    channels.filter((channel) => !removingChannelIds.has(channel.id))
   const generation = createGenerationClient({
     platform,
     catalog: () => catalog(),
@@ -249,7 +247,12 @@ export function createChannelStore(
       storedRoutingPolicy,
       channelPresetBootstrap.routeStrategy,
     )
-    let channels = visibleChannels(loadedChannels)
+    const customProtocols = protocolDefinitionRows(customRows)
+    const knownProtocols = buildProtocolCatalog(customProtocols)
+    // 保留未识别渠道的存储行和凭据，但不让它们参与选路或进入模型目录。
+    let channels = loadedChannels.filter((channel) =>
+      !removingChannelIds.has(channel.id) && Boolean(protocolById(channel.protocol, knownProtocols)),
+    )
     const stalePatches = staleModelCachePatches(channels)
     if (stalePatches.length > 0) {
       const cleared = await Promise.all(
@@ -258,7 +261,6 @@ export function createChannelStore(
       const clearedById = new Map(cleared.map((c) => [c.id, c]))
       channels = channels.map((c) => clearedById.get(c.id) ?? c)
     }
-    const customProtocols = protocolDefinitionRows(customRows)
     const hiddenBuiltinProtocolIds = channelPresetBootstrap.hiddenBuiltinProtocolIds.filter((id) =>
       BUILTIN_PROTOCOLS.some((protocol) => protocol.id === id && protocol.kind === 'station'),
     )
@@ -512,10 +514,7 @@ export function createChannelStore(
       const groupKey = group ? await credentials.loadByRef(group.credentialRef) : null
       const { apiKey: legacyApiKey, altApiKey: legacyAltApiKey } = await loadKeys(ch)
       const apiKey = groupKey ?? legacyApiKey
-      const altApiKey =
-        ch.protocol === '65535' && group?.models.every((model) => model.category !== 'chat')
-          ? (groupKey ?? legacyAltApiKey)
-          : legacyAltApiKey
+      const altApiKey = legacyAltApiKey
       const config: ResolvedChannelConfig = {
         ...toSafeConfig(ch, catalog()),
         ...(group
@@ -644,24 +643,7 @@ export function createChannelStore(
         altApiKey,
       }
       const adapter = createChannelAdapter(config, platform)
-      let pulled: ModelCapability[]
-      try {
-        pulled = await adapter.listModels(config, timeoutSignal(10_000))
-      } catch (error) {
-        if (ch.protocol !== '65535' || !group) throw error
-        const taskDefinition = protocolById('65535-task', catalog())
-        const taskConfig: ResolvedChannelConfig = {
-          ...config,
-          protocol: '65535-task',
-          protocolDefinition: taskDefinition,
-          baseUrl:
-            taskDefinition?.defaultBaseUrl ?? 'https://task-api-1.65535.space',
-        }
-        pulled = await createChannelAdapter(taskConfig, platform).listModels(
-          taskConfig,
-          timeoutSignal(10_000),
-        )
-      }
+      const pulled = await adapter.listModels(config, timeoutSignal(10_000))
       const projection = projectRefreshModels({ channel: ch, group, pulled })
       const updated = await repo.update(id, projection.update)
       store.setState((s) => ({

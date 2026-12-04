@@ -7,8 +7,6 @@ import { createOpenAiVideoAdapter } from './openaiVideo'
 import { createOpenAiSpeechAdapter } from './openaiSpeech'
 import { createAsyncTaskAdapter } from './asyncTask'
 import { createRunningHubAdapter } from './runninghub'
-import { createS65535TaskAdapter } from './s65535'
-import { createS65535CombinedAdapter } from './s65535Combined'
 import { createCliGatewayAdapter } from './cliGateway'
 import { createCliRunAdapter } from './cliRun'
 import { createDeclarativeHttpAdapter } from './declarativeHttp'
@@ -19,7 +17,7 @@ import { siteIdOfWebProtocol } from '../../domain/shared/webChannels'
 /** 调用前由凭据层注入明文令牌的渠道配置（业务代码与 UI 全程不接触明文） */
 export interface ResolvedChannelConfig extends SafeChannelConfig {
   apiKey: string | null
-  /** 备用令牌（第二把 Key）；目前服务于 65535 的「对话 + 生图」合并渠道 */
+  /** 备用令牌（第二把 Key）；适用于需要第二把 Key 的协议 */
   altApiKey?: string | null
 }
 
@@ -106,11 +104,6 @@ export function createChannelAdapter(
   // 显式注册（测试替身 / 未来专用协议）优先
   const explicit = factories.get(config.protocol)
   if (explicit) return explicit(config, deps)
-  /**
-   * 65535 合并渠道：一条渠道两把 Key、两个基址，按能力分流。
-   * 它不是普通的 OpenAI 兼容组合（生图走的是原生异步任务），必须在这里分流。
-   */
-  if (config.protocol === '65535') return createS65535CombinedAdapter(config, deps)
   if (siteIdOfWebProtocol(config.protocol)) return createWebChannelAdapter(config, deps)
 
   const family = config.protocolDefinition?.family ?? LEGACY_FAMILY[config.protocol]
@@ -131,12 +124,6 @@ export function createChannelAdapter(
        * 不通用。故**同族内按协议分流**，既有 async-task 行为一字不动。
        */
       if (config.protocol === 'runninghub-api') return createRunningHubAdapter(config, deps)
-      /**
-       * 65535 的任务入口是原生 `POST /tasks` + `GET /tasks/{id}`，没有
-       * APIMART 兼容层的 `data` 包装；放在 async-task 族内按协议分流，
-       * 既保留「异步任务」的统一能力语义，也不让两条协议共享错误的字段映射。
-       */
-      if (config.protocol === '65535-task') return createS65535TaskAdapter(config, deps)
       return createAsyncTaskAdapter(config, deps)
     /**
      * CLI 族（对账 #308）：**桌面壳里真的起本机命令**（`cliRun.ts`），

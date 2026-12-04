@@ -301,29 +301,16 @@ export function createGenerationClient(
     channel,
     request,
     hints,
-    kind,
   }) => {
     if (!request.model.trim()) throw missingModel()
     const upstreamModel = request.model.trim()
     const selected = await chooseGroup(channel, upstreamModel, hints)
 
-    const ordinaryPrimaryKey = selected.token
-
-    /**
-     * 65535 的合并渠道把对话 Key 放主槽、生图/视频 Key 放备用槽。
-     * 这里不能靠调用方各自记得；否则画布修好了，漫剧直连仍会拿错 Key。
-     */
-    const is65535NonText = channel.protocol === '65535' && kind !== 'text'
-    const apiKey = is65535NonText ? null : ordinaryPrimaryKey
-    const altApiKey = is65535NonText
-      ? (ordinaryPrimaryKey ?? selected.altToken)
-      : selected.altToken
-
     const baseConfig = resolvedChannelConfig(
       channel,
       deps.catalog(),
-      apiKey,
-      altApiKey,
+      selected.token,
+      selected.altToken,
     )
     const config: ResolvedChannelConfig = selected.group
       ? {

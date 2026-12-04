@@ -82,7 +82,7 @@ describe('OpenAI-compatible SSE parser', () => {
     })
   })
 
-  it('ignores the trailing usage-only chunk instead of leaking it as reply text (65535)', () => {
+  it('ignores the trailing usage-only chunk instead of leaking it as reply text', () => {
     expect(parseSSELine(
       'data: {"choices":[],"id":"chatcmpl-1","model":"gemini-3.8-flash","object":"chat.completion.chunk","usage":{"completion_tokens":21,"prompt_tokens":35,"total_tokens":56}}',
     )).toBeNull()

@@ -24,14 +24,10 @@ describe('channelRepository', () => {
     await repo.seedBuiltins()
     const rows = await repo.list()
     const soon = rows.find((channel) => channel.id === 'ch_builtin_soonstudio')
-    expect(rows.filter((channel) => channel.id.startsWith('ch_builtin_'))).toHaveLength(6)
+    expect(rows.filter((channel) => channel.id.startsWith('ch_builtin_'))).toHaveLength(5)
     expect(soon?.name).toBe('SoonStudio')
     expect(soon?.protocol).toBe('soonstudio')
     expect(soon?.baseUrl).toBe('https://soonstudio.ai')
-    const combined = rows.find((channel) => channel.id === 'ch_builtin_65535_chat')
-    expect(combined?.name).toBe('65535')
-    expect(combined?.protocol).toBe('65535')
-    expect(combined?.baseUrl).toBe('https://api2.65535.space')
     /**
      * RunningHub API 两条站（国内 / 国际）：同一条协议、两个地址、各自配置（用户 2026-11-14）。
      * 幂等靠 id，所以跑两遍仍然是这两条。
@@ -41,7 +37,6 @@ describe('channelRepository', () => {
     expect(rhCn?.baseUrl).toBe('https://www.runninghub.cn')
     expect(rhGlobal?.baseUrl).toBe('https://www.runninghub.ai')
     expect(rhGlobal?.protocol).toBe('runninghub-api')
-    expect(rows.some((channel) => channel.id === 'ch_builtin_65535_task')).toBe(false)
     expect(rows.some((channel) => channel.id === 'ch_builtin_runninghub_llm')).toBe(false)
     expect(rows.some((channel) => channel.id === 'ch_builtin_runninghub_llm_global')).toBe(false)
   })
@@ -85,44 +80,6 @@ describe('channelRepository', () => {
     expect((await repo.get('ch_builtin_modelscope'))?.protocol).toBe('modelscope')
   })
 
-  it('退役的 65535 任务内置行在未配置时清理，配置过的保留', async () => {
-    const p = createMemoryPlatform()
-    const repo = createChannelRepository(p.storage, p.credentials)
-    await p.storage.put('channels', {
-      id: 'ch_builtin_65535_task',
-      name: '65535 生图',
-      protocol: '65535-task',
-      baseUrl: 'https://task-api-1.65535.space',
-      enabled: true,
-      hasToken: false,
-      hasAltToken: false,
-      models: [],
-      modelCache: [],
-      order: -995,
-      createdAt: 1,
-    })
-    await repo.seedBuiltins()
-    expect(await repo.get('ch_builtin_65535_task')).toBeNull()
-
-    const p2 = createMemoryPlatform()
-    const repo2 = createChannelRepository(p2.storage, p2.credentials)
-    await p2.storage.put('channels', {
-      id: 'ch_builtin_65535_task',
-      name: '65535 生图',
-      protocol: '65535-task',
-      baseUrl: 'https://task-api-1.65535.space',
-      enabled: true,
-      hasToken: true,
-      hasAltToken: false,
-      models: [{ id: 'gpt-image-2', label: 'GPT Image 2', category: 'image' }],
-      modelCache: [],
-      order: -995,
-      createdAt: 1,
-    })
-    await repo2.seedBuiltins()
-    expect(await repo2.get('ch_builtin_65535_task')).not.toBeNull()
-  })
-
   it('create / list / get / update', async () => {
     const p = createMemoryPlatform()
     const repo = createChannelRepository(p.storage, p.credentials)
@@ -139,7 +96,6 @@ describe('channelRepository', () => {
     expect(upd.name).toBe('B')
     expect(upd.enabled).toBe(true)
   })
-
 
   it('内置渠道按固定顺序置顶，重排把 order 打平后也不会乱序', async () => {
     const p = createMemoryPlatform()
@@ -244,36 +200,6 @@ describe('channelRepository', () => {
       `credential:${ch.altCredentialRef}`,
       'row-deleted',
     ])
-  })
-
-  it('老 65535 双槽按能力迁移成对话 / 生图两个分组', async () => {
-    const p = createMemoryPlatform()
-    const repo = createChannelRepository(p.storage, p.credentials)
-    await p.storage.put('channels', {
-      id: 'legacy-65535',
-      name: '65535',
-      protocol: '65535',
-      baseUrl: 'https://api2.65535.space',
-      credentialRef: 'cred_chat',
-      altCredentialRef: 'cred_image',
-      hasToken: true,
-      hasAltToken: true,
-      models: [
-        { id: 'gemini-3.8-flash', category: 'chat', inputTypes: ['text'] },
-        { id: 'gpt-image-2', category: 'image', inputTypes: ['text', 'image'] },
-      ],
-      modelCache: [
-        { id: 'gemini-3.8-flash', category: 'chat', inputTypes: ['text'] },
-        { id: 'gpt-image-2', category: 'image', inputTypes: ['text', 'image'] },
-      ],
-      createdAt: 1,
-    } as never)
-    const ch = await repo.get('legacy-65535')
-    expect(ch?.credentialGroups.map((group) => group.name)).toEqual(['对话分组', '生图分组'])
-    expect(ch?.credentialGroups[0]?.models.map((model) => model.id)).toEqual([
-      'gemini-3.8-flash',
-    ])
-    expect(ch?.credentialGroups[1]?.models.map((model) => model.id)).toEqual(['gpt-image-2'])
   })
 
   it('removeToken 只清密文，渠道与凭据槽位保留（可再存）', async () => {

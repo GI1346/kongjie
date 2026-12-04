@@ -46,16 +46,16 @@ describe('执行期渠道适配器配置', () => {
     expect(() => createChannelAdapter(cfg, createMemoryPlatform())).not.toThrow()
   })
 
-  it('第二把 Key 随执行配置传给 65535 合并协议', () => {
+  it('第二把 Key 随执行配置传给需要两把 Key 的 RunningHub 协议', () => {
     const cfg = resolvedChannelConfig(
-      channel({ protocol: '65535', baseUrl: 'https://api2.65535.space' }),
+      channel({ protocol: 'runninghub-api', baseUrl: 'https://www.runninghub.cn' }),
       BUILTIN_CATALOG,
-      'chat-key',
-      'image-key',
+      'credit-key',
+      'balance-key',
     )
-    expect(cfg.protocolDefinition?.capabilities).toEqual(['chat', 'image'])
-    expect(cfg.apiKey).toBe('chat-key')
-    expect(cfg.altApiKey).toBe('image-key')
+    expect(cfg.protocolDefinition?.capabilities).toEqual(['image', 'video'])
+    expect(cfg.apiKey).toBe('credit-key')
+    expect(cfg.altApiKey).toBe('balance-key')
     expect(() => createChannelAdapter(cfg, createMemoryPlatform())).not.toThrow()
   })
 
