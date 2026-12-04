@@ -83,7 +83,7 @@ while (Date.now() < deadline) {
   }
 
   if (cycles % 5 === 0) {
-    const health = await fetch('http://127.0.0.1:18765/health').catch(() => null)
+    const health = await fetch('http://127.0.0.1:28765/health').catch(() => null)
     if (!health?.ok) failures.push('shared-store health 请求失败')
     console.log(
       `[soak] cycles=${cycles} navigations=${navigations} elapsed=${Math.round((Date.now() - started) / 1000)}s failures=${failures.length}`,

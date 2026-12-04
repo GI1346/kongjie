@@ -12,7 +12,7 @@ import { assertIsolatedStore } from './storeIsolation.mjs'
 import { checkFolderTabs } from './folderTabChecks.mjs'
 
 const BASE = process.env.SMOKE_BASE ?? 'http://127.0.0.1:1420'
-const STORE_BASE = String(process.env.SMOKE_STORE_BASE ?? 'http://127.0.0.1:18765').replace(
+const STORE_BASE = String(process.env.SMOKE_STORE_BASE ?? 'http://127.0.0.1:28765').replace(
   /\/$/,
   '',
 )
@@ -1780,8 +1780,8 @@ async function newCtx(browser, opts = {}) {
     new MutationObserver(openAll).observe(document, { subtree: true, childList: true })
   })
   /**
-   * `SMOKE_STORE_BASE` 不仅供脚本直连，也要把页面默认写死的 18765 请求转过去。
-   * 这样桌面开发壳继续占用 18765 时，冒烟仍可复用热 Vite，并只写隔离库。
+   * `SMOKE_STORE_BASE` 不仅供脚本直连，也要把页面默认写死的 28765 请求转过去。
+   * 这样桌面开发壳继续占用 28765 时，冒烟仍可复用热 Vite，并只写隔离库。
    */
   if (process.env.SMOKE_STORE_BASE) {
     const target = new URL(STORE_BASE)
@@ -1818,11 +1818,11 @@ async function newCtx(browser, opts = {}) {
       }
     }
     /*
-     * 页面既可能请求默认 18765，也会把注入的 SMOKE_STORE_BASE（例如 18767）
+     * 页面既可能请求默认 28765，也会把注入的 SMOKE_STORE_BASE（例如 28767）
      * 直接传给 page.evaluate。两条 origin 都必须留在 Node 代理里，
-     * 否则浏览器会绕过 18765 的重写去直连隔离库，再次撞上 CORS。
+     * 否则浏览器会绕过 28765 的重写去直连隔离库，再次撞上 CORS。
      */
-    const routeOrigins = new Set(['http://127.0.0.1:18765', target.origin])
+    const routeOrigins = new Set(['http://127.0.0.1:28765', target.origin])
     for (const origin of routeOrigins) {
       await ctx.route(`${origin}/**`, handler)
     }
@@ -41687,7 +41687,7 @@ async function g735(browser) {
     .waitForFunction(
       async (name) => {
         const response = await fetch(
-          'http://127.0.0.1:18765/query',
+          'http://127.0.0.1:28765/query',
           {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
@@ -42566,7 +42566,7 @@ async function g735(browser) {
     .waitForFunction(
       async (name) => {
         const response = await fetch(
-          'http://127.0.0.1:18765/query',
+          'http://127.0.0.1:28765/query',
           {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
@@ -43228,7 +43228,7 @@ async function g769(browser) {
     await sleep(500)
     await page.waitForFunction(
       async () => {
-        const response = await fetch('http://127.0.0.1:18765/query', {
+        const response = await fetch('http://127.0.0.1:28765/query', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({
@@ -43775,7 +43775,7 @@ async function g769(browser) {
     await page
       .waitForFunction(
         async () => {
-          const response = await fetch('http://127.0.0.1:18765/query', {
+          const response = await fetch('http://127.0.0.1:28765/query', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify({

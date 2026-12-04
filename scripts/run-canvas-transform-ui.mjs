@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url'
 const ROOT = path.resolve(import.meta.dirname, '..')
 const storePort = Number(process.env.QH_UI_STORE_PORT ?? 18772)
 const cdpPort = Number(process.env.QH_UI_CDP_PORT ?? 9445)
-const RESERVED_PORTS = new Set([1420, 18765, 18766, 18791])
+const RESERVED_PORTS = new Set([1420, 28765, 28766, 28791])
 const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 23)
 const runRoot = path.join(ROOT, '.playwright-verify', `canvas-transform-ui-${timestamp}`, 'runtime')
 const localAppData = path.join(runRoot, 'localappdata')
@@ -53,7 +53,7 @@ async function main() {
   fs.mkdirSync(localAppData, { recursive: true })
   fs.mkdirSync(dataDir, { recursive: true })
   const appLog = fs.openSync(appLogPath, 'w')
-  const releaseExe = path.join(ROOT, 'src-tauri', 'target', 'release', 'qinghua.exe')
+  const releaseExe = path.join(ROOT, 'src-tauri', 'target', 'release', 'kongjie.exe')
   let app
   try {
     app = spawn(releaseExe, [], {

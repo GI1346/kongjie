@@ -15,7 +15,7 @@ import { chromium } from 'playwright'
 const ROOT = process.cwd()
 // 用 **debug 壳**：它加载 `devUrl`（127.0.0.1:1420），跑的是**当前这份源码**；
 // release 壳里嵌的是上次打包那版，拿它验"现在的代码"没意义。
-const EXE = path.join(ROOT, 'src-tauri/target/debug/qinghua.exe')
+const EXE = path.join(ROOT, 'src-tauri/target/debug/kongjie.exe')
 const SCRATCH = path.join(ROOT, '.playwright-verify/kill-restore')
 const APP = path.join(SCRATCH, 'app')
 const DATA = path.join(SCRATCH, 'data')
@@ -34,13 +34,13 @@ if (!existsSync(EXE)) {
 }
 rmSync(SCRATCH, { recursive: true, force: true })
 mkdirSync(APP, { recursive: true })
-copyFileSync(EXE, path.join(APP, 'qinghua.exe'))
+copyFileSync(EXE, path.join(APP, 'kongjie.exe'))
 mkdirSync(path.join(DATA, 'EBWebView/Default/IndexedDB'), { recursive: true })
 console.log(`临时布局：${SCRATCH}（data\\ 里预建空 IndexedDB ⇒ 不走迁移，profile 干净）`)
 
 /** 起一次壳，等到 CDP 上能拿到页面 */
 async function launch() {
-  const app = spawn(path.join(APP, 'qinghua.exe'), [], {
+  const app = spawn(path.join(APP, 'kongjie.exe'), [], {
     cwd: APP,
     env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}` },
     stdio: 'ignore',

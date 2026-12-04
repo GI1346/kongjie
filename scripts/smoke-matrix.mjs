@@ -22,7 +22,7 @@ const STORE_TIMEOUT_MS = Number(process.env.SMOKE_MATRIX_STORE_TIMEOUT_MS ?? 20_
 const GROUP_TIMEOUT_MS = Number(process.env.SMOKE_MATRIX_GROUP_TIMEOUT_MS ?? 300_000)
 
 /** 桌面 / 正常版 / release gate / MCP 已占用的端口，矩阵一律绕开。 */
-export const RESERVED_PORTS = new Set([1420, 18765, 18766, 18791])
+export const RESERVED_PORTS = new Set([1420, 28765, 28766, 28791])
 export const CRITICAL_SMOKE_GROUPS = ['g8', 'g44', 'g45', 'g74']
 const MATRIX_BASE_PORT = Number(process.env.SMOKE_MATRIX_BASE_PORT ?? 18800)
 
@@ -49,7 +49,7 @@ export function groupPlan(index, root, basePort = MATRIX_BASE_PORT, group = 'gro
   const port = groupPort(index, basePort)
   const groupRoot = path.join(root, `${String(index).padStart(3, '0')}-${group}`)
   const localAppData = path.join(groupRoot, 'localappdata')
-  const dataDir = path.join(localAppData, 'com.qinghua.canvas', 'shared-store-v1')
+  const dataDir = path.join(localAppData, 'com.gi1346.kongjie', 'shared-store-v1')
   const storeBase = `http://127.0.0.1:${port}`
   return {
     index,

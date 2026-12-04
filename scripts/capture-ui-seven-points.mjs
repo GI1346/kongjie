@@ -193,7 +193,7 @@ try {
         body: fixtures.square,
       })
     })
-    for (const origin of new Set(['http://127.0.0.1:18765', storeTarget.origin])) {
+    for (const origin of new Set(['http://127.0.0.1:28765', storeTarget.origin])) {
       await context.route(`${origin}/**`, async (route) => {
         const request = route.request()
         const requestHeaders = { ...request.headers() }
@@ -256,7 +256,7 @@ try {
         bundledVersion: '0.4.6',
         needsUpdate: true,
         reloadRequired: false,
-        stableDirectory: 'C:\\Users\\Administrator\\Documents\\QinghuaClipper\\extension',
+        stableDirectory: 'C:\\Users\\Administrator\\Documents\\KongjieClipper\\extension',
       }
       let pending = [{
         id: 'clip-ui-probe-1',
@@ -288,7 +288,7 @@ try {
           if (command === 'clipper_receiver_info') {
             return {
               running: true,
-              endpoint: 'http://127.0.0.1:53684/clip',
+              endpoint: 'http://127.0.0.1:43684/clip',
               token: 'ui-probe-token',
               extension: updateStatus,
             }

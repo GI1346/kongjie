@@ -19,7 +19,7 @@ afterEach(() => {
 
 describe('shared storage', () => {
   it('release gate 的运行时端口优先于构建时 URL', () => {
-    expect(resolveSharedStoreUrl(19877, 'http://127.0.0.1:18765')).toBe(
+    expect(resolveSharedStoreUrl(19877, 'http://127.0.0.1:28765')).toBe(
       'http://127.0.0.1:19877',
     )
     expect(resolveSharedStoreUrl('19878', '')).toBe('http://127.0.0.1:19878')
@@ -29,8 +29,8 @@ describe('shared storage', () => {
     expect(resolveSharedStoreUrl(undefined, 'http://127.0.0.1:19000/')).toBe(
       'http://127.0.0.1:19000',
     )
-    expect(resolveSharedStoreUrl(undefined, '')).toBe('http://127.0.0.1:18765')
-    expect(resolveSharedStoreUrl('0', '')).toBe('http://127.0.0.1:18765')
+    expect(resolveSharedStoreUrl(undefined, '')).toBe('http://127.0.0.1:28765')
+    expect(resolveSharedStoreUrl('0', '')).toBe('http://127.0.0.1:28765')
   })
 
   it('运行时会话令牌优先于构建时令牌，且自动附加到请求头', async () => {

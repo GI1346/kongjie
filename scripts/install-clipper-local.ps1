@@ -17,7 +17,7 @@ $documents = [Environment]::GetFolderPath('MyDocuments')
 if (-not $documents) {
   throw 'The Windows Documents folder could not be resolved.'
 }
-$managedRoot = Join-Path $documents 'QinghuaClipper'
+$managedRoot = Join-Path $documents 'KongjieClipper'
 $target = [IO.Path]::GetFullPath((Join-Path $managedRoot 'extension'))
 $managedPrefix = [IO.Path]::GetFullPath($managedRoot).TrimEnd('\') + '\'
 if (-not $target.StartsWith($managedPrefix, [StringComparison]::OrdinalIgnoreCase)) {

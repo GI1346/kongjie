@@ -24,7 +24,7 @@ describe('canvas image diagnosis launcher contract', () => {
   })
 
   it('refuses reserved ports and busy probe ports', () => {
-    expect(source).toContain('new Set([1420, 18765, 18766, 18791])')
+    expect(source).toContain('new Set([1420, 28765, 28766, 28791])')
     expect(source).toContain('assertProbePortsFree([storePort, cdpPort])')
     expect(source).toContain('is already in use; not touching it')
   })

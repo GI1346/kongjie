@@ -196,18 +196,18 @@ mod request_guard_tests {
 
     #[test]
     fn host_must_be_loopback() {
-        assert!(host_allowed(Some("127.0.0.1:18765")));
-        assert!(host_allowed(Some("localhost:18765")));
-        assert!(host_allowed(Some("[::1]:18765")));
+        assert!(host_allowed(Some("127.0.0.1:28765")));
+        assert!(host_allowed(Some("localhost:28765")));
+        assert!(host_allowed(Some("[::1]:28765")));
         assert!(host_allowed(None));
-        assert!(!host_allowed(Some("evil.example.com:18765")));
+        assert!(!host_allowed(Some("evil.example.com:28765")));
         assert!(!host_allowed(Some("127.0.0.1.evil.com")));
         assert!(!host_allowed(Some("[::1")));
     }
 
     #[test]
     fn foreign_origin_is_rejected() {
-        let host = Some("127.0.0.1:18765");
+        let host = Some("127.0.0.1:28765");
         let json = Some("application/json");
         assert!(request_guard(&Method::Get, host, Some("https://evil.example.com"), None).is_err());
         assert!(request_guard(&Method::Post, host, Some("https://evil.example.com"), json).is_err());
@@ -217,7 +217,7 @@ mod request_guard_tests {
 
     #[test]
     fn post_requires_json_content_type() {
-        let host = Some("127.0.0.1:18765");
+        let host = Some("127.0.0.1:28765");
         assert!(request_guard(&Method::Post, host, None, Some("text/plain")).is_err());
         assert!(request_guard(&Method::Post, host, None, None).is_err());
         assert!(request_guard(&Method::Post, host, None, Some("application/x-www-form-urlencoded")).is_err());

@@ -326,9 +326,9 @@ async function ensureDevServer() {
 
 function defaultExe() {
   if (process.env.QH_APP_EXE) return path.resolve(process.env.QH_APP_EXE)
-  const debugExe = path.join(ROOT, 'src-tauri', 'target', 'debug', 'qinghua.exe')
+  const debugExe = path.join(ROOT, 'src-tauri', 'target', 'debug', 'kongjie.exe')
   if (existsSync(debugExe)) return debugExe
-  const releaseExe = path.join(ROOT, 'src-tauri', 'target', 'release', 'qinghua.exe')
+  const releaseExe = path.join(ROOT, 'src-tauri', 'target', 'release', 'kongjie.exe')
   if (existsSync(releaseExe)) return releaseExe
   return null
 }
@@ -337,7 +337,7 @@ async function maybeLaunch(shouldLaunch) {
   if (!shouldLaunch) return null
   const exe = defaultExe()
   if (!exe || !existsSync(exe)) {
-    throw new Error('desktop shell executable not found; set QH_APP_EXE to qinghua.exe')
+    throw new Error('desktop shell executable not found; set QH_APP_EXE to kongjie.exe')
   }
   if (exe.includes(`${path.sep}debug${path.sep}`)) await ensureDevServer()
   const logPath = path.join(OUT_DIR, 'desktop-app.log')

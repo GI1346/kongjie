@@ -22,7 +22,7 @@ const STRESS_MODE = process.env.QH_PERF_STRESS === '1'
 const SAMPLE_DURATION_MS = STRESS_MODE ? 8000 : 1200
 
 const ROOT = path.resolve(import.meta.dirname, '..')
-const RESERVED_PORTS = new Set([1420, 18765, 18766, 18791])
+const RESERVED_PORTS = new Set([1420, 28765, 28766, 28791])
 
 /**
  * 64x64 WebP generated once by WebView2 canvas.toDataURL('image/webp', 0.86).
@@ -1620,7 +1620,7 @@ async function main() {
   const dist = path.join(ROOT, 'dist', 'index.html')
   const releaseExe = process.env.QH_PERF_RELEASE_EXE
     ? path.resolve(process.env.QH_PERF_RELEASE_EXE)
-    : path.join(ROOT, 'src-tauri', 'target', 'release', 'qinghua.exe')
+    : path.join(ROOT, 'src-tauri', 'target', 'release', 'kongjie.exe')
   const storePort = Number(process.env.QH_PERF_STORE_PORT ?? 18772)
   const cdpPort = Number(process.env.QH_PERF_CDP_PORT ?? 9445)
   const diagnosticCss = process.env.QH_PERF_DIAGNOSTIC_CSS ?? null

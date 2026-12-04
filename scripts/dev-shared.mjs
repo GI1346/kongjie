@@ -16,7 +16,7 @@ function configuredDataDir() {
   if (!localAppData) return null
   const configPath = path.join(
     localAppData,
-    'com.qinghua.canvas',
+    'com.gi1346.kongjie',
     'storage-location.dev.json',
   )
   if (!existsSync(configPath)) return null
@@ -43,7 +43,7 @@ function backendForDataDir(dataDir) {
 }
 
 /** Desktop development follows the V2 root created by the legacy migration. */
-const developmentDataDirs = [path.join(root, 'data-v2'), path.join(root, 'data')]
+const developmentDataDirs = [path.join(root, 'kongjie-data-v2'), path.join(root, 'kongjie-data')]
 
 function defaultDevelopmentDataDir() {
   return (
@@ -54,7 +54,7 @@ function defaultDevelopmentDataDir() {
 
 async function healthy() {
   try {
-    const response = await fetch('http://127.0.0.1:18765/health')
+    const response = await fetch('http://127.0.0.1:28765/health')
     if (!response.ok) return false
     const health = await response.json()
     return (
@@ -88,7 +88,7 @@ if (!(await healthy())) {
     env: dataDir
       ? {
           ...process.env,
-          QINGHUA_DATA_DIR: dataDir,
+          KONGJIE_DATA_DIR: dataDir,
           QINGHUA_STORE_BACKEND: backendForDataDir(dataDir),
         }
       : process.env,

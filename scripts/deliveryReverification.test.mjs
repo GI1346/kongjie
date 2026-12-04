@@ -39,7 +39,7 @@ describe('production first-paint probe evidence contract', () => {
   it('keeps the production probe out of the user services and requires an existing build', () => {
     const source = read('scripts/verify-storage-log-first-paint-production.mjs')
 
-    expect(source).toContain("for (const reserved of [1420, 18765, 18766, 18791])")
+    expect(source).toContain("for (const reserved of [1420, 28765, 28766, 28791])")
     expect(source).toContain("if (!existsSync(path.join(distDir, 'index.html')))")
     expect(source).toContain("if (!existsSync(storeExe))")
     expect(source).toContain("killTree(store)")
@@ -52,8 +52,8 @@ describe('production first-paint probe evidence contract', () => {
     // 判据不变：整份产品文档里仍然只能出现 shared-store 这套口径。
     const product = readAll('docs/product')
 
-    expect(readme).toContain('本地 0.1.17 安装包已构建并通过 release 壳自检')
-    expect(readme).not.toContain('本轮未构建安装包')
+    expect(readme).toContain('从自己的私有 Releases 手动下载安装包')
+    expect(readme).not.toContain('本地 0.1.17 安装包已构建')
     expect(product).toContain('业务主库由本机 `shared-store` 提供')
     expect(product).toContain('凭据存于本机 shared-store')
     expect(product).not.toContain('凭据由 WebCrypto `AES-GCM` 加密后存于 IndexedDB')

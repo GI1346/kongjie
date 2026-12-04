@@ -82,7 +82,7 @@ function readGatewayConfig() {
     fs.readFileSync(
       path.join(
         process.env.LOCALAPPDATA ?? '',
-        'com.qinghua.canvas',
+        'com.gi1346.kongjie',
         'canvas-gateway.release-gate.json',
       ),
       'utf8',
@@ -186,8 +186,8 @@ try {
       capabilities: {},
       clientInfo: { name: 'isolated-mcp-harness', version: '1.0.0' },
     })
-    if (initialized.result?.serverInfo?.name !== 'qinghua-canvas') {
-      throw new Error('MCP initialize did not identify qinghua-canvas')
+    if (initialized.result?.serverInfo?.name !== 'kongjie-canvas') {
+      throw new Error('MCP initialize did not identify kongjie-canvas')
     }
     const listed = await request('tools/list')
     const toolNames = listed.result?.tools?.map((tool) => tool.name) ?? []

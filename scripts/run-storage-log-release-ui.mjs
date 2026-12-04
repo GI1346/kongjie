@@ -7,7 +7,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
-const RESERVED_PORTS = new Set([1420, 18765, 18766, 18791])
+const RESERVED_PORTS = new Set([1420, 28765, 28766, 28791])
 const storePort = Number(process.env.QH_STORAGE_UI_STORE_PORT ?? 18773)
 const cdpPort = Number(process.env.QH_STORAGE_UI_CDP_PORT ?? 9446)
 const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 23)
@@ -50,7 +50,7 @@ async function main() {
       throw new Error(`refusing unsafe or busy storage UI port: ${port}`)
     }
   }
-  const releaseExe = path.join(ROOT, 'src-tauri', 'target', 'release', 'qinghua.exe')
+  const releaseExe = path.join(ROOT, 'src-tauri', 'target', 'release', 'kongjie.exe')
   if (!fs.existsSync(releaseExe)) throw new Error('release executable missing')
 
   fs.mkdirSync(localAppData, { recursive: true })

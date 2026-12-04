@@ -11,7 +11,7 @@ describe('隔离数据目录护栏（#1130 H4）', () => {
     expect(isIsolatedDataDir(path.join(repo, '.playwright-verify', 'smoke-matrix', 'r1', '001-g1', 'data'), {}, ['/tmp'])).toBe(true)
     expect(isIsolatedDataDir('/srv/qa/store', { QINGHUA_ISOLATED_ROOTS: '/srv/qa' }, ['/tmp'])).toBe(true)
     expect(isIsolatedDataDir(path.join(repo, 'data-v2'), {}, ['/tmp'])).toBe(false)
-    expect(isIsolatedDataDir('/home/me/AppData/Local/com.qinghua.canvas/shared-store-v1', {}, ['/tmp'])).toBe(false)
+    expect(isIsolatedDataDir('/home/me/AppData/Local/com.gi1346.kongjie/shared-store-v1', {}, ['/tmp'])).toBe(false)
     expect(isIsolatedDataDir('/tmpfoo/x', {}, ['/tmp'])).toBe(false)
     expect(isIsolatedDataDir('', {}, ['/tmp'])).toBe(false)
   })

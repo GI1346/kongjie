@@ -11,12 +11,12 @@
 //   ③ 首屏 + 首次引导能渲染、能关掉；项目页能把**真库里的项目**渲染成卡片；
 //   ④ 「关于」面板显示的版本 = package.json 的版本（构建时注入有没有生效）；
 //   ⑤ mediapipe wasm 能从包里取到且字节数与 dist 一致；
-//   ⑥ 产品文件夹内的 `data-v2\` 自动创建且直接使用 SQLite V2。
+//   ⑥ 产品文件夹内的 `kongjie-data-v2\` 自动创建且直接使用 SQLite V2。
 //   ⑦ 随包 FFmpeg 能从安装布局解析并真实编码 H.264 MP4。
 //   ⑧ 安装布局内的 `canvas-mcp.ps1` 能真实完成 MCP stdio 三步骤。
 //
 // 隔离：把 exe 拷到 `<工作区>/.playwright-verify/release-shell/app/` 再跑，
-// 于是 Rust 的「产品文件夹内 data-v2」规则生效（闸门 0 只对
+// 于是 Rust 的「产品文件夹内 kongjie-data-v2」规则生效（闸门 0 只对
 // `src-tauri\target\{debug,release}` 放行），数据落在同一个临时目录里，
 // **真实 profile 只被读**（`migrate_profile` 用 `fs::copy`，不是搬走）。
 // 跑完默认删掉临时的 `app\`（迁移会拷 100+ MB，留着是垃圾）；`QH_KEEP_PROFILE=1` 可保留。
@@ -39,15 +39,15 @@ import path from 'node:path'
 import { chromium } from 'playwright'
 
 const ROOT = process.cwd()
-const EXE_SRC = process.env.QH_RELEASE_EXE ?? path.join(ROOT, 'src-tauri/target/release/qinghua.exe')
+const EXE_SRC = process.env.QH_RELEASE_EXE ?? path.join(ROOT, 'src-tauri/target/release/kongjie.exe')
 const RESOURCE_SRC = path.join(path.dirname(EXE_SRC), 'resources')
 const PORT = Number(process.env.QH_CDP_PORT ?? 9444)
-const SHARED_STORE_PORT = Number(process.env.QINGHUA_SHARED_STORE_PORT ?? 18767)
+const SHARED_STORE_PORT = Number(process.env.QINGHUA_SHARED_STORE_PORT ?? 28767)
 const KEEP_PROFILE = process.env.QH_KEEP_PROFILE === '1'
 const PKG_VERSION = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version
 const USER_LOCAL_APPDATA = process.env.LOCALAPPDATA
 const USER_STORAGE_CONFIG = USER_LOCAL_APPDATA
-  ? path.join(USER_LOCAL_APPDATA, 'com.qinghua.canvas', 'storage-location.json')
+  ? path.join(USER_LOCAL_APPDATA, 'com.gi1346.kongjie', 'storage-location.json')
   : null
 const STORAGE_CONFIG_BACKUP = USER_STORAGE_CONFIG
   ? `${USER_STORAGE_CONFIG}.release-gate-${process.pid}.bak`
@@ -108,10 +108,10 @@ if (
   !Number.isInteger(SHARED_STORE_PORT) ||
   SHARED_STORE_PORT < 1 ||
   SHARED_STORE_PORT > 65535 ||
-  SHARED_STORE_PORT === 18765
+  SHARED_STORE_PORT === 28765
 ) {
   console.error(
-    `release gate 必须使用独立共享存储端口（当前 ${SHARED_STORE_PORT}，正常端口 18765 不允许复用）`,
+    `release gate 必须使用独立共享存储端口（当前 ${SHARED_STORE_PORT}，正常端口 28765 不允许复用）`,
   )
   process.exit(1)
 }
@@ -128,9 +128,9 @@ const scratch = path.join(probeRoot, new Date().toISOString().replace(/[:.]/g, '
  * is reserved for the legacy nested layout, where data lived one level above.
  */
 const appDir = path.join(scratch, 'product')
-const dataDir = path.join(appDir, 'data-v2')
+const dataDir = path.join(appDir, 'kongjie-data-v2')
 const localAppData = path.join(scratch, 'localappdata')
-const exePath = path.join(appDir, 'qinghua.exe')
+const exePath = path.join(appDir, 'kongjie.exe')
 mkdirSync(appDir, { recursive: true })
 mkdirSync(localAppData, { recursive: true })
 copyFileSync(EXE_SRC, exePath)
@@ -402,7 +402,7 @@ check(
   JSON.stringify(ffmpeg),
 )
 
-// ⑦ 产品文件夹内的独立 data-v2\ 必须真的启动，且不能连回用户真实库
+// ⑦ 产品文件夹内的独立 kongjie-data-v2\ 必须真的启动，且不能连回用户真实库
 const health = await fetch(`http://127.0.0.1:${SHARED_STORE_PORT}/health`)
   .then((res) => (res.ok ? res.json() : null))
   .catch(() => null)

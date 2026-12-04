@@ -11,7 +11,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
-const RESERVED_PORTS = new Set([1420, 18765, 18766, 18791])
+const RESERVED_PORTS = new Set([1420, 28765, 28766, 28791])
 
 const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 23)
 const runRoot = path.join(ROOT, '.playwright-verify', `canvas-image-diagnosis-${timestamp}`)
@@ -79,7 +79,7 @@ async function main() {
   const dist = path.join(ROOT, 'dist', 'index.html')
   const releaseExe = process.env.QH_PERF_RELEASE_EXE
     ? path.resolve(process.env.QH_PERF_RELEASE_EXE)
-    : path.join(ROOT, 'src-tauri', 'target', 'release', 'qinghua.exe')
+    : path.join(ROOT, 'src-tauri', 'target', 'release', 'kongjie.exe')
 
   if (!fs.existsSync(dist)) {
     throw new Error('dist/index.html missing; run npm run build before diagnosis')

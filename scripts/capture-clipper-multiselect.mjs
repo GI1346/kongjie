@@ -185,7 +185,7 @@ try {
 }
 
 async function routeStore(context) {
-  for (const origin of ['http://127.0.0.1:18765', storeUrl]) {
+  for (const origin of ['http://127.0.0.1:28765', storeUrl]) {
     await context.route(`${origin}/**`, async (route) => {
       const request = route.request()
       const target = new URL(request.url())

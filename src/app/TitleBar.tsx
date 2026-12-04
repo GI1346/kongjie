@@ -9,8 +9,8 @@ import { getSidebarPinned, subscribeSidebar, toggleSidebarPin } from './sidebarS
 import { AppMenuContent, EditShortcuts } from './titleBarMenus'
 import styles from './TitleBar.module.css'
 
-/** 项目主页：设置里「应用 → GitHub 项目地址」用它（与自动更新的仓库同一个）。 */
-const REPO_URL = 'https://github.com/heyu1084916812/qinghua-canvas'
+/** 个人仓库地址，用于「应用 → GitHub 项目地址」。 */
+const REPO_URL = 'https://github.com/GI1346/kongjie'
 
 /**
  * 「编辑」菜单里列出的快捷键。

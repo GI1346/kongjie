@@ -19,7 +19,7 @@ describe('smoke-matrix isolation plan', () => {
     const plan1 = groupPlan(1, 'E:/tmp/run', 18800, 'g44')
     expect(plan0.storeArgs).toEqual([
       '--data-dir',
-      path.join('E:/tmp/run', '000-g8', 'localappdata', 'com.qinghua.canvas', 'shared-store-v1'),
+      path.join('E:/tmp/run', '000-g8', 'localappdata', 'com.gi1346.kongjie', 'shared-store-v1'),
       '--backend',
       'v1',
       '--port',

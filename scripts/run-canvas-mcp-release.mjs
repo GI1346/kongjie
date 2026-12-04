@@ -6,7 +6,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
-const reservedPorts = new Set([1420, 18765, 18766, 18768, 18791])
+const reservedPorts = new Set([1420, 28765, 28766, 28768, 28791])
 const storePort = Number(process.env.QH_MCP_RELEASE_STORE_PORT ?? 18774)
 const cdpPort = Number(process.env.QH_MCP_RELEASE_CDP_PORT ?? 9448)
 const gatewayPort = Number(process.env.QH_MCP_RELEASE_GATEWAY_PORT ?? 18775)
@@ -48,7 +48,7 @@ for (const port of [storePort, cdpPort, gatewayPort]) {
     throw new Error(`refusing unsafe or busy Canvas MCP port: ${port}`)
   }
 }
-const exe = path.join(ROOT, 'src-tauri', 'target', 'release', 'qinghua.exe')
+const exe = path.join(ROOT, 'src-tauri', 'target', 'release', 'kongjie.exe')
 if (!fs.existsSync(exe)) throw new Error('release executable missing')
 fs.mkdirSync(localAppData, { recursive: true })
 fs.mkdirSync(dataDir, { recursive: true })

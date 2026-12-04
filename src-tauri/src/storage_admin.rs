@@ -103,11 +103,7 @@ fn resolve_data_dir(app: &tauri::AppHandle) -> Option<PathBuf> {
     decide_data_dir(exe_dir, &system_roots(app), &dir_is_writable)
 }
 
-/// **业务主库**的优先位置：开发版用项目根目录的 `data`，正式版用安装目录隔壁的 `data`。
-///
-/// 这是用户先前明确要过的 `轻画\{app,data}` 布局。安装在系统目录（例如默认
-/// `%LOCALAPPDATA%\轻画`）时，隔壁的 `%LOCALAPPDATA%\data` 会污染系统目录，故返回 `None`，
-/// 由 shared-store 回退到 `%LOCALAPPDATA%\com.qinghua.canvas\shared-store-v1`。
+/// 业务库使用专用子目录；即使安装目录相同也不会打开轻画原版的库。
 #[allow(dead_code)]
 fn preferred_business_data_dir(
     exe: &Path,
@@ -120,21 +116,19 @@ fn preferred_business_data_dir(
 
 /// Pure install-layout decision used before any directory is created.
 ///
-/// Current NSIS installs the executable directly inside the product folder:
-/// `轻画\qinghua.exe`. Data therefore belongs in that same folder. Older
-/// packaging used a nested `app` directory, so keep that layout supported.
+/// 空界的安装版与开发版都使用专用的 `kongjie-data`。
 fn business_data_base_dir(exe: &Path) -> Option<PathBuf> {
     let exe_dir = exe.parent()?;
     let app_root = if is_development_output(exe) {
-        // .../<project>/src-tauri/target/debug/qinghua.exe → .../<project>/data
-        return Some(exe_dir.parent()?.parent()?.parent()?.join("data"));
+        // .../<project>/src-tauri/target/debug/kongjie.exe → .../<project>/kongjie-data
+        return Some(exe_dir.parent()?.parent()?.parent()?.join("kongjie-data"));
     } else if exe_dir.file_name().is_some_and(|name| name == "app") {
         exe_dir.parent()?
     } else {
         exe_dir
     };
     app_root.parent()?;
-    Some(app_root.join("data"))
+    Some(app_root.join("kongjie-data"))
 }
 
 pub(crate) fn is_development_output(exe: &Path) -> bool {
@@ -170,13 +164,7 @@ fn legacy_v1_candidates(exe: &Path) -> Vec<PathBuf> {
     if let Some(base) = business_data_base_dir(exe) {
         push_unique_path(&mut candidates, base);
     }
-    if let Some(exe_dir) = exe.parent() {
-        if let Some(parent) = exe_dir.parent() {
-            // 0.1.9's first-run path creation used this parent-level `data`.
-            // It is only considered as a legacy source when it contains real rows.
-            push_unique_path(&mut candidates, parent.join("data"));
-        }
-    }
+    // 不扫描安装目录上一级的通用 data：那里可能是轻画原版的库。
     candidates
 }
 
@@ -302,7 +290,7 @@ fn copy_profile_dir(from: &Path, to: &Path) -> std::io::Result<()> {
 #[allow(dead_code)]
 const PROFILE_BACKUP_KEEP: usize = 3;
 #[allow(dead_code)]
-const PROFILE_BACKUP_DIR_NAME: &str = "qinghua-profile-backups";
+const PROFILE_BACKUP_DIR_NAME: &str = "kongjie-profile-backups";
 #[allow(dead_code)]
 const PROFILE_DATA_DIRS: [&str; 2] = ["IndexedDB", "Local Storage"];
 
@@ -462,7 +450,7 @@ const MISSING_DATA_DIR_ENV: &str = "QINGHUA_MISSING_DATA_DIR";
 pub(crate) const RELEASE_GATE_ENV: &str = "QINGHUA_RELEASE_GATE";
 const RELEASE_GATE_DATA_DIR_ENV: &str = "QINGHUA_RELEASE_GATE_DATA_DIR";
 const SHARED_STORE_PORT_ENV: &str = qinghua_shared_store::PORT_ENV;
-const RELEASE_GATE_DEFAULT_SHARED_STORE_PORT: u16 = 18767;
+const RELEASE_GATE_DEFAULT_SHARED_STORE_PORT: u16 = 28767;
 
 #[derive(Clone, Copy)]
 pub(crate) struct SharedStoreRuntime {
@@ -628,7 +616,14 @@ fn resolve_known_storage_root(path: &Path) -> PathBuf {
     {
         return path.to_path_buf();
     }
-    for child in ["data-v2", "shared-store-v2", "data", "shared-store-v1"] {
+    for child in [
+        "kongjie-data-v2",
+        "kongjie-data",
+        "data-v2",
+        "shared-store-v2",
+        "data",
+        "shared-store-v1",
+    ] {
         let candidate = path.join(child);
         if storage_root_info(&candidate)
             .ok()
@@ -732,14 +727,14 @@ pub(crate) fn apply_data_dir_config(app: &tauri::AppHandle) {
             eprintln!("[data] 发布门禁主库初始化失败：{error}");
             return;
         }
-        std::env::set_var("QINGHUA_DATA_DIR", &path);
+        std::env::set_var("KONGJIE_DATA_DIR", &path);
         std::env::set_var("QINGHUA_STORE_BACKEND", "v2");
         eprintln!("[data] 发布门禁临时主库目录：{}", path.display());
         return;
     }
     if let Some(path) = configured_data_dir(app) {
         if path.is_dir() {
-            std::env::set_var("QINGHUA_DATA_DIR", &path);
+            std::env::set_var("KONGJIE_DATA_DIR", &path);
             set_storage_backend_env(&path);
             eprintln!("[data] 自定义主库目录：{}", path.display());
         } else {
@@ -749,7 +744,7 @@ pub(crate) fn apply_data_dir_config(app: &tauri::AppHandle) {
                 .unwrap_or_else(|_| std::env::temp_dir())
                 .join("storage-recovery")
                 .join(std::process::id().to_string());
-            std::env::set_var("QINGHUA_DATA_DIR", &recovery);
+            std::env::set_var("KONGJIE_DATA_DIR", &recovery);
             std::env::set_var("QINGHUA_STORE_BACKEND", "v1");
             std::env::set_var(MISSING_DATA_DIR_ENV, &path);
             eprintln!(
@@ -763,7 +758,7 @@ pub(crate) fn apply_data_dir_config(app: &tauri::AppHandle) {
         return;
     };
     if let Some(source) = populated_v1_source(&legacy_v1_candidates(&exe)) {
-        std::env::set_var("QINGHUA_DATA_DIR", &source);
+        std::env::set_var("KONGJIE_DATA_DIR", &source);
         std::env::set_var("QINGHUA_STORE_BACKEND", "v1");
         eprintln!("[data] 检测到待升级 V1：{}", source.display());
         return;
@@ -784,14 +779,14 @@ pub(crate) fn apply_data_dir_config(app: &tauri::AppHandle) {
         if save_data_dir_config(app, &target).is_err() {
             continue;
         }
-        std::env::set_var("QINGHUA_DATA_DIR", &target);
+        std::env::set_var("KONGJIE_DATA_DIR", &target);
         std::env::set_var("QINGHUA_STORE_BACKEND", "v2");
         eprintln!("[data] 新安装 V2 主库：{}", target.display());
         return;
     }
 
     if let Some(path) = bases.first() {
-        std::env::set_var("QINGHUA_DATA_DIR", path);
+        std::env::set_var("KONGJIE_DATA_DIR", path);
         std::env::set_var("QINGHUA_STORE_BACKEND", "v1");
         eprintln!("[data] V2 初始化失败，回退 V1：{}", path.display());
     }
@@ -814,7 +809,7 @@ fn v2_sibling_path(base: &Path) -> Result<PathBuf, String> {
 }
 
 fn automatic_v2_target(_app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    if let Ok(custom) = std::env::var("QINGHUA_AUTO_V2_TARGET") {
+    if let Ok(custom) = std::env::var("KONGJIE_AUTO_V2_TARGET") {
         let path = PathBuf::from(custom.trim());
         if path.is_absolute() {
             return Ok(path);
@@ -1233,7 +1228,7 @@ fn save_data_dir_config(app: &tauri::AppHandle, dir: &Path) -> Result<(), String
         std::fs::remove_file(&config_path).map_err(|err| format!("替换旧配置失败：{err}"))?;
     }
     std::fs::rename(&temporary, &config_path).map_err(|err| format!("保存配置失败：{err}"))?;
-    std::env::set_var("QINGHUA_DATA_DIR", dir);
+    std::env::set_var("KONGJIE_DATA_DIR", dir);
     set_storage_backend_env(dir);
     std::env::remove_var(MISSING_DATA_DIR_ENV);
     Ok(())
@@ -1555,17 +1550,17 @@ mod data_dir_tests {
         assert_eq!(
             shell_profile_dir_for(
                 Some(Path::new("D:\\gate\\product\\data-v2")),
-                Some(PathBuf::from("C:\\Users\\me\\AppData\\Local\\com.qinghua.canvas")),
+                Some(PathBuf::from("C:\\Users\\me\\AppData\\Local\\com.gi1346.kongjie")),
             ),
             Some(PathBuf::from("D:\\gate\\product\\shell-v2"))
         );
         assert_eq!(
             shell_profile_dir_for(
                 None,
-                Some(PathBuf::from("C:\\Users\\me\\AppData\\Local\\com.qinghua.canvas")),
+                Some(PathBuf::from("C:\\Users\\me\\AppData\\Local\\com.gi1346.kongjie")),
             ),
             Some(PathBuf::from(
-                "C:\\Users\\me\\AppData\\Local\\com.qinghua.canvas\\shell-v2"
+                "C:\\Users\\me\\AppData\\Local\\com.gi1346.kongjie\\shell-v2"
             ))
         );
     }
@@ -1605,11 +1600,11 @@ mod data_dir_tests {
     fn development_build_uses_project_data_dir() {
         assert_eq!(
             preferred_business_data_dir(
-                Path::new("E:\\work\\qinghua\\src-tauri\\target\\debug\\qinghua.exe"),
+                Path::new("E:\\work\\qinghua\\src-tauri\\target\\debug\\kongjie.exe"),
                 &none_roots(),
                 &always,
             ),
-            Some(PathBuf::from("E:\\work\\qinghua\\data"))
+            Some(PathBuf::from("E:\\work\\qinghua\\kongjie-data"))
         );
     }
 
@@ -1617,12 +1612,12 @@ mod data_dir_tests {
     fn development_output_uses_a_separate_storage_config() {
         assert_eq!(
             data_dir_config_name(Path::new(
-                "E:\\work\\qinghua\\src-tauri\\target\\debug\\qinghua.exe"
+                "E:\\work\\qinghua\\src-tauri\\target\\debug\\kongjie.exe"
             )),
             "storage-location.dev.json"
         );
         assert_eq!(
-            data_dir_config_name(Path::new("E:\\apps\\轻画\\qinghua.exe")),
+            data_dir_config_name(Path::new("E:\\apps\\轻画\\kongjie.exe")),
             "storage-location.json"
         );
     }
@@ -1631,11 +1626,11 @@ mod data_dir_tests {
     fn custom_install_uses_sibling_data_dir() {
         assert_eq!(
             preferred_business_data_dir(
-                Path::new("E:\\apps\\qinghua\\app\\qinghua.exe"),
+                Path::new("E:\\apps\\qinghua\\app\\kongjie.exe"),
                 &none_roots(),
                 &always,
             ),
-            Some(PathBuf::from("E:\\apps\\qinghua\\data"))
+            Some(PathBuf::from("E:\\apps\\qinghua\\kongjie-data"))
         );
     }
 
@@ -1643,11 +1638,11 @@ mod data_dir_tests {
     fn current_install_keeps_data_inside_the_product_folder() {
         assert_eq!(
             preferred_business_data_dir(
-                Path::new("E:\\apps\\轻画\\qinghua.exe"),
+                Path::new("E:\\apps\\轻画\\kongjie.exe"),
                 &none_roots(),
                 &always,
             ),
-            Some(PathBuf::from("E:\\apps\\轻画\\data"))
+            Some(PathBuf::from("E:\\apps\\轻画\\kongjie-data"))
         );
     }
 
@@ -1656,14 +1651,14 @@ mod data_dir_tests {
         let roots = vec![PathBuf::from("C:\\Users\\u\\AppData\\Local")];
         assert_eq!(
             preferred_business_data_dir(
-                Path::new("C:\\Users\\u\\AppData\\Local\\轻画\\qinghua.exe"),
+                Path::new("C:\\Users\\u\\AppData\\Local\\轻画\\kongjie.exe"),
                 &roots,
                 &always,
             ),
-            Some(PathBuf::from("C:\\Users\\u\\AppData\\Local\\轻画\\data"))
+            Some(PathBuf::from("C:\\Users\\u\\AppData\\Local\\轻画\\kongjie-data"))
         );
         assert_eq!(
-            preferred_business_data_dir(Path::new("D:\\qinghua.exe"), &none_roots(), &always,),
+            preferred_business_data_dir(Path::new("D:\\kongjie.exe"), &none_roots(), &always,),
             None
         );
     }
@@ -1672,7 +1667,7 @@ mod data_dir_tests {
     fn unwritable_preferred_data_dir_falls_back() {
         assert_eq!(
             preferred_business_data_dir(
-                Path::new("E:\\apps\\qinghua\\app\\qinghua.exe"),
+                Path::new("E:\\apps\\qinghua\\app\\kongjie.exe"),
                 &none_roots(),
                 &never,
             ),
@@ -1714,7 +1709,7 @@ mod data_dir_tests {
         );
         // 程序直接躺在盘根 ⇒ 连上一级都没有
         assert_eq!(
-            decide_data_dir(Path::new("D:\\qinghua.exe"), &none_roots(), &always),
+            decide_data_dir(Path::new("D:\\kongjie.exe"), &none_roots(), &always),
             None
         );
     }

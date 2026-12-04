@@ -5,7 +5,7 @@ import readline from 'node:readline'
 
 const root = path.resolve(import.meta.dirname, '..')
 const sourceDir = path.resolve(process.argv[2] ?? path.join(root, 'target/recovery-export'))
-const baseUrl = String(process.env.QH_SHARED_STORE_URL ?? 'http://127.0.0.1:18765').replace(/\/$/, '')
+const baseUrl = String(process.env.QH_SHARED_STORE_URL ?? 'http://127.0.0.1:28765').replace(/\/$/, '')
 
 async function post(route, body, timeout = 30_000) {
   const response = await fetch(`${baseUrl}${route}`, {

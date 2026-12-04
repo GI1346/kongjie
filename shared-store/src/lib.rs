@@ -20,12 +20,12 @@ pub mod migration;
 pub mod sqlite;
 pub mod v2_admin;
 
-pub const PORT: u16 = 18765;
+pub const PORT: u16 = 28765;
 pub const PORT_ENV: &str = "QINGHUA_SHARED_STORE_PORT";
 
 /// 解析显式端口；空值回退到默认值，`0` 和无符号范围外的值直接拒绝。
 ///
-/// release gate 的调用方会传入自己的默认端口，因此这里不把 18765 写死到所有入口。
+/// release gate 的调用方会传入自己的默认端口，因此这里不把 28765 写死到所有入口。
 pub fn parse_port(raw: Option<&str>, fallback: u16) -> Result<u16, String> {
     let value = raw.map(str::trim).filter(|value| !value.is_empty());
     let port = match value {
@@ -1423,14 +1423,14 @@ fn handle(backends: Arc<RwLock<Arc<dyn StoreBackend>>>, mut request: Request) {
 pub fn default_v1_data_dir() -> PathBuf {
     if let Ok(local) = std::env::var("LOCALAPPDATA") {
         return PathBuf::from(local)
-            .join("com.qinghua.canvas")
+            .join("com.gi1346.kongjie")
             .join("shared-store-v1");
     }
-    PathBuf::from("qinghua-shared-store-v1")
+    PathBuf::from("kongjie-shared-store-v1")
 }
 
 pub fn default_data_dir() -> PathBuf {
-    if let Ok(custom) = std::env::var("QINGHUA_DATA_DIR") {
+    if let Ok(custom) = std::env::var("KONGJIE_DATA_DIR") {
         let custom = custom.trim();
         if !custom.is_empty() {
             return PathBuf::from(custom);

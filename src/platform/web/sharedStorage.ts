@@ -7,7 +7,7 @@ import type {
   TableName,
 } from '../ports'
 
-const DEFAULT_STORE_PORT = 18765
+const DEFAULT_STORE_PORT = 28765
 const DEFAULT_BASE_URL = `http://127.0.0.1:${DEFAULT_STORE_PORT}`
 const REQUIRED_STORE_VERSION = 8
 

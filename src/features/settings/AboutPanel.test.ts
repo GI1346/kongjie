@@ -17,7 +17,7 @@ describe('AboutPanel storage copy', () => {
       html.indexOf('数据存放在哪'),
       html.indexOf('什么时候会联网'),
     )
-    expect(firstBlock).not.toMatch(/18765|18767|%LOCALAPPDATA%|shared-store-v1|data-v2/)
+    expect(firstBlock).not.toMatch(/28765|28767|%LOCALAPPDATA%|shared-store-v1|data-v2/)
   })
 
   it('describes only the licenses actually shipped and marks Dexie as migration-only', () => {

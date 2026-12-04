@@ -14,7 +14,7 @@ import path from 'node:path'
 import { chromium } from 'playwright'
 
 const root = path.resolve(import.meta.dirname, '..')
-const exeSource = path.join(root, 'src-tauri', 'target', 'release', 'qinghua.exe')
+const exeSource = path.join(root, 'src-tauri', 'target', 'release', 'kongjie.exe')
 const resourceSource = path.join(
   root,
   'src-tauri',
@@ -37,7 +37,7 @@ const dataDir = path.join(appDir, 'data-v2')
 const localAppData = path.join(scratch, 'localappdata')
 const managedRoot = path.join(scratch, 'managed')
 const stableExtension = path.join(managedRoot, 'extension')
-const exePath = path.join(appDir, 'qinghua.exe')
+const exePath = path.join(appDir, 'kongjie.exe')
 const cdpPort = Number(process.env.QH_CLIPPER_CDP_PORT ?? 9455)
 const storePort = Number(process.env.QH_CLIPPER_STORE_PORT ?? 18832)
 const reportPath = path.join(probeRoot, 'report.json')
@@ -70,7 +70,7 @@ const app = spawn(exePath, [], {
     QINGHUA_RELEASE_GATE_DATA_DIR: dataDir,
     QINGHUA_SHARED_STORE_PORT: String(storePort),
     QINGHUA_DISABLE_UI_WATCHDOG: '1',
-    QINGHUA_CLIPPER_MANAGED_ROOT: managedRoot,
+    KONGJIE_CLIPPER_MANAGED_ROOT: managedRoot,
     QINGHUA_CLIPPER_SKIP_OPEN: '1',
   },
   stdio: ['ignore', 'pipe', 'pipe'],

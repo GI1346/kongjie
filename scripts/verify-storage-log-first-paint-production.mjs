@@ -30,7 +30,7 @@ for (const [label, value] of [['preview port', previewPort], ['store port', stor
     throw new Error(`invalid ${label}: ${value}`)
   }
 }
-for (const reserved of [1420, 18765, 18766, 18791]) {
+for (const reserved of [1420, 28765, 28766, 28791]) {
   if ([previewPort, storePort].includes(reserved)) {
     throw new Error(`port ${reserved} is reserved for the user's services`)
   }

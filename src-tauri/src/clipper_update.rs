@@ -9,8 +9,8 @@ use tauri::{AppHandle, Manager};
 use tauri_plugin_opener::OpenerExt;
 
 const BUNDLED_DIR_NAME: &str = "resources/qinghua-clipper";
-const MANAGED_ROOT_ENV: &str = "QINGHUA_CLIPPER_MANAGED_ROOT";
-const MANAGED_ROOT_NAME: &str = "QinghuaClipper";
+const MANAGED_ROOT_ENV: &str = "KONGJIE_CLIPPER_MANAGED_ROOT";
+const MANAGED_ROOT_NAME: &str = "KongjieClipper";
 const EXTENSION_DIR_NAME: &str = "extension";
 const REQUIRED_FILES: &[&str] = &[
     "manifest.json",

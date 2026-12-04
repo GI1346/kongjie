@@ -31,8 +31,8 @@ export function isIsolatedDataDir(dataDir, env = process.env, tmpRoots = [os.tmp
   return roots.some((root) => inside(dataDir.trim(), root))
 }
 
-/** 开写前调用：`storeBase` 指向共享存储服务（默认开发壳的 18765） */
-export async function assertIsolatedStore(storeBase = 'http://127.0.0.1:18765', env = process.env, fetchImpl = fetch) {
+/** 开写前调用：`storeBase` 指向共享存储服务（默认开发壳的 28765） */
+export async function assertIsolatedStore(storeBase = 'http://127.0.0.1:28765', env = process.env, fetchImpl = fetch) {
   if (env.QINGHUA_ALLOW_SHARED_STORE === '1') return { allowed: 'override' }
   let health
   try {

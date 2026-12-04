@@ -86,8 +86,8 @@ try {
     })
 
   const initialized = await send('initialize')
-  if (initialized.serverInfo?.name !== 'qinghua-canvas') {
-    throw new Error('canvas MCP initialize did not identify qinghua-canvas')
+  if (initialized.serverInfo?.name !== 'kongjie-canvas') {
+    throw new Error('canvas MCP initialize did not identify kongjie-canvas')
   }
   const listed = await send('tools/list')
   if (!Array.isArray(listed.tools) || listed.tools[0]?.name !== 'readGraph') {
@@ -125,14 +125,14 @@ try {
     '.playwright-verify',
     'mcp-config',
   )
-  mkdirSync(path.join(isolatedData, 'com.qinghua.canvas'), { recursive: true })
+  mkdirSync(path.join(isolatedData, 'com.gi1346.kongjie'), { recursive: true })
   for (const [configName, token] of [
     ['canvas-gateway.dev.json', 'wrong-development-token'],
     ['canvas-gateway.release-gate.json', fixture.token],
     ['canvas-gateway.json', fixture.token],
   ]) {
     writeFileSync(
-      path.join(isolatedData, 'com.qinghua.canvas', configName),
+      path.join(isolatedData, 'com.gi1346.kongjie', configName),
       JSON.stringify({ url: fixture.url, token }),
     )
   }

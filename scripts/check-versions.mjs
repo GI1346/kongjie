@@ -44,9 +44,9 @@ pick('Cargo.toml', () => {
   const head = read('src-tauri/Cargo.toml').split('[dependencies]')[0]
   return (head.match(/^version\s*=\s*"([^"]+)"/m) ?? [])[1]
 })
-pick('Cargo.lock（name = "qinghua"）', () => {
+pick('Cargo.lock（name = "kongjie"）', () => {
   const text = read('src-tauri/Cargo.lock')
-  return (text.match(/name = "qinghua"\r?\nversion = "([^"]+)"/) ?? [])[1]
+  return (text.match(/name = "kongjie"\r?\nversion = "([^"]+)"/) ?? [])[1]
 })
 pick('canvas-mcp.ps1', () => {
   const text = read('src-tauri/resources/canvas-mcp.ps1')

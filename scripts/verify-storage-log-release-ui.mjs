@@ -213,7 +213,7 @@ try {
     }
   })
   const source = readSourceState()
-  const releaseExe = path.join(ROOT, 'src-tauri', 'target', 'release', 'qinghua.exe')
+  const releaseExe = path.join(ROOT, 'src-tauri', 'target', 'release', 'kongjie.exe')
   const report = {
     ok:
       errors.length === 0 &&

@@ -9,7 +9,7 @@ const useDevelopmentConfig = process.argv.includes('--dev')
 const useReleaseGateConfig = process.argv.includes('--release-gate')
 const configPath = path.join(
   process.env.LOCALAPPDATA || path.join(homedir(), 'AppData', 'Local'),
-  'com.qinghua.canvas',
+  'com.gi1346.kongjie',
   useReleaseGateConfig
     ? 'canvas-gateway.release-gate.json'
     : useDevelopmentConfig
@@ -76,7 +76,7 @@ async function handle(message) {
         protocolVersion: '2024-11-05',
         capabilities: { tools: {} },
         serverInfo: {
-          name: 'qinghua-canvas',
+          name: 'kongjie-canvas',
           version: packageVersion,
         },
       })

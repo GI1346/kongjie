@@ -10,8 +10,8 @@ use tauri::path::BaseDirectory;
 use tauri::{AppHandle, Emitter, Manager};
 use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
 
-const DEFAULT_PORT: u16 = 18766;
-const RELEASE_GATE_PORT: u16 = 18768;
+const DEFAULT_PORT: u16 = 28766;
+const RELEASE_GATE_PORT: u16 = 28768;
 const PORT_ENV: &str = "QINGHUA_CANVAS_GATEWAY_PORT";
 const RELEASE_GATE_ENV: &str = "QINGHUA_RELEASE_GATE";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
@@ -150,7 +150,7 @@ pub fn canvas_gateway_info(app: AppHandle) -> Result<GatewayInfo, String> {
     }
     let mcp_config = json!({
         "mcpServers": {
-            "qinghua-canvas": {
+            "kongjie-canvas": {
                 "command": "powershell.exe",
                 "args": mcp_args
             }
@@ -201,12 +201,12 @@ fn token() -> String {
         .unwrap_or_default()
         .as_nanos();
     let mut first = RandomState::new().build_hasher();
-    (now, std::process::id(), "qinghua-canvas-gateway-a").hash(&mut first);
+    (now, std::process::id(), "kongjie-canvas-gateway-a").hash(&mut first);
     let mut second = RandomState::new().build_hasher();
     (
         now.rotate_left(29),
         std::process::id(),
-        "qinghua-canvas-gateway-b",
+        "kongjie-canvas-gateway-b",
     )
         .hash(&mut second);
     format!("{:016x}{:016x}", first.finish(), second.finish())
@@ -309,7 +309,7 @@ fn handle(app: AppHandle, state: Arc<Mutex<GatewayState>>, mut request: Request)
             StatusCode(200),
             json!({
                 "ok": true,
-                "service": "qinghua-canvas-gateway",
+                "service": "kongjie-canvas-gateway",
                 "protocolVersion": 1
             }),
         );
@@ -648,8 +648,8 @@ mod tests {
 
     #[test]
     fn release_gate_uses_isolated_gateway_port() {
-        assert_eq!(resolve_port(false, None).unwrap(), 18766);
-        assert_eq!(resolve_port(true, None).unwrap(), 18768);
+        assert_eq!(resolve_port(false, None).unwrap(), 28766);
+        assert_eq!(resolve_port(true, None).unwrap(), 28768);
         assert_eq!(resolve_port(true, Some("19001")).unwrap(), 19001);
     }
 
@@ -664,17 +664,17 @@ mod tests {
     fn development_gateway_config_is_isolated_from_installed_app() {
         assert_eq!(
             gateway_config_name(
-                std::path::Path::new("E:\\work\\qinghua\\src-tauri\\target\\debug\\qinghua.exe"),
+                std::path::Path::new("E:\\work\\qinghua\\src-tauri\\target\\debug\\kongjie.exe"),
                 false,
             ),
             "canvas-gateway.dev.json"
         );
         assert_eq!(
-            gateway_config_name(std::path::Path::new("E:\\apps\\轻画\\qinghua.exe"), false,),
+            gateway_config_name(std::path::Path::new("E:\\apps\\轻画\\kongjie.exe"), false,),
             "canvas-gateway.json"
         );
         assert_eq!(
-            gateway_config_name(std::path::Path::new("E:\\apps\\轻画\\qinghua.exe"), true,),
+            gateway_config_name(std::path::Path::new("E:\\apps\\轻画\\kongjie.exe"), true,),
             "canvas-gateway.release-gate.json"
         );
     }
@@ -682,7 +682,7 @@ mod tests {
     #[test]
     fn release_gate_config_name_keeps_harness_and_app_on_the_same_profile() {
         assert_eq!(
-            gateway_config_name(std::path::Path::new("E:\\apps\\轻画\\qinghua.exe"), true),
+            gateway_config_name(std::path::Path::new("E:\\apps\\轻画\\kongjie.exe"), true),
             "canvas-gateway.release-gate.json"
         );
     }

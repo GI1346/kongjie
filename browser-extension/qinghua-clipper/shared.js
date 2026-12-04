@@ -1,6 +1,6 @@
 /* global AbortController, clearTimeout, fetch, setTimeout, URL */
 (function installClipperApi() {
-  const DEFAULT_ENDPOINT = 'http://127.0.0.1:53684/clip'
+  const DEFAULT_ENDPOINT = 'http://127.0.0.1:43684/clip'
   const MAX_PAGE_URL_LENGTH = 2048
 
   class ClipperError extends Error {
@@ -18,7 +18,7 @@
       if (
         url.protocol !== 'http:'
         || url.hostname !== '127.0.0.1'
-        || url.port !== '53684'
+        || url.port !== '43684'
       ) {
         return ''
       }
@@ -77,7 +77,7 @@
   async function checkReceiver(endpoint) {
     const normalized = normalizeEndpoint(endpoint)
     if (!normalized) {
-      throw new ClipperError('接收端地址必须是 127.0.0.1:53684', 0, 'endpoint')
+      throw new ClipperError('接收端地址必须是 127.0.0.1:43684', 0, 'endpoint')
     }
     const health = new URL(normalized)
     health.pathname = '/health'

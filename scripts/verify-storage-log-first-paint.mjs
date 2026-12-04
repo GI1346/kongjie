@@ -17,7 +17,7 @@ const outDir = path.join(root, '.playwright-verify', 'storage-log-first-paint-cu
 const dataDir = path.join(outDir, 'shared-store-v1')
 const storeExe = path.join(root, 'shared-store', 'target', 'debug', 'qinghua-store.exe')
 const base = process.env.QH_PROBE_BASE ?? 'http://127.0.0.1:1420'
-const storePort = Number(process.env.QH_PROBE_STORE_PORT ?? 18791)
+const storePort = Number(process.env.QH_PROBE_STORE_PORT ?? 28791)
 const storeBase = `http://127.0.0.1:${storePort}`
 
 if (!Number.isInteger(storePort) || storePort < 1 || storePort > 65535) {

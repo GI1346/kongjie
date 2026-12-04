@@ -1,12 +1,12 @@
 {
   "manifest_version": 3,
-  "name": "轻画 Clipper",
+  "name": "空界 Clipper",
   "version": "0.4.6",
-  "description": "拖动网页图片，自动收藏到本机轻画。",
+  "description": "拖动网页图片，自动收藏到本机空界。",
   "minimum_chrome_version": "102",
   "permissions": ["storage", "scripting"],
   "host_permissions": [
-    "http://127.0.0.1:53684/*",
+    "http://127.0.0.1:43684/*",
     "http://*/*",
     "https://*/*"
   ],
@@ -20,7 +20,7 @@
     "128": "icons/128.png"
   },
   "action": {
-    "default_title": "轻画拖拽收藏",
+    "default_title": "空界拖拽收藏",
     "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/16.png",

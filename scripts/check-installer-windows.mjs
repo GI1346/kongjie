@@ -3,8 +3,8 @@
  * 交付门禁（**手动**，Windows）：把安装包真装一遍再卸掉（对账 #438 状态② / 桌面封装方案 §6）。
  *
  * 它验的是 `scripts/check-release-shell.mjs` 验不到的那半：**用户双击安装包之后发生的事** ——
- * 静默安装 → 装出来的 exe 就是刚验过启动的那一份 → 装上后能打开、数据落在产品文件夹内的 `data-v2\`
- * → 静默卸载 → 程序文件清掉、**`data-v2\` 原封不动**、快捷方式与卸载登记都清掉。
+ * 静默安装 → 装出来的 exe 就是刚验过启动的那一份 → 装上后能打开、数据落在产品文件夹内的 `kongjie-data-v2\`
+ * → 静默卸载 → 程序文件清掉、**`kongjie-data-v2\` 原封不动**、快捷方式与卸载登记都清掉。
  *
  * ⚠️ 前置条件：**本机没有已安装的正式版**（它要写 HKCU 的卸载登记与桌面 / 开始菜单快捷方式）。
  *    条件不满足会直接退出，不硬来。
@@ -24,7 +24,7 @@
  * 用法：先 `node scripts/release-desktop.mjs`，再
  *       `node scripts/check-installer-windows.mjs`
  *
- * 一条实现笔记（2026-10-12 实测）：安装器铺出来的 exe 与 `src-tauri/target/release/qinghua.exe`
+ * 一条实现笔记（2026-10-12 实测）：安装器铺出来的 exe 与 `src-tauri/target/release/kongjie.exe`
  * **必然不同** —— Tauri 会在打进包的那份里把标记 `__TAURI_BUNDLE_TYPE_VAR_UNK` 改成 `..._NSS`
  * （NSS = NSIS），**恰好 3 个字节**、PE 时间戳不变。所以判据不是"逐字节相同"，
  * 而是"同尺寸 + 同 PE 时间戳 + 差异只落在这个标记上"。
@@ -50,21 +50,21 @@ const ROOT = process.cwd()
 const VERSION = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version
 const SETUP =
   process.env.QH_SETUP ?? path.join(ROOT, `release/${VERSION}/qinghua_${VERSION}_x64-setup.exe`)
-const BUILT = path.join(ROOT, 'src-tauri/target/release/qinghua.exe')
+const BUILT = path.join(ROOT, 'src-tauri/target/release/kongjie.exe')
 const SCRATCH = path.join(ROOT, '.playwright-verify/install-check')
-/* Current packages install qinghua.exe and data-v2 in the same product folder. */
+/* Current packages install kongjie.exe and kongjie-data-v2 in the same product folder. */
 const APP = path.join(SCRATCH, 'product')
-const DATA = path.join(APP, 'data-v2')
+const DATA = path.join(APP, 'kongjie-data-v2')
 const LEGACY_PARENT_DATA = path.join(SCRATCH, 'data')
 const LOCAL_APP_DATA = path.join(SCRATCH, 'localappdata')
 const USER_STORAGE_CONFIG = process.env.LOCALAPPDATA
-  ? path.join(process.env.LOCALAPPDATA, 'com.qinghua.canvas', 'storage-location.json')
+  ? path.join(process.env.LOCALAPPDATA, 'com.gi1346.kongjie', 'storage-location.json')
   : null
 const STORAGE_CONFIG_BACKUP = USER_STORAGE_CONFIG
   ? `${USER_STORAGE_CONFIG}.installer-gate-${process.pid}.bak`
   : null
 const PORT = Number(process.env.QH_CDP_PORT ?? 9446)
-const SHARED_STORE_PORT = Number(process.env.QINGHUA_SHARED_STORE_PORT ?? 18767)
+const SHARED_STORE_PORT = Number(process.env.QINGHUA_SHARED_STORE_PORT ?? 28767)
 const REMEMBER_KEY = 'HKCU\\Software\\qinghua\\轻画'
 const UNINSTALL_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\轻画'
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -75,10 +75,10 @@ if (
   !Number.isInteger(SHARED_STORE_PORT) ||
   SHARED_STORE_PORT < 1 ||
   SHARED_STORE_PORT > 65535 ||
-  SHARED_STORE_PORT === 18765
+  SHARED_STORE_PORT === 28765
 ) {
   console.error(
-    `release gate 必须使用独立共享存储端口（当前 ${SHARED_STORE_PORT}，正常端口 18765 不允许复用）`,
+    `release gate 必须使用独立共享存储端口（当前 ${SHARED_STORE_PORT}，正常端口 28765 不允许复用）`,
   )
   process.exit(1)
 }
@@ -260,7 +260,7 @@ async function launchAndRead(exe) {
 
 // ── 前置：机器上不能已经有装好的正式版 ───────────────────────────────
 const defaultInstall = path.join(process.env.LOCALAPPDATA ?? '', '轻画')
-if (existsSync(path.join(defaultInstall, 'qinghua.exe')) || regKeyExists(UNINSTALL_KEY)) {
+if (existsSync(path.join(defaultInstall, 'kongjie.exe')) || regKeyExists(UNINSTALL_KEY)) {
   console.error(
     `本机已经有装好的轻画（${defaultInstall} 或 ${UNINSTALL_KEY}）——\n` +
       '这条门禁会写同一套注册表登记，别在有你正在用的安装版时跑。先卸载那个，或换一台机器。',
@@ -301,7 +301,7 @@ let upgrade = null
 if (prev) {
   console.log(`升级段：先装 ${prev.version}，再用 ${VERSION} 覆盖安装`)
   const first = spawnSync(prev.file, ['/S', `/D=${APP}`], { stdio: 'ignore', windowsHide: true })
-  const before = first.status === 0 ? await launchAndRead(path.join(APP, 'qinghua.exe')) : null
+  const before = first.status === 0 ? await launchAndRead(path.join(APP, 'kongjie.exe')) : null
   upgrade = {
     version: prev.version,
     installed: first.status === 0,
@@ -320,8 +320,8 @@ if (prev) {
 const install = spawnSync(SETUP, ['/S', `/D=${APP}`], { stdio: 'ignore', windowsHide: true })
 check('静默安装进程退出码 0', install.status === 0, `status=${install.status}`)
 
-const installedExe = path.join(APP, 'qinghua.exe')
-check('装出了 qinghua.exe', existsSync(installedExe))
+const installedExe = path.join(APP, 'kongjie.exe')
+check('装出了 kongjie.exe', existsSync(installedExe))
 
 if (existsSync(installedExe)) {
   const a = readFileSync(installedExe)
@@ -349,13 +349,13 @@ if (existsSync(installedExe)) {
   console.log(`     （安装器哈希 ${sha256(installedExe).slice(0, 16)}… / release 哈希 ${sha256(BUILT).slice(0, 16)}…）`)
 }
 
-// 启动**装出来的那份**：证明安装布局下也能打开，且数据落在产品文件夹内的 data-v2\
+// 启动**装出来的那份**：证明安装布局下也能打开，且数据落在产品文件夹内的 kongjie-data-v2\
 let boot = null
 if (existsSync(installedExe)) {
   boot = await launchAndRead(installedExe)
   check('装出来的那份能打开（首页渲染 + desktop 平台）', !!boot?.home && boot?.platform === 'desktop', JSON.stringify(boot))
   check(
-    '权威资源根落在产品文件夹内的 data-v2\\（直接使用 SQLite V2）',
+    '权威资源根落在产品文件夹内的 kongjie-data-v2\\（直接使用 SQLite V2）',
     boot?.health?.ok === true &&
       boot?.health?.backend === 'sqlite-v2' &&
       path.resolve(String(boot.health.dataDir ?? '')) === path.resolve(DATA),
@@ -400,8 +400,8 @@ if (existsSync(uninstaller)) {
       !regKeyExists(UNINSTALL_KEY),
     30000,
   )
-  check('卸载后 qinghua.exe 消失', gone)
-  check('卸载后 data-v2\\ 与标记文件原封不动', existsSync(marker), marker)
+  check('卸载后 kongjie.exe 消失', gone)
+  check('卸载后 kongjie-data-v2\\ 与标记文件原封不动', existsSync(marker), marker)
   check('桌面快捷方式已清掉', !existsSync(desktopLnk), desktopLnk)
   check('开始菜单条目已清掉', !existsSync(startMenu), startMenu)
   check('卸载登记已清掉', !regKeyExists(UNINSTALL_KEY), UNINSTALL_KEY)
@@ -418,7 +418,7 @@ const failed = results.filter((r) => !r.ok)
 console.log(`\n结果：${results.length - failed.length}/${results.length} 通过`)
 for (const f of failed) console.log(`  - ${f.name}${f.detail ? ` — ${f.detail}` : ''}`)
 
-// 收尾：装出来的程序文件已被卸载器清掉，但 data-v2\ 里是**迁移过来的媒体与数据库**（脚本自己要留的），
+// 收尾：装出来的程序文件已被卸载器清掉，但 kongjie-data-v2\ 里是**迁移过来的媒体与数据库**（脚本自己要留的），
 // 不清就是垃圾。清理失败不影响判据 —— 它只是收尾。
 if (process.env.QH_KEEP_PROFILE !== '1') {
   try {
@@ -426,7 +426,7 @@ if (process.env.QH_KEEP_PROFILE !== '1') {
     rmSync(APP, opts)
     rmSync(DATA, opts)
     rmSync(LOCAL_APP_DATA, opts)
-    console.log(`已清掉临时的 app\\ 与 data-v2\\（日志留在 .playwright-verify/）`)
+    console.log(`已清掉临时的 app\\ 与 kongjie-data-v2\\（日志留在 .playwright-verify/）`)
   } catch (err) {
     console.log(`⚠️ 临时目录没清干净（不影响判据）：${String(err).split('\n')[0]}`)
     console.log(`   手动删：${SCRATCH}`)

@@ -1,13 +1,13 @@
 <p align="center">
-  <img src="src-tauri/icons/128x128.png" width="96" alt="轻画 QING HUA" />
+  <img src="src-tauri/icons/128x128.png" width="96" alt="空界" />
 </p>
 
-<h1 align="center">轻画 · QING HUA</h1>
+<h1 align="center">空界 · KONGJIE</h1>
 
 <p align="center">本地优先的 AI 图片 / 视频创作工作台</p>
 
 <p align="center">
-  <a href="https://github.com/heyu1084916812/qinghua-canvas/releases/latest">下载最新版</a>
+  <a href="https://github.com/GI1346/kongjie/releases">个人安装包</a>
   ·
   <a href="文档总索引.md">文档索引</a>
   ·
@@ -16,17 +16,16 @@
 
 ---
 
-轻画把**无限画布、电商套图、漫剧分镜、素材库和多渠道模型配置**收在一个本地优先的工作空间里。
+空界把**无限画布、电商套图、漫剧分镜、素材库和多渠道模型配置**收在一个本地优先的工作空间里。
 目标不是堆功能，而是让素材能一路走到生成、比较、编辑、保存和复用——数据留在自己的机器上，
 不因为换工具而反复搬运文件。
 
-## 下载
+## 来源与安装
 
-当前代码构建版本：**v0.1.17**（Windows 10 / 11 x64）
+空界是 [heyu1084916812/qinghua-canvas（轻画）](https://github.com/heyu1084916812/qinghua-canvas) 的个人改版，保留上游作者归属和原有权利说明。此仓库和安装包仅供本人使用。
 
-- [GitHub Releases](https://github.com/heyu1084916812/qinghua-canvas/releases/latest)
-- 本地 0.1.17 安装包已构建并通过 release 壳自检（12/12），构建基线 `3d89aa8`、代码提交 `606d4b2`；GitHub 最新公开 Release 仍是 v0.1.16，v0.1.17 需经确认后才发布
-- 桌面端基于 Tauri 2；首次运行需要系统具备 WebView2（Windows 10/11 通常已自带）
+- 当前起始版本：**v0.1.0**（Windows 10 / 11 x64，需 WebView2）。
+- 从自己的私有 Releases 手动下载安装包，或在本机打包。覆盖升级时选原来的空界安装目录；空界不会在线检查更新。
 
 ## 核心能力
 
@@ -41,12 +40,12 @@
 
 ## 快速开始
 
-1. 从 [Releases](https://github.com/heyu1084916812/qinghua-canvas/releases/latest) 下载并安装。
+1. 从 [空界的私有 Releases](https://github.com/GI1346/kongjie/releases) 手动下载并安装。
 2. 打开「全局设置 → 渠道配置」，填入你自己的渠道地址、密钥并勾选模型。
 3. 新建画布项目，或从「电商 / 漫剧」进入对应工作台。
 4. 生成结果会落在本地素材链里，可继续对比、编辑、收藏或导出。
 
-密钥只保存在本机，由你配置的渠道直接请求上游；轻画不提供云端账号体系，也不把项目内容上传到自有服务器。
+密钥只保存在本机，由你配置的渠道直接请求上游；空界不提供云端账号体系，也不把项目内容上传到自有服务器。
 
 ## 本地开发
 

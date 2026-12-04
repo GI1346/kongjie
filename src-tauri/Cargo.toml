@@ -1,6 +1,6 @@
 [package]
-name = "qinghua"
-version = "0.1.18"
+name = "kongjie"
+version = "0.1.0"
 description = "轻画 · 无限画布（桌面壳）"
 authors = ["轻画"]
 edition = "2021"
@@ -11,7 +11,7 @@ rust-version = "1.77"
 [lib]
 # Tauri 2 的模板布局：桌面入口 `main.rs` 只调 `lib.rs` 的 `run()`，
 # 好处是同一份 `run()` 将来能直接给移动端入口复用。
-name = "qinghua_lib"
+name = "kongjie_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

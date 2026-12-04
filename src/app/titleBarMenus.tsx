@@ -79,7 +79,7 @@ export function AppMenuContent({
   return (
     <>
       <div className={styles.menuHead} data-title-version>
-        轻画 {version ? `v${version}` : '（开发预览）'}
+        空界 {version ? `v${version}` : '（开发预览）'}
       </div>
       <button
         type="button"

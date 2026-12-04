@@ -27,7 +27,7 @@ describe('qinghua clipper extension contract', () => {
     expect(manifest.version).toBe('0.4.6')
     expect(manifest.permissions).toEqual(['storage', 'scripting'])
     expect(manifest.host_permissions).toEqual([
-      'http://127.0.0.1:53684/*',
+      'http://127.0.0.1:43684/*',
       'http://*/*',
       'https://*/*',
     ])
@@ -137,7 +137,7 @@ describe('qinghua clipper extension contract', () => {
     expect(releaseProbe).toContain('copyDirectory(RESOURCE_SRC, resourceTarget)')
     expect(updateProbe).toContain("invoke('clipper_receiver_info')")
     expect(updateProbe).toContain("invoke('clipper_extension_update')")
-    expect(updateProbe).toContain('QINGHUA_CLIPPER_MANAGED_ROOT')
+    expect(updateProbe).toContain('KONGJIE_CLIPPER_MANAGED_ROOT')
   })
 
   it('normalizes loopback input and posts the image without extra data', async () => {
@@ -148,14 +148,14 @@ describe('qinghua clipper extension contract', () => {
     }))
     const api = loadSharedApi(fetchMock)
 
-    expect(api.normalizeEndpoint('http://127.0.0.1:53684/clip')).toBe(
-      'http://127.0.0.1:53684/clip',
+    expect(api.normalizeEndpoint('http://127.0.0.1:43684/clip')).toBe(
+      'http://127.0.0.1:43684/clip',
     )
-    expect(api.normalizeEndpoint('http://localhost:53684/clip')).toBe('')
+    expect(api.normalizeEndpoint('http://localhost:43684/clip')).toBe('')
     expect(api.normalizePageUrl('chrome://extensions')).toBe('')
 
     await api.clipPage({
-      endpoint: 'http://127.0.0.1:53684/clip',
+      endpoint: 'http://127.0.0.1:43684/clip',
       token: 'secret-token',
       url: 'https://example.com/idea',
       title: '  Long   page title  ',
@@ -174,7 +174,7 @@ describe('qinghua clipper extension contract', () => {
         body: string
       },
     ]
-    expect(url).toBe('http://127.0.0.1:53684/clip')
+    expect(url).toBe('http://127.0.0.1:43684/clip')
     expect(request.method).toBe('POST')
     expect(request.headers['X-Qinghua-Clipper-Token']).toBe('secret-token')
     expect(JSON.parse(request.body)).toEqual({
@@ -197,13 +197,13 @@ describe('qinghua clipper extension contract', () => {
     const api = loadSharedApi(fetchMock, '0.4.6')
 
     await expect(api.pairReceiver(
-      'http://127.0.0.1:53684/clip',
+      'http://127.0.0.1:43684/clip',
     )).resolves.toBe('paired-token')
     const [url, request] = fetchMock.mock.calls[0] as unknown as [
       string,
       { method: string; headers: Record<string, string>; body: string },
     ]
-    expect(url).toBe('http://127.0.0.1:53684/pair')
+    expect(url).toBe('http://127.0.0.1:43684/pair')
     expect(request.method).toBe('POST')
     expect(request.headers['X-Qinghua-Clipper-Pair']).toBe('1')
     expect(JSON.parse(request.body)).toEqual({ version: '0.4.6' })
@@ -216,7 +216,7 @@ describe('qinghua clipper extension contract', () => {
       json: async () => ({ ok: false }),
     })))
     await expect(unauthorized.clipPage({
-      endpoint: 'http://127.0.0.1:53684/clip',
+      endpoint: 'http://127.0.0.1:43684/clip',
       token: 'bad-token',
       url: 'https://example.com/',
       title: 'Example',
@@ -226,7 +226,7 @@ describe('qinghua clipper extension contract', () => {
       throw new TypeError('fetch failed')
     }))
     await expect(offline.checkReceiver(
-      'http://127.0.0.1:53684/clip',
+      'http://127.0.0.1:43684/clip',
     )).rejects.toMatchObject({ code: 'offline' })
   })
 
@@ -368,7 +368,7 @@ function loadBackgroundApi(fetchMock: ReturnType<typeof vi.fn>) {
     respond: (value: unknown) => void,
   ) => boolean = () => false
   const storage = {
-    endpoint: 'http://127.0.0.1:53684/clip',
+    endpoint: 'http://127.0.0.1:43684/clip',
     token: '',
     dragMode: false,
   }

@@ -9,7 +9,7 @@ use tauri::AppHandle;
 
 use crate::clipper_update::{self, ClipperExtensionStatus};
 
-const PORT: u16 = 53684;
+const PORT: u16 = 43684;
 const CLIP_PATH: &str = "/clip";
 const HEALTH_PATH: &str = "/health";
 const PAIR_PATH: &str = "/pair";
