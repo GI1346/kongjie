@@ -15624,7 +15624,7 @@ async function g81(browser) {
     const img = document.querySelector('[data-home-page] img')
     return img ? { w: Math.round(img.getBoundingClientRect().width) } : null
   })
-  rec(g, '★ 首页有品牌 Logo（猫画动态图标）', !!homeLogo && homeLogo.w > 0, JSON.stringify(homeLogo))
+  rec(g, '★ 首页有空界品牌图标', !!homeLogo && homeLogo.w > 0, JSON.stringify(homeLogo))
 
   /**
    * 首页文字标（用户 2026-09-29 第 13 / 14 轮）：`轻画` 二字换成用户给的完整
@@ -15634,7 +15634,7 @@ async function g81(browser) {
    *     「颜色符合项目配色即可，不用保留原色」，这正是深色/浅色下都能看清的前提。
    */
   const wordmark = await page.evaluate(() => {
-    const svg = document.querySelector('[data-home-page] [data-qinghua-wordmark]')
+    const svg = document.querySelector('[data-home-page] [data-kongjie-wordmark]')
     if (!svg) return null
     const box = svg.getBoundingClientRect()
     const title = svg.closest('h1')
@@ -15648,7 +15648,7 @@ async function g81(browser) {
   })
   rec(
     g,
-    '★ 首页文字标是 QINGHUA 字形且可见',
+    '★ 首页「空界」字标可见',
     !!wordmark && wordmark.w > 0 && wordmark.h > 0,
     JSON.stringify(wordmark && { w: wordmark.w, h: wordmark.h }),
   )

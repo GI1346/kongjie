@@ -180,7 +180,7 @@ async function sendClip(input) {
       lastClipError: '',
     }
     await chrome.storage.local.set(saved)
-    await showBadge('✓', '#171814', '图片已收藏到轻画')
+    await showBadge('✓', '#171814', '图片已收藏到空界')
     return saved
   } catch (error) {
     await chrome.storage.local.set({
@@ -206,6 +206,6 @@ async function showBadge(text, color, title) {
   await chrome.action.setTitle({ title })
   badgeTimer = setTimeout(() => {
     void chrome.action.setBadgeText({ text: '' })
-    void chrome.action.setTitle({ title: '轻画拖拽收藏' })
+    void chrome.action.setTitle({ title: '空界拖拽收藏' })
   }, BADGE_CLEAR_MS)
 }

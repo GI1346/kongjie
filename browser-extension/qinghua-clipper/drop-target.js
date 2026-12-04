@@ -99,10 +99,10 @@
       }
     </style>
     <div class="backdrop" data-qinghua-drop-backdrop hidden>
-      <section class="dropbox" data-qinghua-drop-box role="region" aria-label="轻画拖拽收藏">
+      <section class="dropbox" data-qinghua-drop-box role="region" aria-label="空界拖拽收藏">
         <strong>把图片放到这里</strong>
         <p data-qinghua-drop-status role="status" aria-live="polite">
-          松手后会直接收藏到轻画
+          松手后会直接收藏到空界
         </p>
       </section>
     </div>
@@ -123,7 +123,7 @@
     window.clearTimeout(hideTimer)
     backdrop.hidden = false
     host.dataset.qinghuaDropVisible = 'true'
-    setStatus('松手后会直接收藏到轻画')
+    setStatus('松手后会直接收藏到空界')
   }
 
   const hide = () => {
@@ -179,7 +179,7 @@
       setStatus('没有识别到内容原图，请拖动图片本体而不是头像或站点图标', true)
       return
     }
-    setStatus('正在收藏到轻画…')
+    setStatus('正在收藏到空界…')
     try {
       const response = await chrome.runtime.sendMessage({
         type: 'qinghua:clip-image',
@@ -188,8 +188,8 @@
         imageUrls: candidateUrls,
         title: document.title,
       })
-      if (!response?.ok) throw new Error(response?.error || '轻画没有接收这张图片')
-      setStatus('已收藏到轻画')
+      if (!response?.ok) throw new Error(response?.error || '空界没有接收这张图片')
+      setStatus('已收藏到空界')
       hideTimer = window.setTimeout(hide, 900)
     } catch (error) {
       setStatus(error instanceof Error ? error.message : String(error), true)

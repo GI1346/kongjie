@@ -642,7 +642,7 @@ export function createMockChannel(opts: MockChannelOptions = {}): MockChannel {
               visibleFacts: ['商品主体与外观以输入图为准'],
             },
             designSystem: {
-              name: '轻画商业视觉',
+              name: '空界商业视觉',
               palette: ['主色跟随商品', '暖白辅助色'],
               typography: '统一无衬线字体，主标题粗体，辅助文案常规，左对齐',
               lighting: '统一柔和侧前方商业棚拍光',

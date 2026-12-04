@@ -79,7 +79,7 @@ const LEADING_DECORATION = /^[“"'「『（(【[]+\s*/u
 const TRAILING_DECORATION = /\s*[”"'」』）)】\].]+$/u
 const TRAILING_COPY_SUFFIX =
   /(?:\s*(?:[-_ ]?(?:副本|copy|final|最终版|修改版|导出版|已编辑)))*(?:\s*[（(]\d+[）)])?\s*$/iu
-const HASH_ONLY = /^(?:轻画[-_ ]?)?[a-f0-9]{8,}$/i
+const HASH_ONLY = /^(?:(?:空界|轻画)[-_ ]?)?[a-f0-9]{8,}$/i
 
 const PRESET_LABELS: Record<string, string> = {
   调度故事板: '调度分镜',

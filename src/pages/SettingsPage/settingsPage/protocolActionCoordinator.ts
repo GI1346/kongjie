@@ -186,10 +186,10 @@ export function createProtocolActions(ports: ProtocolActionPorts) {
       try {
         const files = ports.platform.files
         if (files.saveFileWithResult) {
-          const outcome = await files.saveFileWithResult('轻画-自定义协议模板.txt', blob)
+          const outcome = await files.saveFileWithResult('空界-自定义协议模板.txt', blob)
           if (outcome === 'cancelled') return
         } else {
-          await files.saveFile('轻画-自定义协议模板.txt', blob)
+          await files.saveFile('空界-自定义协议模板.txt', blob)
         }
         ports.setProtoManageNotice('已下载协议模板')
       } catch (error) {

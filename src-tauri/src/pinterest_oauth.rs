@@ -90,7 +90,7 @@ pub fn pinterest_oauth_listen(state: String) -> Result<String, String> {
                         Ok(value) => {
                             let _ = request.respond(callback_page(
                                 StatusCode(200),
-                                "Pinterest 授权完成，可以关闭此页面并回到轻画。",
+                                "Pinterest 授权完成，可以关闭此页面并回到空界。",
                             ));
                             let _ = tx.send(Ok(value));
                             break;

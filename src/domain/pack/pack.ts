@@ -210,7 +210,7 @@ export function parsePack(raw: unknown, options: { appVersion?: string } = {}): 
   if (!Number.isInteger(version) || version < 1) {
     errors.push('version 必须是正整数')
   } else if (version > PACK_VERSION) {
-    errors.push(`这个包是 v${version} 的格式，当前轻画只认到 v${PACK_VERSION} —— 先升级应用`)
+    errors.push(`这个包是 v${version} 的格式，当前空界只认到 v${PACK_VERSION} —— 先升级应用`)
   }
   if (!nonEmptyString(raw.id) || !ID_RE.test(raw.id)) {
     errors.push('id 不合法（小写字母 / 数字 / . / -，3–64 位）')
@@ -222,7 +222,7 @@ export function parsePack(raw: unknown, options: { appVersion?: string } = {}): 
     if (!nonEmptyString(minAppVersion) || !VERSION_RE.test(minAppVersion)) {
       errors.push('minAppVersion 要写成 x.y.z')
     } else if (options.appVersion && compareVersions(minAppVersion, options.appVersion) > 0) {
-      errors.push(`这个包需要轻画 ${minAppVersion} 或更高（当前 ${options.appVersion}）`)
+      errors.push(`这个包需要空界 ${minAppVersion} 或更高（当前 ${options.appVersion}）`)
     }
   }
 

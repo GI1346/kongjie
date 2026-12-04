@@ -41,7 +41,7 @@ export function safeFilePrefix(prefix?: string): string {
     .map((char) => (char.charCodeAt(0) < 32 ? '-' : char))
     .slice(0, 40)
     .join('')
-  if (!capped) return '轻画'
+  if (!capped) return '空界'
   return WINDOWS_RESERVED.test(capped) ? `_${capped}` : capped
 }
 
@@ -51,7 +51,7 @@ export function safeFilePrefix(prefix?: string): string {
  * `hash` 取前 8 位做后缀：同一节点多次生成的产物 hash 不同，
  * 不带它的话「下载两次」会在系统里变成 `xxx (1).png`——用户分不清哪张是哪张。
  */
-export function assetFileName(hash: string, mime: string, prefix = '轻画'): string {
+export function assetFileName(hash: string, mime: string, prefix = '空界'): string {
   const ext = EXT_BY_MIME[mime] ?? 'bin'
   return `${safeFilePrefix(prefix)}-${hash.slice(0, 8)}.${ext}`
 }

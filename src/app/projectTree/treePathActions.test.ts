@@ -33,8 +33,8 @@ function harness(overrides: Record<string, unknown> = {}) {
     fileName: `${id}.flow.json`,
   }))
   const platform = {
-    assetFolder: { path: () => 'C:\\轻画\\assets' },
-    storageAdmin: { dataDir: () => 'C:\\轻画\\data', openDir },
+    assetFolder: { path: () => 'C:\\空界\\assets' },
+    storageAdmin: { dataDir: () => 'C:\\空界\\data', openDir },
     hosting: { upload },
     ...overrides,
   }
@@ -82,11 +82,11 @@ describe('projectTreePathActions', () => {
     })
     expect(clipboard.writeText).toHaveBeenNthCalledWith(
       1,
-      'C:\\轻画\\assets\\项目_p1.flow.json',
+      'C:\\空界\\assets\\项目_p1.flow.json',
     )
     expect(clipboard.writeText).toHaveBeenNthCalledWith(
       2,
-      'C:\\轻画\\assets\\目录_f1',
+      'C:\\空界\\assets\\目录_f1',
     )
   })
 

@@ -82,7 +82,7 @@ export const AGENT_TOOLS: readonly ToolDeclaration[] = [
   {
     name: 'researchDesign',
     description:
-      '【设计搜索的首选工具】做联网调研：图片直接去设计站搜索（花瓣 · 站酷 · Cosmos · The Dieline · BP&O · Lovely Package 直连；桌面应用还会用内置浏览器查 Dribbble / Packaging of the World / Pinterest，遇到验证或登录会请用户处理），网页资料免 Key 抓 Bing 结果页；所需结果为空且用户填了 Tavily Key 时改用 Tavily；结果的 usedSources 写明实际用到的来源。附带轻画本地灵感库。' +
+      '【设计搜索的首选工具】做联网调研：图片直接去设计站搜索（花瓣 · 站酷 · Cosmos · The Dieline · BP&O · Lovely Package 直连；桌面应用还会用内置浏览器查 Dribbble / Packaging of the World / Pinterest，遇到验证或登录会请用户处理），网页资料免 Key 抓 Bing 结果页；所需结果为空且用户填了 Tavily Key 时改用 Tavily；结果的 usedSources 写明实际用到的来源。附带空界本地灵感库。' +
       '**用户说「找/搜/查」设计、灵感、参考、案例时，直接调用此工具，不要先发问题卡询问偏好。** ' +
       '必须按用户意图选择 mode：找图片、照片、海报、风格参考、灵感或 Moodboard 用 image（缺省也是 image）；' +
       '只要网页资料、文章、报告、新闻或公开来源用 web；既要参考图又要网页资料用 mixed。' +

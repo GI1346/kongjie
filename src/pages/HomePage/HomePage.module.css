@@ -35,32 +35,15 @@
   letter-spacing: 0;
 }
 
-/*
- * 首页文字标（用户 2026-09-29 第 13 / 14 轮）：字形换成用户给的完整 QINGHUA
- * 字样（含 Q 斜尾与 A 星形），不含背景色块。`fill` 走 `currentColor`，颜色由
- * `.title` 的 `color`（`--text-1`）决定，随主题明暗自动切换，不需要第二套配色。
- * 高度给 28px 与字号同档，宽度按 `viewBox` 等比走自动，绝不做非等比拉伸。
- */
 .wordmark {
   display: block;
-  width: auto;
-  height: 28px;
+  font-weight: 700;
+  line-height: 1;
 }
 
-/* 首页 Logo：等比、不裁切；与标题之间靠 `.inner` 的 gap 留白 */
 .logo {
   display: block;
   object-fit: contain;
-  /* 图标本身是黑色形体，浅色主题下不需要额外处理；深色主题在下面翻转 */
-}
-
-/*
- * 深色主题：猫画图标是**纯黑**形体（`fill:#212121`），
- * 直接放在深色底上等于看不见。用 `invert` 翻成白色 ——
- * 它是单色图形，翻转后没有色彩失真；侧栏里的同位图标同理。
- */
-:global([data-theme='dark']) .logo {
-  filter: invert(1);
 }
 
 .subtitle {

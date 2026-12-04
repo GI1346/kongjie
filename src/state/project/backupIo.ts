@@ -48,7 +48,7 @@ export interface ExportBackupResult {
 /** 导出文件名：带日期，方便用户自己排版本 */
 export function backupFileName(at = new Date()): string {
   const p = (n: number) => String(n).padStart(2, '0')
-  return `轻画备份-${at.getFullYear()}${p(at.getMonth() + 1)}${p(at.getDate())}-${p(at.getHours())}${p(at.getMinutes())}.qinghua-backup.json`
+  return `空界备份-${at.getFullYear()}${p(at.getMonth() + 1)}${p(at.getDate())}-${p(at.getHours())}${p(at.getMinutes())}.qinghua-backup.json`
 }
 
 /**

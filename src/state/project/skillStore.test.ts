@@ -113,7 +113,7 @@ describe('SkillStore · 内置与用户分表', () => {
     }
   })
 
-  it('★★ 外部 Skill 包的核心四项已改造成轻画版', async () => {
+  it('★★ 外部 Skill 包的核心四项已改造成空界版', async () => {
     const s = createSkillStore(createMemoryPlatform().storage)
     const byName = new Map((await s.loadBuiltin()).map((x) => [x.name, x]))
     const expected = [
@@ -124,7 +124,7 @@ describe('SkillStore · 内置与用户分表', () => {
     ] as const
     for (const [name, inputMode, keywords] of expected) {
       const skill = byName.get(name)
-      expect(skill, `缺少轻画版技能「${name}」`).toBeTruthy()
+      expect(skill, `缺少空界版技能「${name}」`).toBeTruthy()
       expect(skill!.source).toBe('builtin')
       expect(skill!.inputMode).toBe(inputMode)
       for (const keyword of keywords) {

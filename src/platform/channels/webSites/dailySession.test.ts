@@ -4,7 +4,7 @@ import type { WebChannelId } from '../../../domain/shared/webChannels'
 import { dailyWebSessionName, runDailyWebPages, type DailyPage } from '../webChannelDailyRun'
 import { buildDailySessionRuntime } from './dailySession'
 
-const name = '2026-12-01-轻画'
+const name = '2026-12-01-空界'
 const prompt = '画小猫\n画面比例：3:4'
 const home = 'https://example.com/'
 const channelPaths: Record<WebChannelId, string> = {
@@ -55,7 +55,7 @@ function fixture(
 describe('按账号、当地日期查找网页会话', () => {
   it('按当地日历处理跨午夜和补零', () => {
     expect(dailyWebSessionName(new Date(2026,11,1,0,0))).toBe(name)
-    expect(dailyWebSessionName(new Date(2027,0,2,23,59))).toBe('2027-01-02-轻画')
+    expect(dailyWebSessionName(new Date(2027,0,2,23,59))).toBe('2027-01-02-空界')
   })
   it.each(Object.entries(channelPaths) as [WebChannelId,string][])('%s 从历史区读取准确标题，不点相似标题或正文同名文字', async (id,path) => {
     const rows = '<a href="'+path+'2">'+name+' 2</a><a href="'+path+'"><span>'+name+'</span></a>'

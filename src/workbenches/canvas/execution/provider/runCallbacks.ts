@@ -169,7 +169,7 @@ export function createCanvasRunCallbacks(ports: CanvasRunCallbacksPorts) {
       })
       if (!notice || !shouldNotify(getNotifyPrefs(), notice.kind)) return
       store.notify(notice.text, notice.kind === 'failure' ? 'error' : 'info')
-      void sendSystemNotify(platformNotify, '轻画', notice.text)
+      void sendSystemNotify(platformNotify, '空界', notice.text)
     },
   }
 }

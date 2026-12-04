@@ -16,7 +16,7 @@ export function ClipperExtensionUpdateNotice({
   return (
     <div className={styles.notice} data-clipper-extension-update>
       <div className={styles.copy}>
-        <strong>轻画 Clipper 可更新</strong>
+        <strong>空界 Clipper 可更新</strong>
         <span>
           {`${status.loadedVersion ? '已加载' : '稳定目录'} ${
             status.loadedVersion ?? status.stableVersion ?? '未知'

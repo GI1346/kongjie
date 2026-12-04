@@ -327,7 +327,7 @@ export async function downloadAllResults(
   for (const result of ports.results) {
     if (result.status !== 'done' || !result.imageHash) continue
     index += 1
-    await download(ports.platform, result.imageHash, `轻画-电商-${index}`)
+    await download(ports.platform, result.imageHash, `空界-电商-${index}`)
     await wait(250)
   }
 }

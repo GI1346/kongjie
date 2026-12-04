@@ -120,7 +120,7 @@ export async function captureClipperPage(input: PageInput): Promise<ClipperCaptu
   if (candidates.length > 0 && validItems.length === 0 && !warnings.some(
     (warning) => warning.includes('分享图') || warning.includes('占位图'),
   )) {
-    warnings.push('页面只返回了无法直接保存的图片，请改用轻画 Clipper 从图片本体拖拽')
+    warnings.push('页面只返回了无法直接保存的图片，请改用空界 Clipper 从图片本体拖拽')
   }
   const now = Date.now()
   const items = validItems

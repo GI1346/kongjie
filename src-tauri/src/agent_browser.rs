@@ -99,7 +99,7 @@ fn build_window(app: &AppHandle, label: &str, url: tauri::Url) -> Result<Webview
     let popup_app = app.clone();
     let popup_label = label.to_string();
     let window = WebviewWindowBuilder::new(app, label, WebviewUrl::External(url))
-        .title("轻画 · Agent 浏览器")
+        .title("空界 · Agent 浏览器")
         .inner_size(1280.0, 900.0)
         .visible(false)
         .focused(false)

@@ -17,7 +17,7 @@ describe('设置页静态目录与头像规则', () => {
   })
 
   it('渠道头像首字与色调结果稳定', () => {
-    expect(channelInitial(' 轻画 ')).toBe('轻')
+    expect(channelInitial(' 空界 ')).toBe('空')
     expect(channelInitial('')).toBe('?')
     expect(channelMonogramTone('同一名称')).toBe(channelMonogramTone('同一名称'))
     expect(channelMonogramTone('同一名称')).toBeLessThan(6)

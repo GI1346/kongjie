@@ -165,7 +165,7 @@ describe('本次现状', () => {
 describe('组装', () => {
   it('三段都在，且硬规则里写明了「花钱要等确认」', () => {
     const p = buildAgentSystemPrompt({ nodes: [], edges: [] })
-    expect(p).toContain('轻画')
+    expect(p).toContain('空界')
     expect(p).toContain('## 画布上有哪些节点')
     expect(p).toContain('## 现在这张画布上有什么')
     expect(p).toContain('让用户确认')

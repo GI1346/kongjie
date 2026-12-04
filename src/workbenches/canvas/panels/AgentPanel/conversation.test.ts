@@ -293,14 +293,14 @@ describe('工具结果 → 人话', () => {
           },
         ],
         sources: [{ name: 'pinterest.com' }, { name: 'example.com' }],
-        warnings: ['没有提供公开页面 URL；本次只检索了轻画本地灵感库。'],
+        warnings: ['没有提供公开页面 URL；本次只检索了空界本地灵感库。'],
       }),
     )
     expect(d.failed).toBe(false)
     expect(d.researchMode).toBe('image')
     expect(d.lines).toEqual([
       '找到 2 条参考，覆盖 2 个来源',
-      '没有提供公开页面 URL；本次只检索了轻画本地灵感库。',
+      '没有提供公开页面 URL；本次只检索了空界本地灵感库。',
     ])
     expect(d.researchItems).toEqual([
       expect.objectContaining({ id: 'pinterest:1', source: 'pinterest' }),
@@ -774,7 +774,7 @@ describe('消息 → 对话条目', () => {
 
   it('★ 系统提示词不进对话流（那是给模型看的，不是给用户看的）', () => {
     const items = toConversation([
-      { role: 'system', content: '你是「轻画」这张无限画布上的助手…' },
+      { role: 'system', content: '你是「空界」这张无限画布上的助手…' },
       { role: 'user', content: '你好' },
     ])
     expect(items).toEqual([{ kind: 'user', text: '你好' }])

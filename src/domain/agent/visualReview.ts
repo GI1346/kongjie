@@ -57,7 +57,7 @@ const CATEGORIES = new Set<VisualReviewCategory>([
 ])
 
 export const VISUAL_REVIEW_SYSTEM_PROMPT = [
-  '你是轻画的只读视觉验收子代理。',
+  '你是空界的只读视觉验收子代理。',
   '你只能检查随消息附上的图片并输出问题清单，不能修改画布、不能创建或删除节点、',
   '不能调用生成、不能假设已经重新出图。',
   '只有在本次明确附上品牌、产品、角色或自定义套件参考素材时，才按这些参考核对。',

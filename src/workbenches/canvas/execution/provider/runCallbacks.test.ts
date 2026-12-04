@@ -153,6 +153,6 @@ describe('canvas run callbacks', () => {
     expect(store.notify).toHaveBeenCalledTimes(1)
     expect(store.notify).toHaveBeenCalledWith('生成完成：1 张', 'info')
     expect(sendSystemNotify).toHaveBeenCalledTimes(1)
-    expect(sendSystemNotify).toHaveBeenCalledWith(undefined, '轻画', '生成完成：1 张')
+    expect(sendSystemNotify).toHaveBeenCalledWith(undefined, '空界', '生成完成：1 张')
   })
 })

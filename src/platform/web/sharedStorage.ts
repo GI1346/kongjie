@@ -220,7 +220,7 @@ export function createSharedStorage(): StoragePort {
             health.version < REQUIRED_STORE_VERSION
           ) {
             throw new StaleSharedStoreError(
-              `共享存储服务版本过旧（需要 ${REQUIRED_STORE_VERSION}），请关闭残留的旧 qinghua-store / 轻画进程后重新启动。`,
+              `共享存储服务版本过旧（需要 ${REQUIRED_STORE_VERSION}），请关闭残留的旧 qinghua-store / 空界进程后重新启动。`,
             )
           }
           return

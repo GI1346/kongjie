@@ -458,7 +458,7 @@ export function parseDeclarativeProtocol(
   }
 }
 
-export const DECLARATIVE_PROTOCOL_TEMPLATE = `轻画自定义协议模板（qinghua.protocol/v1）
+export const DECLARATIVE_PROTOCOL_TEMPLATE = `空界自定义协议模板（qinghua.protocol/v1）
 
 把下面整段交给 AI，同时提供站点 API 文档。要求 AI 只输出一个 JSON 对象。
 重要限制：

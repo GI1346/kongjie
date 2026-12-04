@@ -383,7 +383,7 @@ export function CanvasBrowserLayer({
               <iframe
                 key={nav.state.revision}
                 src={currentUrl}
-                title={nav.state.title || '轻画画布浏览器'}
+                title={nav.state.title || '空界画布浏览器'}
                 referrerPolicy="no-referrer"
                 sandbox="allow-forms allow-popups allow-scripts"
                 style={zoom !== 1 ? { zoom } : undefined}

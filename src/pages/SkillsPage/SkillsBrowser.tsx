@@ -44,7 +44,7 @@ const JIMENG_BUILTIN_IDS = new Set([
 
 const SOURCE_LABEL: Record<SkillCardPick['kind'], string> = {
   libtv: 'LibTV',
-  builtin: '轻画内置',
+  builtin: '空界内置',
   user: '我的技能',
 }
 
@@ -251,7 +251,7 @@ export function SkillsBrowser({
           </div>
         ) : (
           <span className={styles.sourceSummary}>
-            {source === 'jimeng' ? '项目内置的即梦 Skill' : '我的技能与轻画内置'}
+            {source === 'jimeng' ? '项目内置的即梦 Skill' : '我的技能与空界内置'}
           </span>
         )}
         <input

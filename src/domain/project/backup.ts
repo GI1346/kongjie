@@ -230,7 +230,7 @@ export function parseBackup(text: string): ParseBackupResult {
   if (!raw || typeof raw !== 'object') return { ok: false, error: '备份内容不是一个对象' }
   const obj = raw as Record<string, unknown>
   if (obj.format !== BACKUP_FORMAT) {
-    return { ok: false, error: '这不是轻画的备份文件（格式标识对不上）' }
+    return { ok: false, error: '这不是空界的备份文件（格式标识对不上）' }
   }
   if (obj.version !== BACKUP_VERSION) {
     return {

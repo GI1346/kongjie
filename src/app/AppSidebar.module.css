@@ -171,19 +171,12 @@
   color: var(--sidebar-nav);
 }
 
-.wordmarkSvg {
+.wordmarkLabel {
   display: block;
-  width: auto;
-  height: 16px;
-}
-
-/*
- * 深色主题：猫画图标是**纯黑**形体（源文件里 `fill:#212121`），
- * 放在深色侧栏上几乎看不见。用 `invert` 翻成白色 ——
- * 它是单色图形，翻转后没有色彩失真。
- */
-:global([data-theme='dark']) .logo img {
-  filter: invert(1);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
 }
 
 .toggle {

@@ -670,11 +670,11 @@ mod tests {
             "canvas-gateway.dev.json"
         );
         assert_eq!(
-            gateway_config_name(std::path::Path::new("E:\\apps\\轻画\\kongjie.exe"), false,),
+            gateway_config_name(std::path::Path::new("E:\\apps\\空界\\kongjie.exe"), false,),
             "canvas-gateway.json"
         );
         assert_eq!(
-            gateway_config_name(std::path::Path::new("E:\\apps\\轻画\\kongjie.exe"), true,),
+            gateway_config_name(std::path::Path::new("E:\\apps\\空界\\kongjie.exe"), true,),
             "canvas-gateway.release-gate.json"
         );
     }
@@ -682,7 +682,7 @@ mod tests {
     #[test]
     fn release_gate_config_name_keeps_harness_and_app_on_the_same_profile() {
         assert_eq!(
-            gateway_config_name(std::path::Path::new("E:\\apps\\轻画\\kongjie.exe"), true),
+            gateway_config_name(std::path::Path::new("E:\\apps\\空界\\kongjie.exe"), true),
             "canvas-gateway.release-gate.json"
         );
     }

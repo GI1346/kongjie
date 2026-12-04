@@ -28,15 +28,15 @@ async function initialize() {
 async function connect() {
   if (state.busy) return
   state.busy = true
-  setStatus('正在连接轻画', 'checking')
+  setStatus('正在连接空界', 'checking')
   try {
     const result = await chrome.runtime.sendMessage({ type: 'qinghua:connect' })
-    if (!result?.ok) throw new Error(result?.error || '轻画未连接')
+    if (!result?.ok) throw new Error(result?.error || '空界未连接')
     state.connected = true
-    setStatus('轻画已连接', 'online')
+    setStatus('空界已连接', 'online')
   } catch {
     state.connected = false
-    setStatus('打开轻画后会自动连接', 'error')
+    setStatus('打开空界后会自动连接', 'error')
   } finally {
     state.busy = false
     updateHint()
@@ -63,7 +63,7 @@ async function setDragMode(enabled) {
 function dragModeError(error) {
   const message = api.errorText(error)
   if (message.includes('Only permissions specified in the manifest may be requested')) {
-    return '扩展版本过旧，请在扩展管理页重新加载轻画 Clipper'
+    return '扩展版本过旧，请在扩展管理页重新加载空界 Clipper'
   }
   return message
 }
@@ -75,7 +75,7 @@ function updateHint() {
   }
   elements.hint.textContent = state.connected
     ? '拖动网页图片，松手即收藏'
-    : '拖拽已开启，打开轻画后会自动连接'
+    : '拖拽已开启，打开空界后会自动连接'
 }
 
 function setStatus(text, stateName) {

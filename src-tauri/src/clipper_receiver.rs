@@ -117,7 +117,7 @@ pub fn start() -> Result<(), String> {
     let server = match Server::http(("127.0.0.1", PORT)) {
         Ok(server) => server,
         Err(error) => {
-            let message = format!("轻画 Clipper 接收端口启动失败：{error}");
+            let message = format!("空界 Clipper 接收端口启动失败：{error}");
             let _ = START_ERROR.set(message.clone());
             return Err(message);
         }

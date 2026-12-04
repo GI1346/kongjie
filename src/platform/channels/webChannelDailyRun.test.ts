@@ -3,8 +3,8 @@ import { dailyWebSessionName, runDailyWebPages, type DailyPage } from './webChan
 
 describe('web channel daily session', () => {
   it('使用本地自然日和统一名称', () => {
-    expect(dailyWebSessionName(new Date(2026, 11, 1, 23, 59))).toBe('2026-12-01-轻画')
-    expect(dailyWebSessionName(new Date(2027, 0, 9, 0, 1))).toBe('2027-01-09-轻画')
+    expect(dailyWebSessionName(new Date(2026, 11, 1, 23, 59))).toBe('2026-12-01-空界')
+    expect(dailyWebSessionName(new Date(2027, 0, 9, 0, 1))).toBe('2027-01-09-空界')
   })
 
   it('整页导航由原生层完成，再在新文档继续任务', async () => {

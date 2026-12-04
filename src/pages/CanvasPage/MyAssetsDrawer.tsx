@@ -24,7 +24,7 @@ const SOURCES: readonly { id: Source; label: string }[] = [
   { id: 'reference', label: '参考' },
   { id: 'assets', label: '我的素材' },
   { id: 'pinterest', label: 'Pinterest' },
-  { id: 'clipper', label: '轻画插件' },
+  { id: 'clipper', label: '空界插件' },
 ]
 
 export function MyAssetsDrawer({

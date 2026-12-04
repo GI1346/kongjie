@@ -63,7 +63,7 @@ const materialCases: Case[] = [
   row('A06', '去掉 final 后缀', { materialTitle: '场景-final.png' }, '场景'),
   row('A07', '相机文件名不参与命名', { materialTitle: 'IMG_9134.jpg', prompt: '红色电话亭' }, '红色电话亭'),
   row('A08', '微信图片这种泛化名不参与命名', { materialTitle: '微信图片_20250101.png', prompt: '蓝色椅子' }, '蓝色椅子'),
-  row('A09', '产品 hash 名不参与命名', { materialTitle: '轻画-abcdef12.png', prompt: '抽象海报' }, '抽象海报'),
+  row('A09', '产品 hash 名不参与命名', { materialTitle: '空界-abcdef12.png', prompt: '抽象海报' }, '抽象海报'),
   row('A10', '大写扩展名可识别', { materialTitle: '产品图.JPEG' }, '产品图'),
 ]
 

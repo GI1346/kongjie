@@ -63,7 +63,7 @@ export function AgentBrowserWallPrompt() {
               onClick={() => {
                 setShowFailed(null)
                 void agentBrowser
-                  .show(prompt.siteId, `轻画 · ${prompt.label}：${what}`)
+                  .show(prompt.siteId, `空界 · ${prompt.label}：${what}`)
                   .catch(() => setShowFailed(prompt.key))
               }}
             >

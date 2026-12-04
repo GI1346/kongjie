@@ -144,7 +144,7 @@ export function StoragePanel() {
         )
       } else {
         await admin.setDataDir?.(target)
-        setStatus('迁移与回读校验完成，资源目录已切换；重启轻画后启用 V2')
+        setStatus('迁移与回读校验完成，资源目录已切换；重启空界后启用 V2')
       }
     } catch (error) {
       setStatus(`${dryRun ? '预检' : '迁移'}失败：${String(error)}`)

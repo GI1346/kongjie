@@ -46,13 +46,13 @@ function deps(
 
 describe('assetFileName', () => {
   it('按 mime 定扩展名，并带上 hash 前 8 位（两次下载不会混成 "(1)"）', () => {
-    expect(assetFileName('abcdef1234567890', 'image/png')).toBe('轻画-abcdef12.png')
-    expect(assetFileName('abcdef1234567890', 'video/mp4')).toBe('轻画-abcdef12.mp4')
-    expect(assetFileName('abcdef1234567890', 'image/jpeg')).toBe('轻画-abcdef12.jpg')
+    expect(assetFileName('abcdef1234567890', 'image/png')).toBe('空界-abcdef12.png')
+    expect(assetFileName('abcdef1234567890', 'video/mp4')).toBe('空界-abcdef12.mp4')
+    expect(assetFileName('abcdef1234567890', 'image/jpeg')).toBe('空界-abcdef12.jpg')
   })
 
   it('不认识的 mime → .bin（不猜，也不崩）', () => {
-    expect(assetFileName('abcdef1234567890', 'application/octet-stream')).toBe('轻画-abcdef12.bin')
+    expect(assetFileName('abcdef1234567890', 'application/octet-stream')).toBe('空界-abcdef12.bin')
   })
 
   it('★ 节点标题可直接做文件名前缀，并去掉非法字符', () => {
@@ -60,7 +60,7 @@ describe('assetFileName', () => {
       '奶瓶主图 · 1-2-abcdef12.png',
     )
     expect(safeFilePrefix('CON')).toBe('_CON')
-    expect(safeFilePrefix('   ')).toBe('轻画')
+    expect(safeFilePrefix('   ')).toBe('空界')
   })
 })
 
@@ -70,7 +70,7 @@ describe('downloadAsset', () => {
     const r = await downloadAsset(d, 'abcdef1234567890')
     expect(r).toEqual({ ok: true, via: 'file' })
     expect(d.saved).toHaveLength(1)
-    expect(d.saved[0]!.name).toBe('轻画-abcdef12.png')
+    expect(d.saved[0]!.name).toBe('空界-abcdef12.png')
     // Blob 的 mime 取自素材本体，不是猜的
     expect(d.saved[0]!.blob.type).toBe('image/png')
   })
@@ -115,7 +115,7 @@ describe('downloadAsset', () => {
     expect(await downloadAsset(d, 'abcdef1234567890')).toEqual({ ok: true, via: 'file' })
     expect(d.saved).toHaveLength(0)
     expect(d.fromUrl).toEqual([
-      { url: 'https://cdn.example.com/v.mp4', name: '轻画-abcdef12.mp4' },
+      { url: 'https://cdn.example.com/v.mp4', name: '空界-abcdef12.mp4' },
     ])
   })
 

@@ -14,8 +14,8 @@ describe('sha1', () => {
   })
 
   it('字节与字符串结果一致', () => {
-    const bytes = new TextEncoder().encode('轻画 qinghua')
-    expect(sha1Bytes(bytes)).toBe(sha1Hex('轻画 qinghua'))
+    const bytes = new TextEncoder().encode('空界 qinghua')
+    expect(sha1Bytes(bytes)).toBe(sha1Hex('空界 qinghua'))
   })
 
   it('fingerprint 截断到 16 个 hex 字符', () => {
@@ -38,7 +38,7 @@ describe('fingerprintBytes（异步内容指纹）', () => {
     const cases = [
       new Uint8Array(0),
       new TextEncoder().encode('abc'),
-      new TextEncoder().encode('轻画 qinghua'),
+      new TextEncoder().encode('空界 qinghua'),
       Uint8Array.from({ length: 5000 }, (_, i) => i % 251),
     ]
     for (const bytes of cases) {

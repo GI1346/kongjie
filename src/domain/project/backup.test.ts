@@ -106,7 +106,7 @@ describe('全库备份 · 编解码', () => {
     const cases: [string, string, string][] = [
       ['{ 不是 JSON', '不是有效的 JSON', 'parse'],
       ['null', '不是一个对象', 'shape'],
-      [JSON.stringify({ format: 'other', version: 1, tables: {} }), '不是轻画的备份文件', 'format'],
+      [JSON.stringify({ format: 'other', version: 1, tables: {} }), '不是空界的备份文件', 'format'],
       [
         JSON.stringify({ format: BACKUP_FORMAT, version: 99, tables: {} }),
         '可能需要更新应用',

@@ -878,7 +878,7 @@ pub(crate) async fn pick_data_dir(app: tauri::AppHandle) -> Option<String> {
     let (tx, mut rx) = tauri::async_runtime::channel(1);
     app.dialog()
         .file()
-        .set_title("选择轻画数据目录")
+        .set_title("选择空界数据目录")
         .pick_folder(move |picked| {
             let _ = tx.blocking_send(picked.map(|p| p.to_string()));
         });
@@ -1519,8 +1519,8 @@ mod data_dir_tests {
     #[test]
     fn storage_location_config_requires_an_absolute_path() {
         assert_eq!(
-            parse_data_dir_config(r#"{"dataDir":"D:\\轻画数据"}"#),
-            Some(PathBuf::from("D:\\轻画数据"))
+            parse_data_dir_config(r#"{"dataDir":"D:\\空界数据"}"#),
+            Some(PathBuf::from("D:\\空界数据"))
         );
         assert_eq!(
             parse_data_dir_config(r#"{"dataDir":"relative\\data"}"#),
@@ -1617,7 +1617,7 @@ mod data_dir_tests {
             "storage-location.dev.json"
         );
         assert_eq!(
-            data_dir_config_name(Path::new("E:\\apps\\轻画\\kongjie.exe")),
+            data_dir_config_name(Path::new("E:\\apps\\空界\\kongjie.exe")),
             "storage-location.json"
         );
     }
@@ -1638,11 +1638,11 @@ mod data_dir_tests {
     fn current_install_keeps_data_inside_the_product_folder() {
         assert_eq!(
             preferred_business_data_dir(
-                Path::new("E:\\apps\\轻画\\kongjie.exe"),
+                Path::new("E:\\apps\\空界\\kongjie.exe"),
                 &none_roots(),
                 &always,
             ),
-            Some(PathBuf::from("E:\\apps\\轻画\\kongjie-data"))
+            Some(PathBuf::from("E:\\apps\\空界\\kongjie-data"))
         );
     }
 
@@ -1651,11 +1651,11 @@ mod data_dir_tests {
         let roots = vec![PathBuf::from("C:\\Users\\u\\AppData\\Local")];
         assert_eq!(
             preferred_business_data_dir(
-                Path::new("C:\\Users\\u\\AppData\\Local\\轻画\\kongjie.exe"),
+                Path::new("C:\\Users\\u\\AppData\\Local\\空界\\kongjie.exe"),
                 &roots,
                 &always,
             ),
-            Some(PathBuf::from("C:\\Users\\u\\AppData\\Local\\轻画\\kongjie-data"))
+            Some(PathBuf::from("C:\\Users\\u\\AppData\\Local\\空界\\kongjie-data"))
         );
         assert_eq!(
             preferred_business_data_dir(Path::new("D:\\kongjie.exe"), &none_roots(), &always,),
@@ -1677,8 +1677,8 @@ mod data_dir_tests {
 
     #[test]
     fn chosen_install_dir_gets_sibling_data_dir() {
-        let got = decide_data_dir(Path::new("D:\\轻画\\app"), &none_roots(), &always);
-        assert_eq!(got, Some(PathBuf::from("D:\\轻画\\data")));
+        let got = decide_data_dir(Path::new("D:\\空界\\app"), &none_roots(), &always);
+        assert_eq!(got, Some(PathBuf::from("D:\\空界\\data")));
     }
 
     #[test]
@@ -1686,7 +1686,7 @@ mod data_dir_tests {
         // 默认安装位置：%LOCALAPPDATA%\轻画 ⇒ 上一级是 %LOCALAPPDATA%，命中系统目录
         let roots = vec![PathBuf::from("C:\\Users\\u\\AppData\\Local")];
         let got = decide_data_dir(
-            Path::new("C:\\Users\\u\\AppData\\Local\\轻画"),
+            Path::new("C:\\Users\\u\\AppData\\Local\\空界"),
             &roots,
             &always,
         );
@@ -1696,7 +1696,7 @@ mod data_dir_tests {
     #[test]
     fn program_files_falls_back() {
         let roots = vec![PathBuf::from("C:\\Program Files")];
-        let got = decide_data_dir(Path::new("C:\\Program Files\\轻画"), &roots, &always);
+        let got = decide_data_dir(Path::new("C:\\Program Files\\空界"), &roots, &always);
         assert_eq!(got, None);
     }
 
@@ -1716,7 +1716,7 @@ mod data_dir_tests {
 
     #[test]
     fn unwritable_parent_falls_back() {
-        let got = decide_data_dir(Path::new("D:\\轻画\\app"), &none_roots(), &never);
+        let got = decide_data_dir(Path::new("D:\\空界\\app"), &none_roots(), &never);
         assert_eq!(got, None);
     }
 
@@ -1743,15 +1743,15 @@ mod data_dir_tests {
         );
         // 但真的装在 `...\轻画\app` 时要生效（"target" 只在 dev 那一层出现）
         assert_eq!(
-            decide_data_dir(Path::new("D:\\轻画\\app"), &roots, &always),
-            Some(PathBuf::from("D:\\轻画\\data"))
+            decide_data_dir(Path::new("D:\\空界\\app"), &roots, &always),
+            Some(PathBuf::from("D:\\空界\\data"))
         );
     }
 
     #[test]
     fn system_root_match_is_case_insensitive() {
         let roots = vec![PathBuf::from("c:\\program files")];
-        let got = decide_data_dir(Path::new("C:\\Program Files\\轻画"), &roots, &always);
+        let got = decide_data_dir(Path::new("C:\\Program Files\\空界"), &roots, &always);
         assert_eq!(got, None);
     }
 
@@ -1800,8 +1800,8 @@ mod data_dir_tests {
     #[test]
     fn automatic_v2_target_is_a_sibling_without_temporary_new_name() {
         assert_eq!(
-            v2_sibling_path(Path::new("E:\\轻画\\data")).unwrap(),
-            PathBuf::from("E:\\轻画\\data-v2")
+            v2_sibling_path(Path::new("E:\\空界\\data")).unwrap(),
+            PathBuf::from("E:\\空界\\data-v2")
         );
         assert_eq!(
             v2_sibling_path(Path::new("C:\\data\\shared-store-v1")).unwrap(),

@@ -109,7 +109,7 @@ export function NotifyPanel() {
             onClick={() => {
               void sendSystemNotify(
                 platform.notify,
-                '轻画',
+                '空界',
                 '这是一条测试通知 —— 看到它就说明系统通知是通的。',
               ).then((ok) =>
                 setSendResult(

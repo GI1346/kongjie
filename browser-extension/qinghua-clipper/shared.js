@@ -66,9 +66,9 @@
       })
     } catch (error) {
       if (error instanceof Error && error.name === 'AbortError') {
-        throw new ClipperError('连接轻画超时，请确认桌面端已打开', 0, 'timeout')
+        throw new ClipperError('连接空界超时，请确认桌面端已打开', 0, 'timeout')
       }
-      throw new ClipperError('无法连接轻画桌面端', 0, 'offline')
+      throw new ClipperError('无法连接空界桌面端', 0, 'offline')
     } finally {
       clearTimeout(timer)
     }
@@ -88,7 +88,7 @@
     )
     if (!response.ok) {
       throw new ClipperError(
-        `轻画接收端返回 HTTP ${response.status}`,
+        `空界接收端返回 HTTP ${response.status}`,
         response.status,
         'health',
       )
@@ -126,7 +126,7 @@
     const token = String(result.token || '').trim()
     if (response.ok && result.ok === true && token) return token
     if (response.status === 403) {
-      throw new ClipperError('轻画仅允许浏览器扩展自动配对', 403, 'pair-forbidden')
+      throw new ClipperError('空界仅允许浏览器扩展自动配对', 403, 'pair-forbidden')
     }
     throw new ClipperError(
       String(result.error || `自动配对失败：HTTP ${response.status}`),
@@ -157,7 +157,7 @@
     )].slice(0, 8)
     const token = String(input.token || '').trim()
     if (!token) {
-      throw new ClipperError('轻画尚未自动配对，请确认轻画已打开', 0, 'not-paired')
+      throw new ClipperError('空界尚未自动配对，请确认空界已打开', 0, 'not-paired')
     }
     const response = await request(
       endpoint,
@@ -179,16 +179,16 @@
     const result = await response.json().catch(() => ({}))
     if (response.ok && result.ok === true) return result
     if (response.status === 401) {
-      throw new ClipperError('自动配对已失效，请确认轻画已打开后重试', 401, 'auth')
+      throw new ClipperError('自动配对已失效，请确认空界已打开后重试', 401, 'auth')
     }
     if (response.status === 404) {
-      throw new ClipperError('接收端地址不是轻画 Clipper', 404, 'not-found')
+      throw new ClipperError('接收端地址不是空界 Clipper', 404, 'not-found')
     }
     if (response.status === 413) {
-      throw new ClipperError('网页地址过长，轻画无法接收', 413, 'too-large')
+      throw new ClipperError('网页地址过长，空界无法接收', 413, 'too-large')
     }
     throw new ClipperError(
-      String(result.error || `轻画接收失败：HTTP ${response.status}`),
+      String(result.error || `空界接收失败：HTTP ${response.status}`),
       response.status,
       'receive',
     )

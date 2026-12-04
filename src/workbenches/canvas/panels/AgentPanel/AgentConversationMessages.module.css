@@ -123,10 +123,6 @@
   overflow: visible;
 }
 
-:global([data-theme='dark']) .welcomeLogo {
-  filter: invert(1);
-}
-
 .welcomeTitle {
   margin: 0;
   width: 100%;

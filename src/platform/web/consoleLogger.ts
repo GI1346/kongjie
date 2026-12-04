@@ -6,7 +6,7 @@ export function createConsoleLogger(minLevel: LogLevel = 'info'): LoggerPort {
   return {
     log(level, message, meta) {
       if (ORDER[level] < ORDER[minLevel]) return
-      const line = `[轻画] ${message}`
+      const line = `[空界] ${message}`
       if (meta) console[level === 'debug' ? 'debug' : level](line, meta)
       else console[level === 'debug' ? 'debug' : level](line)
     },

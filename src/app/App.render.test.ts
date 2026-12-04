@@ -138,8 +138,8 @@ describe('App 路由整树渲染冒烟', () => {
      * 文本，所以「轻画」只留在 `aria-label` 上；这里两个断言各钉一半：
      * 可读页名还在，且渲染的确实是字标组件而不是回退成纯文字标题。
      */
-    expect(html).toContain('轻画')
-    expect(html).toContain('data-qinghua-wordmark')
+    expect(html).toContain('空界')
+    expect(html).toContain('data-kongjie-wordmark')
   }, TREE_TIMEOUT)
 
   it('项目路由下：项目空态在，模板库入口已移除', async () => {

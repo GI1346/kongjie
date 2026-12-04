@@ -342,22 +342,22 @@ describe('ecommerce result batch actions', () => {
     await downloadAllResults({ results, platform, downloadAsset, wait })
 
     expect(trace).toEqual([
-      'download:image-1:轻画-电商-1',
+      'download:image-1:空界-电商-1',
       'wait:250',
-      'download:image-4:轻画-电商-2',
+      'download:image-4:空界-电商-2',
       'wait:250',
     ])
     expect(downloadAsset).toHaveBeenNthCalledWith(
       1,
       platform,
       'image-1',
-      '轻画-电商-1',
+      '空界-电商-1',
     )
     expect(downloadAsset).toHaveBeenNthCalledWith(
       2,
       platform,
       'image-4',
-      '轻画-电商-2',
+      '空界-电商-2',
     )
   })
 

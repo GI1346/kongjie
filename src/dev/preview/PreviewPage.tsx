@@ -84,7 +84,7 @@ const ICON_SHEET: Array<[string, IconGlyph]> = [
 function IconSheetSection() {
   return (
     <div className={styles.iconSection} data-icon-sheet-section>
-      <h2 className={styles.h2}>图标对照表（轻画-图标统一方案 §8）</h2>
+      <h2 className={styles.h2}>图标对照表（空界-图标统一方案 §8）</h2>
       <div className={styles.card}>
         <div className={styles.cardLabel}>
           三档尺寸 · 屏幕线宽 {ICON_STROKE}px（sm {ICON_SIZE_PX.sm} / md {ICON_SIZE_PX.md} / lg{' '}
@@ -339,7 +339,7 @@ export function PreviewPage() {
 
   return (
     <div className={styles.page}>
-      <h1 className={styles.h1}>组件陈列室 · 轻画（M0–M2）</h1>
+      <h1 className={styles.h1}>组件陈列室 · 空界（M0–M2）</h1>
       <p className={styles.desc}>
         各组件状态并排预览。打磨流程：改组件 → 看本页 → 比对截图 → 提交（架构 §5.7）。
       </p>

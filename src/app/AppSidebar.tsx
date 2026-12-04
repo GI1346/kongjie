@@ -14,7 +14,7 @@ import {
 import { ThemeToggle } from './ThemeToggle'
 import { UpdateButton } from './UpdateNotice'
 import { CatLogo } from './CatLogo'
-import { QinghuaWordmark } from './QinghuaWordmark'
+import { KongjieWordmark } from './QinghuaWordmark'
 import { isTauri } from '@tauri-apps/api/core'
 import { navProjectContextFor, navTargetFor, NAV, type NavItem } from './nav'
 import {
@@ -338,7 +338,7 @@ export function AppSidebar() {
           现在它常驻，由 CSS 按 `data-sidebar-text` 跟着宽度淡入淡出（见 module.css）。
         */}
         <span className={styles.wordmark} data-sidebar-wordmark data-sidebar-text>
-          <QinghuaWordmark className={styles.wordmarkSvg} />
+          <KongjieWordmark className={styles.wordmarkLabel} />
         </span>
         {/*
           语义在 2026-10-06 变过一次：以前是"开 / 合侧栏"，现在是**常驻开关**

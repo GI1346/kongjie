@@ -83,11 +83,11 @@ export function useAgentResearchReferenceController(input: {
       ? new URL(candidate.imageUrl).pathname : '')?.[1]?.toLowerCase() ?? 'jpg'
     return runResearchAction(parent, '下载失败', input.notify, async (signal) => {
       const direct = await raceWithResearchAbort(downloadResearchImageBytes(input.platform,
-        candidate.imageUrl, safeFilePrefix(candidate.title || '轻画调研图片'), signal), signal)
+        candidate.imageUrl, safeFilePrefix(candidate.title || '空界调研图片'), signal), signal)
       if (direct) return { ok: true, message: '图片已保存' }
       const via = await raceWithResearchAbort(input.platform.files.saveFromUrl(
         candidate.imageUrl,
-        `${safeFilePrefix(candidate.title || '轻画调研图片')}.${extension}`,
+        `${safeFilePrefix(candidate.title || '空界调研图片')}.${extension}`,
         signal,
       ), signal)
       return {

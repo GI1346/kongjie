@@ -20,7 +20,7 @@ const BLOCKS: { title: string; body: string }[] = [
   },
   {
     title: '什么时候会联网',
-    body: '只有你做这些事时才发请求：生成（发给你自己配置的渠道）、拉取模型清单、上传到图床、桌面版检查更新。没有账号体系、没有埋点，应用不会向作者这边上报任何数据。',
+    body: '只有你做这些事时才发请求：生成（发给你自己配置的渠道）、拉取模型清单、上传到图床；安装包由本人手动升级。没有账号体系、没有埋点，应用不会向作者这边上报任何数据。',
   },
   {
     title: '令牌怎么存',
@@ -40,7 +40,7 @@ export function AboutPanel() {
   return (
     <div className={styles.panel} data-about-panel data-settings-panel>
       <section className={styles.block}>
-        <h3 className={styles.title}>关于轻画</h3>
+        <h3 className={styles.title}>关于空界</h3>
         <p className={styles.caption} data-about-version>
           当前版本 {APP_VERSION}。本地优先的 AI 出图 / 出视频工作台：用你自己的渠道，数据留在你自己的机器上。
         </p>
@@ -56,10 +56,10 @@ export function AboutPanel() {
       <section className={styles.block} data-about-privacy>
         <h4 className={styles.blockTitle}>隐私声明</h4>
         <p className={styles.body}>
-          这份说明本身就是隐私政策：轻画不收集、不上传你的数据，没有账号，也没有遥测。
+          这份说明本身就是隐私政策：空界不收集、不上传你的数据，没有账号，也没有遥测。
         </p>
         <p className={styles.body}>
-          但请留意<b>边界</b>：你配置的第三方渠道、图床、更新源有它们各自的隐私政策 ——
+          但请留意<b>边界</b>：你配置的第三方渠道和图床有它们各自的隐私政策 ——
           经它们处理的内容适用它们的规则。想完全不外发，就不要点生成，或者只连你自己的本地服务。
         </p>
       </section>

@@ -106,7 +106,7 @@ async function askUser(
     })
   })
   try {
-    await context.browser.show(spec.id, `轻画 · ${spec.label}：${wall.kind === 'login' ? '请登录' : '请完成验证'}`)
+    await context.browser.show(spec.id, `空界 · ${spec.label}：${wall.kind === 'login' ? '请登录' : '请完成验证'}`)
     return await Promise.race([
       resolveWall(
         { siteId: spec.id, label: spec.label, kind: wall.kind === 'login' ? 'login' : 'challenge', reason: wall.reason, url },

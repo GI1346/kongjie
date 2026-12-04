@@ -247,13 +247,13 @@ pub(crate) fn ui_heartbeat(health: State<UiHealth>) {
 
 /// 托盘：左键恢复窗口；菜单提供打开 / 重新加载 / 退出。
 pub(crate) fn setup_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
-    let open = MenuItem::with_id(app, "tray_open", "打开轻画", true, None::<&str>)?;
+    let open = MenuItem::with_id(app, "tray_open", "打开空界", true, None::<&str>)?;
     let reload = MenuItem::with_id(app, "tray_reload", "重新加载界面", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "tray_quit", "退出轻画", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "tray_quit", "退出空界", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&open, &reload, &quit])?;
     let mut builder = TrayIconBuilder::with_id("main")
         .menu(&menu)
-        .tooltip("轻画")
+        .tooltip("空界")
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "tray_open" => reveal_existing_window(app),

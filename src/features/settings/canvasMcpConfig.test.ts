@@ -7,13 +7,13 @@ describe('Canvas MCP harness config', () => {
       mcpServers: {
         'qinghua-canvas': {
           command: 'powershell.exe',
-          args: ['-NoProfile', '-File', 'C:\\轻画\\canvas-mcp.ps1', '-Dev'],
+          args: ['-NoProfile', '-File', 'C:\\空界\\canvas-mcp.ps1', '-Dev'],
         },
       },
     })).toBe([
       '[mcp_servers.qinghua-canvas]',
       'command = "powershell.exe"',
-      'args = ["-NoProfile", "-File", "C:\\\\轻画\\\\canvas-mcp.ps1", "-Dev"]',
+      'args = ["-NoProfile", "-File", "C:\\\\空界\\\\canvas-mcp.ps1", "-Dev"]',
     ].join('\n'))
   })
 

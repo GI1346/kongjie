@@ -29,7 +29,7 @@ export function describeUpdate(status: UpdateStatus): UpdateVerdict {
     return { tone: 'ok', text: `已是最新版本 ${status.current}`, action: null }
   }
   if (status.state === 'not-configured') {
-    return { tone: 'warn', text: '自动更新还没接更新地址（要先定更新包放哪）', action: null }
+    return { tone: 'warn', text: '自动更新已停用，请从私有仓库手动获取安装包', action: null }
   }
   return {
     tone: 'error',

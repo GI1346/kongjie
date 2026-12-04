@@ -180,7 +180,7 @@ export function ReferenceEmptyState({
             Pinterest 收藏
           </button>
           <button type="button" onClick={() => onOpenSource('clipper')}>
-            轻画插件收藏
+            空界插件收藏
           </button>
         </div>
       ) : null}

@@ -51,7 +51,7 @@ describe('全库备份 · 导出与导入', () => {
     expect(result.manifest.tables.assets).toBe(1)
     expect(result.manifest.tables.ecommerceTasks).toBe(1)
     expect(result.manifest.tables.ecommerceResults).toBe(1)
-    expect(result.fileName).toContain('轻画备份-')
+    expect(result.fileName).toContain('空界备份-')
 
     const blob = saved()
     expect(blob).not.toBeNull()
@@ -161,7 +161,7 @@ describe('全库备份 · 导出与导入', () => {
 
   it('★ 文件名与摘要可读（用户能靠它认出这是哪天的备份）', () => {
     const name = backupFileName(new Date(2026, 9, 9, 8, 5))
-    expect(name).toBe('轻画备份-20261009-0805.qinghua-backup.json')
+    expect(name).toBe('空界备份-20261009-0805.qinghua-backup.json')
 
     const summary = describeBackup({
       format: 'qinghua.backup',

@@ -60,7 +60,7 @@ const TABS: readonly { id: AgentSettingsTab; label: string }[] = [
 const TOOL_GROUP_DETAILS: Record<AgentToolCategory, string> = {
   'agent-internal': '任务规划、上下文整理、状态汇报与受限子任务。',
   canvas: '读取图、创建与修改节点、连线、生成、裁剪与视觉验收。',
-  'host-service': '轻画托管的记忆与业务服务；未登记工具默认不可用。',
+  'host-service': '空界托管的记忆与业务服务；未登记工具默认不可用。',
 }
 
 const TOOL_GROUPS = (
@@ -488,7 +488,7 @@ export function AgentSettingsPanel({
           <section className={styles.section} data-agent-settings-advanced>
             <div className={styles.sectionHead}>
               <h3>运行与诊断</h3>
-              <p>运行记录、路由与存储仍由轻画统一管理。</p>
+              <p>运行记录、路由与存储仍由空界统一管理。</p>
             </div>
             <dl className={styles.facts}>
               <div>

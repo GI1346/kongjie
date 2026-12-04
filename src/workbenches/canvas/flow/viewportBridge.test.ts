@@ -9,7 +9,7 @@ import { flowViewportToStore, storeViewportToFlow } from './viewportBridge'
  * 也测**具体数值**——只测往返的话，把公式整体写反（都乘 -1）也照样通过。
  */
 describe('视口语义换算', () => {
-  it('轻画 → React Flow：世界坐标语义换成屏幕像素语义', () => {
+  it('空界 → React Flow：世界坐标语义换成屏幕像素语义', () => {
     // 视口左上角对着世界 (408,330)、100% 缩放 ⇒ React Flow 要把世界原点推到屏幕 (-408,-330)
     expect(storeViewportToFlow({ x: 408, y: 330, zoom: 1 })).toEqual({ x: -408, y: -330, zoom: 1 })
   })
@@ -18,7 +18,7 @@ describe('视口语义换算', () => {
     expect(storeViewportToFlow({ x: 100, y: 50, zoom: 0.5 })).toEqual({ x: -50, y: -25, zoom: 0.5 })
   })
 
-  it('React Flow → 轻画：屏幕像素语义换回世界坐标语义', () => {
+  it('React Flow → 空界：屏幕像素语义换回世界坐标语义', () => {
     expect(flowViewportToStore({ x: -408, y: -330, zoom: 1 })).toEqual({ x: 408, y: 330, zoom: 1 })
     expect(flowViewportToStore({ x: -50, y: -25, zoom: 0.5 })).toEqual({ x: 100, y: 50, zoom: 0.5 })
   })

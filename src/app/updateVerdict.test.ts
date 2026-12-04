@@ -22,12 +22,11 @@ describe('describeUpdate', () => {
     expect(v.action).toBeNull()
   })
 
-  it('★ 没配更新地址：说的是"还没接"，不许说成"失败"', () => {
-    // 这两件事用户能做的完全不同：一个是"我们还没接完"，一个是"你网络有问题"
+  it('个人版停用自动更新时，指向手动下载安装包', () => {
     const v = describeUpdate(status({ state: 'not-configured' }))
     expect(v.tone).toBe('warn')
     expect(v.action).toBeNull()
-    expect(v.text).not.toContain('失败')
+    expect(v.text).toContain('手动获取安装包')
   })
 
   it('失败：带原话，不吞', () => {

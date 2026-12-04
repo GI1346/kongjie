@@ -16,7 +16,7 @@ export function AgentWelcome({ onUseSuggestion }: { skillCount: number; onUseSug
   return (
     <section className={styles.welcome} data-agent-welcome>
       <div className={styles.welcomeHero}>
-        <div className={styles.welcomeLogoWrap}><CatLogo size={88} className={styles.welcomeLogo} /></div>
+        <div className={styles.welcomeLogoWrap} role="img" aria-label="空界"><CatLogo size={88} className={styles.welcomeLogo} /></div>
         <h2 className={styles.welcomeTitle} data-agent-welcome-title aria-label="今天想画点什么？">
           <AgentWelcomeWordmark className={styles.welcomeWordmark} />
         </h2>

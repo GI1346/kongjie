@@ -3,7 +3,7 @@ import type { WebChannelId } from '../../domain/shared/webChannels'
 /** Use the desktop's local date once the account queue grants the task its turn. */
 export function dailyWebSessionName(date = new Date()): string {
   const pad = (value: number) => String(value).padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}-轻画`
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}-空界`
 }
 
 export interface DailyPage {

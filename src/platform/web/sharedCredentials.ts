@@ -74,7 +74,7 @@ export function createSharedCredentials(): CredentialPort {
       if (!stored) return null
       if ('dpapi' in stored) {
         if (stored.v === 2 && typeof stored.dpapi === 'string') {
-          throw new Error('这个 Key 由桌面应用保存，只能在桌面应用中使用。请打开轻画桌面版后重试。')
+          throw new Error('这个 Key 由桌面应用保存，只能在桌面应用中使用。请打开空界桌面版后重试。')
         }
         throw new Error('无法识别凭据格式。')
       }

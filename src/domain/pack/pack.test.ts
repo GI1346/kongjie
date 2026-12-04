@@ -13,7 +13,7 @@ const good = {
   version: 1,
   id: 'pack.ecommerce-cn',
   displayName: '中文电商套图包',
-  publisher: '轻画',
+  publisher: '空界',
   minAppVersion: '0.1.0',
   contents: {
     skills: [
@@ -56,7 +56,7 @@ describe('扩展包解析与校验', () => {
   it('★★ 摘要说清"装进来是什么"（安装前先看这一句）', () => {
     const r = parsePack(good)
     expect(packSummary(r.pack!)).toBe(
-      '中文电商套图包：1 个技能 + 1 条电商平台规则，来自 轻画。纯数据包，不执行任何代码。',
+      '中文电商套图包：1 个技能 + 1 条电商平台规则，来自 空界。纯数据包，不执行任何代码。',
     )
   })
 
@@ -83,7 +83,7 @@ describe('扩展包解析与校验', () => {
   it('★ minAppVersion 高于当前版本 ⇒ 说明要先升级；相等 / 更低 ⇒ 通过', () => {
     const high = parsePack({ ...good, minAppVersion: '9.9.9' }, { appVersion: '0.1.0' })
     expect(high.ok).toBe(false)
-    expect(high.errors.join()).toContain('需要轻画 9.9.9')
+    expect(high.errors.join()).toContain('需要空界 9.9.9')
     expect(parsePack({ ...good, minAppVersion: '0.1.0' }, { appVersion: '0.1.0' }).ok).toBe(true)
     expect(parsePack({ ...good, minAppVersion: '0.0.9' }, { appVersion: '0.1.0' }).ok).toBe(true)
     // 不给 appVersion 就不校验这一条（领域层不认识"当前版本"）
