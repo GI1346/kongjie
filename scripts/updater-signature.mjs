@@ -1,8 +1,23 @@
 import { createHash, createPublicKey, verify } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
+import { homedir } from 'node:os'
+import path from 'node:path'
 
 const UPSTREAM_KEYID = 'bf821b25e198ec7c'
 const UNSAFE_UPSTREAM = /heyu1084916812\/qinghua-canvas/i
+
+/** Respect a supplied key; otherwise find the existing key outside this checkout. */
+export function findSigningKey(repoRoot, explicit = process.env.TAURI_SIGNING_PRIVATE_KEY, profile = homedir()) {
+  if (explicit?.trim()) return explicit
+  const keyName = 'kongjie-updater.key'
+  const candidates = [
+    path.join(path.dirname(repoRoot), '.tauri', keyName),
+    path.join(profile, '.tauri', keyName),
+  ]
+  const key = candidates.find((file) => statSync(file, { throwIfNoEntry: false })?.isFile())
+  if (!key) throw new Error('未找到空界签名私钥。请检查仓库父目录或用户主目录的 .tauri/kongjie-updater.key，或设置 TAURI_SIGNING_PRIVATE_KEY。')
+  return key
+}
 
 function decodeBase64(text) {
   const value = Buffer.from(text, 'base64')

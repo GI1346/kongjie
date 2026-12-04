@@ -76,7 +76,7 @@ node scripts/release-desktop.mjs
 ```
 
 打包脚本在本机生成安装包和独立的 Ed25519 签名，不发布安装包，也不生成在线更新清单。
-Windows 私钥默认从 `D:\Codex\.tauri\kongjie-updater.key` 读取，也可用 `TAURI_SIGNING_PRIVATE_KEY` 指定。私钥不入库。
+签名优先使用 `TAURI_SIGNING_PRIVATE_KEY`；未设置则先找仓库父目录的 `.tauri/kongjie-updater.key`，再找用户主目录的同名文件。私钥不入库；同步上游与私有发版规范见 [KONGJIE_OVERRIDES.md](KONGJIE_OVERRIDES.md)。
 如需 Windows Authenticode 签名，可在发布机设置 `QH_SIGNTOOL` 与 `QH_SIGNTOOL_SUBJECT`
 或 `QH_SIGNTOOL_THUMBPRINT`；未提供证书时发版脚本会明确记录安装包保持未签名。
 

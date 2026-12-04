@@ -2,10 +2,9 @@
 /** 在本机打包和验签。产物供本人验收后手动上传，脚本不访问 GitHub。 */
 import { execSync, spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs'
-import { homedir } from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
-import { assertOfflineUpdater, verifyUpdaterFile } from './updater-signature.mjs'
+import { assertOfflineUpdater, findSigningKey, verifyUpdaterFile } from './updater-signature.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
 const args = process.argv.slice(2)
@@ -32,11 +31,6 @@ function assertVersionsAligned({ pkg, conf, cargo }) {
     )
   }
   return pkg
-}
-
-function privateKeyPath() {
-  const dir = process.platform === 'win32' ? 'D:/Codex/.tauri' : path.join(homedir(), '.tauri')
-  return process.env.TAURI_SIGNING_PRIVATE_KEY || path.join(dir, 'kongjie-updater.key')
 }
 
 function runBuild(key) {
@@ -89,8 +83,7 @@ const version = assertVersionsAligned(versions)
 const updater = versions.conf_json.plugins.updater
 assertOfflineUpdater(versions.conf_json)
 console.log(`[release] 空界 ${version}：离线更新，手动安装`)
-const key = privateKeyPath()
-if (!has('--skip-build')) runBuild(key)
+if (!has('--skip-build')) runBuild(findSigningKey(ROOT))
 else console.log('[release] --skip-build：复用已有构建产物')
 
 /**
@@ -146,6 +139,7 @@ const output = path.join(outDir, asset)
 copyFileSync(setupPath, output)
 if (signAuthenticode(path.join(outDir, asset))) {
   // Authenticode 修改了文件字节，必须对最终安装包重新生成独立签名。
+  const key = findSigningKey(ROOT)
   const env = { ...process.env }
   delete env.TAURI_SIGNING_PRIVATE_KEY
   delete env.TAURI_SIGNING_PRIVATE_KEY_PATH
