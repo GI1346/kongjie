@@ -13,7 +13,6 @@ const ch = (over: Partial<CatalogChannelLike> & { id: string }): CatalogChannelL
   enabled: true,
   models: [],
   modelCache: [],
-  modelMap: {},
   ...over,
 })
 
@@ -27,9 +26,9 @@ describe('defaultRecipeChannelFor（Agent 实测 Bug A1：默认生图模型存�
     ).toBe('xssr')
   })
 
-  it('★ 固定显示名经别名匹配到提供渠道（GPT Image 2 → gpt-image-2）', () => {
+  it('★ 真实模型 ID 匹配到勾选它的渠道', () => {
     const site = ch({ id: 'img', models: [cap('gpt-image-2', 'image')] })
-    expect(defaultRecipeChannelFor([chatChannel, site], 'GPT Image 2', 'image', 'chat-site')).toBe(
+    expect(defaultRecipeChannelFor([chatChannel, site], 'gpt-image-2', 'image', 'chat-site')).toBe(
       'img',
     )
   })

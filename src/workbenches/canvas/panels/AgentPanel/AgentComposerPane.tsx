@@ -8,7 +8,7 @@ import type {
 } from 'react'
 import type { AgentDeliveryMode } from '../../../../domain/agent/delivery'
 import type { SkillEntity } from '../../../../domain/prompt/skill'
-import type { PresetVendor } from '../../../../domain/project/modelPresets'
+import type { PresetVendor } from '../../../../domain/project/modelVendor'
 import { openGlobalSettings } from '../../../../state/ui/globalSettings'
 import type { AgentSession } from '../../../../state/agent/sessionStore'
 import { AGENT_CONTEXT_WINDOW } from '../../../../state/agent/sessionStore'
@@ -112,7 +112,7 @@ export interface AgentComposerPaneProps {
   setOpenPicker: Dispatch<SetStateAction<string | null>>
   thumbOf(id: string): string | null
   channels: {
-    globalModelOf(name: string): { vendor: PresetVendor } | undefined
+    globalModelOf(name: string): { vendor?: PresetVendor } | undefined
   }
   library: {
     load(): Promise<unknown>

@@ -345,24 +345,18 @@ function StudioHost({ projectId }: { projectId: string }) {
     platform.logger.log('warn', '[ecommerce] 文字调用运行记录写入失败', { warning })
     setTextRecordWarning(`结果已返回，但运行记录写入失败：${warning}`)
   }, [platform])
-  const customModels = useSyncExternalStore(
+  const channelList = useSyncExternalStore(
     channels.subscribe,
-    () => channels.getState().customModels,
-    () => channels.getState().customModels,
+    () => channels.getState().channels,
+    () => channels.getState().channels,
   )
-  const uncommonModelIds = useSyncExternalStore(
-    channels.subscribe,
-    () => channels.getState().uncommonModelIds,
-    () => channels.getState().uncommonModelIds,
-  )
-  const uncommonModels = useMemo(() => new Set(uncommonModelIds), [uncommonModelIds])
   const models = useMemo(
     () => channels.globalModelsOf('image').map((item) => item.id),
-    [channels, customModels, uncommonModelIds],
+    [channels, channelList],
   )
   const videoModels = useMemo(
     () => channels.globalModelsOf('video').map((item) => item.id),
-    [channels, customModels, uncommonModelIds],
+    [channels, channelList],
   )
   const imageParamOptionsByModel = useMemo(
     () => imageParamOptionsOfModels(models),
@@ -589,23 +583,16 @@ function StudioHost({ projectId }: { projectId: string }) {
    * 用 `useSyncExternalStore` 而不是读一次：用户去设置页改完渠道再切回来，
    * 这一栏的按钮状态必须立刻跟上，否则会停在"没有可用的对话模型"上，看起来像坏了。
    */
-  const channelList = useSyncExternalStore(
-    channels.subscribe,
-    () => channels.getState().channels,
-    () => channels.getState().channels,
-  )
   const editModels = useMemo(() => {
     const enabled = channelList.filter((channel) => channel.enabled)
     return logicalNames(enabled).filter((name) => {
-      if (uncommonModels.has(name)) return false
       const capability = capabilityOfLogical(enabled, name)
       return capability?.category === 'image' && capability.inputTypes.includes('image')
     })
-  }, [channelList, uncommonModels])
+  }, [channelList])
   const upscaleProfiles = useMemo(
     () =>
       ECOMMERCE_UPSCALE_OPTIONS.filter((option) =>
-        !uncommonModels.has(option.model) &&
         channelList.some((channel) =>
           channel.enabled &&
           channel.models.some(
@@ -613,7 +600,7 @@ function StudioHost({ projectId }: { projectId: string }) {
           ),
         ),
       ).map((option) => option.id),
-    [channelList, uncommonModels],
+    [channelList],
   )
   const routeStrategy = useSyncExternalStore(
     channels.subscribe,
@@ -622,7 +609,7 @@ function StudioHost({ projectId }: { projectId: string }) {
   )
   const intentModelOptions = useMemo(
     () => channels.globalModelsOf('chat').map((model) => model.id),
-    [channels, customModels, uncommonModelIds],
+    [channels, channelList],
   )
   const [intentModel, setIntentModel] = useState('')
   const chatTarget = useMemo(

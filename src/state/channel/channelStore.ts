@@ -15,12 +15,8 @@ import {
   type CustomProtocolInput,
   type ProtocolDefinition,
 } from '../../domain/project/protocol'
-import { setModelMapping } from '../../domain/project/modelMapping'
 import type { ModelCapability } from '../../domain/shared/capability'
-import {
-  PRESET_MODELS,
-  type PresetModel,
-} from '../../domain/project/modelPresets'
+import { selectedModelCatalog, type CatalogModel } from '../../domain/project/modelCatalog'
 import { createChannelRepository, type ChannelRepository } from '../project/channelRepository'
 import { createChannelCredentials } from './channelCredentials'
 import { createChannelRequestOrchestration } from './channelRequestOrchestration'
@@ -48,7 +44,6 @@ import {
   type RouteStrategy,
   type RoutePlanResult,
   type RoutePolicy,
-  type PresetVendor,
   type CreateChannelInput,
   type CustomProtocolValidation,
   type ChannelCredentialGroup,
@@ -88,13 +83,6 @@ export interface ChannelDetect {
   message?: string
 }
 
-export interface ModelMappingTestResult {
-  status: 'ok' | 'missing' | 'error'
-  message: string
-  latencyMs?: number
-  modelCount?: number
-}
-
 export interface ChannelStoreState {
   channels: Channel[]
   routeStrategy: RouteStrategy
@@ -102,8 +90,6 @@ export interface ChannelStoreState {
   recipeMemory: boolean
   customProtocols: ProtocolDefinition[]
   hiddenBuiltinProtocolIds: string[]
-  customModels: PresetModel[]
-  uncommonModelIds: string[]
   loaded: boolean
   verify: ChannelVerify
   models: ChannelModelsResult
@@ -120,22 +106,8 @@ export interface ChannelStoreActions {
   create(input: CreateChannelInput): Promise<Channel>
   update(id: string, patch: Partial<Channel>): Promise<Channel>
   remove(id: string): Promise<void>
-  globalModelsOf(category: PresetModel['category'], includeUncommon?: boolean): PresetModel[]
-  globalModelOf(name: string): PresetModel | undefined
-  addGlobalModel(input: {
-    name: string
-    category: PresetModel['category']
-    vendor: PresetVendor
-  }): Promise<PresetModel>
-  removeGlobalModel(name: string): Promise<void>
-  renameGlobalModel(name: string, nextLabel: string): Promise<void>
-  setModelUncommon(name: string, uncommon: boolean): Promise<void>
-  testModelMapping(
-    id: string,
-    logicalName: string,
-    upstreamId: string,
-    groupId?: string,
-  ): Promise<ModelMappingTestResult>
+  globalModelsOf(category: ModelCapability['category']): CatalogModel[]
+  globalModelOf(name: string): CatalogModel | undefined
   reorder(orderedIds: string[]): Promise<void>
   saveToken(id: string, token: string, slot?: CredentialSlot): Promise<void>
   loadToken(id: string, slot?: CredentialSlot): Promise<string | null>
@@ -153,18 +125,6 @@ export interface ChannelStoreActions {
     id: string,
     modelId: string,
     category: ModelCapability['category'],
-    groupId?: string,
-  ): Promise<void>
-  setModelMapping(
-    id: string,
-    logicalName: string,
-    upstreamId: string,
-    groupId?: string,
-  ): Promise<void>
-  setModelBinding(
-    id: string,
-    upstreamId: string,
-    logicalName: string,
     groupId?: string,
   ): Promise<void>
   setRouteTuning(id: string, patch: { priority?: number; weight?: number }): Promise<void>
@@ -214,13 +174,10 @@ export interface ChannelStoreActions {
 export type ChannelStore = MiniStore<ChannelStoreState> & ChannelStoreActions
 import {
   buildRoutePlan,
-  filteredGlobalModels,
-  findGlobalModel,
   loadedRoutingPolicy,
   normalizedRoutingPolicy,
   projectRefreshModels,
   protocolDefinitionRows,
-  renamedCustomModels,
   routeTuningPatch,
   staleModelCachePatches,
   tokenlessRoutableChannels,
@@ -309,8 +266,6 @@ export function createChannelStore(
       channels,
       customProtocols,
       hiddenBuiltinProtocolIds,
-      customModels: channelPresetBootstrap.customModels,
-      uncommonModelIds: channelPresetBootstrap.uncommonModelIds,
       routeStrategy: channelPresetBootstrap.routeStrategy,
       routingPolicy,
       recipeMemory: channelPresetBootstrap.recipeMemory,
@@ -398,129 +353,11 @@ export function createChannelStore(
     }
   }
 
-  const globalModelsOf: ChannelStoreActions['globalModelsOf'] = (
-    category,
-    includeUncommon = false,
-  ) => {
-    return filteredGlobalModels(
-      PRESET_MODELS,
-      store.getState().customModels,
-      store.getState().uncommonModelIds,
-      category,
-      includeUncommon,
-    )
-  }
+  const globalModelsOf: ChannelStoreActions['globalModelsOf'] = (category) =>
+    selectedModelCatalog(store.getState().channels, category)
 
-  const globalModelOf: ChannelStoreActions['globalModelOf'] = (name) => {
-    return findGlobalModel(PRESET_MODELS, store.getState().customModels, name)
-  }
-
-  const addGlobalModel: ChannelStoreActions['addGlobalModel'] = async (input) => {
-    const name = input.name.trim()
-    if (!name) throw new Error('模型名称不能为空')
-    if (globalModelOf(name)) throw new Error(`前端模型「${name}」已经存在`)
-    const model: PresetModel = {
-      id: name,
-      label: name,
-      category: input.category,
-      vendor: input.vendor,
-    }
-    const next = [...store.getState().customModels, model]
-    await presets.saveCustomModels(next)
-    store.setState({ customModels: next })
-    return model
-  }
-
-  const removeGlobalModel: ChannelStoreActions['removeGlobalModel'] = async (name) => {
-    const key = name.trim()
-    if (!store.getState().customModels.some((model) => model.id === key)) {
-      throw new Error('内置前端模型不能删除')
-    }
-    const next = store.getState().customModels.filter((model) => model.id !== key)
-    await presets.saveCustomModels(next)
-    const uncommonModelIds = store.getState().uncommonModelIds.filter((id) => id !== key)
-    await presets.saveUncommonModels(uncommonModelIds)
-    store.setState({ customModels: next, uncommonModelIds })
-  }
-
-  const renameGlobalModel: ChannelStoreActions['renameGlobalModel'] = async (
-    name,
-    nextLabel,
-  ) => {
-    const customModels = store.getState().customModels
-    const next = renamedCustomModels(
-      PRESET_MODELS,
-      customModels,
-      name,
-      nextLabel,
-    )
-    await presets.saveCustomModels(next)
-    store.setState({ customModels: next })
-  }
-
-  const setModelUncommon: ChannelStoreActions['setModelUncommon'] = async (name, uncommon) => {
-    const key = name.trim()
-    if (!globalModelOf(key)) throw new Error(`前端模型「${key}」不存在`)
-    const ids = new Set(store.getState().uncommonModelIds)
-    if (uncommon) ids.add(key)
-    else ids.delete(key)
-    const uncommonModelIds = [...ids]
-    await presets.saveUncommonModels(uncommonModelIds)
-    store.setState({ uncommonModelIds })
-  }
-
-  const testModelMapping: ChannelStoreActions['testModelMapping'] = async (
-    id,
-    logicalName,
-    upstreamId,
-    groupId,
-  ) => {
-    const ch = await repo.get(id)
-    if (!ch) return { status: 'error', message: '模型服务不存在' }
-    const group =
-      ch.credentialGroups.length > 0 ? credentialGroupOf(ch, groupId) : undefined
-    const groupKey = group ? await credentials.loadByRef(group.credentialRef) : null
-    const { apiKey: legacyApiKey, altApiKey } = await loadKeys(ch)
-    const config: ResolvedChannelConfig = {
-      ...toSafeConfig(ch, catalog()),
-      ...(group
-        ? { credentialRef: group.credentialRef, modelCache: group.modelCache }
-        : {}),
-      apiKey: groupKey ?? legacyApiKey,
-      altApiKey,
-    }
-    const target = upstreamId.trim() || logicalName.trim()
-    if (!target) return { status: 'error', message: '映射后的模型 ID 为空' }
-    const startedAt = Date.now()
-    try {
-      const models = await createChannelAdapter(config, platform).listModels(
-        config,
-        timeoutSignal(10_000),
-      )
-      const latencyMs = Date.now() - startedAt
-      if (models.some((model) => model.id === target)) {
-        return {
-          status: 'ok',
-          message: `目录中已找到「${target}」`,
-          latencyMs,
-          modelCount: models.length,
-        }
-      }
-      return {
-        status: 'missing',
-        message: `目录返回 ${models.length} 个模型，但没有「${target}」。目录不完整时不能据此判定映射失效。`,
-        latencyMs,
-        modelCount: models.length,
-      }
-    } catch (error) {
-      const app = asAppError(error)
-      return {
-        status: 'error',
-        message: app ? describeError(app) : error instanceof Error ? error.message : String(error),
-        latencyMs: Date.now() - startedAt,
-      }
-    }
-  }
+  const globalModelOf: ChannelStoreActions['globalModelOf'] = (id) =>
+    selectedModelCatalog(store.getState().channels).find((model) => model.id === id)
 
   const reorder: ChannelStoreActions['reorder'] = async (orderedIds) => {
     /**
@@ -606,49 +443,6 @@ export function createChannelStore(
     })
   }
 
-  const setModelMappingAction: ChannelStoreActions['setModelMapping'] = async (
-    id,
-    logicalName,
-    upstreamId,
-    groupId,
-  ) => {
-    const ch = await repo.get(id)
-    if (!ch) throw new Error(`[channelStore] 渠道不存在：${id}`)
-    // 传**当前整张表**进去，由纯函数产出新表：
-    // 「空值即删除 / 只补不删 / 去空白」这些口径只有一份实现（domain），
-    // 这里再写一遍必然漂移。
-    if (ch.credentialGroups.length > 0) {
-      const group = credentialGroupOf(ch, groupId)
-      await patchCredentialGroup(id, group.id, {
-        modelMap: setModelMapping(group.modelMap, logicalName, upstreamId),
-      })
-      return
-    }
-    await update(id, { modelMap: setModelMapping(ch.modelMap, logicalName, upstreamId) })
-  }
-
-  const setModelBinding: ChannelStoreActions['setModelBinding'] = async (
-    id,
-    upstreamId,
-    logicalName,
-    groupId,
-  ) => {
-    const ch = await repo.get(id)
-    if (!ch) throw new Error(`[channelStore] 渠道不存在：${id}`)
-    const group =
-      ch.credentialGroups.length > 0 ? credentialGroupOf(ch, groupId) : undefined
-    const currentMap = group?.modelMap ?? ch.modelMap
-    const cleared = Object.fromEntries(
-      Object.entries(currentMap).filter(([, value]) => value !== upstreamId),
-    )
-    const nextMap = setModelMapping(cleared, logicalName, upstreamId)
-    if (group) {
-      await patchCredentialGroup(id, group.id, { modelMap: nextMap })
-    } else {
-      await update(id, { modelMap: nextMap })
-    }
-  }
-
   const setRouteTuning: ChannelStoreActions['setRouteTuning'] = async (id, patch) => {
     const ch = await repo.get(id)
     if (!ch) throw new Error(`[channelStore] 渠道不存在：${id}`)
@@ -676,9 +470,6 @@ export function createChannelStore(
 
   const planGenerationRoute: ChannelStoreActions['planGenerationRoute'] = async (opts) => {
     const state = store.getState()
-    if (state.uncommonModelIds.includes(opts.logicalModel.trim())) {
-      return { ok: false, reason: 'model_missing' }
-    }
     const hasLocalCli = platform.cli != null
     const channels = tokenlessRoutableChannels(
       state.channels,
@@ -947,11 +738,6 @@ export function createChannelStore(
     remove,
     globalModelsOf,
     globalModelOf,
-    addGlobalModel,
-    removeGlobalModel,
-    renameGlobalModel,
-    setModelUncommon,
-    testModelMapping,
     reorder,
     saveToken: credentials.saveToken,
     loadToken: credentials.loadToken,
@@ -966,8 +752,6 @@ export function createChannelStore(
     setEnabled,
     setModels,
     setModelCategory,
-    setModelMapping: setModelMappingAction,
-    setModelBinding,
     setRouteTuning,
     setRouteStrategy,
     setRoutingPolicy,

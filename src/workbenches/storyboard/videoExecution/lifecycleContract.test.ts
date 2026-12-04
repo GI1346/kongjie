@@ -193,7 +193,6 @@ function harness(options: {
         channels: [
           {
             id: `channel-${label}`,
-            modelMap: {},
             models: [],
             modelCache: [],
           },

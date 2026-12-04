@@ -106,7 +106,7 @@ describe('storyboard video execution / material preparation module', () => {
         }),
         getState: () => ({
           channels: [
-            { id: 'video-channel', modelMap: {}, models: [], modelCache: [] },
+            { id: 'video-channel',  models: [], modelCache: [] },
           ],
         }),
       },
@@ -205,7 +205,7 @@ describe('storyboard video execution / projection and execution state modules', 
           }),
           getState: () => ({
             channels: [
-              { id: 'video-channel', modelMap: {}, models: [], modelCache: [] },
+              { id: 'video-channel',  models: [], modelCache: [] },
             ],
           }),
         },

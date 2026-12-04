@@ -1,5 +1,4 @@
 import type { Channel } from '../../domain/project/channel'
-import { resolveUpstreamModel } from '../../domain/project/modelMapping'
 import { formatContextBundleForPrompt } from '../../domain/shared/context'
 import type { ChatMessage, NodeInput, ToolDeclaration } from '../../domain/shared/execution/types'
 import type { GeneratedAsset, SpeechRunRequest, TextResult, VideoRunRequest } from '../../platform/channels/types'
@@ -150,10 +149,7 @@ export function createChannelRequestOrchestration(deps: {
             params: { ...traceParams, ...contextMeta },
           }
         : undefined
-      const firstChannel = channelOf(requestedChannelId)
-      const firstSentModel = modelIsUpstream
-        ? requestedModel
-        : resolveUpstreamModel(firstChannel.modelMap, requestedModel) ?? requestedModel
+      const firstSentModel = requestedModel
       const candidates: readonly DirectRunRouteCandidate[] =
         routeCandidates.length > 0
           ? routeCandidates

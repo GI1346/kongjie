@@ -23,7 +23,6 @@ import {
   type GenerationRecipe,
 } from '../../domain/project/generationPreset'
 import { ROUTE_STRATEGIES, type RouteStrategy } from '../../domain/project/modelRouting'
-import type { PresetModel } from '../../domain/project/modelPresets'
 import {
   DEFAULT_SEARXNG_ENDPOINT,
   LEGACY_PUBLIC_SEARXNG_ENDPOINT,
@@ -77,8 +76,6 @@ const SKILL_FAVORITES_ROW_ID = 'skill:favorites'
  * 这正是"我要一套固定默认，别被随手一改带走"的场景。
  */
 const RECIPE_MEMORY_ROW_ID = 'ui:recipeMemory'
-const CUSTOM_MODELS_ROW_ID = 'models:custom'
-const UNCOMMON_MODELS_ROW_ID = 'models:uncommon'
 const HIDDEN_BUILTIN_PROTOCOLS_ROW_ID = 'protocol:hiddenBuiltins'
 
 export interface AgentDefaultModel {
@@ -88,8 +85,6 @@ export interface AgentDefaultModel {
 
 export interface ChannelPresetBootstrap {
   hiddenBuiltinProtocolIds: string[]
-  customModels: PresetModel[]
-  uncommonModelIds: string[]
   routeStrategy: RouteStrategy
   recipeMemory: boolean
 }
@@ -103,29 +98,6 @@ function routeStrategyFromRow(row: unknown): RouteStrategy {
 
 function recipeMemoryFromRow(row: unknown): boolean {
   return (row as { enabled?: unknown } | undefined)?.enabled !== false
-}
-
-function customModelsFromRow(row: unknown): PresetModel[] {
-  const raw = (row as { models?: unknown } | undefined)?.models
-  if (!Array.isArray(raw)) return []
-  const categories = new Set(['image', 'chat', 'video', 'audio'])
-  return raw.filter((item): item is PresetModel => {
-    if (!item || typeof item !== 'object') return false
-    const model = item as Record<string, unknown>
-    return (
-      typeof model.id === 'string' &&
-      model.id.trim() !== '' &&
-      typeof model.vendor === 'string' &&
-      typeof model.category === 'string' &&
-      categories.has(model.category)
-    )
-  })
-}
-
-function uncommonModelsFromRow(row: unknown): string[] {
-  const names = (row as { names?: unknown } | undefined)?.names
-  if (!Array.isArray(names)) return []
-  return [...new Set(names.filter((name): name is string => typeof name === 'string'))]
 }
 
 function hiddenBuiltinProtocolsFromRow(row: unknown): string[] {
@@ -178,11 +150,7 @@ export interface PresetStore {
   loadSkillFavorites(): Promise<string[]>
   /** 写技能收藏（整份覆盖） */
   saveSkillFavorites(ids: readonly string[]): Promise<void>
-  loadCustomModels(): Promise<PresetModel[]>
-  saveCustomModels(models: readonly PresetModel[]): Promise<void>
   /** 前端模型里标记为“不常用”的逻辑名；画布默认不消费这些模型。 */
-  loadUncommonModels(): Promise<string[]>
-  saveUncommonModels(names: readonly string[]): Promise<void>
   /** IDs of built-in station protocols removed from the channel protocol picker. */
   loadHiddenBuiltinProtocols(): Promise<string[]>
   saveHiddenBuiltinProtocols(ids: readonly string[]): Promise<void>
@@ -248,8 +216,6 @@ export function createPresetStore(storage: StoragePort): PresetStore {
     async loadChannelBootstrap() {
       const fallback: ChannelPresetBootstrap = {
         hiddenBuiltinProtocolIds: [],
-        customModels: [],
-        uncommonModelIds: [],
         routeStrategy: 'priority',
         recipeMemory: true,
       }
@@ -262,8 +228,6 @@ export function createPresetStore(storage: StoragePort): PresetStore {
           hiddenBuiltinProtocolIds: hiddenBuiltinProtocolsFromRow(
             byId.get(HIDDEN_BUILTIN_PROTOCOLS_ROW_ID),
           ),
-          customModels: customModelsFromRow(byId.get(CUSTOM_MODELS_ROW_ID)),
-          uncommonModelIds: uncommonModelsFromRow(byId.get(UNCOMMON_MODELS_ROW_ID)),
           routeStrategy: routeStrategyFromRow(byId.get(ROUTE_STRATEGY_ROW_ID)),
           recipeMemory: recipeMemoryFromRow(byId.get(RECIPE_MEMORY_ROW_ID)),
         }
@@ -440,43 +404,6 @@ export function createPresetStore(storage: StoragePort): PresetStore {
         await storage.put('presets', { id: SKILL_FAVORITES_ROW_ID, skillIds: clean } as never)
       } catch {
         // 同上：收藏写不进去不该打断使用
-      }
-    },
-    async loadCustomModels() {
-      try {
-        const rows = await storage.query('presets', { id: CUSTOM_MODELS_ROW_ID })
-        return customModelsFromRow(rows[0])
-      } catch {
-        return []
-      }
-    },
-    async saveCustomModels(models) {
-      try {
-        const clean = models.filter(
-          (model) => model.id.trim() && model.vendor && model.category,
-        )
-        await storage.put(
-          'presets',
-          { id: CUSTOM_MODELS_ROW_ID, models: clean } as never,
-        )
-      } catch {
-        // 偏好写不进去只影响下次启动；当前内存列表仍可继续使用
-      }
-    },
-    async loadUncommonModels() {
-      try {
-        const rows = await storage.query('presets', { id: UNCOMMON_MODELS_ROW_ID })
-        return uncommonModelsFromRow(rows[0])
-      } catch {
-        return []
-      }
-    },
-    async saveUncommonModels(names) {
-      try {
-        const clean = [...new Set(names.map((name) => name.trim()).filter(Boolean))]
-        await storage.put('presets', { id: UNCOMMON_MODELS_ROW_ID, names: clean } as never)
-      } catch {
-        // 偏好写不进去不阻断生成；最坏情况只是下次仍显示为常用
       }
     },
     async loadHiddenBuiltinProtocols() {

@@ -32,7 +32,7 @@ import {
 
 const CHAT_ROUTE: AgentChatRoute = {
   channelId: 'channel-1',
-  logicalModel: '测试对话模型',
+  logicalModel: 'upstream-chat',
   upstreamModel: 'upstream-chat',
   routePlanId: 'route-plan',
   candidates: [
@@ -629,7 +629,7 @@ describe('prepareAgentTurnRequest', () => {
       channels: [{
         id: 'channel-1', enabled: true, models: [{
           id: 'upstream-chat', category: 'chat', inputTypes: ['text', 'image'],
-        }], modelMap: { 测试对话模型: 'upstream-chat' },
+        }],
       }] as unknown as PrepareAgentTurnRequestInput['channels'],
       canvasReviewEnabled: true,
       activeAgentTools: agentToolsForRequestMode('complex_plan', { canvasReview: true }),
@@ -651,8 +651,8 @@ describe('prepareAgentTurnRequest', () => {
         session,
         text: `用 ${mentionToken(
           'model',
-          'GTP Image 2.6 pro',
-          'GTP Image 2.6 pro',
+          'gpt-image-2.6',
+          'gpt-image-2.6',
         )} 生成`,
       }),
       channels: [
@@ -666,7 +666,6 @@ describe('prepareAgentTurnRequest', () => {
               inputTypes: ['text'],
             },
           ],
-          modelMap: { 测试对话模型: 'upstream-chat' },
         },
         {
           id: 'chat2api',
@@ -678,7 +677,6 @@ describe('prepareAgentTurnRequest', () => {
               inputTypes: ['text'],
             },
           ],
-          modelMap: { 'GTP Image 2.6 pro': 'gpt-image-2.6' },
         },
       ] as unknown as PrepareAgentTurnRequestInput['channels'],
     })
@@ -686,10 +684,10 @@ describe('prepareAgentTurnRequest', () => {
     expect(result.kind).toBe('ready')
     if (result.kind !== 'ready') return
     expect(result.explicitMediaModels).toEqual({
-      image: 'GTP Image 2.6 pro',
+      image: 'gpt-image-2.6',
     })
     expect(result.systemPrompt).toContain(
-      '- 图片：GTP Image 2.6 pro',
+      '- 图片：gpt-image-2.6',
     )
     expect(result.systemPrompt).not.toContain(
       '- 图片：GPT Image 2.5 Sunburst',
@@ -703,7 +701,7 @@ describe('prepareAgentTurnRequest', () => {
       sessions, session, text: `${mentionToken('node', 'fusion-1', '融合结果')} 这个图有什么`,
       graph: graphOf([imageNode('fusion-1')]),
       }),
-      channels: [{ id: 'channel-1', enabled: true, models: [{ id: 'upstream-chat', category: 'chat', inputTypes: ['text'] }], modelMap: { 测试对话模型: 'upstream-chat' } }] as unknown as PrepareAgentTurnRequestInput['channels'],
+      channels: [{ id: 'channel-1', enabled: true, models: [{ id: 'upstream-chat', category: 'chat', inputTypes: ['text'] }],  }] as unknown as PrepareAgentTurnRequestInput['channels'],
       canvasReviewEnabled: true,
       activeAgentTools: agentToolsForRequestMode('complex_plan', { canvasReview: true }),
     })

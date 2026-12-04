@@ -1,13 +1,8 @@
 import type { Channel, ChannelCredentialGroup } from '../../../domain/project/channel'
 import type { ModelCapability } from '../../../domain/shared/capability'
-import {
-  presetDisplayName,
-  type PresetModel,
-} from '../../../domain/project/modelPresets'
 import type { RouteStrategy } from '../../../domain/project/modelRouting'
 import type { ProtocolCatalog, ProtocolDefinition } from '../../../domain/project/protocol'
 import type { RoutePlanResult, RoutePolicy } from '../../../domain/project/routePlan'
-import { buildDefaultModelMap } from '../../../domain/project/modelMapping'
 import { buildGenerationRoutePlan } from '../../../domain/project/generationRouting'
 import { normalizeRoutePolicy } from '../../../domain/project/routePlan'
 
@@ -37,52 +32,6 @@ export function toCustomProtocolDefinition(
     ...(typeof row.docUrl === 'string' ? { docUrl: row.docUrl } : {}),
     ...(recipe ? { recipe } : {}),
   }
-}
-
-export function filteredGlobalModels(
-  builtins: readonly PresetModel[],
-  customModels: readonly PresetModel[],
-  uncommonModelIds: readonly string[],
-  category: PresetModel['category'],
-  includeUncommon = false,
-): PresetModel[] {
-  const uncommon = new Set(uncommonModelIds)
-  return [...builtins, ...customModels].filter(
-    (model) => model.category === category && (includeUncommon || !uncommon.has(model.id)),
-  )
-}
-
-export function findGlobalModel(
-  builtins: readonly PresetModel[],
-  customModels: readonly PresetModel[],
-  name: string,
-): PresetModel | undefined {
-  const key = name.trim()
-  return [...builtins, ...customModels].find((model) => model.id === key)
-}
-
-/** 自定义前端模型改名：只改 label，稳定 id 继续承载节点与映射键。 */
-export function renamedCustomModels(
-  builtins: readonly PresetModel[],
-  customModels: readonly PresetModel[],
-  name: string,
-  nextLabel: string,
-): PresetModel[] {
-  const key = name.trim()
-  const label = nextLabel.trim()
-  if (!label) throw new Error('前端模型名称不能为空')
-  if (!customModels.some((model) => model.id === key)) {
-    throw new Error('内置前端模型不能重命名')
-  }
-  const duplicate = [...builtins, ...customModels].some(
-    (model) =>
-      model.id !== key &&
-      (model.id === label || presetDisplayName(model) === label),
-  )
-  if (duplicate) throw new Error(`前端模型「${label}」已经存在`)
-  return customModels.map((model) =>
-    model.id === key ? { ...model, label } : model,
-  )
 }
 
 export function withManualCategory(
@@ -143,10 +92,8 @@ export function normalizedRoutingPolicy(
 
 export interface RefreshModelsProjection {
   models: ModelCapability[]
-  logicalNames: string[]
   refreshedSelection: ModelCapability[]
   nextGroups: ChannelCredentialGroup[]
-  modelMap: Channel['modelMap']
   update: Partial<Channel>
   statusModelCount: number
 }
@@ -157,7 +104,6 @@ export function projectRefreshModels(args: {
   pulled: readonly ModelCapability[]
 }): RefreshModelsProjection {
   const { channel, group, pulled } = args
-  const currentModelMap = group?.modelMap ?? channel.modelMap
   const manualById = new Map(
     [...(group?.modelCache ?? channel.modelCache), ...(group?.models ?? channel.models)]
       .filter((model) => model.categoryManual)
@@ -174,12 +120,6 @@ export function projectRefreshModels(args: {
         }
       : model
   })
-  const logicalNames = [
-    ...new Set([
-      ...models.map((model) => model.id),
-      ...(group?.models ?? channel.models).map((model) => model.id),
-    ]),
-  ]
   const refreshedSelection = (group?.models ?? channel.models).map(
     (selected) => models.find((model) => model.id === selected.id) ?? selected,
   )
@@ -190,30 +130,18 @@ export function projectRefreshModels(args: {
               ...item,
               modelCache: models,
               models: refreshedSelection,
-              modelMap: buildDefaultModelMap(
-                item.modelMap,
-                logicalNames,
-                models.map((model) => model.id),
-              ),
             }
           : item,
       )
     : channel.credentialGroups
-  const modelMap = buildDefaultModelMap(
-    currentModelMap,
-    logicalNames,
-    models.map((model) => model.id),
-  )
   return {
     models,
-    logicalNames,
     refreshedSelection,
     nextGroups,
-    modelMap,
     update: {
       ...(group
         ? { credentialGroups: nextGroups }
-        : { modelCache: models, models: refreshedSelection, modelMap }),
+        : { modelCache: models, models: refreshedSelection }),
     },
     statusModelCount: models.length,
   }
@@ -302,6 +230,7 @@ export function buildRoutePlan(
     category: opts.category,
     logicalModel: opts.logicalModel,
     policy,
+    ...(policy.strategy === 'balanced' ? { random: Math.random() } : {}),
     ...(cursor !== undefined ? { cursor } : {}),
   })
 }

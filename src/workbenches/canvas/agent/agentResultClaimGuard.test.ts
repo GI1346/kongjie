@@ -65,7 +65,7 @@ describe('完成说明核对（Agent 实测 Bug A7：声称 2K 实际 1086×1448
 
   it('★ 声称的出图模型与运行记录不符要拦（实测说成 Agnes Image 2.5 Flash）', () => {
     const facts = turnResultFacts(runTurn(realResult))
-    expect(resultClaimProblems('三张都由 Agnes Image 2.5 Flash 出图。', facts).join('\n')).toContain(
+    expect(resultClaimProblems('出图模型：「agnes-image-2.5-flash」。', facts).join('\n')).toContain(
       'gpt-image-2.5',
     )
   })

@@ -36,7 +36,6 @@ function group(
       inputTypes: ['text'],
     })),
     modelCache: [],
-    modelMap: {},
     createdAt: priority,
   }
 }
@@ -58,7 +57,6 @@ function channel(over: Partial<Channel> = {}): Channel {
     enabled: true,
     models: [],
     modelCache: [],
-    modelMap: {},
     priority: 0,
     weight: 0,
     routeStrategy: 'priority',
@@ -114,7 +112,7 @@ function stubAdapter(args: {
 }
 
 describe('公共 GenerationClient', () => {
-  it('按分组优先顺序选择支持该模型且有 Key 的分组，并只做一次模型映射', async () => {
+  it('按优先级选择勾选该模型且有 Key 的分组，原样发送模型 ID', async () => {
     const seen: TextRunRequest[] = []
     let seenConfig: { apiKey: string | null; credentialRef: string | null } | null = null
     const client = createGenerationClient({
@@ -131,17 +129,16 @@ describe('公共 GenerationClient', () => {
       },
     })
     const ch = channel({
-      modelMap: { 'Front Image': 'upstream-image' },
       credentialGroups: [
         group('high', 'cred_high', 20, ['other-model']),
-        group('low', 'cred_low', 10, ['Front Image']),
+        group('low', 'cred_low', 10, ['gpt-image-2']),
       ],
     })
 
     const result = await client.completeText(
       {
         channel: ch,
-        model: 'Front Image',
+        model: 'gpt-image-2',
         request: { kind: 'text', prompt: 'hi', inputs: [], params: {} },
       },
       new AbortController().signal,
@@ -154,7 +151,7 @@ describe('公共 GenerationClient', () => {
     })
     expect(seen[0]).toMatchObject({
       channelId: ch.id,
-      model: 'upstream-image',
+      model: 'gpt-image-2',
     })
   })
 
@@ -302,7 +299,6 @@ describe('公共 GenerationClient', () => {
       createAdapter: () => stubAdapter({ onImage: (request) => seen.push(request) }),
     })
     const ch = channel({
-      modelMap: { 'Front Model': 'mapped-model' },
       credentialGroups: [group('g', 'cred_g', 1, ['sent-model'])],
     })
 
@@ -331,7 +327,6 @@ describe('公共 GenerationClient', () => {
       },
     })
     const ch = channel({
-      modelMap: { 'Front Model': 'upstream-model' },
       credentialGroups: [group('picked', 'cred_picked', 1, ['Front Model'])],
     })
 

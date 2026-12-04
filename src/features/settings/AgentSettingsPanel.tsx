@@ -14,7 +14,6 @@ import {
   channelIdForLogical,
   toLogicalName,
 } from '../../domain/project/modelCatalog'
-import { presetDisplayName } from '../../domain/project/modelPresets'
 import type { AgentDeliveryMode } from '../../domain/agent/delivery'
 import {
   AGENT_TOOL_GROUP_LABELS,
@@ -233,16 +232,6 @@ function ReviewModelSettings() {
     () => channels.getState().channels,
     () => channels.getState().channels,
   )
-  const customModels = useSyncExternalStore(
-    channels.subscribe,
-    () => channels.getState().customModels,
-    () => [],
-  )
-  const uncommonModelIds = useSyncExternalStore(
-    channels.subscribe,
-    () => channels.getState().uncommonModelIds,
-    () => [],
-  )
   const [status, setStatus] = useState('')
 
   useEffect(() => {
@@ -270,7 +259,7 @@ function ReviewModelSettings() {
         if (!channelIdForLogical(enabled, model.id)) return false
         return capabilityOfLogical(channelRows, model.id)?.inputTypes.includes('image') === true
       })
-  }, [channelRows, channels, customModels, uncommonModelIds])
+  }, [channelRows, channels])
 
   const choose = async (next: string) => {
     setAgentReviewModel(next)
@@ -301,7 +290,7 @@ function ReviewModelSettings() {
             { value: '', label: '沿用 Agent 主模型' },
             ...options.map((model) => ({
               value: model.id,
-              label: presetDisplayName(model),
+              label: model.id,
             })),
           ]}
           onChange={(next) => void choose(next)}

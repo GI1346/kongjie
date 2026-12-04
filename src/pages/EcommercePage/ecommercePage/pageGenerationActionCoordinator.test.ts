@@ -45,7 +45,6 @@ const channelOf = () => ({
     category: 'image' as const,
     inputTypes: ['text', 'image'] as ('text' | 'image' | 'video' | 'audio')[],
   }],
-  modelMap: { 'Image Model': 'upstream-image' },
 })
 
 const taskOf = (request = requestOf()): EcommerceTaskRecord => ({
@@ -380,7 +379,7 @@ describe('ecommerce page generation action coordinator', () => {
     expect(plan.tasks[0]?.request).toMatchObject({
       kind: 'image',
       channelId: 'channel-1',
-      model: 'upstream-image',
+      model: 'Image Model',
       logicalModel: 'Image Model',
       inputs: [{
         kind: 'asset',

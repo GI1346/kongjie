@@ -7,12 +7,11 @@ import { initialChannelStoreState } from './contracts'
 const ACTION_NAMES = [
   'load', 'protocolCatalog', 'createCustomProtocol', 'removeCustomProtocol',
   'removeBuiltinProtocol', 'restoreBuiltinProtocols', 'create', 'update', 'remove',
-  'globalModelsOf', 'globalModelOf', 'addGlobalModel', 'removeGlobalModel', 'renameGlobalModel',
-  'setModelUncommon', 'testModelMapping', 'reorder', 'saveToken', 'loadToken',
+  'globalModelsOf', 'globalModelOf', 'reorder', 'saveToken', 'loadToken',
   'removeToken', 'addCredentialGroup', 'renameCredentialGroup',
   'setCredentialGroupPriority', 'removeCredentialGroup', 'saveCredentialGroupToken',
   'loadCredentialGroupToken', 'removeCredentialGroupToken', 'setEnabled', 'setModels',
-  'setModelCategory', 'setModelMapping', 'setModelBinding', 'setRouteTuning', 'setRouteStrategy',
+  'setModelCategory', 'setRouteTuning', 'setRouteStrategy',
   'setRoutingPolicy', 'planGenerationRoute', 'hasToken', 'verify', 'detectProtocol',
   'refreshModels', 'enabledChannels', 'rememberRecipe', 'setRecipeMemory',
   'setDefaultRecipe', 'defaultForNewNode', 'completeWithTools', 'generateSpeech',
@@ -24,9 +23,9 @@ describe('channelStore/publicApi', () => {
     const platform = createMemoryPlatform()
     const store = createChannelStore(platform, { seedBuiltins: false })
     expect(Object.keys(initialChannelStoreState()).sort()).toEqual([
-      'channels', 'customModels', 'customProtocols', 'detect', 'hiddenBuiltinProtocolIds',
+      'channels', 'customProtocols', 'detect', 'hiddenBuiltinProtocolIds',
       'loaded', 'models', 'recipeMemory', 'routeStrategy', 'routingPolicy',
-      'uncommonModelIds', 'verify',
+      'verify',
     ])
     expect(typeof store.getState).toBe('function')
     expect(typeof store.setState).toBe('function')

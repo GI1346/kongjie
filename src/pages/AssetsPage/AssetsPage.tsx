@@ -88,14 +88,7 @@ function CardsLayout({ view, children }: { view: AssetsView; children: ReactNode
  */
 export function AssetsPage() {
   const platform = usePlatform()
-  /**
-   * 渠道列表：左侧「模型生成分组」要把**上游 ID 归一成前端显示名**
-   * （用户 2026-10-14：「模型生成分组的哪里，我需要显示前端模型，而不是后端的模型 id」）。
-   *
-   * 用 `toLogicalName` 而不是固定清单的 `presetIdForUpstream`：只有**用户自己的
-   * `modelMap`**（例如 `GPT Image 2.5 Sunburst → gpt-image-2.5`）才知道这串 ID 是谁。
-   * 认不出来就原样显示，不编造一个名字。
-   */
+  /** 在历史中显示已发送的真实模型 ID。 */
   const channelStore = useChannels()
   const allChannels = useSyncExternalStore(
     channelStore.subscribe,
@@ -661,7 +654,7 @@ export function AssetsPage() {
                   if (showLibrary) store.setQuick('all')
                 }}
               >
-                {/* 显示**前端名**（上游 ID 经用户的 modelMap 归一），筛选值仍是原始 ID */}
+                {/* 显示并按真实模型 ID 筛选 */}
                 <span className={styles.railItemLabel}>
                   {toLogicalName(allChannels, entry.model)}
                 </span>

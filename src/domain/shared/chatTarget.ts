@@ -1,7 +1,6 @@
 import type { Channel } from '../project/channel'
 import { channelIsRoutable } from '../project/channel'
-import { toLogicalName } from '../project/modelCatalog'
-import { resolveUpstreamModel } from '../project/modelMapping'
+import { selectedModelCatalog } from '../project/modelCatalog'
 import {
   selectRoute,
   type RouteCandidate,
@@ -62,14 +61,13 @@ export function chatTargetOptions(
 ): Array<{ value: string; channelId: string; model: string; label: string }> {
   const out: Array<{ value: string; channelId: string; model: string; label: string }> = []
   const seen = new Set<string>()
-  for (const ch of channels) {
-    if (!channelIsRoutable(ch)) continue
-    for (const model of ch.models ?? []) {
+  for (const ch of channels.filter((channel) => channelIsRoutable(channel)).sort((a, b) => b.priority - a.priority || a.order - b.order)) {
+    for (const model of selectedModelCatalog([ch], 'chat')) {
       if (model.category !== 'chat') continue
       const key = `${ch.id}\u0000${model.id}`
       if (seen.has(key)) continue
       seen.add(key)
-      const shown = toLogicalName(channels, model.id) || model.id
+      const shown = model.id
       out.push({
         value: `${ch.id}::${model.id}`,
         channelId: ch.id,
@@ -94,7 +92,6 @@ export function resolveChatTarget(
       (item) =>
         item.value === preferredModel ||
         item.model === preferredModel ||
-        toLogicalName(channels, item.model) === preferredModel ||
         item.label === preferredModel,
     )
     if (preferred) {
@@ -105,19 +102,8 @@ export function resolveChatTarget(
       }
     }
   }
-  for (const ch of channels) {
-    if (!channelIsRoutable(ch)) continue
-    const model = (ch.models ?? []).find((m) => m.category === 'chat')
-    if (!model) continue
-    /**
-     * 给用户看的是**前端显示名**（`mock-chat-1` → `GPT-6 Astra`），发给渠道的仍是
-     * 渠道行里存的那个 id —— 与画布下拉同一口径（对账 #371：裸 ID 不进界面）。
-     * 认不出来的 id 原样显示（`toLogicalName` 自己会回落），不硬编一张对照表。
-     */
-    const shown = toLogicalName(channels, model.id) || model.id
-    return { channelId: ch.id, model: model.id, label: `${ch.name} · ${shown}` }
-  }
-  return null
+  const first = chatTargetOptions(channels)[0]
+  return first ? { channelId: first.channelId, model: first.model, label: first.label } : null
 }
 
 /**
@@ -141,12 +127,10 @@ export function resolveRoutedChatTarget(
   const seen = new Set<string>()
   for (const channel of channels) {
     if (!channelIsRoutable(channel)) continue
-    for (const model of channel.models ?? []) {
+    for (const model of selectedModelCatalog([channel], 'chat')) {
       if (model.category !== 'chat') continue
-      const shown = toLogicalName(channels, model.id) || model.id
-      if (shown !== logical && model.id !== logical) continue
-      const upstreamModel =
-        resolveUpstreamModel(channel.modelMap, model.id) ?? model.id
+      if (model.id !== logical) continue
+      const upstreamModel = model.id
       const key = `${channel.id}\u0000${upstreamModel}`
       if (seen.has(key)) continue
       seen.add(key)
@@ -175,9 +159,9 @@ export function resolveRoutedChatTarget(
 export function resolveSpeechTarget(channels: readonly Channel[]): SpeechTarget | null {
   for (const ch of channels) {
     if (!channelIsRoutable(ch)) continue
-    const model = (ch.models ?? []).find((m) => m.category === 'audio')
+    const model = selectedModelCatalog([ch], 'audio')[0]
     if (!model) continue
-    const shown = toLogicalName(channels, model.id) || model.id
+    const shown = model.id
     return {
       channelId: ch.id,
       model: model.id,

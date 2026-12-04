@@ -8,7 +8,6 @@ import type { GenerationClient } from '../../../../platform/generation/generatio
 import type { PlatformKit } from '../../../../platform/ports'
 import type { NodeInput } from '../../../../domain/shared/execution/types'
 import type { WorkbenchId } from '../../../../domain/shared/workbench'
-import { resolveUpstreamModel } from '../../../../domain/project/modelMapping'
 import { parseWebModelId } from '../../../../domain/shared/webChannels'
 import { createWebChannelStore } from '../../../../state/project/webChannelStore'
 import { webChannelFor } from '../webChannelRoute'
@@ -106,7 +105,7 @@ export async function completeCanvasText(
   const channel = all.find((item) => item.id === route.channelId)
   if (!channel) throw new ChannelError({ kind: 'channel', detail: 'missingChannel' })
   const prompt = system ? `${system}\n\n${text}` : text
-  const sentModel = resolveUpstreamModel(channel.modelMap, route.model) ?? route.model
+  const sentModel = route.model
   const operationId = createId('op')
   return runDirectText({
     storage: ports.storage,

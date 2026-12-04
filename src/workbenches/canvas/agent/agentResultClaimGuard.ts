@@ -1,5 +1,4 @@
 import type { ChatMessage } from '../../../domain/shared/execution/types'
-import { PRESET_MODELS, presetIdForUpstream } from '../../../domain/project/modelPresets'
 
 /**
  * 完成说明核对（Agent 实测 Bug A7，2026-11-11）。
@@ -116,11 +115,8 @@ function claimedCount(text: string): number | null {
   return null
 }
 
-function claimedPresetModels(text: string): string[] {
-  const lower = text.toLowerCase()
-  return PRESET_MODELS.filter(
-    (model) => (model.category === 'image' || model.category === 'video') && lower.includes(model.id.toLowerCase()),
-  ).map((model) => model.id)
+function claimedModels(text: string): string[] {
+  return [...text.matchAll(/(?:实际模型|使用模型|出图模型|生成模型)[:：\s]*[「`"“]([^」`"”]+)[」`"”]/g)].map((hit) => hit[1]!)
 }
 
 /** 完成说明里与真实结果不符的地方；空数组 = 没有需要核对的说法，或全部属实 */
@@ -130,11 +126,11 @@ export function resultClaimProblems(text: string, facts: TurnResultFacts): strin
   const sizeClaims = [...text.matchAll(SIZE_CLAIM)].map((match) => [Number(match[1]), Number(match[2])])
   const count = claimedCount(text)
   const problems: string[] = []
-  const models = claimedPresetModels(text)
+  const models = claimedModels(text)
   if (facts.models.length > 0) {
     for (const model of models) {
       const used = facts.models.some(
-        (sent) => sent === model || presetIdForUpstream(sent) === model,
+        (sent) => sent === model,
       )
       if (!used) problems.push(`说由「${model}」出图，但本轮运行记录里实际模型是 ${facts.models.join('、')}`)
     }

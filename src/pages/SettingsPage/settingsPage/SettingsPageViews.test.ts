@@ -8,7 +8,6 @@ import type { ChannelStore } from '../../../state/channel/channelStore'
 import { ChannelTokenField } from '../SettingsChannelTokenField'
 import { SettingsChannelGroupWorkspaceCard } from './SettingsChannelGroupWorkspaceCard'
 import { SettingsChannelContextMenuView } from './SettingsChannelContextMenuView'
-import { SettingsChannelRouteView } from './SettingsChannelRouteView'
 import { SettingsChannelSidebarView } from './SettingsChannelSidebarView'
 import { SettingsConnectionView } from './SettingsConnectionView'
 import { SettingsGlobalRouteView } from './SettingsGlobalRouteView'
@@ -222,70 +221,6 @@ describe('SettingsPage 视图拆分', () => {
     expect(html).not.toContain('data-settings-proto-note')
   })
 
-  it('模型列表与渠道路由直接返回原 section，并保留关键操作锚点', () => {
-    const modelsHtml = render(SettingsModelsView, {
-      busy: false,
-      activeGroup: null,
-      activeModelCache: [],
-      selectedGroups: [],
-      panelOpen: false,
-      draftCategory: 'all',
-      draftChecked: new Set<string>(),
-      draftList: [],
-      onRefresh: () => {},
-      onOpenPanel: () => {},
-      onClosePanel: () => {},
-      onDraftCategoryChange: () => {},
-      onToggleDraft: () => {},
-      onModelCategoryChange: () => {},
-      onDropSelectedModel: () => {},
-      onApplyDraft: () => {},
-    })
-    expect(modelsHtml).toMatch(/^<section /)
-    expect(modelsHtml).toContain('data-settings-models')
-    expect(modelsHtml).toContain('data-models-empty')
-    expect(modelsHtml).toContain('拉取模型')
-    expect(modelsHtml).toContain('选择模型')
-
-    const routeHtml = render(SettingsChannelRouteView, {
-      allGlobalModels: [],
-      customModels: [],
-      uncommonModelIds: [],
-      activeModels: [],
-      modelAddOpen: false,
-      modelFormOpen: false,
-      newModelName: '',
-      newModelCategory: 'image',
-      newModelVendor: 'openai',
-      showUncommonModels: false,
-      modelMap: {},
-      mapSaveNotice: null,
-      onModelAddOpenChange: () => {},
-      onModelFormOpenChange: () => {},
-      onNewModelNameChange: () => {},
-      onNewModelCategoryChange: () => {},
-      onNewModelVendorChange: () => {},
-      onAddGlobalModel: () => {},
-      onShowUncommonModelsChange: () => {},
-      onBindModel: () => {},
-      onModelUncommonChange: () => {},
-      onRemoveGlobalModel: () => {},
-      onRenameGlobalModel: () => {},
-    })
-    expect(routeHtml).toMatch(/^<section /)
-    expect(routeHtml).toContain('data-settings-channel-route')
-    /**
-     * 空分类**仍然渲染表壳**（#1146：分类行数不同，表壳随行数伸缩会让页面跳），
-     * 但**不再是一张空长表**（#1150：整块 460px 的空白表单）——
-     * 行区塌成一行提示，且 `data-route-map-empty`（旧的"整个映射区空态"）依旧不许出现。
-     */
-    expect(routeHtml).toContain('data-route-map-table')
-    expect(routeHtml).toContain('data-route-map-rows')
-    expect(routeHtml).toContain('data-route-map-category-empty')
-    expect(routeHtml).toContain('这一类还没有前端模型')
-    expect(routeHtml).not.toContain('data-route-map-empty')
-    expect(routeHtml).not.toContain('data-route-map-row=')
-  })
 
   it('资料抽屉与渠道菜单保留原 portal 根节点和交互锚点', () => {
     const fileInputRef = createRef<HTMLInputElement>()
@@ -429,7 +364,6 @@ describe('SettingsPage 视图拆分', () => {
       priority: 10,
       models: [],
       modelCache: [],
-      modelMap: {},
       createdAt: 1,
     } satisfies ChannelCredentialGroup
     const html = render(SettingsKeyGroupView, {
@@ -478,7 +412,6 @@ describe('SettingsPage 视图拆分', () => {
       priority: 10,
       models: [],
       modelCache: [],
-      modelMap: {},
       createdAt: 1,
     } satisfies ChannelCredentialGroup
     const html = render(SettingsChannelGroupWorkspaceCard, {
@@ -492,7 +425,6 @@ describe('SettingsPage 视图拆分', () => {
         weight: 1,
         models: [],
         modelCache: [],
-        modelMap: {},
         credentialGroups: [group],
       } as unknown as Channel,
       activeGroup: group,
@@ -559,7 +491,6 @@ describe('SettingsPage 视图拆分', () => {
         priority: 0,
         models: [imageModel],
         modelCache: [imageModel],
-        modelMap: {},
         createdAt: 1,
       },
       activeModelCache: [imageModel],
@@ -589,159 +520,6 @@ describe('SettingsPage 视图拆分', () => {
     expect(html).toContain('data-model-apply')
   })
 
-  it('渠道路由覆盖添加模型表单、映射行、测试态和删除入口', () => {
-    const preset = { id: 'My Image', category: 'image', vendor: 'openai' } as const
-    const html = render(SettingsChannelRouteView, {
-      allGlobalModels: [preset],
-      customModels: [{ id: 'My Image' }],
-      uncommonModelIds: [],
-      activeModels: [
-        { id: 'image-upstream', category: 'image', inputTypes: ['text'] },
-      ],
-      modelAddOpen: true,
-      modelFormOpen: true,
-      newModelName: 'My Image',
-      newModelCategory: 'image',
-      newModelVendor: 'openai',
-      showUncommonModels: true,
-      modelMap: { 'My Image': 'image-upstream' },
-      mapSaveNotice: { id: 'My Image', tone: 'error', text: '保存失败' },
-      onModelAddOpenChange: () => {},
-      onModelFormOpenChange: () => {},
-      onNewModelNameChange: () => {},
-      onNewModelCategoryChange: () => {},
-      onNewModelVendorChange: () => {},
-      onAddGlobalModel: () => {},
-      onShowUncommonModelsChange: () => {},
-      onBindModel: () => {},
-      onModelUncommonChange: () => {},
-      onRemoveGlobalModel: () => {},
-      onRenameGlobalModel: () => {},
-    })
-
-    expect(html).toContain('data-global-model-form')
-    expect(html).toContain('data-global-model-catalog')
-    expect(html).toContain('前端模型名称')
-    expect(html).toContain('data-global-model-row="My Image"')
-    expect(html).toContain('data-global-model-kind="custom"')
-    expect(html).toContain('data-global-model-close')
-    expect(html).toContain('data-route-map-row="My Image"')
-    expect(html).toContain('data-route-map-frontend="My Image"')
-    expect(html).toContain('data-route-map-real="My Image"')
-    expect(html).toContain('data-route-map-filter="image"')
-    expect(html).toContain('role="switch"')
-    expect(html).toContain('aria-checked="true"')
-    expect(html.indexOf('data-route-map-frontend="My Image"')).toBeLessThan(
-      html.indexOf('data-route-map-real="My Image"'),
-    )
-    expect(html).toContain('data-route-map-uncommon="My Image"')
-    expect(html).toContain('data-global-model-remove="My Image"')
-    expect(html).toContain('保存失败')
-
-    const hidden = render(SettingsChannelRouteView, {
-      allGlobalModels: [preset],
-      customModels: [{ id: 'My Image' }],
-      uncommonModelIds: ['My Image'],
-      activeModels: [
-        { id: 'image-upstream', category: 'image', inputTypes: ['text'] },
-      ],
-      modelAddOpen: false,
-      modelFormOpen: false,
-      newModelName: '',
-      newModelCategory: 'image',
-      newModelVendor: 'openai',
-      showUncommonModels: false,
-      modelMap: { 'My Image': 'image-upstream' },
-      mapSaveNotice: null,
-      onModelAddOpenChange: () => {},
-      onModelFormOpenChange: () => {},
-      onNewModelNameChange: () => {},
-      onNewModelCategoryChange: () => {},
-      onNewModelVendorChange: () => {},
-      onAddGlobalModel: () => {},
-      onShowUncommonModelsChange: () => {},
-      onBindModel: () => {},
-      onModelUncommonChange: () => {},
-      onRemoveGlobalModel: () => {},
-      onRenameGlobalModel: () => {},
-    })
-    expect(hidden).not.toContain('data-route-map-row="My Image"')
-
-    const chatPreset = {
-      id: 'My Chat',
-      category: 'chat',
-      vendor: 'openai',
-    } as const
-    const grouped = render(SettingsChannelRouteView, {
-      allGlobalModels: [preset, chatPreset],
-      customModels: [{ id: 'My Image' }, { id: 'My Chat' }],
-      uncommonModelIds: [],
-      activeModels: [
-        { id: 'image-upstream', category: 'image', inputTypes: ['text'] },
-        { id: 'chat-upstream', category: 'chat', inputTypes: ['text'] },
-      ],
-      modelAddOpen: false,
-      modelFormOpen: false,
-      newModelName: '',
-      newModelCategory: 'image',
-      newModelVendor: 'openai',
-      showUncommonModels: false,
-      modelMap: {},
-      mapSaveNotice: null,
-      onModelAddOpenChange: () => {},
-      onModelFormOpenChange: () => {},
-      onNewModelNameChange: () => {},
-      onNewModelCategoryChange: () => {},
-      onNewModelVendorChange: () => {},
-      onAddGlobalModel: () => {},
-      onShowUncommonModelsChange: () => {},
-      onBindModel: () => {},
-      onModelUncommonChange: () => {},
-      onRemoveGlobalModel: () => {},
-      onRenameGlobalModel: () => {},
-    })
-    expect(grouped).toContain('role="tablist"')
-    expect(grouped).toContain('data-route-map-filter="image"')
-    expect(grouped).toContain('data-route-map-filter="chat"')
-    expect(grouped).toContain('aria-selected="true"')
-    expect(grouped).toContain('aria-controls="settings-model-category-panel"')
-    expect(grouped).toContain('role="tabpanel"')
-    expect(grouped).toContain('id="settings-model-category-panel"')
-    /* 三分类固定顺序（对话 → 图片 → 视频），默认落在「对话」。 */
-    expect(grouped).toContain('data-route-map-row="My Chat"')
-    expect(grouped).not.toContain('data-route-map-row="My Image"')
-
-    const irrelevantCategory = render(SettingsChannelRouteView, {
-      allGlobalModels: [preset],
-      customModels: [{ id: 'My Image' }],
-      uncommonModelIds: [],
-      activeModels: [
-        { id: 'video-upstream', category: 'video', inputTypes: ['text'] },
-      ],
-      modelAddOpen: false,
-      modelFormOpen: false,
-      newModelName: '',
-      newModelCategory: 'image',
-      newModelVendor: 'openai',
-      showUncommonModels: true,
-      modelMap: {},
-      mapSaveNotice: null,
-      onModelAddOpenChange: () => {},
-      onModelFormOpenChange: () => {},
-      onNewModelNameChange: () => {},
-      onNewModelCategoryChange: () => {},
-      onNewModelVendorChange: () => {},
-      onAddGlobalModel: () => {},
-      onShowUncommonModelsChange: () => {},
-      onBindModel: () => {},
-      onModelUncommonChange: () => {},
-      onRemoveGlobalModel: () => {},
-      onRenameGlobalModel: () => {},
-    })
-    /* #1144 起映射固定展示「实际配置的全部前端模型」：上游只有视频模型也照样列出这条图片映射。 */
-    expect(irrelevantCategory).toContain('data-route-map-row="My Image"')
-    expect(irrelevantCategory).toContain('data-route-map-filter="image"')
-  })
 
   it('渠道菜单覆盖内置渠道无删除与删除二次确认', () => {
     const builtinHtml = render(SettingsChannelContextMenuView, {

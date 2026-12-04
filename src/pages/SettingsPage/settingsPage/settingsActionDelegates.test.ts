@@ -27,14 +27,8 @@ describe('设置页动作委托', () => {
       dropSelectedModel: vi.fn(async () => undefined),
       dropOnChannel: vi.fn(async () => undefined),
     }
-    const mappingActions = {
-      flush: vi.fn(async () => undefined),
-      schedule: vi.fn(),
-      test: vi.fn(async () => undefined),
-    }
     const actions = createSettingsActionDelegates({
       channelActions: channelActions as never,
-      mappingActions,
       channelState: channelState as never,
     })
 
@@ -43,13 +37,11 @@ describe('设置页动作委托', () => {
     expect(actions.toggleDraft('m', true)).toBe('toggled')
     expect(channelState).toHaveBeenCalledTimes(3)
     expect(channelActions.editChannel).toHaveBeenCalledWith({ selectedId: 'a' }, 'b')
-    expect(actions.flushModelMapping).toBe(mappingActions.flush)
   })
 
   it('协议动作不再由页面委托：它们随连接卡走 useChannelProtocolDraft', async () => {
     const actions = createSettingsActionDelegates({
       channelActions: {} as never,
-      mappingActions: {} as never,
       channelState: (() => ({ selectedId: 'a' })) as never,
     })
     expect(Object.keys(actions)).not.toContain('handleProtocolChange')

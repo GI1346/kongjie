@@ -26,7 +26,6 @@ function channel(over: Partial<Channel> = {}): Channel {
     enabled: true,
     models: [],
     modelCache: [],
-    modelMap: {},
     priority: 0,
     weight: 0,
     routeStrategy: 'priority',

@@ -35,7 +35,6 @@ function ch(patch: Partial<Channel> & { id: string }): Channel {
     enabled: true,
     models: [],
     modelCache: [],
-    modelMap: {},
     priority: 0,
     weight: 1,
     createdAt: 0,
@@ -68,17 +67,16 @@ describe('resolveChatTarget', () => {
     expect(resolveChatTarget([])).toBeNull()
   })
 
-  it('标签用前端显示名（裸 ID 不进界面，对账 #371 同一口径）', () => {
+  it('标签展示真实模型 ID', () => {
     /* 真实形态：渠道行上存的是**上游 ID**，显示名在 modelMap 里（'显示名 → 上游 ID'） */
     const target = resolveChatTarget([
       ch({
         id: 'mock',
         models: [cap('mock-chat-1', 'chat')],
-        modelMap: { 'GPT-6 Astra': 'mock-chat-1' },
       }),
     ])
     expect(target?.model).toBe('mock-chat-1')
-    expect(target?.label).toContain('GPT-6 Astra')
+    expect(target?.label).toContain('mock-chat-1')
   })
 
   it('用户显式选择的解析模型优先于默认第一条', () => {

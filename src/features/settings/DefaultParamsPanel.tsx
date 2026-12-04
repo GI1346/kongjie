@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useChannels } from '../../app/providers/ChannelStoreProvider'
 import { capabilityOfLogical } from '../../domain/project/modelCatalog'
-import { presetDisplayName } from '../../domain/project/modelPresets'
 import { RATIO_CHOICES } from '../../domain/canvas/layout/ratioChoices'
 import { ChoicePicker } from '../shared/choicePicker/ChoicePicker'
 import styles from './DefaultParamsPanel.module.css'
@@ -45,16 +44,7 @@ export function DefaultParamsPanel() {
     () => channels.getState().recipeMemory,
     () => true,
   )
-  const customModels = useSyncExternalStore(
-    channels.subscribe,
-    () => channels.getState().customModels,
-    () => [],
-  )
-  const uncommonModelIds = useSyncExternalStore(
-    channels.subscribe,
-    () => channels.getState().uncommonModelIds,
-    () => [],
-  )
+  const channelRows = useSyncExternalStore(channels.subscribe, () => channels.getState().channels, () => channels.getState().channels)
   const [category, setCategory] = useState<DefaultCategory>('image')
   const [resolved, setResolved] = useState<{
     channelId: string
@@ -70,7 +60,7 @@ export function DefaultParamsPanel() {
 
   const options = useMemo(
     () => channels.globalModelsOf(category),
-    [category, channels, customModels, uncommonModelIds],
+    [category, channels, channelRows],
   )
 
   /** 读"新节点会用什么" —— 与创建节点同一条解析链 */
@@ -94,9 +84,9 @@ export function DefaultParamsPanel() {
   const cap = useMemo(
     () =>
       model
-        ? capabilityOfLogical(channels.getState().channels, model, resolved?.channelId)
+        ? capabilityOfLogical(channelRows, model, resolved?.channelId)
         : undefined,
-    [channels, model, resolved?.channelId],
+    [channelRows, model, resolved?.channelId],
   )
   const ratios = cap?.aspectRatios?.length
     ? cap.aspectRatios
@@ -190,7 +180,7 @@ export function DefaultParamsPanel() {
               placeholder="（这个类别还没有模型）"
               options={options.map((item) => ({
                 value: item.id,
-                label: presetDisplayName(item),
+                label: item.id,
               }))}
               onChange={(next) => {
                 setModel(next)

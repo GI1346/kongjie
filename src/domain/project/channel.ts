@@ -1,7 +1,6 @@
 import type { ModelCapability } from '../shared/capability'
 import { createId } from '../../shared/id'
 import { WEB_CHANNEL_PROTOCOL_PREFIX } from '../shared/webChannels'
-import type { ModelMap } from './modelMapping'
 import type { RouteStrategy } from './modelRouting'
 import {
   BUILTIN_CATALOG,
@@ -88,14 +87,6 @@ export interface Channel {
   /** 设置页拉取的**全部**模型缓存；只喂选择面板，不进任何下拉 */
   modelCache: ModelCapability[]
   /**
-   * 模型映射：`逻辑名 → 该站上游 ID`（§7.4.1，M7）。
-   *
-   * 节点与界面一律只认**逻辑名**，发请求前按此表翻译成该站真实 ID；
-   * 空对象 = 恒等映射（逻辑名即上游 ID），老渠道零迁移。
-   * 缺失映射必须如实报错，绝不静默换模型（架构 §6.3 不变式）。
-   */
-  modelMap: ModelMap
-  /**
    * 选路优先度（M7）：数值**越大越优先**。
    *
    * 与 new-api 的 `priority DESC` 同向 —— 选路时按它分档，
@@ -147,8 +138,6 @@ export interface ChannelCredentialGroup {
   models: ModelCapability[]
   /** 该 Key 拉回的全部模型 */
   modelCache: ModelCapability[]
-  /** 该 Key 分组自己的“前端模型 → 上游真实 ID”映射。 */
-  modelMap: ModelMap
   createdAt: number
 }
 
@@ -274,7 +263,6 @@ export function createChannel(input: CreateChannelInput): Channel {
     // 映射与选路从「缺省」起步：空映射 = 恒等、优先度 0 = 同档、权重 0 = 均摊。
     // `routeStrategy` 只为老数据兼容保留（全局策略见 channelStore），一并给缺省值，
     // 行为与加此功能前**完全一致**（零迁移）。
-    modelMap: {},
     priority: 0,
     weight: 0,
     routeStrategy: 'priority',

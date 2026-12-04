@@ -1,6 +1,6 @@
 import type { Rect } from '../../../../domain/agent/landing'
 import { presetOf } from '../../../../domain/project/modelCatalog'
-import type { PresetVendor } from '../../../../domain/project/modelPresets'
+import type { PresetVendor } from '../../../../domain/project/modelVendor'
 import { ModelIcon } from '../../../../features/shared/modelIcon/ModelIcon'
 
 /**
@@ -12,14 +12,14 @@ import { ModelIcon } from '../../../../features/shared/modelIcon/ModelIcon'
 export function withModelIcons(
   names: readonly string[],
   selected?: ReadonlySet<string>,
-  modelOf: (name: string) => { vendor: PresetVendor; label?: string } | undefined = presetOf,
+  modelOf: (name: string) => { vendor?: PresetVendor } | undefined = presetOf,
 ) {
   return names.map((name) => {
     const preset = modelOf(name)
     return {
       value: name,
-      label: preset?.label?.trim() || name,
-      ...(preset ? { icon: <ModelIcon vendor={preset.vendor} /> } : {}),
+      label: name,
+      ...(preset?.vendor ? { icon: <ModelIcon vendor={preset.vendor} /> } : {}),
       ...(selected ? { selected: selected.has(name) } : {}),
     }
   })

@@ -25,7 +25,6 @@ const primary = {
   priority: 10,
   models: [],
   modelCache: [],
-  modelMap: {},
   createdAt: 1,
 } as unknown as ChannelCredentialGroup
 

@@ -9,10 +9,6 @@ export interface TimerPorts {
 export interface SelectedChannelPorts {
   resetPanel(): void
   resetChannelMenu(): void
-  resetMapDrafts(): void
-  resetMapSaveNotice(): void
-  resetMapTests(): void
-  clearMapSaveTimers(): void
   setActiveGroupId(groupId: string | null): void
   setForm(form: ChannelActionState['form']): void
 }
@@ -24,10 +20,6 @@ export function applySelectedChannelChange(
 ): void {
   ports.resetPanel()
   ports.resetChannelMenu()
-  ports.resetMapDrafts()
-  ports.resetMapSaveNotice()
-  ports.resetMapTests()
-  ports.clearMapSaveTimers()
   if (!channel) return
   const groups = [...channel.credentialGroups].sort(
     (a, b) => b.priority - a.priority || a.createdAt - b.createdAt,
@@ -126,12 +118,4 @@ export function clearTimedNotice(
   if (!present) return () => {}
   const timer = ports.setTimeout(clear, delay)
   return () => ports.clearTimeout(timer)
-}
-
-export function clearMapSaveTimers(
-  timers: Map<string, number>,
-  clearTimeout: (timer: number) => void,
-): void {
-  for (const timer of timers.values()) clearTimeout(timer)
-  timers.clear()
 }

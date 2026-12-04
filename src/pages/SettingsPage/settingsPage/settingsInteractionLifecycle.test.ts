@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Channel } from '../../../domain/project/channel'
 import {
   applySelectedChannelChange,
-  clearMapSaveTimers,
   clearTimedNotice,
   watchChannelMenu,
   watchProfileDrawer,
@@ -28,25 +27,17 @@ const channel = (groups = 2): Channel =>
   }) as unknown as Channel
 
 describe('选中渠道复位', () => {
-  it('先撤旧 UI 与计时器，再按排序写首个组和表单', () => {
+  it('先撤旧 UI，再按排序写首个组和表单', () => {
     const calls: string[] = []
     applySelectedChannelChange(channel(), {
       resetPanel: () => calls.push('panel'),
       resetChannelMenu: () => calls.push('menu'),
-      resetMapDrafts: () => calls.push('drafts'),
-      resetMapSaveNotice: () => calls.push('notice'),
-      resetMapTests: () => calls.push('tests'),
-      clearMapSaveTimers: () => calls.push('timers'),
       setActiveGroupId: (id) => calls.push(`group:${id}`),
       setForm: (form) => calls.push(`form:${form.name}`),
     })
     expect(calls).toEqual([
       'panel',
       'menu',
-      'drafts',
-      'notice',
-      'tests',
-      'timers',
       'group:a-g1',
       'form:渠道 a',
     ])
@@ -57,14 +48,10 @@ describe('选中渠道复位', () => {
     applySelectedChannelChange(null, {
       resetPanel: reset,
       resetChannelMenu: reset,
-      resetMapDrafts: reset,
-      resetMapSaveNotice: reset,
-      resetMapTests: reset,
-      clearMapSaveTimers: reset,
       setActiveGroupId: vi.fn(),
       setForm: vi.fn(),
     })
-    expect(reset).toHaveBeenCalledTimes(6)
+    expect(reset).toHaveBeenCalledTimes(2)
   })
 })
 
@@ -182,7 +169,7 @@ describe('资料抽屉生命周期', () => {
   })
 })
 
-describe('notice 与映射计时器', () => {
+describe('临时通知计时器', () => {
   it('notice 到点清除，cleanup clearTimeout', () => {
     const clear = vi.fn()
     const setTimeout = vi.fn((handler: () => void) => {
@@ -197,14 +184,4 @@ describe('notice 与映射计时器', () => {
     expect(clearTimeout).toHaveBeenCalledWith(31)
   })
 
-  it('全部映射计时器逐项清理并清空 owner', () => {
-    const timers = new Map([
-      ['a', 1],
-      ['b', 2],
-    ])
-    const clearTimeout = vi.fn()
-    clearMapSaveTimers(timers, clearTimeout)
-    expect(clearTimeout.mock.calls).toEqual([[1], [2]])
-    expect(timers.size).toBe(0)
-  })
 })

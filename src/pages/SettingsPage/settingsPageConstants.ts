@@ -1,4 +1,3 @@
-import type { PresetModel, PresetVendor } from '../../domain/project/modelPresets'
 import type { ProtocolKind } from '../../domain/project/protocol'
 
 export const MAP_FILTERS = [
@@ -41,44 +40,6 @@ export function measureProfileDrawerBounds() {
   }
 }
 
-export const GLOBAL_MODEL_VENDORS: { value: PresetVendor; label: string }[] = [
-  { value: 'openai', label: 'OpenAI' },
-  { value: 'google', label: 'Google' },
-  { value: 'midjourney', label: 'Midjourney' },
-  { value: 'bytedance', label: '字节跳动' },
-  { value: 'minimax', label: 'MiniMax' },
-  { value: 'fal', label: 'fal' },
-  { value: 'alibaba', label: '阿里' },
-  { value: 'agnes', label: 'Agnes' },
-  { value: 'deepseek', label: 'DeepSeek' },
-  { value: 'zhipu', label: '智谱' },
-  { value: 'tencent', label: '腾讯' },
-  { value: 'anthropic', label: 'Anthropic' },
-  { value: 'xai', label: 'xAI' },
-  { value: 'mistral', label: 'Mistral' },
-  { value: 'moonshot', label: 'Moonshot' },
-  { value: 'baidu', label: '百度' },
-  { value: 'cohere', label: 'Cohere' },
-  { value: 'perplexity', label: 'Perplexity' },
-  { value: 'stability', label: 'Stability' },
-  { value: 'runway', label: 'Runway' },
-  { value: 'luma', label: 'Luma' },
-  { value: 'ideogram', label: 'Ideogram' },
-  { value: 'bfl', label: 'BFL' },
-  { value: 'recraft', label: 'Recraft' },
-  { value: 'kling', label: '可灵' },
-  { value: 'suno', label: 'Suno' },
-  { value: 'elevenlabs', label: 'ElevenLabs' },
-  { value: 'ollama', label: 'Ollama' },
-  { value: 'huggingface', label: 'Hugging Face' },
-  { value: 'openrouter', label: 'OpenRouter' },
-  { value: 'siliconcloud', label: '硅基流动' },
-  { value: 'modelscope', label: 'ModelScope' },
-  { value: 'doubao', label: '豆包' },
-  { value: 'volcengine', label: '火山引擎' },
-  { value: 'flux', label: 'FLUX' },
-  { value: 'jimeng', label: '即梦' },
-]
 
 
 /**
@@ -112,4 +73,3 @@ export const PROTOCOL_GROUPS: { kind: ProtocolKind; label: string }[] = [
  * 组件自己不再存一份 `tokenSaved`；存完 / 删完由 store 变化把新尾号推下来。
  * 明文依旧只在保存那一瞬间经手（`saveToken` 之后本地清空输入框）。
  */
-export type { PresetModel, PresetVendor }

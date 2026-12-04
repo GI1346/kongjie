@@ -9,7 +9,6 @@ function channelFixture(): Channel {
     ...createChannel({ name: 'Mock', protocol: 'mock', baseUrl: '' }),
     id: 'ch-valid',
     enabled: true,
-    modelMap: { 'chat-model': 'upstream-chat' },
     models: [{
       id: 'chat-model',
       category: 'chat',

@@ -22,7 +22,6 @@ function channel(over: {
   protocol: string
   models: ModelCapability[]
   priority?: number
-  modelMap?: Record<string, string>
   enabled?: boolean
   hasToken?: boolean
   credentialGroups?: Channel['credentialGroups']
@@ -38,7 +37,6 @@ function channel(over: {
     hasToken: over.hasToken ?? true,
     priority: over.priority ?? 0,
     models: over.models,
-    modelMap: over.modelMap ?? {},
     ...(over.credentialGroups ? { credentialGroups: over.credentialGroups } : {}),
   }
 }
@@ -51,23 +49,22 @@ describe('resolveGenerationTarget', () => {
           id: 'smoke',
           protocol: 'mock',
           priority: 999,
-          models: [image('GPT Image 2.5 Sunburst')],
+          models: [image('gpt-image-2.5-sunburst')],
         }),
         channel({
           id: 'comfly',
           protocol: 'openai-compatible',
           priority: 0,
           models: [image('gpt-image-2.5-sunburst')],
-          modelMap: { 'GPT Image 2.5 Sunburst': 'gpt-image-2.5-sunburst' },
         }),
       ],
       category: 'image',
       catalog: BUILTIN_CATALOG,
-      logicalModel: 'GPT Image 2.5 Sunburst',
+      logicalModel: 'gpt-image-2.5-sunburst',
     })
     expect(target).toMatchObject({
       channelId: 'comfly',
-      logicalModel: 'GPT Image 2.5 Sunburst',
+      logicalModel: 'gpt-image-2.5-sunburst',
       upstreamModel: 'gpt-image-2.5-sunburst',
       usedMock: false,
     })
@@ -80,7 +77,7 @@ describe('resolveGenerationTarget', () => {
           id: 'smoke',
           protocol: 'mock',
           priority: 999,
-          models: [image('GPT Image 2.5 Sunburst')],
+          models: [image('gpt-image-2.5-sunburst')],
         }),
         channel({
           id: 'comfly',
@@ -90,7 +87,7 @@ describe('resolveGenerationTarget', () => {
       ],
       category: 'image',
       catalog: BUILTIN_CATALOG,
-      logicalModel: 'GPT Image 2.5 Sunburst',
+      logicalModel: 'gpt-image-2.5-sunburst',
     })
     expect(target).toBeNull()
   })
@@ -132,7 +129,6 @@ describe('resolveGenerationTarget', () => {
               priority: 2,
               models: [image('gpt-image')],
               modelCache: [],
-              modelMap: {},
               createdAt: 0,
             },
             {
@@ -144,7 +140,6 @@ describe('resolveGenerationTarget', () => {
               priority: 1,
               models: [image('gpt-image')],
               modelCache: [],
-              modelMap: {},
               createdAt: 1,
             },
           ],
@@ -171,25 +166,23 @@ describe('resolveGenerationTarget', () => {
           protocol: 'openai-compatible',
           priority: 0,
           models: [image('gpt-image-2')],
-          modelMap: { 'GPT Image 2': 'gpt-image-2' },
         }),
         channel({
           id: 'chat2api',
           protocol: 'openai-compatible',
           priority: 10,
           models: [image('gpt-image-2')],
-          modelMap: { 'GPT Image 2': 'gpt-image-2' },
         }),
       ],
       category: 'image',
       catalog: BUILTIN_CATALOG,
-      logicalModel: 'GPT Image 2',
+      logicalModel: 'gpt-image-2',
       channelId: 'soon',
     })
 
     expect(target).toMatchObject({
       channelId: 'chat2api',
-      logicalModel: 'GPT Image 2',
+      logicalModel: 'gpt-image-2',
     })
   })
 
@@ -318,14 +311,12 @@ describe('buildGenerationRoutePlan', () => {
           id: 'relay-a',
           protocol: 'openai-compatible',
           models: [image('front-image')],
-          modelMap: { 'front-image': 'upstream-a' },
         }),
         channel({
           id: 'relay-b',
           protocol: 'openai-compatible',
           priority: -1,
           models: [image('front-image')],
-          modelMap: { 'front-image': 'upstream-b' },
         }),
       ],
       category: 'image',
@@ -349,12 +340,12 @@ describe('buildGenerationRoutePlan', () => {
 
     expect(request).toMatchObject({
       channelId: 'relay-a',
-      model: 'upstream-a',
+      model: 'front-image',
       logicalModel: 'front-image',
       routePlanId: 'route-1',
       routeCandidates: [
-        { channelId: 'relay-a', model: 'upstream-a' },
-        { channelId: 'relay-b', model: 'upstream-b' },
+        { channelId: 'relay-a', model: 'front-image' },
+        { channelId: 'relay-b', model: 'front-image' },
       ],
     })
   })

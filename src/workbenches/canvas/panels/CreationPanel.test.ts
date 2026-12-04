@@ -356,15 +356,14 @@ describe('CreationPanel · 平台已选但模型不可用', () => {
    * 应该是 `GPT Image 2`」。这条同时守住两件事：界面不再露出裸 ID，
    * 且它与固定清单里的那一行是**同一个模型**（不会重复出现）。
    */
-  it('★ 节点存的是上游 ID → chip 显示拍板过的显示名（不再露 gpt-image-2）', async () => {
+  it('★ 节点存的是上游 ID → chip 展示真实 ID', async () => {
     const channels = await channelStore([
       { enabled: true, models: [{ id: 'gpt-image-2', category: 'image', inputTypes: ['text'], maxCount: 4 }] },
     ])
     const html = render(channels, { ...withChannel(), model: 'gpt-image-2' })
     expect(html).not.toContain('data-panel-setup-hint')
     expect(html).toContain('data-param-chip="model"')
-    expect(html).toContain('GPT Image 2')
-    expect(html).not.toContain('>gpt-image-2<')
+    expect(html).toContain('gpt-image-2')
   })
 
   it('没选平台时不说「未选模型」（那是两回事，未选平台要说字段名）', async () => {

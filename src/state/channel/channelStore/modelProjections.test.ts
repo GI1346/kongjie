@@ -1,15 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { createChannel, type Channel } from '../../../domain/project/channel'
 import type { ModelCapability } from '../../../domain/shared/capability'
-import type { PresetModel } from '../../../domain/project/modelPresets'
 import { normalizeRoutePolicy } from '../../../domain/project/routePlan'
 import {
-  filteredGlobalModels,
-  findGlobalModel,
   loadedRoutingPolicy,
   projectRefreshModels,
   protocolDefinitionRows,
-  renamedCustomModels,
   routeTuningPatch,
   staleModelCachePatches,
   toCustomProtocolDefinition,
@@ -21,46 +17,17 @@ function capability(id: string, category: ModelCapability['category'] = 'image')
   return { id, category, inputTypes: ['text'] }
 }
 
-function preset(id: string, category: PresetModel['category']): PresetModel {
-  return { id, category, vendor: 'openai' }
-}
-
 function channel(patch: Partial<Channel> = {}): Channel {
   return {
     ...createChannel({ name: 'A', protocol: 'mock', baseUrl: '' }),
     id: 'ch-a',
     models: [capability('kept')],
     modelCache: [capability('cached'), capability('manual')],
-    modelMap: { kept: 'upstream-kept' },
     ...patch,
   }
 }
 
 describe('channelStore/modelProjections', () => {
-  it('renames only a custom label and keeps the stable logical id', () => {
-    const builtins = [preset('builtin', 'chat')]
-    const custom = [preset('custom-id', 'chat'), preset('other-id', 'chat')]
-    const next = renamedCustomModels(builtins, custom, 'custom-id', 'Front Name')
-    expect(next[0]).toMatchObject({ id: 'custom-id', label: 'Front Name' })
-    expect(() =>
-      renamedCustomModels(builtins, custom, 'custom-id', 'builtin'),
-    ).toThrow('已经存在')
-    expect(() =>
-      renamedCustomModels(builtins, custom, 'builtin', 'Builtin Name'),
-    ).toThrow('内置前端模型不能重命名')
-  })
-
-  it('filters global models by category and flags uncommon ids once', () => {
-    const builtins = [preset('image-a', 'image'), preset('chat-a', 'chat')]
-    const custom = [preset('rare', 'image'), preset('rare', 'image')]
-    expect(filteredGlobalModels(builtins, custom, ['rare'], 'image').map((m) => m.id)).toEqual(['image-a'])
-    expect(filteredGlobalModels(builtins, custom, ['rare'], 'image', true).map((m) => m.id)).toEqual([
-      'image-a', 'rare', 'rare',
-    ])
-    expect(findGlobalModel(builtins, custom, '  chat-a ')).toBe(builtins[1])
-    expect(findGlobalModel(builtins, custom, 'missing')).toBeUndefined()
-  })
-
   it('normalizes bad custom protocol rows without creating a second catalog', () => {
     expect(protocolDefinitionRows([
       null as never,
@@ -109,7 +76,6 @@ describe('channelStore/modelProjections', () => {
     })
     expect(projection.refreshedSelection.map((model) => model.id)).toEqual(['kept', 'manual'])
     expect(projection.refreshedSelection[0].inputTypes).toEqual(['text', 'image'])
-    expect(projection.logicalNames).toEqual(['kept', 'manual', 'fresh'])
     expect(projection.update).toMatchObject({
       modelCache: projection.models,
       models: projection.refreshedSelection,
@@ -121,7 +87,7 @@ describe('channelStore/modelProjections', () => {
     const groupA = {
       id: 'group-a', name: 'A', credentialRef: 'cred-a', tokenTail: null,
       hasToken: true, priority: 1, models: [capability('a-selected')],
-      modelCache: [capability('a-cached')], modelMap: {}, createdAt: 1,
+      modelCache: [capability('a-cached')],  createdAt: 1,
     }
     const groupB = { ...groupA, id: 'group-b', name: 'B' }
     const source = channel({ credentialGroups: [groupA, groupB], models: [], modelCache: [] })
@@ -139,7 +105,7 @@ describe('channelStore/modelProjections', () => {
       credentialGroups: [{
         id: 'g', name: 'G', credentialRef: 'cred', tokenTail: null, hasToken: false,
         priority: 0, models: [capability('g-stale')], modelCache: [capability('g-cache')],
-        modelMap: {}, createdAt: 1,
+         createdAt: 1,
       }],
     })
     const configured = channel({ id: 'rh-ok', protocol: 'runninghub-api', hasToken: true })
@@ -155,7 +121,7 @@ describe('channelStore/modelProjections', () => {
       id: 'cli', protocol: 'cli-gateway', baseUrl: 'http://127.0.0.1:1', hasToken: false,
       credentialGroups: [{
         id: 'g', name: 'G', credentialRef: 'cred', tokenTail: null, hasToken: false,
-        priority: 0, models: [], modelCache: [], modelMap: {}, createdAt: 1,
+        priority: 0, models: [], modelCache: [],  createdAt: 1,
       }],
     })
     const projected = tokenlessRoutableChannels([source], true, (protocol) => protocol === 'cli-gateway')

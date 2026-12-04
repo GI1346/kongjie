@@ -24,15 +24,11 @@ const protocolUnion = (text: string) => {
   return quoted(match[1])
 }
 
-const assertBoundary = (capability: string, protocol: string, settings: string) => {
+const assertBoundary = (capability: string, protocol: string) => {
   expect(categoryUnion(capability)).not.toContain('3d')
   expect(protocolUnion(protocol)).not.toContain('3d')
   expect(categoryUnion(capability)).toEqual(THREE_D_CAPABILITY_SPEC.runtimeCategories)
   expect(protocolUnion(protocol)).toEqual(THREE_D_CAPABILITY_SPEC.protocolCapabilities)
-  expect(settings).toContain('3D')
-  expect(settings).toContain('后两档（音频 / 3D）是**预留位**')
-  expect(settings).toContain("ModelCapability['category']")
-  expect(settings).toContain('这一类还没有模型')
 }
 
 describe('3D capability boundary', () => {
@@ -64,18 +60,16 @@ describe('3D capability boundary', () => {
     expect(specSource).not.toContain('return THREE_D_CAPABILITY_SPEC.generation')
   })
 
-  it('reads the current runtime unions and SettingsPage reserved comment', () => {
+  it('reads the current runtime unions', () => {
     assertBoundary(
       source('src/domain/shared/capability.ts'),
-      source('src/domain/project/protocol.ts'),
-      source('src/pages/SettingsPage/SettingsPage.tsx'),
+      source('src/domain/project/protocol.ts') ,
     )
   })
 
   it('fails if either union gains 3D without also changing this spec', () => {
     const capability = source('src/domain/shared/capability.ts')
     const protocol = source('src/domain/project/protocol.ts')
-    const settings = source('src/pages/SettingsPage/SettingsPage.tsx')
     const categoryWith3D = capability.replace(
       "'audio' | 'unknown'",
       "'audio' | 'unknown' | '3d'",
@@ -87,7 +81,7 @@ describe('3D capability boundary', () => {
 
     expect(categoryUnion(categoryWith3D)).toContain('3d')
     expect(protocolUnion(protocolWith3D)).toContain('3d')
-    expect(() => assertBoundary(categoryWith3D, protocol, settings)).toThrow()
-    expect(() => assertBoundary(capability, protocolWith3D, settings)).toThrow()
+    expect(() => assertBoundary(categoryWith3D, protocol)).toThrow()
+    expect(() => assertBoundary(capability, protocolWith3D)).toThrow()
   })
 })

@@ -5,7 +5,7 @@ const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0
 const GUIDE = JSON.stringify({ summary: '概述', dos: ['留白'], donts: ['投影'], colors: [], fonts: [], applications: [] })
 
 function channel(models: { id: string; inputTypes: string[] }[]) {
-  return { id: 'ch1', name: 'c', enabled: true, protocol: 'openai', baseUrl: '', icon: null, credentialRef: null, tokenTail: null, priority: 0, weight: 1, modelMap: {}, models: models.map((m) => ({ ...m, category: 'chat' })) }
+  return { id: 'ch1', name: 'c', enabled: true, protocol: 'openai', baseUrl: '', icon: null, credentialRef: null, tokenTail: null, priority: 0, weight: 1,  models: models.map((m) => ({ ...m, category: 'chat' })) }
 }
 
 function deps(over: { review?: string | null; text?: string; fail?: unknown; models?: { id: string; inputTypes: string[] }[] } = {}) {

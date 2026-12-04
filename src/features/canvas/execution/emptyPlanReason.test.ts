@@ -82,14 +82,14 @@ describe('emptyPlanReason · 计划为空时必须给出可读理由', () => {
     expect(emptyPlanReason(node, [channel()], graph([node]))).toBe('所选渠道已停用')
   })
 
-  it('旧 channelId 失效，但逻辑模型能被其它启用渠道映射时，不提前挡住路由', () => {
+  it('旧 channelId 失效，但同一模型仍被其他启用渠道勾选时，不提前挡住路由', () => {
     const node = genNode({
       channelId: 'ch-smoke-removed',
-      model: 'GPT Image 2',
+      model: 'gpt-image-2',
     })
     const relay = channel({
       id: 'ch-relay',
-      modelMap: { 'GPT Image 2': 'gpt-image-2' },
+      models: [{ id: 'gpt-image-2', category: 'image', inputTypes: ['text'] }],
     })
     expect(emptyPlanReason(node, [relay], graph([node]))).not.toBe('所选渠道已停用')
   })

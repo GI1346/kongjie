@@ -108,7 +108,7 @@ describe('runAgentVisualReview', () => {
         }],
       }) as never },
       allChannels: [{
-        id: 'same-channel', enabled: true, modelMap: { DeepSeek: 'deepseek-upstream' },
+        id: 'same-channel', enabled: true,
         // 站点摘要过时只报 text；真实 route 图片输入不能被它推翻。
         models: [{ id: 'deepseek-upstream', category: 'chat', inputTypes: ['text'] }],
       }] as never,
@@ -141,7 +141,7 @@ describe('runAgentVisualReview', () => {
   it('没有可读目标图片时优先报缺素材，不误报主模型不支持图片', async () => {
     const result = await runAgentVisualReview({
       store: { getSnapshot: () => ({ projectId: 'p1', nodes: [], edges: [] }) as never },
-      allChannels: [{ id: 'text-channel', enabled: true, modelMap: {}, models: [{ id: 'text-model', category: 'chat', inputTypes: ['text'] }] }] as never,
+      allChannels: [{ id: 'text-channel', enabled: true,  models: [{ id: 'text-model', category: 'chat', inputTypes: ['text'] }] }] as never,
       modelRoute: { plan: vi.fn() } as never,
       routeExecution: { execute: vi.fn() } as never,
       platform: { assets: { read: vi.fn() } } as never,
@@ -163,7 +163,7 @@ describe('runAgentVisualReview', () => {
       store: { getSnapshot: () => ({ projectId: 'p1', edges: [], nodes: [{
         id: 'img-1', title: '目标', data: { assetHash: 'target', assetMime: 'image/png', naturalSize: { width: 1, height: 1 } },
       }] }) as never },
-      allChannels: [{ id: 'review-channel', enabled: true, modelMap: { Reviewer: 'review-upstream' },
+      allChannels: [{ id: 'review-channel', enabled: true,
         models: [{ id: 'review-upstream', category: 'chat', inputTypes: ['text'] }] }] as never,
       modelRoute: { plan: vi.fn(async () => ({ ok: true, plan: {
         logicalModel: 'Reviewer', capability: 'chat', strategy: 'priority',

@@ -51,18 +51,15 @@ describe('explicitMediaModelsFromMentions', () => {
           },
         ],
         modelCache: [],
-        modelMap: {
-          'GTP Image 2.6 pro': 'gpt-image-2.6',
-        },
       },
     ]
 
     expect(
       explicitMediaModelsFromMentions(
-        [{ kind: 'model', id: 'GTP Image 2.6 pro' }],
+        [{ kind: 'model', id: 'gpt-image-2.6' }],
         (model) => capabilityOfLogical(channels, model)?.category,
       ),
-    ).toEqual({ image: 'GTP Image 2.6 pro' })
+    ).toEqual({ image: 'gpt-image-2.6' })
   })
 
   it('lets this turn’s model chip beat inherited, sticky and selected-node models', () => {
@@ -90,8 +87,8 @@ describe('explicitMediaModelsFromMentions', () => {
     expect(
       preferredGeneratedModel({
         planned: 'GPT Image 2.6 pro',
-        sessionPicked: 'GTP Image 2.6 pro',
+        sessionPicked: 'gpt-image-2.6',
       }),
-    ).toBe('GTP Image 2.6 pro')
+    ).toBe('gpt-image-2.6')
   })
 })

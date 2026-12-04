@@ -13,7 +13,7 @@
  * 内联进组件才能吃 `currentColor` —— 走 `<img>` 时图片是独立文档，吃不到外部颜色，
  * 深色主题下会一直是黑的（那正是旧版必须加底板的原因）。
  */
-import type { PresetVendor } from '../../../domain/project/modelPresets'
+import type { PresetVendor } from '../../../domain/project/modelVendor'
 
 /** 一个厂商 = 若干条路径（当前每家 1 条；留数组是为了以后遇到拼接型 logo） */
 export const MODEL_LOGO_PATHS: Partial<Record<PresetVendor, readonly string[]>> = {

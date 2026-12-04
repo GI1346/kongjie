@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { GenerationSource } from '../../../../domain/canvas/model/generationSource'
-import type { PresetVendor } from '../../../../domain/project/modelPresets'
+import type { PresetVendor } from '../../../../domain/project/modelVendor'
 import { ChannelIcon } from '../../../../features/shared/channelIcon/ChannelIcon'
 import { ModelIcon } from '../../../../features/shared/modelIcon/ModelIcon'
 import { Icon, Lock, Search, Settings } from '../../../../ui/icon'

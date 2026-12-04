@@ -5,10 +5,6 @@ import {
   type ChannelActions,
 } from './settingsPage/channelActionCoordinator'
 import {
-  createModelMappingActions,
-  type ModelMappingActions,
-} from './settingsPage/modelMappingActionCoordinator'
-import {
   createProtocolActions,
   type ProtocolActions,
 } from './settingsPage/protocolActionCoordinator'
@@ -58,15 +54,6 @@ const PROTOCOL_DRAFT_SOURCE = (
   }) as Record<string, string>
 )['./settingsPage/useChannelProtocolDraft.ts']
 
-/** 模型映射卡的草稿态（前端模型增删 / 映射绑定），2026-11-18 从渠道动作搬进这张卡。 */
-const MAPPING_DRAFT_SOURCE = (
-  import.meta.glob('./settingsPage/useChannelMappingDraft.ts', {
-    eager: true,
-    query: '?raw',
-    import: 'default',
-  }) as Record<string, string>
-)['./settingsPage/useChannelMappingDraft.ts']
-
 const CHANNEL_ACTION_KEYS: readonly (keyof ChannelActions)[] = [
   'create',
   'setEnabled',
@@ -88,12 +75,6 @@ const CHANNEL_ACTION_KEYS: readonly (keyof ChannelActions)[] = [
   'applyDraft',
   'dropSelectedModel',
   'dropOnChannel',
-]
-
-const MAPPING_ACTION_KEYS: readonly (keyof ModelMappingActions)[] = [
-  'flush',
-  'schedule',
-  'test',
 ]
 
 const PROTOCOL_ACTION_KEYS: readonly (keyof ProtocolActions)[] = [
@@ -120,32 +101,21 @@ describe('SettingsPage 公共导出与页面锚点', () => {
     )
   })
 
-  it('三组动作协调器提供稳定的公开函数身份', () => {
+  it('两组动作协调器提供稳定的公开函数身份', () => {
     const channelActions = createChannelActions({} as never)
-    const mappingActions = createModelMappingActions({} as never)
     const protocolActions = createProtocolActions({} as never)
     for (const key of CHANNEL_ACTION_KEYS) expect(channelActions[key]).toBeTypeOf('function')
-    for (const key of MAPPING_ACTION_KEYS) expect(mappingActions[key]).toBeTypeOf('function')
     for (const key of PROTOCOL_ACTION_KEYS) expect(protocolActions[key]).toBeTypeOf('function')
   })
 
-  it('页面真实装配三组动作端口，并保留 CSS Module 回归修复', () => {
+  it('页面真实装配两组动作端口，并保留 CSS Module 回归修复', () => {
     expect(SETTINGS_SOURCE).toContain('const channelActions = createChannelActions(channelPorts)')
-    expect(SETTINGS_SOURCE).toContain('const mappingActions = createModelMappingActions(mappingPorts)')
     expect(PROTOCOL_DRAFT_SOURCE).toContain('createProtocolActions({')
     expect(STYLE_FACADE).toContain('item: baseStyles.item')
   })
 
-  it('前端模型的增删随映射卡搬进 useChannelMappingDraft，渠道动作不再持有它们', () => {
-    expect(MAPPING_DRAFT_SOURCE).toContain('addGlobalModel')
-    expect(MAPPING_DRAFT_SOURCE).toContain('removeGlobalModel')
-    expect(MAPPING_DRAFT_SOURCE).toContain('renameGlobalModel')
-    expect(MAPPING_DRAFT_SOURCE).toContain('setModelBinding')
-    expect(SETTINGS_SOURCE).not.toContain('handleRemoveGlobalModel')
-    expect(SETTINGS_SOURCE).not.toContain('handleAddGlobalModel')
-  })
 
-  it('保留渠道表单、Token、模型映射、路由策略与资料抽屉锚点', () => {
+  it('保留渠道表单、Token、勾选模型、路由策略与资料抽屉锚点', () => {
     const anchors = [
       'data-settings-card',
       'data-settings-global-route',
@@ -157,12 +127,12 @@ describe('SettingsPage 公共导出与页面锚点', () => {
       'data-settings-form',
       'data-key-groups',
       'data-settings-models',
-      'data-settings-channel-route',
       'data-settings-profile-drawer',
     ]
     const settingsSurfaceSource = `${SETTINGS_SOURCE}\n${VIEW_SOURCES}`
     for (const anchor of anchors) expect(settingsSurfaceSource, anchor).toContain(anchor)
     expect(TOKEN_SOURCE).toContain('data-settings-token-row')
+    expect(settingsSurfaceSource).not.toContain('模型映射')
   })
 
   it('★ data-settings-card 只挂一处：冒烟与几何门禁按它取唯一的渠道卡片（根改用 data-settings-page，浮层 980 豁免见 GlobalSettingsOverlay.module.css）', () => {

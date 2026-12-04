@@ -78,7 +78,6 @@ export function cliChannelFor(tool: CliTool, protocol: string): Channel {
     enabled: true,
     models: modelCapabilitiesOf(tool),
     modelCache: [],
-    modelMap: {},
     priority: 0,
     weight: 0,
     routeStrategy: 'priority',

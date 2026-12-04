@@ -3,8 +3,6 @@ import {
   type Channel,
   type ChannelCredentialGroup,
 } from '../../domain/project/channel'
-import { resolveUpstreamModel } from '../../domain/project/modelMapping'
-import { upstreamAliasesOf } from '../../domain/project/modelPresets'
 import type { ProtocolCatalog } from '../../domain/project/protocol'
 import type { PlatformKit, StreamChunk } from '../ports'
 import type {
@@ -149,35 +147,8 @@ function groupsByPriority(channel: Channel): ChannelCredentialGroup[] {
   )
 }
 
-function modelIdsOf(
-  modelMap: Readonly<Record<string, string>> | null | undefined,
-  requestedModel: string,
-  modelIsUpstream: boolean,
-): string[] {
-  const mapped = modelIsUpstream
-    ? requestedModel
-    : (resolveUpstreamModel(modelMap, requestedModel) ?? requestedModel)
-  return [
-    requestedModel,
-    mapped,
-    ...upstreamAliasesOf(requestedModel),
-    ...upstreamAliasesOf(mapped),
-  ].filter((value, index, all) => value.trim() !== '' && all.indexOf(value) === index)
-}
-
-function modelMapFor(
-  group: ChannelCredentialGroup | null | undefined,
-  channel: Channel,
-): Readonly<Record<string, string>> {
-  return { ...(channel.modelMap ?? {}), ...(group?.modelMap ?? {}) }
-}
-
-function groupSupportsModel(
-  group: ChannelCredentialGroup,
-  modelIds: readonly string[],
-): boolean {
-  const available = new Set(group.models.map((model) => model.id))
-  return modelIds.some((modelId) => available.has(modelId))
+function groupSupportsModel(group: ChannelCredentialGroup, modelId: string): boolean {
+  return group.models.some((model) => model.id === modelId)
 }
 
 function missingChannel(): ChannelError {
@@ -287,12 +258,7 @@ export function createGenerationClient(
       ? await deps.loadToken(channel.credentialRef)
       : null
     for (const group of groups) {
-      const modelIds = modelIdsOf(
-        modelMapFor(group, channel),
-        requestedModel,
-        hints?.modelIsUpstream === true,
-      )
-      if (!groupSupportsModel(group, modelIds)) continue
+      if (!groupSupportsModel(group, requestedModel)) continue
       const token = await deps.loadToken(group.credentialRef)
       if (!token && !tokenAllowsMissing(channel)) continue
       return {
@@ -311,14 +277,7 @@ export function createGenerationClient(
       groups.length > 0 &&
       groups.some((group) => group.models.length > 0) &&
       !groups.some((group) =>
-        groupSupportsModel(
-          group,
-          modelIdsOf(
-            modelMapFor(group, channel),
-            requestedModel,
-            hints?.modelIsUpstream === true,
-          ),
-        ),
+        groupSupportsModel(group, requestedModel),
       )
     ) {
       throw missingModel()
@@ -330,14 +289,7 @@ export function createGenerationClient(
     if (
       groups.length > 0 &&
       !groups.some((group) =>
-        groupSupportsModel(
-          group,
-          modelIdsOf(
-            modelMapFor(group, channel),
-            requestedModel,
-            hints?.modelIsUpstream === true,
-          ),
-        ),
+        groupSupportsModel(group, requestedModel),
       )
     ) {
       throw missingModel()
@@ -352,14 +304,8 @@ export function createGenerationClient(
     kind,
   }) => {
     if (!request.model.trim()) throw missingModel()
-    const selected = await chooseGroup(channel, request.model, hints)
-    const upstreamModel =
-      hints?.modelIsUpstream === true
-        ? request.model.trim()
-        : (resolveUpstreamModel(
-            modelMapFor(selected.group, channel),
-            request.model,
-          ) ?? request.model.trim())
+    const upstreamModel = request.model.trim()
+    const selected = await chooseGroup(channel, upstreamModel, hints)
 
     const ordinaryPrimaryKey = selected.token
 

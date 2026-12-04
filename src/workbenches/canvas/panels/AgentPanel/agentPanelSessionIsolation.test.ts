@@ -105,7 +105,7 @@ function createDraftStorage() {
 /** 空渠道表：这份测试只关心「写到哪个会话上」，不关心模型清单怎么来的 */
 type ModelChannels = AgentModelSelectionControllerInput['channels']
 /** 同一个引用：`useSyncExternalStore` 的 getSnapshot 每次新建对象会无限重渲染 */
-const CHANNEL_STATE = { customModels: [], uncommonModelIds: [] }
+const CHANNEL_STATE = {   }
 const CHANNELS: ModelChannels = {
   subscribe: () => () => {},
   // 控制器只读这两个字段，其余状态与这份测试无关，故只补够用的一份

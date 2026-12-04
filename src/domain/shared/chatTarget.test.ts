@@ -16,7 +16,6 @@ const channel = (over: Partial<Channel>): Channel =>
     name: '测试渠道',
     enabled: true,
     models: [],
-    modelMap: {},
     ...over,
   }) as Channel
 
@@ -68,7 +67,7 @@ describe('resolveSpeechTarget', () => {
     expect(target).toEqual({
       channelId: 'speech',
       model: 'tts-1',
-      label: '测试渠道 · OpenAI TTS',
+      label: '测试渠道 · tts-1',
       voices: ['alloy', 'nova'],
     })
   })
@@ -91,16 +90,15 @@ describe('resolveRoutedChatTarget', () => {
             baseUrl: 'https://image.test/v1',
             hasToken: true,
             models: [{ id: 'gpt-image-2', category: 'image', inputTypes: ['text'] }],
-            modelMap: { 'GPT-6 Astra': 'gpt-6' },
           }),
         ],
-        'GPT-6 Astra',
+        'gpt-6-astra',
         'priority',
       ),
     ).toBeNull()
   })
 
-  it('固定显示名交给全局优先度选路，不依赖会话里上次的渠道', () => {
+  it('同一真实 ID 交给全局优先度选路，不依赖会话里上次的渠道', () => {
     const target = resolveRoutedChatTarget(
       [
         channel({
@@ -120,18 +118,18 @@ describe('resolveRoutedChatTarget', () => {
           models: [chatModel],
         }),
       ],
-      'GPT-6 Astra',
+      'gpt-6-astra',
       'priority',
       { random: 0 },
     )
     expect(target).toEqual({
       channelId: 'high',
-      logicalModel: 'GPT-6 Astra',
+      logicalModel: 'gpt-6-astra',
       upstreamModel: 'gpt-6-astra',
     })
   })
 
-  it('模型映射参与候选解析，返回该渠道的真实上游 ID', () => {
+  it('真实 ID 只接受精确匹配', () => {
     const target = resolveRoutedChatTarget(
       [
         channel({
@@ -142,10 +140,9 @@ describe('resolveRoutedChatTarget', () => {
           models: [
             { id: 'gpt-6-astra-site', category: 'chat', inputTypes: ['text'] },
           ],
-          modelMap: { 'GPT-6 Astra': 'gpt-6-astra-site' },
         }),
       ],
-      'GPT-6 Astra',
+      'gpt-6-astra-site',
       'priority',
     )
     expect(target?.channelId).toBe('mapped')
@@ -164,7 +161,7 @@ describe('resolveRoutedChatTarget', () => {
             models: [chatModel],
           }),
         ],
-        'GPT-6 Astra',
+        'gpt-6-astra',
         'priority',
       ),
     ).toBeNull()
@@ -182,7 +179,7 @@ describe('resolveRoutedChatTarget', () => {
             models: [{ id: 'other-chat', category: 'chat', inputTypes: ['text'] }],
           }),
         ],
-        'GPT-6 Astra',
+        'gpt-6-astra',
         'priority',
       ),
     ).toBeNull()

@@ -1,4 +1,3 @@
-import { upstreamAliasesOf } from './modelPresets'
 
 /**
  * 路由计划：把“逻辑模型 + 能力”展开成有顺序的真实候选。
@@ -31,7 +30,6 @@ export interface RoutePlanGroup {
   hasToken: boolean
   priority: number
   models: readonly RoutePlanModel[]
-  modelMap?: Readonly<Record<string, string>>
 }
 
 /**
@@ -45,10 +43,10 @@ export interface RoutePlanChannel {
   enabled: boolean
   hasToken: boolean
   priority: number
+  order?: number
   weight: number
   lastTestLatency: number | null
   models: readonly RoutePlanModel[]
-  modelMap: Readonly<Record<string, string>> | null | undefined
   credentialGroups: readonly RoutePlanGroup[]
 }
 
@@ -64,6 +62,7 @@ export interface RoutePlanCandidate extends RouteCandidateRef {
   capability: RouteCapability
   priority: number
   groupPriority: number
+  channelOrder?: number
   weight: number
   latencyMs: number | null
 }
@@ -138,35 +137,6 @@ export function routeCandidateKey(ref: RouteCandidateRef): string {
   return `${ref.channelId}\u0000${ref.credentialGroupId ?? ''}`
 }
 
-function categoryMatches(model: RoutePlanModel, capability: RouteCapability): boolean {
-  return model.category === capability
-}
-
-function supportsModel(
-  models: readonly RoutePlanModel[],
-  capability: RouteCapability,
-  logicalModel: string,
-): boolean {
-  return models.some(
-    (model) =>
-      categoryMatches(model, capability) &&
-      (model.id === logicalModel || upstreamAliasesOf(logicalModel).includes(model.id)),
-  )
-}
-
-function upstreamOf(
-  map: Readonly<Record<string, string>> | null | undefined,
-  models: readonly RoutePlanModel[],
-  logicalModel: string,
-): string | null {
-  const mapped = map?.[logicalModel]?.trim()
-  if (mapped) return mapped
-  if (models.some((model) => model.id === logicalModel)) return logicalModel
-  return upstreamAliasesOf(logicalModel).find((alias) =>
-    models.some((model) => model.id === alias),
-  ) ?? null
-}
-
 function weightedPick<T extends { weight: number }>(
   candidates: readonly T[],
   random: number,
@@ -190,6 +160,7 @@ function priorityOrder(
 ): number {
   return (
     right.priority - left.priority ||
+    (left.channelOrder ?? 0) - (right.channelOrder ?? 0) ||
     right.groupPriority - left.groupPriority ||
     left.key.localeCompare(right.key)
   )
@@ -240,33 +211,21 @@ export function buildRoutePlan(opts: {
       hasToken: boolean
       priority: number
       models: readonly RoutePlanModel[]
-      modelMap: Readonly<Record<string, string>> | null | undefined
     }> = channel.credentialGroups.length > 0
       ? channel.credentialGroups.map((group) => ({
           id: group.id,
           hasToken: group.hasToken,
           priority: group.priority,
           models: group.models,
-          modelMap: { ...(channel.modelMap ?? {}), ...(group.modelMap ?? {}) },
         }))
       : [{
           hasToken: channel.hasToken,
           priority: 0,
           models: channel.models,
-          modelMap: channel.modelMap,
         }]
 
     return groupSources.flatMap((group): RoutePlanCandidate[] => {
-      const mapped = group.modelMap?.[logicalModel]?.trim()
-      const supportsMapped = mapped
-        ? (!group.id && group.models.length === 0) ||
-          group.models.some(
-            (model) =>
-              categoryMatches(model, opts.capability) &&
-              (model.id === mapped || upstreamAliasesOf(mapped).includes(model.id)),
-          )
-        : false
-      if (!supportsModel(group.models, opts.capability, logicalModel) && !supportsMapped) return []
+      if (!group.models.some((model) => model.id === logicalModel && model.category === opts.capability)) return []
       sawModel = true
       if (!group.hasToken) return []
       sawToken = true
@@ -277,16 +236,15 @@ export function buildRoutePlan(opts: {
       const key = routeCandidateKey(ref)
       if (useAllowList && !allowed.has(key)) return []
       sawAllowed = true
-      const upstreamModel = upstreamOf(group.modelMap, group.models, logicalModel)
-      if (!upstreamModel) return []
       return [{
         ...ref,
         key,
         logicalModel,
-        upstreamModel,
+        upstreamModel: logicalModel,
         capability: opts.capability,
         priority: channel.priority,
         groupPriority: group.priority,
+        channelOrder: channel.order,
         weight: channel.weight,
         latencyMs: channel.lastTestLatency,
       }]

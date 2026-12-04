@@ -25,7 +25,6 @@ function fixture() {
     name: 'Mock',
     protocol: 'mock',
     baseUrl: '',
-    modelMap: {},
   }] as never[]
   const contextRepo = createContextRepository(platform.storage)
   const generation = {

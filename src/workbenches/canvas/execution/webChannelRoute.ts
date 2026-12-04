@@ -51,7 +51,6 @@ export function webChannelFor(site: WebChannelSite): Channel {
     enabled: true,
     models: site.models.map((m) => ({ id: m.id, category: m.category, inputTypes: ['text', 'image'] })),
     modelCache: [],
-    modelMap: {},
     priority: 0,
     weight: 0,
     routeStrategy: 'priority',

@@ -1,9 +1,7 @@
 import type { ChannelActions, ChannelActionState } from './channelActionCoordinator'
-import type { ModelMappingActions } from './modelMappingActionCoordinator'
 
 export interface SettingsActionDelegateSources {
   channelActions: ChannelActions
-  mappingActions: ModelMappingActions
   channelState(): ChannelActionState
 }
 
@@ -15,7 +13,7 @@ export interface SettingsActionDelegateSources {
  * 让页面继续持有 7 份没人读的 state。
  */
 export function createSettingsActionDelegates(sources: SettingsActionDelegateSources) {
-  const { channelActions, mappingActions } = sources
+  const { channelActions } = sources
   const fromChannel = <Args extends unknown[], Result>(
     action: (state: ChannelActionState, ...args: Args) => Result,
   ) => (...args: Args) => action(sources.channelState(), ...args)
@@ -36,9 +34,6 @@ export function createSettingsActionDelegates(sources: SettingsActionDelegateSou
     handleConfirmRemove: fromChannel(channelActions.confirmRemove),
     handleAddKeyGroup: fromChannel(channelActions.addKeyGroup),
     handleRemoveKeyGroup: fromChannel(channelActions.removeKeyGroup),
-    flushModelMapping: mappingActions.flush,
-    scheduleModelMapping: mappingActions.schedule,
-    testModelMapping: mappingActions.test,
     openPanel: fromChannel(channelActions.openPanel),
     toggleDraft: fromChannel(channelActions.toggleDraft),
     applyDraft: fromChannel(channelActions.applyDraft),

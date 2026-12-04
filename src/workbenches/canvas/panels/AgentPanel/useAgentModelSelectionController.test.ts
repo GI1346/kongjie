@@ -2,7 +2,6 @@ import { createElement } from 'react'
 import TestRenderer, { act } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
 import type { Channel } from '../../../../domain/project/channel'
-import type { PresetModel } from '../../../../domain/project/modelPresets'
 import type { AgentSession } from '../../../../state/agent/sessionStore'
 import {
   useAgentModelSelectionController,
@@ -39,6 +38,7 @@ function channel(
   return {
     id,
     priority: 1,
+    enabled: true,
     models: [
       ...imageModels.map((model) => ({
         id: model,
@@ -52,28 +52,14 @@ function channel(
       })),
     ],
     modelCache: [],
-    modelMap: Object.fromEntries([
-      ...imageModels.map((model) => [
-        model,
-        model === 'Image A' ? 'up-image-a' : `up-${model}`,
-      ]),
-      ...videoModels.map((model) => [
-        model,
-        model === 'Video A' ? 'up-video-a' : `up-${model}`,
-      ]),
-    ]),
   } as unknown as Channel
 }
 
 function createChannelsStore(initial: {
   channels?: Channel[]
-  customModels?: PresetModel[]
-  uncommonModelIds?: string[]
 }) {
   let state = {
     channels: initial.channels ?? [channel()],
-    customModels: initial.customModels ?? [],
-    uncommonModelIds: initial.uncommonModelIds ?? [],
   }
   const listeners = new Set<() => void>()
   return {
@@ -88,13 +74,7 @@ function createChannelsStore(initial: {
           .filter((model) => model.category === category)
           .map((model) => model.id),
       )
-      const custom =
-        state.customModels
-          .filter((model) => model.category === category)
-          .map((model) => model.id)
-      return [...base, ...custom]
-        .filter((id) => !state.uncommonModelIds.includes(id))
-        .map((id) => ({ id }))
+      return base.map((id) => ({ id }))
     }),
     update(next: Partial<typeof state>) {
       state = { ...state, ...next }
@@ -155,7 +135,7 @@ function deferred<T>() {
 }
 
 describe('useAgentModelSelectionController', () => {
-  it('custom/uncommon/channel snapshot 变化刷新清单', () => {
+  it('勾选列表变化后刷新下拉菜单', () => {
     const channels = createChannelsStore({})
     const props = input({ channels: channels as never })
     const { viewRef, update } = render(props)
@@ -168,22 +148,6 @@ describe('useAgentModelSelectionController', () => {
       'Video U',
     ])
 
-    act(() => {
-      channels.update({
-        customModels: [
-          { id: 'Image Custom', category: 'image', vendor: 'openai' },
-          { id: 'Chat Custom', category: 'chat', vendor: 'openai' },
-        ],
-        uncommonModelIds: ['Image A', 'Video A', 'Chat Hidden'],
-      })
-    })
-    expect(viewRef.current!.globalImageModels).toEqual([
-      'Image U',
-      'Image Custom',
-    ])
-    expect(viewRef.current!.globalVideoModels).toEqual(['Video U'])
-    expect(viewRef.current!.chatModelOptions).toEqual(['Chat Custom'])
-
     const nextChannel = channel(
       'channel-2',
       ['Image B'],
@@ -195,19 +159,18 @@ describe('useAgentModelSelectionController', () => {
     update({ ...props, allChannels: [nextChannel] })
     expect(viewRef.current!.globalImageModels).toEqual([
       'Image B',
-      'Image Custom',
     ])
     expect(viewRef.current!.globalVideoModels).toEqual(['Video B'])
   })
 
-  it('老上游 ID 归一为逻辑显示名', () => {
+  it('保留旧节点记录的真实模型 ID', () => {
     const target = session('s1', 'up-image-a')
     const { viewRef } = render(input({ current: target }))
 
     expect(viewRef.current!.logicalModelOf('up-image-a')).toBe(
-      'Image A',
+      'up-image-a',
     )
-    expect(viewRef.current!.shownModel).toBe('Image A')
+    expect(viewRef.current!.shownModel).toBe('up-image-a')
   })
 
   it('模型 mention 去重，defaultModelFor 保持回退规则', () => {

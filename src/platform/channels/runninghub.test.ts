@@ -13,7 +13,6 @@ import { workflowNodeListOf } from './runninghubWorkflowRun'
 import { UPSTREAM_MEDIA_VALUE } from '../../domain/project/workflowParamValues'
 import { ChannelError, type ImageRunRequest, type VideoRunRequest } from './types'
 import type { ResolvedChannelConfig } from './registry'
-import { presetIdForUpstream } from '../../domain/project/modelPresets'
 import { ECOMMERCE_UPSCALE_OPTIONS } from '../../domain/ecommerce/upscale'
 
 /** 真实 PNG 头（`imageSizeFromHeader` 要能读出来，产物才有像素） */
@@ -1452,10 +1451,7 @@ describe('RunningHub 适配器 / 模型表与端点规格（按官方目录建�
     expect(new Set(ids).size).toBe(ids.length)
     for (const name of ['Nano Banana Pro', 'Nano Banana 2', 'Midjourney', 'GPT Image 2']) {
       expect(ids).toContain(name)
-      /** 这四个必须真能被固定清单认领 —— 认不出就说明名字挂错了 */
-      expect(presetIdForUpstream(name)).toBe(name)
     }
-    expect(presetIdForUpstream('Seedream v5')).toBe('Seedream v5')
   })
 
   it('★ 只认模型表里的显示名：裸端点 id（`endpoint:…`）不再认（用户 2026-10-08 拍板去掉这条兼容路）', async () => {

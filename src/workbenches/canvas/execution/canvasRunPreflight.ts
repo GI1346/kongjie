@@ -3,7 +3,6 @@ import type { RunRequest, RunRouteCandidate } from '../../../domain/shared/execu
 import type { Channel } from '../../../domain/project/channel'
 import { protocolNeedsNoToken } from '../../../domain/project/channel'
 import { applyRoutePlanToRequest } from '../../../domain/project/generationRouting'
-import { resolveUpstreamModel } from '../../../domain/project/modelMapping'
 import {
   resolveNodeRoute,
   type RouteChannelSource,
@@ -178,7 +177,6 @@ export async function prepareCanvasRun(
     weight: channel.weight,
     lastTestLatency: channel.lastTestLatency,
     modelIds: channel.models.map((model) => model.id),
-    modelMap: channel.modelMap,
     credentialGroups: channel.credentialGroups.map((group) => ({
       id: group.id,
       hasToken: group.hasToken,
@@ -207,7 +205,6 @@ export async function prepareCanvasRun(
     const explicitChannelId = task.request.channelId.trim()
     const routed = resolveNodeRoute(sources, logical, explicitChannelId, {
       strategy,
-      resolve: resolveUpstreamModel,
       random: input.random ?? Math.random(),
       fallbackFromExplicit: true,
     })

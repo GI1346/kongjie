@@ -1,16 +1,12 @@
 import { parseWebModelId } from '../../../domain/shared/webChannels'
 import {
   channelIdForLogical,
-  toLogicalName,
   type CatalogChannelLike,
 } from '../../../domain/project/modelCatalog'
 
 export interface TextRoute {
   channelId: string
-  /**
-   * 前端逻辑名。调用侧还应交给渠道映射翻译成上游 ID；这里不提前翻译，
-   * 因为同一个逻辑名在不同渠道可能对应不同上游 ID。
-   */
+  /** 请求使用勾选列表中同一个真实模型 ID。 */
   model: string
 }
 
@@ -18,7 +14,7 @@ export interface TextRoute {
  * 文本工具的真实选路。
  *
  * 创作面板和提示词节点都只把模型当作“用户的选择”，节点上的 `channelId`
- * 可能是旧版本留下的内部值。这里始终先归一成逻辑名，再从**当前启用渠道**
+ * 可能是旧版本留下的内部值。这里从**当前启用渠道**
  * 中找能提供它的那一条；首选渠道只在确实支持该模型时保留。
  *
  * 找不到时必须返回 `null`，不能回退到旧渠道再让上游以 400 拒绝。那样既
@@ -33,11 +29,10 @@ export function resolveTextRoute(
   if (!requested) return null
   const web = parseWebModelId(requested)
   if (web) return { channelId: 'web:' + web.siteId, model: requested }
-  const logical = toLogicalName(channels, requested)
   const channelId = channelIdForLogical(
     channels.filter((channel) => channel.enabled),
-    logical,
+    requested,
     preferredChannelId,
   )
-  return channelId ? { channelId, model: logical } : null
+  return channelId ? { channelId, model: requested } : null
 }

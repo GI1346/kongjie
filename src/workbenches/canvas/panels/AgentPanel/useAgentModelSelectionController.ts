@@ -2,7 +2,6 @@ import {
   useCallback,
   useMemo,
   useRef,
-  useSyncExternalStore,
 } from 'react'
 import type { Channel } from '../../../../domain/project/channel'
 import {
@@ -85,16 +84,6 @@ export function useAgentModelSelectionController(
   input: AgentModelSelectionControllerInput,
 ): AgentModelSelectionController {
   const queuesRef = useRef(new Map<string, Promise<void>>())
-  const customModels = useSyncExternalStore(
-    input.channels.subscribe,
-    () => input.channels.getState().customModels,
-    () => [],
-  )
-  const uncommonModelIds = useSyncExternalStore(
-    input.channels.subscribe,
-    () => input.channels.getState().uncommonModelIds,
-    () => [],
-  )
 
   const globalImageModels = useMemo(
     () =>
@@ -104,8 +93,6 @@ export function useAgentModelSelectionController(
     [
       input.channels,
       input.allChannels,
-      customModels,
-      uncommonModelIds,
     ],
   )
   const globalVideoModels = useMemo(
@@ -116,8 +103,6 @@ export function useAgentModelSelectionController(
     [
       input.channels,
       input.allChannels,
-      customModels,
-      uncommonModelIds,
     ],
   )
   const globalChatModels = useMemo(
@@ -128,8 +113,6 @@ export function useAgentModelSelectionController(
     [
       input.channels,
       input.allChannels,
-      customModels,
-      uncommonModelIds,
     ],
   )
   const modelOptionsByKind = useMemo(

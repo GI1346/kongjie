@@ -140,57 +140,6 @@ describe('channelRepository', () => {
     expect(upd.enabled).toBe(true)
   })
 
-  it('★★ 老渠道的渠道级映射读回时迁移到每个分组，新分组映射保持独立', async () => {
-    const p = createMemoryPlatform()
-    const repo = createChannelRepository(p.storage, p.credentials)
-    await p.storage.put('channels', {
-      id: 'legacy-group-map',
-      name: '老渠道',
-      protocol: 'openai-compatible',
-      baseUrl: 'https://legacy.example.com',
-      enabled: true,
-      hasToken: true,
-      hasAltToken: false,
-      models: [],
-      modelCache: [],
-      modelMap: { Gemini: 'gemini-default' },
-      credentialGroups: [
-        {
-          id: 'standard',
-          name: '默认分组',
-          credentialRef: 'cred-standard',
-          tokenTail: null,
-          hasToken: true,
-          priority: 10,
-          models: [],
-          modelCache: [],
-          createdAt: 1,
-        },
-        {
-          id: 'premium',
-          name: '优质分组',
-          credentialRef: 'cred-premium',
-          tokenTail: null,
-          hasToken: true,
-          priority: 20,
-          models: [],
-          modelCache: [],
-          modelMap: { Gemini: 'gemini-premium' },
-          createdAt: 2,
-        },
-      ],
-      order: 0,
-      createdAt: 1,
-    })
-
-    const loaded = await repo.get('legacy-group-map')
-    expect(
-      loaded?.credentialGroups.find((group) => group.id === 'standard')?.modelMap,
-    ).toEqual({ Gemini: 'gemini-default' })
-    expect(
-      loaded?.credentialGroups.find((group) => group.id === 'premium')?.modelMap,
-    ).toEqual({ Gemini: 'gemini-premium' })
-  })
 
   it('内置渠道按固定顺序置顶，重排把 order 打平后也不会乱序', async () => {
     const p = createMemoryPlatform()
@@ -246,7 +195,6 @@ describe('channelRepository', () => {
           priority: -2,
           models: [],
           modelCache: [],
-          modelMap: {},
           createdAt: 2,
         },
       ],
@@ -370,16 +318,27 @@ describe('channelRepository', () => {
     expect((await repo.list()).map((c) => c.name)).toEqual(['旧2', '旧3', '旧1'])
   })
 
-  it('models 缺省的老行读回回落为全部缓存；显式空数组不回落', async () => {
+  it('老数据缺失勾选列表时不从缓存自动选模型', async () => {
     const p = createMemoryPlatform()
     const repo = createChannelRepository(p.storage, p.credentials)
     const cache = [{ id: 'gpt-image-2', category: 'image', inputTypes: [] }]
     // 加 models 字段之前写下的行：没有 models 键
     await p.storage.put('channels', { id: 'legacy', name: '老', modelCache: cache, order: 0 })
-    expect((await repo.get('legacy'))!.models).toEqual(cache)
+    expect((await repo.get('legacy'))!.models).toEqual([])
     // 用户在选择面板里取消全选后的行：键在、值是空数组，必须保持为空
     await p.storage.put('channels', { id: 'cleared', name: '清空', modelCache: cache, models: [], order: 1 })
     expect((await repo.get('cleared'))!.models).toEqual([])
+  })
+
+  it('ignores legacy aliases on both the channel and its key groups', async () => {
+    const p = createMemoryPlatform()
+    const repo = createChannelRepository(p.storage, p.credentials)
+    const models = [{ id: 'real-model', category: 'image', inputTypes: ['text'] }]
+    await p.storage.put('channels', { id: 'legacy-map', name: '旧渠道', enabled: true, modelMap: { Alias: 'real-model' }, models, credentialGroups: [{ id: 'group', name: '旧分组', models, modelMap: { Alias: 'real-model' } }] })
+    const loaded = await repo.get('legacy-map')
+    expect(loaded?.models.map(({ id }) => id)).toEqual(['real-model'])
+    expect(loaded).not.toHaveProperty('modelMap')
+    expect(loaded?.credentialGroups[0]).not.toHaveProperty('modelMap')
   })
 
   it('已勾选模型的能力元数据跟随最新 modelCache 刷新', async () => {

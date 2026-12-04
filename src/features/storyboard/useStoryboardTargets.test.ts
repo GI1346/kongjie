@@ -27,7 +27,6 @@ const channel = (over: Partial<Channel>): Channel =>
     enabled: true,
     models: [],
     modelCache: [],
-    modelMap: {},
     ...over,
   }) as Channel
 

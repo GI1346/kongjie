@@ -29,7 +29,6 @@ const channel = (over: Partial<Channel> & { id: string }): Channel =>
     enabled: true,
     models: [],
     modelCache: [],
-    modelMap: {},
     priority: 0,
     weight: 1,
     routeStrategy: 'priority',
@@ -152,13 +151,12 @@ describe('recipeForGenerated', () => {
     const ch = catalogChannel({
       id: 'chat2api',
       models: [cap('gpt-image-2.6')],
-      modelMap: { 'GTP Image 2.6 pro': 'gpt-image-2.6' },
     })
     const { ctx } = harness({
       session: {
         id: 'session-a',
         channelId: 'chat2api',
-        imageModel: 'GTP Image 2.6 pro',
+        imageModel: 'gpt-image-2.6',
       },
       enabledChannels: [ch],
     })
@@ -166,11 +164,11 @@ describe('recipeForGenerated', () => {
     expect(
       ctx.recipeForGenerated(
         'generation',
-        genNode({ model: 'GPT Image 2.6 pro' }),
+        genNode({ model: 'gpt-image-2.6-typo' }),
       ),
     ).toEqual({
       channelId: 'chat2api',
-      model: 'GTP Image 2.6 pro',
+      model: 'gpt-image-2.6',
     })
   })
 

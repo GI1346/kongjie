@@ -16,7 +16,6 @@ const channel = (
   enabled: true,
   models: [],
   modelCache: [],
-  modelMap: {},
   ...patch,
 })
 
@@ -25,29 +24,28 @@ describe('resolveTextRoute', () => {
     const channels = [
       channel('soonstudio', {
         models: [chat('gemini-nano-banana-2.1')],
-        modelCache: [chat('Deepseek 4.1 Flash')],
+        modelCache: [chat('deepseek-v4-flash')],
       }),
       channel('workbuddy', {
-        models: [chat('cn:deepseek-v4.1-flash')],
-        modelMap: { 'Deepseek 4.1 Flash': 'cn:deepseek-v4.1-flash' },
+        models: [chat('deepseek-v4-flash')],
       }),
     ]
 
-    expect(resolveTextRoute(channels, 'soonstudio', 'Deepseek 4.1 Flash')).toEqual({
+    expect(resolveTextRoute(channels, 'soonstudio', 'deepseek-v4-flash')).toEqual({
       channelId: 'workbuddy',
-      model: 'Deepseek 4.1 Flash',
+      model: 'deepseek-v4-flash',
     })
   })
 
   it('首选渠道确实支持该模型时保持原选择', () => {
     const channels = [
-      channel('preferred', { models: [chat('Deepseek 4.1 Flash')] }),
-      channel('other', { models: [chat('Deepseek 4.1 Flash')] }),
+      channel('preferred', { models: [chat('deepseek-v4-flash')] }),
+      channel('other', { models: [chat('deepseek-v4-flash')] }),
     ]
 
-    expect(resolveTextRoute(channels, 'preferred', 'Deepseek 4.1 Flash')).toEqual({
+    expect(resolveTextRoute(channels, 'preferred', 'deepseek-v4-flash')).toEqual({
       channelId: 'preferred',
-      model: 'Deepseek 4.1 Flash',
+      model: 'deepseek-v4-flash',
     })
   })
 
@@ -55,36 +53,35 @@ describe('resolveTextRoute', () => {
     const channels = [
       channel('old', {
         enabled: false,
-        models: [chat('Deepseek 4.1 Flash')],
+        models: [chat('deepseek-v4-flash')],
       }),
-      channel('live', { models: [chat('Deepseek 4.1 Flash')] }),
+      channel('live', { models: [chat('deepseek-v4-flash')] }),
     ]
 
-    expect(resolveTextRoute(channels, 'old', 'Deepseek 4.1 Flash')?.channelId).toBe('live')
+    expect(resolveTextRoute(channels, 'old', 'deepseek-v4-flash')?.channelId).toBe('live')
   })
 
   it('启用渠道都不支持该模型时返回 null，不回退旧渠道', () => {
     const channels = [
       channel('soonstudio', {
         models: [chat('gemini-nano-banana-2.1')],
-        modelCache: [chat('Deepseek 4.1 Flash')],
+        modelCache: [chat('deepseek-v4-flash')],
       }),
     ]
 
-    expect(resolveTextRoute(channels, 'soonstudio', 'Deepseek 4.1 Flash')).toBeNull()
+    expect(resolveTextRoute(channels, 'soonstudio', 'deepseek-v4-flash')).toBeNull()
   })
 
-  it('旧上游 ID 会先归一成逻辑名，再进行选路', () => {
+  it('请求保持真实模型 ID', () => {
     const channels = [
       channel('relay', {
         models: [chat('deepseek-v4-flash')],
-        modelMap: { 'Deepseek 4.1 Flash': 'deepseek-v4-flash' },
       }),
     ]
 
     expect(resolveTextRoute(channels, undefined, 'deepseek-v4-flash')).toEqual({
       channelId: 'relay',
-      model: 'Deepseek 4.1 Flash',
+      model: 'deepseek-v4-flash',
     })
   })
 

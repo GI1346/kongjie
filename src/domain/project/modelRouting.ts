@@ -1,8 +1,6 @@
 /**
  * 模型路由：一个**逻辑模型名** → 从多个渠道候选里按策略挑一个（产品文档 §7.4.1，M7）。
  *
- * 为什么需要它（而不只是 `modelMapping` 的单值映射）：
- * `modelMapping` 只解决「同一个模型在不同站点叫不同名字」；
  * 而「同一个逻辑模型在多个渠道都能出图时该用哪个」是**选路**问题。
  * 参考 `new-api` 的 `Ability`（group × model × channel × priority × weight），
  * 候选由**渠道派生**而非另建表 —— 渠道自己就带着「提供哪些模型」与「优先度 / 权重」。
@@ -10,7 +8,6 @@
 * 纯函数、不依赖 platform / state / React，可在 node 下单测。
 */
 
-import { upstreamAliasesOf } from './modelPresets'
 
 /**
  * 选路策略。
@@ -97,23 +94,6 @@ export type NodeRouteResult =
  * 否则「均衡分摊」会退化成只有配过权重的渠道能出图（new-api 的 `weight+10` 同款理由）。
  */
 const WEIGHT_FLOOR = 10
-
-/**
- * 未显式传 `resolve` 时的兜底：**恒等映射**（逻辑名即上游 ID）。
- *
- * 与 `modelMapping.resolveUpstreamModel` 的缺省语义一致 —— 无映射就是恒等，
- * 老渠道零迁移。这里不 import 它，是为了让本模块不依赖具体映射实现。
- */
-function defaultResolve(
-  map: Readonly<Record<string, string>> | null | undefined,
-  name: string,
-): string | null {
-  const key = name.trim()
-  if (!key) return null
-  const mapped = map?.[key]
-  if (mapped === undefined || mapped.trim() === '') return key
-  return mapped
-}
 
 function weightedPick<T extends { weight: number }>(pool: readonly T[], random: number): T | null {
   if (pool.length === 0) return null
@@ -239,114 +219,28 @@ export interface RouteChannelSource {
   lastTestLatency: number | null
   /** 该渠道提供的模型（已选 `models` 即画布可见的那些） */
   modelIds: readonly string[]
-  modelMap: Readonly<Record<string, string>> | null | undefined
   /** 多 Key 分组；为空时沿用渠道级 `modelIds / hasToken` 的老路径。 */
   credentialGroups?: readonly {
     id: string
     hasToken: boolean
     priority: number
     modelIds: readonly string[]
-    modelMap?: Readonly<Record<string, string>>
   }[]
 }
 
-/**
- * 渠道 → 候选项：按逻辑名派生。
- *
- * 与 new-api 的差别值得说明：它把这条关系**物化**成 `abilities` 表
- * （渠道 × 模型 × 分组），换来查询快；本项目渠道数量是个位数、模型几十个，
- * 每次选路现算即可 —— 少一张要维护同步的表，就不会出现「表与渠道不一致」
- * （new-api 为此专门写了 `FixAbility()` 来修，正是物化的代价）。
- *
- * 口径：渠道**提供**这个逻辑名（在其 `models` 里）才成为候选；
- * 上游 ID 由该渠道的映射表解析，解析不出来则 `upstreamModel` 为 null（不参与选路）。
- */
-export function routeCandidatesFor(
-  channels: readonly RouteChannelSource[],
-  logicalName: string,
-  resolve: (map: Readonly<Record<string, string>> | null | undefined, name: string) => string | null,
-): RouteCandidate[] {
-  const name = logicalName.trim()
-  if (!name) return []
-  return channels
-    .flatMap((c) => {
-      const supports = (modelIds: readonly string[]) =>
-        modelIds.includes(name) ||
-        Boolean((c.modelMap ?? {})[name]?.trim()) ||
-        upstreamAliasesOf(name).some((alias) => modelIds.includes(alias))
-      /**
-       * 分组是否提供这个模型，必须看**该分组自己的模型目录**。
-       *
-       * `c.modelMap` 是渠道级“逻辑名 → 上游 ID”的翻译表，不是“所有分组都支持”的证明。
-       * 先前把映射当成分组能力，导致一个没有任何模型的备用 Key 分组也被塞进
-       * `credentialGroupIds`；执行器为每个 fallback 分组预建适配器时，备用分组没 Key，
-       * 整条请求就被误判为 missingKey，即使主分组完全可用。
-       */
-      const mapForGroup = (group: NonNullable<typeof c.credentialGroups>[number]) => {
-        const groupMap = { ...(c.modelMap ?? {}), ...(group.modelMap ?? {}) }
-        const mapped = groupMap[name]?.trim()
-        const mappedAliases = mapped ? upstreamAliasesOf(mapped) : []
-        return { mapped, mappedAliases, groupMap }
-      }
-      const supportsGroup = (group: NonNullable<typeof c.credentialGroups>[number]) => {
-        const { mapped, mappedAliases } = mapForGroup(group)
-        return (
-          group.modelIds.includes(name) ||
-          Boolean(mapped && group.modelIds.includes(mapped)) ||
-          upstreamAliasesOf(name).some((alias) => group.modelIds.includes(alias)) ||
-          mappedAliases.some((alias) => group.modelIds.includes(alias))
-        )
-      }
-      const groups = [...(c.credentialGroups ?? [])]
-        .filter(supportsGroup)
-        .sort((a, b) => b.priority - a.priority)
-
-      if (groups.length > 0) {
-        return groups.map((group) => {
-          const groupMapping = mapForGroup(group)
-          const direct = group.modelIds.includes(name) ? name : undefined
-          const alias = upstreamAliasesOf(name).find((item) =>
-            group.modelIds.includes(item),
-          )
-          return {
-            channelId: c.id,
-            credentialGroupId: group.id,
-            credentialGroupIds: [group.id],
-            groupPriority: group.priority,
-            enabled: c.enabled,
-            hasToken: group.hasToken,
-            priority: c.priority,
-            weight: c.weight,
-            latencyMs: c.lastTestLatency,
-            upstreamModel:
-              groupMapping.mapped ||
-              direct ||
-              alias ||
-              resolve(groupMapping.groupMap, name),
-          }
-        })
-      }
-
-      if ((c.credentialGroups?.length ?? 0) > 0) return []
-      if (!supports(c.modelIds)) return []
-
-      return [
-        {
-          channelId: c.id,
-          enabled: c.enabled,
-          hasToken: c.hasToken,
-          priority: c.priority,
-          weight: c.weight,
-          latencyMs: c.lastTestLatency,
-          upstreamModel: (() => {
-            const mapped = (c.modelMap ?? {})[name]?.trim()
-            const direct = c.modelIds.includes(name) ? name : undefined
-            const alias = upstreamAliasesOf(name).find((item) => c.modelIds.includes(item))
-            return mapped || direct || alias || resolve(c.modelMap, name)
-          })(),
-        },
-      ]
-    })
+/** 候选只认可该渠道或凭据分组明确勾选的真实 ID。 */
+export function routeCandidatesFor(channels: readonly RouteChannelSource[], modelId: string): RouteCandidate[] {
+  const id = modelId.trim()
+  if (!id) return []
+  return channels.flatMap((channel) => {
+    const base = { channelId: channel.id, enabled: channel.enabled, priority: channel.priority, weight: channel.weight, latencyMs: channel.lastTestLatency, upstreamModel: id }
+    if (!channel.credentialGroups?.length) {
+      return channel.modelIds.includes(id) ? [{ ...base, hasToken: channel.hasToken }] : []
+    }
+    return channel.credentialGroups.filter((group) => group.modelIds.includes(id))
+      .sort((a, b) => b.priority - a.priority)
+      .map((group) => ({ ...base, credentialGroupId: group.id, credentialGroupIds: [group.id], groupPriority: group.priority, hasToken: group.hasToken }))
+  })
 }
 
 /**
@@ -370,19 +264,11 @@ export function resolveRouteFor(
     strategy?: RouteStrategy
     attempt?: number
     random?: number
-    /**
-     * 解析「逻辑名 → 上游 ID」的函数，显式传入而非 import。
-     *
-     * 它住在 `modelMapping.ts`；这里若直接 import 会形成一个可避免的耦合，
-     * 且调用方（执行宿主）已经持有它 —— 传进来即可，本模块保持纯粹。
-     */
-    resolve?: (map: Readonly<Record<string, string>> | null | undefined, name: string) => string | null
   } = {},
 ): RouteSelection | null {
   const name = logicalModel.trim()
   if (!name) return null
-  const resolve = options.resolve ?? defaultResolve
-  const candidates = routeCandidatesFor(channels, name, resolve)
+  const candidates = routeCandidatesFor(channels, name)
   if (candidates.length === 0) return null
 
   const strategy: RouteStrategy = options.strategy ?? 'priority'
@@ -404,12 +290,11 @@ export function resolveRouteForChannel(
   channels: readonly RouteChannelSource[],
   logicalModel: string,
   channelId: string,
-  resolve: (map: Readonly<Record<string, string>> | null | undefined, name: string) => string | null,
 ): ChannelRouteResult {
   const source = channels.find((channel) => channel.id === channelId)
   if (!source) return { ok: false, reason: 'channel_missing' }
   if (!source.enabled) return { ok: false, reason: 'channel_disabled' }
-  const candidates = routeCandidatesFor([source], logicalModel, resolve)
+  const candidates = routeCandidatesFor([source], logicalModel)
   if (candidates.length === 0) {
     return { ok: false, reason: source.hasToken ? 'model_missing' : 'channel_no_token' }
   }
@@ -448,7 +333,6 @@ export function resolveNodeRoute(
     strategy?: RouteStrategy
     attempt?: number
     random?: number
-    resolve?: (map: Readonly<Record<string, string>> | null | undefined, name: string) => string | null
     /**
      * 画布不再向用户暴露渠道选择：节点上的 `channelId` 只是历史内部值。
      * 显式渠道不可用时，允许调用方在 **确有其他可用提供者** 时改走全局路由。
@@ -458,9 +342,8 @@ export function resolveNodeRoute(
     fallbackFromExplicit?: boolean
   } = {},
 ): NodeRouteResult {
-  const resolve = options.resolve ?? defaultResolve
   if (explicitChannelId.trim()) {
-    const direct = resolveRouteForChannel(channels, logicalModel, explicitChannelId, resolve)
+    const direct = resolveRouteForChannel(channels, logicalModel, explicitChannelId)
     if (direct.ok) return { ok: true, selection: direct.selection }
     if (options.fallbackFromExplicit !== true) {
       return { ok: false, reason: direct.reason }
@@ -469,7 +352,6 @@ export function resolveNodeRoute(
       strategy: options.strategy,
       attempt: options.attempt,
       random: options.random,
-      resolve,
     })
     return fallback
       ? { ok: true, selection: fallback }
@@ -479,7 +361,6 @@ export function resolveNodeRoute(
     strategy: options.strategy,
     attempt: options.attempt,
     random: options.random,
-    resolve,
   })
   return routed
     ? { ok: true, selection: routed }

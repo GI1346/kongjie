@@ -544,7 +544,20 @@
     "src/workbenches/canvas/flow/FlowCoarseEdgeLayer.module.css",
     "src/workbenches/canvas/flow/FlowCoarseNode.module.css",
     "src/workbenches/canvas/flow/coarseEdges.ts",
-    "src/workbenches/canvas/flow/detailMode.ts"
+    "src/workbenches/canvas/flow/detailMode.ts",
+    "src/domain/project/modelMapping.ts",
+    "src/domain/project/modelPresets.ts",
+    "src/pages/SettingsPage/SettingsGlobalModelManager.module.css",
+    "src/pages/SettingsPage/SettingsModelBinding.module.css",
+    "src/pages/SettingsPage/SettingsModelCategory.module.css",
+    "src/pages/SettingsPage/SettingsModelMapping.module.css",
+    "src/pages/SettingsPage/settingsPage/SettingsChannelMappingCard.tsx",
+    "src/pages/SettingsPage/settingsPage/SettingsChannelRouteView.tsx",
+    "src/pages/SettingsPage/settingsPage/SettingsGlobalModelManager.tsx",
+    "src/pages/SettingsPage/settingsPage/SettingsModelCategoryTabs.tsx",
+    "src/pages/SettingsPage/settingsPage/modelMappingActionCoordinator.ts",
+    "src/pages/SettingsPage/settingsPage/useChannelMappingDraft.ts",
+    "src/pages/SettingsPage/settingsPage/useMappingTabAnchor.ts"
   ],
   "moduleMoves": [],
   "modules": [
@@ -3838,132 +3851,6 @@
       "budget": 199
     },
     {
-      "module": "src/pages/SettingsPage/SettingsModelMapping.module.css",
-      "owner": "settings-ui",
-      "responsibility": "定义模型映射标题、已选分组、标签、过滤器、面板与表格样式。",
-      "owns": [
-        "设置页样式分区",
-        "渠道头像和令牌控件",
-        "路由候选与焦点规则"
-      ],
-      "doesNotOwn": [
-        "渠道 CRUD 事务",
-        "凭证明文存储",
-        "模型路由请求执行"
-      ],
-      "publicApi": [
-        "CSS_MODULE:SettingsModelMapping 的页面局部样式域",
-        "CSS_CLASS:modelsHead",
-        "CSS_CLASS:modelsTitleBox",
-        "CSS_CLASS:modelsSub",
-        "CSS_CLASS:modelsEmpty",
-        "CSS_CLASS:selectedGroups"
-      ],
-      "test": [
-        "src/pages/SettingsPage/settingsPageCssArchitecture.test.ts"
-      ],
-      "budget": 439
-    },
-    {
-      "module": "src/pages/SettingsPage/SettingsGlobalModelManager.module.css",
-      "owner": "settings-ui",
-      "responsibility": "定义全局前端模型目录的已有模型列表、分组、内置/自定义标记和删除入口。",
-      "owns": [
-        "目录列表与分组布局",
-        "内置 / 自定义模型行和删除按钮",
-        "长目录的内部滚动"
-      ],
-      "doesNotOwn": [
-        "ChannelStore 的模型 CRUD",
-        "模型映射行的渠道绑定",
-        "目录弹窗的焦点生命周期"
-      ],
-      "publicApi": [
-        "CSS_MODULE:SettingsGlobalModelManager 的前端模型目录样式域",
-        "CSS_CLASS:globalModelCatalog",
-        "CSS_CLASS:globalModelChip"
-      ],
-      "test": [
-        "src/pages/SettingsPage/settingsPageCssArchitecture.test.ts"
-      ],
-      "budget": 220
-    },
-    {
-      "module": "src/pages/SettingsPage/SettingsModelBinding.module.css",
-      "owner": "settings-ui",
-      "responsibility": "定义当前分组真实模型到全局前端模型的绑定表、全局常用按钮与窄屏重排。",
-      "owns": [
-        "模型绑定表三列布局",
-        "映射行悬停与错误提示",
-        "全局常用状态按钮和 1024px 重排",
-        "映射行区的固定高度与内部滚动"
-      ],
-      "doesNotOwn": [
-        "模型映射持久化",
-        "路由候选生成",
-        "全局前端模型目录"
-      ],
-      "publicApi": [
-        "CSS_MODULE:SettingsModelBinding 的模型绑定样式域",
-        "CSS_CLASS:mappingTable",
-        "CSS_CLASS:mappingRow",
-        "CSS_CLASS:mappingRows"
-      ],
-      "test": [
-        "src/pages/SettingsPage/settingsPageCssArchitecture.test.ts"
-      ],
-      "budget": 245
-    },
-    {
-      "module": "src/pages/SettingsPage/SettingsModelCategory.module.css",
-      "owner": "settings-ui",
-      "responsibility": "Defines category filter tabs and the global common-model switch in the channel model mapping surface.",
-      "owns": [
-        "category filter tabs and counts",
-        "common and uncommon switch states",
-        "responsive placement of the common-model switch"
-      ],
-      "doesNotOwn": [
-        "model mapping persistence",
-        "model routing decisions",
-        "frontend model catalog CRUD"
-      ],
-      "publicApi": [
-        "CSS_MODULE:SettingsModelCategory category and common-switch styles",
-        "CSS_CLASS:globalCommonButton",
-        "CSS_CLASS:globalCommonSwitch"
-      ],
-      "test": [
-        "src/pages/SettingsPage/settingsPageCssArchitecture.test.ts",
-        "scripts/smoke.mjs#映射表提供模型分类切换"
-      ],
-      "budget": 160
-    },
-    {
-      "module": "src/pages/SettingsPage/settingsPage/SettingsModelCategoryTabs.tsx",
-      "owner": "settings-ui",
-      "responsibility": "Renders accessible category tabs for channel model mappings and handles keyboard navigation.",
-      "owns": [
-        "category tab selection and counts",
-        "left and right arrow keyboard navigation",
-        "focus movement between model categories"
-      ],
-      "doesNotOwn": [
-        "model mapping persistence",
-        "mapping row rendering",
-        "common-model preference storage"
-      ],
-      "publicApi": [
-        "SettingsModelCategoryTabs",
-        "ModelCategoryTab"
-      ],
-      "test": [
-        "src/pages/SettingsPage/settingsPage/SettingsPageViews.test.ts",
-        "scripts/smoke.mjs#键盘左右键可切换映射分类"
-      ],
-      "budget": 120
-    },
-    {
       "module": "src/pages/SettingsPage/settingsPageConstants.ts",
       "owner": "settings-ui",
       "responsibility": "提供设置页过滤器、协议分组、渠道首字母、色调和抽屉尺寸规则。",
@@ -3985,10 +3872,7 @@
         "channelInitial",
         "channelMonogramTone",
         "measureProfileDrawerBounds",
-        "GLOBAL_MODEL_VENDORS",
-        "PROTOCOL_GROUPS",
-        "PresetModel",
-        "PresetVendor"
+        "PROTOCOL_GROUPS"
       ],
       "test": [
         "src/pages/SettingsPage/settingsPageConstants.test.ts"
@@ -6067,8 +5951,6 @@
       ],
       "publicApi": [
         "toCustomProtocolDefinition",
-        "filteredGlobalModels",
-        "findGlobalModel",
         "withManualCategory",
         "routeTuningPatch",
         "loadedRoutingPolicy",
@@ -6423,32 +6305,6 @@
       "budget": 352
     },
     {
-      "module": "src/pages/SettingsPage/settingsPage/modelMappingActionCoordinator.ts",
-      "owner": "pages-settings-model-mapping",
-      "responsibility": "编排模型映射 600ms 防抖保存、草稿回收、保存回执和映射测试。",
-      "owns": [
-        "映射定时器端口与草稿状态",
-        "flush / schedule / test 动作顺序",
-        "保存与测试通知形状"
-      ],
-      "doesNotOwn": [
-        "React state 与生命周期",
-        "ChannelStore 与模型目录",
-        "DOM 状态展示与 CSS"
-      ],
-      "publicApi": [
-        "ModelMappingNotice",
-        "ModelMappingTestState",
-        "ModelMappingPorts",
-        "ModelMappingActions",
-        "createModelMappingActions"
-      ],
-      "test": [
-        "src/pages/SettingsPage/settingsPage/modelMappingActionCoordinator.test.ts"
-      ],
-      "budget": 120
-    },
-    {
       "module": "src/pages/SettingsPage/settingsPage/protocolActionCoordinator.ts",
       "owner": "pages-settings-protocol-actions",
       "responsibility": "编排自定义协议唯一 id、导入绑定、模板/协议下载、切换默认地址、删除与恢复。",
@@ -6760,8 +6616,7 @@
         "watchChannelMenu",
         "ProfileDrawerLifecyclePorts",
         "watchProfileDrawer",
-        "clearTimedNotice",
-        "clearMapSaveTimers"
+        "clearTimedNotice"
       ],
       "test": [
         "src/pages/SettingsPage/settingsPage/settingsInteractionLifecycle.test.ts"
@@ -7618,48 +7473,6 @@
         "src/pages/SettingsPage/settingsPage/SettingsPageViews.test.ts"
       ],
       "budget": 209
-    },
-    {
-      "module": "src/pages/SettingsPage/settingsPage/SettingsGlobalModelManager.tsx",
-      "owner": "pages-settings-global-model-manager",
-      "responsibility": "渲染全局前端模型目录、新增表单、常用状态和自定义模型删除入口。",
-      "owns": [
-        "目录弹窗、分组列表和内置/自定义模型行",
-        "新增前端模型表单与目录内焦点生命周期"
-      ],
-      "doesNotOwn": [
-        "ChannelStore 的持久化与内置模型保护",
-        "模型映射行的渠道绑定",
-        "CSS 与页面路由"
-      ],
-      "publicApi": [
-        "SettingsGlobalModelManager"
-      ],
-      "test": [
-        "src/pages/SettingsPage/settingsPage/SettingsGlobalModelManager.test.ts"
-      ],
-      "budget": 425
-    },
-    {
-      "module": "src/pages/SettingsPage/settingsPage/SettingsChannelRouteView.tsx",
-      "owner": "pages-settings-channel-route-view",
-      "responsibility": "渲染渠道优先级、权重、前端模型映射和映射测试控件。",
-      "owns": [
-        "路由调优与模型映射 section 顺序",
-        "映射行、常用切换、测试按钮和状态锚点"
-      ],
-      "doesNotOwn": [
-        "模型映射保存、防抖和测试请求",
-        "前端模型全局状态与 ChannelStore 写入",
-        "CSS 与页面生命周期"
-      ],
-      "publicApi": [
-        "SettingsChannelRouteView"
-      ],
-      "test": [
-        "src/pages/SettingsPage/settingsPage/SettingsPageViews.test.ts"
-      ],
-      "budget": 400
     },
     {
       "module": "src/pages/SettingsPage/settingsPage/SettingsProfileDrawerView.tsx",
@@ -13435,26 +13248,6 @@
       "budget": 180
     },
     {
-      "module": "src/pages/SettingsPage/settingsPage/useMappingTabAnchor.ts",
-      "owner": "settings-ui",
-      "responsibility": "模型映射类别切换时在绘制前保住标签的屏幕纵坐标，必要时只临时保留外层底部滚动范围。",
-      "owns": [
-        "分类切换前后的滚动锚点",
-        "渠道切换与滚回正常范围时释放底部余量"
-      ],
-      "doesNotOwn": [
-        "标签几何",
-        "表格高度和模型映射数据"
-      ],
-      "publicApi": [
-        "useMappingTabAnchor"
-      ],
-      "test": [
-        "scripts/smoke.mjs"
-      ],
-      "budget": 85
-    },
-    {
       "module": "src/pages/SettingsPage/settingsPage/FolderTabShape.tsx",
       "owner": "settings-ui",
       "responsibility": "渲染 Key 分组标签的几何层：每枚标签一张静止梯形 SVG，选中态一块共享形变层。",
@@ -13532,44 +13325,6 @@
         "src/pages/SettingsPage/settingsPage/SettingsPageViews.test.ts"
       ],
       "budget": 130
-    },
-    {
-      "module": "src/pages/SettingsPage/settingsPage/SettingsChannelMappingCard.tsx",
-      "owner": "settings-ui",
-      "responsibility": "渠道页「模型映射」整块装配：前端模型目录、映射行与保存回执的接线。",
-      "owns": [
-        "映射卡的渲染树与目录装配"
-      ],
-      "doesNotOwn": [
-        "前端模型目录的仓储规则",
-        "映射行的分类与排序"
-      ],
-      "publicApi": [
-        "SettingsChannelMappingCard"
-      ],
-      "test": [
-        "src/pages/SettingsPage/settingsPage/useChannelMappingDraft.test.ts"
-      ],
-      "budget": 110
-    },
-    {
-      "module": "src/pages/SettingsPage/settingsPage/useChannelMappingDraft.ts",
-      "owner": "settings-ui",
-      "responsibility": "模型映射卡的草稿与动作：前端模型增删、映射绑定、常用开关与目录聚合。",
-      "owns": [
-        "映射表单状态与绑定回执"
-      ],
-      "doesNotOwn": [
-        "切渠道清场（mapSaveNotice 归页面）",
-        "渠道表单字段"
-      ],
-      "publicApi": [
-        "useChannelMappingDraft"
-      ],
-      "test": [
-        "src/pages/SettingsPage/settingsPage/useChannelMappingDraft.test.ts"
-      ],
-      "budget": 140
     },
     {
       "module": "src/pages/SettingsPage/settingsPage/SettingsChannelOverlays.tsx",
@@ -14636,10 +14391,18 @@
       "module": "src/domain/shared/doubaoPrompt.ts",
       "owner": "web-channels-domain",
       "responsibility": "将豆包图片张数写入一轮生成提示词。",
-      "owns": ["豆包多图提示词"],
-      "doesNotOwn": ["网页交互"],
-      "publicApi": ["formatDoubaoImagePrompt"],
-      "test": ["src/domain/shared/webChannels.test.ts"],
+      "owns": [
+        "豆包多图提示词"
+      ],
+      "doesNotOwn": [
+        "网页交互"
+      ],
+      "publicApi": [
+        "formatDoubaoImagePrompt"
+      ],
+      "test": [
+        "src/domain/shared/webChannels.test.ts"
+      ],
       "budget": 80
     },
     {
@@ -15429,30 +15192,59 @@
       "module": "src/platform/channels/webSites/flowReferenceInputs.ts",
       "owner": "web-channels-adapter",
       "responsibility": "在 Flow 的项目卡片和素材选择器中匹配参考图，逐张确认图片已挂入提示框。",
-      "owns": ["Flow 站内素材标识匹配", "拖入画布文件、按本次文件名找回素材并确认挂图"],
-      "doesNotOwn": ["原生文件上传通道实现", "生成提交与结果下载"],
-      "publicApi": ["FLOW_REFERENCE_INPUTS"],
-      "test": ["src/platform/channels/webSites/chatRuntime.test.ts"],
+      "owns": [
+        "Flow 站内素材标识匹配",
+        "拖入画布文件、按本次文件名找回素材并确认挂图"
+      ],
+      "doesNotOwn": [
+        "原生文件上传通道实现",
+        "生成提交与结果下载"
+      ],
+      "publicApi": [
+        "FLOW_REFERENCE_INPUTS"
+      ],
+      "test": [
+        "src/platform/channels/webSites/chatRuntime.test.ts"
+      ],
       "budget": 160
     },
     {
       "module": "src/platform/channels/webSites/flowReferenceReadiness.ts",
       "owner": "web-channels-adapter",
       "responsibility": "核对 Flow 参考素材加载状态与提交按钮可用性。",
-      "owns": ["参考图加载、解码与提交前确认"],
-      "doesNotOwn": ["上传文件", "执行提交"],
-      "publicApi": ["FLOW_REFERENCE_READINESS"],
-      "test": ["src/platform/channels/webSites/chatRuntime.test.ts"],
+      "owns": [
+        "参考图加载、解码与提交前确认"
+      ],
+      "doesNotOwn": [
+        "上传文件",
+        "执行提交"
+      ],
+      "publicApi": [
+        "FLOW_REFERENCE_READINESS"
+      ],
+      "test": [
+        "src/platform/channels/webSites/chatRuntime.test.ts"
+      ],
       "budget": 80
     },
     {
       "module": "src/platform/channels/webSites/flowReferencePicker.ts",
       "owner": "web-channels-adapter",
       "responsibility": "识别 Flow 素材选择器中的目标选项，核对详情并确认加入提示框。",
-      "owns": ["选择器详情确认", "旧版上传入口、素材名称与已知站内引用匹配"],
-      "doesNotOwn": ["原生文件传输", "画布资产存储"],
-      "publicApi": ["FLOW_REFERENCE_PICKER"],
-      "test": ["src/platform/channels/webSites/chatRuntime.test.ts"],
+      "owns": [
+        "选择器详情确认",
+        "旧版上传入口、素材名称与已知站内引用匹配"
+      ],
+      "doesNotOwn": [
+        "原生文件传输",
+        "画布资产存储"
+      ],
+      "publicApi": [
+        "FLOW_REFERENCE_PICKER"
+      ],
+      "test": [
+        "src/platform/channels/webSites/chatRuntime.test.ts"
+      ],
       "budget": 100
     },
     {
@@ -15785,6 +15577,25 @@
         "src/platform/channels/webSites/chatRuntime.test.ts"
       ],
       "budget": 120
+    },
+    {
+      "module": "src/domain/project/modelVendor.ts",
+      "owner": "project-domain",
+      "responsibility": "Infer a vendor for the icon from the real model ID.",
+      "owns": [
+        "Icon vendor inference"
+      ],
+      "doesNotOwn": [
+        "Model selection, routing or aliases"
+      ],
+      "publicApi": [
+        "PresetVendor",
+        "inferModelVendor"
+      ],
+      "test": [
+        "src/domain/project/modelCatalog.test.ts"
+      ],
+      "budget": 100
     }
   ]
 }

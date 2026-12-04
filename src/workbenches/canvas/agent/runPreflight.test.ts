@@ -54,11 +54,10 @@ describe('runPreflightProblems', () => {
     expect(runPreflightProblems(['gen-1'], graph([node()]), [channel])).toEqual([])
   })
 
-  it('节点残留旧渠道时，仍按逻辑模型映射到已启用渠道', () => {
+  it('节点残留旧渠道时，仍按真实 ID 路由到已启用渠道', () => {
     const mapped = {
       ...channel,
       id: 'ch-chat2api',
-      modelMap: { 'GPT Image 2': 'gpt-image-2' },
       models: [
         {
           id: 'gpt-image-2',
@@ -73,7 +72,7 @@ describe('runPreflightProblems', () => {
         graph([
           node({
             channelId: 'ch-smoke-removed',
-            model: 'GPT Image 2',
+            model: 'gpt-image-2',
           }),
         ]),
         [mapped],

@@ -13,7 +13,6 @@ import type {
 } from '../../../domain/project/protocol'
 import type { RouteStrategy } from '../../../domain/project/modelRouting'
 import { normalizeRoutePolicy, type RoutePlanResult, type RoutePolicy } from '../../../domain/project/routePlan'
-import type { PresetModel, PresetVendor } from '../../../domain/project/modelPresets'
 import type { ModelCapability } from '../../../domain/shared/capability'
 import type { ChatMessage, NodeInput, ToolDeclaration } from '../../../domain/shared/execution/types'
 import type {
@@ -48,8 +47,6 @@ export type {
   RouteStrategy,
   RoutePlanResult,
   RoutePolicy,
-  PresetModel,
-  PresetVendor,
   ModelCapability,
   PlatformKit,
   StreamChunk,
@@ -73,8 +70,6 @@ export function initialChannelStoreState(): ChannelStoreState {
     recipeMemory: true,
     customProtocols: [],
     hiddenBuiltinProtocolIds: [],
-    customModels: [],
-    uncommonModelIds: [],
     loaded: false,
     verify: { status: 'idle' },
     models: { status: 'idle' },

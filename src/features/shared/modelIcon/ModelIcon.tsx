@@ -26,7 +26,7 @@
  * 想换图标时只改这一个文件与 `modelLogoPaths.ts`，调用方只认 `vendor`。
  */
 import type { CSSProperties, SVGProps } from 'react'
-import type { PresetVendor } from '../../../domain/project/modelPresets'
+import type { PresetVendor } from '../../../domain/project/modelVendor'
 import styles from './ModelIcon.module.css'
 
 import { MODEL_LOGO_PATHS } from './modelLogoPaths'

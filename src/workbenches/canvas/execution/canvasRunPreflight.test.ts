@@ -46,7 +46,6 @@ function channelFixture(): Channel {
     hasToken: true,
     models,
     modelCache: models,
-    modelMap: {},
     credentialGroups: [],
   }
 }

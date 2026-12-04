@@ -107,14 +107,7 @@ export async function prepareShotVideo(
       '还没有可用的视频模型服务 —— 先去「全局设置 → 模型服务」添加一条并勾上视频模型',
     )
   }
-  const liveChannel = ports.channels
-    .getState()
-    .channels.find((channel) => channel.id === recipe.channelId)
-  const logicalModel =
-    Object.entries(liveChannel?.modelMap ?? {}).find(
-      ([, upstream]) => upstream === recipe.model,
-    )?.[0] ?? recipe.model
-  const videoSpec = videoParamsFor(logicalModel)
+  const videoSpec = videoParamsFor(recipe.model)
   const episodeShots = shotsOf(document, shot.episodeId)
   const shotIndex = episodeShots.findIndex((item) => item.id === shot.id)
   if (shotIndex < 0) throw new Error('这一镜已经从分集中删除')

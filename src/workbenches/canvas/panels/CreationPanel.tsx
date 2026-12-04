@@ -122,16 +122,6 @@ export function CreationPanel(props: CreationPanelProps) {
     () => channels.getState().channels,
   )
   const enabled = useMemo(() => allChannels.filter((channel) => channel.enabled), [allChannels])
-  const customModels = useSyncExternalStore(
-    channels.subscribe,
-    () => channels.getState().customModels,
-    () => [],
-  )
-  const uncommonModelIds = useSyncExternalStore(
-    channels.subscribe,
-    () => channels.getState().uncommonModelIds,
-    () => [],
-  )
   /** 面板形态判定要先于兜底：解析链按它决定模型类别（chat / video / image） */
   const promptMode = props.mode === 'prompt'
   /** 视频是生成节点的功能类别（`data.mode`），参数集与图片模式不同（§6.8） */
@@ -461,7 +451,7 @@ export function CreationPanel(props: CreationPanelProps) {
    */
   const wantedCategory = promptMode ? 'chat' : videoMode ? 'video' : 'image'
   const models: ModelCapability[] = channelModels.filter((m) => m.category === wantedCategory)
-  /** M7-4：下拉列的是**逻辑名**（同一模型各站 ID 不同），真正发哪个 ID 由渠道 `modelMap` 决定。 */
+  /** 下拉直接列出已启用渠道和 Key 分组勾选的真实模型 ID。 */
   /**
    * 模型下拉的数据源。
    *
@@ -475,7 +465,7 @@ export function CreationPanel(props: CreationPanelProps) {
    */
   const globalModelIds = useMemo(
     () => channels.globalModelsOf(wantedCategory).map((model) => model.id),
-    [channels, customModels, uncommonModelIds, wantedCategory],
+    [channels, wantedCategory, allChannels],
   )
   const logicalModelNames = useMemo(
     () => creationModelNames({ wantedCategory, globalModelIds }),
@@ -488,9 +478,9 @@ export function CreationPanel(props: CreationPanelProps) {
         globalModelIds,
         iconFor: (name) => {
           const preset = channels.globalModelOf(name)
-          return preset ? <ModelIcon vendor={preset.vendor} /> : channelIconFor(enabled.find(ch => ch.models.some(m => m.id === name))?.protocol ?? '')
+          return preset?.vendor ? <ModelIcon vendor={preset.vendor} /> : channelIconFor(enabled.find((ch) => ch.id === preset?.channelId)?.protocol ?? '')
         },
-        labelFor: (name) => channels.globalModelOf(name)?.label?.trim() || name,
+        labelFor: (name) => name,
       }),
     [channels, globalModelIds, enabled],
   )

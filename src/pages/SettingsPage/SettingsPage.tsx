@@ -28,10 +28,6 @@ import {
   type ChannelActionState,
   type ChannelFormState,
 } from './settingsPage/channelActionCoordinator'
-import {
-  createModelMappingActions,
-  type ModelMappingPorts,
-} from './settingsPage/modelMappingActionCoordinator'
 import * as actionDelegates from './settingsPage/settingsActionDelegates'
 import * as channelPresentation from './settingsPage/settingsChannelPresentation'
 import * as interactionLifecycle from './settingsPage/settingsInteractionLifecycle'
@@ -45,7 +41,6 @@ import { SettingsChannelGroupWorkspaceCard } from './settingsPage/SettingsChanne
 import { SettingsWorkflowManager } from '../../features/settings/SettingsWorkflowManager'
 import { SettingsChannelQuickTest } from '../../features/settings/SettingsChannelQuickTest'
 import { initialSelectedChannelId, useWorkflowsPageOpener } from './settingsPage/workflowsPageLink'
-import { SettingsChannelMappingCard } from './settingsPage/SettingsChannelMappingCard'
 import { SettingsChannelOverlays } from './settingsPage/SettingsChannelOverlays'
 
 type SettingsSetter<T> = Dispatch<SetStateAction<T>>
@@ -99,18 +94,6 @@ function profileFocusSetter(ref: { current: HTMLElement | null }): (value: HTMLE
   }
 }
 
-/**
- * 模型映射区的**五个筛选**（用户 2026-10-08 第 1 条：「图一这个模型映射的地方换成五个筛选吧，
- * 目前是生图，对话，视频放在一起的，加上音频，3d」）。
- *
- * 与上一版（三组平铺、一屏 15 行）的区别：一次只显示**一类**，行数从 15 压到 7 行以内。
- *
- * ⚠️ 后两档（音频 / 3D）是**预留位**：前端固定清单 `PRESET_MODELS` 目前只有
- * `image | chat | video` 三种类别，所以点开会看到"这一类还没有模型"——
- * 等清单里加上音频 / 3D 的显示名，这里**自动**就有内容（不必回来改代码）。
- * 这也是为什么筛选键用 `string` 而不是去扩 `ModelCapability['category']`：
- * 扩那个联合要动渠道拉取 / 选路 / 画布面板一整条链，而清单里现在并没有那两类模型。
- */
 export function SettingsPage({ embedded = false }: { embedded?: boolean } = {}) {
   const channels = useChannels()
   const channelsList = useSyncExternalStore(
@@ -118,17 +101,6 @@ export function SettingsPage({ embedded = false }: { embedded?: boolean } = {}) 
     () => channels.getState().channels,
     () => channels.getState().channels,
   )
-  const customModels = useSyncExternalStore(
-    channels.subscribe,
-    () => channels.getState().customModels,
-    () => channels.getState().customModels,
-  )
-  const uncommonModelIds = useSyncExternalStore(
-    channels.subscribe,
-    () => channels.getState().uncommonModelIds,
-    () => channels.getState().uncommonModelIds,
-  )
-  /** 前端模型目录在映射卡里现算（`useChannelMappingDraft`），页面只用这两个源数据。 */
   const verify = useSyncExternalStore(
     channels.subscribe,
     () => channels.getState().verify,
@@ -222,16 +194,6 @@ export function SettingsPage({ embedded = false }: { embedded?: boolean } = {}) 
 
   /** 正在被拖动的渠道 id（§7.2 拖动排序） */
   const [dragId, setDragId] = useState<string | null>(null)
-  const mapSaveTimersRef = useRef(new Map<string, number>())
-  const [, setMapDrafts] = useState<Record<string, string>>({})
-  const [, setMapTests] = useState<
-    Record<string, { status: 'checking' | 'ok' | 'missing' | 'error'; message: string }>
-  >({})
-  const [mapSaveNotice, setMapSaveNotice] = useState<{
-    id: string
-    tone: 'ok' | 'error'
-    text: string
-  } | null>(null)
   /**
    * 协议目录版本号。`protocolCatalog()` 每次返回**新对象**，但 useSyncExternalStore
    * 只在 store 快照变化时重渲染；自建协议增删后靠这个计数把目录重算一遍，
@@ -293,7 +255,6 @@ export function SettingsPage({ embedded = false }: { embedded?: boolean } = {}) 
   const activeGroup = channelPresentation.activeCredentialGroupFor(selectedKeyGroups, activeGroupId)
   const activeModels = activeGroup?.models ?? selected?.models ?? []
   const activeModelCache = activeGroup?.modelCache ?? selected?.modelCache ?? []
-  const activeModelMap = activeGroup?.modelMap ?? selected?.modelMap ?? {}
 
   // 选中变化 → 同步表单。依赖刻意只放 selectedId；store 回写对象不能重置表单草稿。
   useEffect(() => {
@@ -304,14 +265,6 @@ export function SettingsPage({ embedded = false }: { embedded?: boolean } = {}) 
         setChannelMenu(null)
         setMenuConfirmDelete(false)
       },
-      resetMapDrafts: () => setMapDrafts({}),
-      resetMapSaveNotice: () => setMapSaveNotice(null),
-      resetMapTests: () => setMapTests({}),
-      clearMapSaveTimers: () =>
-        interactionLifecycle.clearMapSaveTimers(
-          mapSaveTimersRef.current,
-          (timer) => window.clearTimeout(timer),
-        ),
       setActiveGroupId,
       setForm: patchFormSetter(setName, setProtocol, setBaseUrl, setEnabled),
     })
@@ -357,26 +310,6 @@ export function SettingsPage({ embedded = false }: { embedded?: boolean } = {}) 
     [profileDrawerOpen],
   )
 
-  useEffect(
-    () =>
-      interactionLifecycle.clearTimedNotice(
-        mapSaveNotice?.tone === 'ok',
-        1200,
-        () => setMapSaveNotice(null),
-        settingsTimerPorts,
-      ),
-    [mapSaveNotice],
-  )
-
-  useEffect(
-    () => () =>
-      interactionLifecycle.clearMapSaveTimers(
-        mapSaveTimersRef.current,
-        (timer) => window.clearTimeout(timer),
-      ),
-    [],
-  )
-
   const channelPorts: ChannelActionPorts = {
     channels,
     getChannels: () => channels.getState().channels,
@@ -420,19 +353,6 @@ export function SettingsPage({ embedded = false }: { embedded?: boolean } = {}) 
     platform,
   })
   const channelActions = createChannelActions(channelPorts)
-  const mappingPorts: ModelMappingPorts = {
-    channels,
-    selectedId: () => selectedId,
-    activeGroupId: () => activeGroup?.id,
-    timers: mapSaveTimersRef.current,
-    setMapDrafts,
-    setMapSaveNotice,
-    setMapTests,
-    setTimeout: (handler, delay) => window.setTimeout(handler, delay),
-    clearTimeout: (timer) => window.clearTimeout(timer),
-  }
-  const mappingActions = createModelMappingActions(mappingPorts)
-
   const {
     handleCreate, handleEnableChange, handleProfileIconFile, saveProfileDrawer,
     persistForm, handleVerify, handleDetect, handleRefresh,
@@ -442,7 +362,6 @@ export function SettingsPage({ embedded = false }: { embedded?: boolean } = {}) 
     toggleDraft, applyDraft, dropSelectedModel, dropOnChannel,
   } = actionDelegates.createSettingsActionDelegates({
     channelActions,
-    mappingActions,
     channelState,
   })
   const action = verifiedFor?.channelId === selectedId ? verifiedFor.source : null
@@ -605,17 +524,6 @@ export function SettingsPage({ embedded = false }: { embedded?: boolean } = {}) 
               {selected.protocol === 'runninghub-api' ? (
                 <SettingsWorkflowManager channel={selected} platform={platform} onOpen={() => openWorkflowsPage(selected.id)} />
               ) : null}
-
-              <SettingsChannelMappingCard
-                channel={selected}
-                activeGroup={activeGroup}
-                activeModels={activeModels}
-                customModels={customModels}
-                uncommonModelIds={uncommonModelIds}
-                modelMap={activeModelMap}
-                mapSaveNotice={mapSaveNotice}
-                setMapSaveNotice={setMapSaveNotice}
-              />
 
               <SettingsChannelQuickTest
                 channel={selected}

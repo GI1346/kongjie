@@ -21,7 +21,6 @@ import {
 } from '../../domain/project/builtinChannels'
 import { createId } from '../../shared/id'
 import { workflowEntriesRowId } from '../../domain/project/workflowParams'
-import { normalizeModelMap } from '../../domain/project/modelMapping'
 import { ROUTE_STRATEGIES } from '../../domain/project/modelRouting'
 
 /**
@@ -50,8 +49,7 @@ export interface ChannelRepository {
 const toChannel = (row: Record<string, unknown>): Channel => {
   const modelCache = (row.modelCache as Channel['modelCache']) ?? []
   const cacheById = new Map(modelCache.map((model) => [model.id, model]))
-  const storedModels =
-    row.models === undefined ? modelCache : ((row.models as Channel['models']) ?? [])
+  const storedModels = (row.models as Channel['models']) ?? []
   const protocol = (row.protocol as string) ?? 'mock'
   const credentialRef = (row.credentialRef as string | null) ?? null
   const altCredentialRef = (row.altCredentialRef as string | null) ?? null
@@ -65,21 +63,19 @@ const toChannel = (row: Record<string, unknown>): Channel => {
   const rawGroups = Array.isArray(row.credentialGroups)
     ? (row.credentialGroups as ChannelCredentialGroup[])
     : []
-  const channelModelMap = normalizeModelMap(row.modelMap)
   const credentialGroups =
     rawGroups.length > 0
       ? rawGroups.map((group) => ({
-          ...group,
+          id: group.id,
+          name: group.name,
+          credentialRef: group.credentialRef,
           tokenTail: group.tokenTail ?? null,
           hasToken: group.hasToken ?? group.tokenTail !== null,
           priority: Number.isFinite(group.priority) ? Math.trunc(group.priority) : 0,
           models: (group.models ?? []).map(
-            (selected) => cacheById.get(selected.id) ?? selected,
+            (selected) => group.modelCache?.find((model) => model.id === selected.id) ?? selected,
           ),
           modelCache: group.modelCache ?? [],
-          modelMap: normalizeModelMap(
-            (group as Partial<ChannelCredentialGroup>).modelMap ?? channelModelMap,
-          ),
           createdAt: group.createdAt ?? 0,
         }))
       : credentialRef
@@ -99,7 +95,6 @@ const toChannel = (row: Record<string, unknown>): Channel => {
                 protocol === '65535'
                   ? modelCache.filter((model) => model.category === 'chat')
                   : modelCache,
-              modelMap: channelModelMap,
               createdAt: (row.createdAt as number) ?? 0,
             },
             ...(altCredentialRef
@@ -119,7 +114,6 @@ const toChannel = (row: Record<string, unknown>): Channel => {
                       protocol === '65535'
                         ? modelCache.filter((model) => model.category !== 'chat')
                         : [],
-                    modelMap: channelModelMap,
                     createdAt: (row.createdAt as number) ?? 0,
                   },
                 ]
@@ -147,10 +141,6 @@ const toChannel = (row: Record<string, unknown>): Channel => {
     hasAltToken,
     credentialGroups,
     enabled: (row.enabled as boolean) ?? false,
-    // `models` 引入前写下的行没有这个键 → 读回**回落为全部缓存**，即「沿用旧行为」：
-    // 加本字段之前，画布 / 漫画的模型下拉列的就是 modelCache 全集。
-    // 键一旦存在（哪怕值是 []）就以它为准——用户在面板里取消全选也是合法状态，不能被回落覆盖。
-    // 口径：**只补不删**（缺字段补默认值，多余字段不动）。
     /**
      * `models` 只保存“用户勾了谁”，能力元数据以最新 `modelCache` 为准。
      * 否则上游模型分类修正后，已勾选行仍会带着旧 category，
@@ -158,16 +148,6 @@ const toChannel = (row: Record<string, unknown>): Channel => {
      */
     models,
     modelCache,
-    /**
-     * M7 三项（映射 / 优先度 / 权重）：老行没有这些键 → 补**缺省值**。
-     *
-     * 缺省值的语义必须与「加功能之前」完全一致，这是零迁移的关键：
-     *  - 空映射 = 恒等映射（逻辑名原样发出去）
-     *  - 优先度 0 / 权重 0 = 所有渠道同档、按权重均摊
-     * 即老渠道读回后，选路结果不变、行为不变。
-     * 口径同 `models`：**只补不删**。
-     */
-    modelMap: channelModelMap,
     priority: (row.priority as number) ?? 0,
     weight: (row.weight as number) ?? 0,
     // 未知策略值回落 'priority'：宁可退到「手工排的优先度」，
@@ -196,7 +176,6 @@ function initialCredentialGroup(
     priority: 0,
     models: channel.models,
     modelCache: channel.modelCache,
-    modelMap: {},
     createdAt,
   }
 }
@@ -216,14 +195,6 @@ function withGroupAggregates(channel: Channel): Channel {
   }
   const [primary, alt] = groups
   const syncAltSlot = channel.protocol === '65535' || channel.protocol === 'runninghub-api'
-  const mergedModelMap: Record<string, string> = {}
-  for (const group of groups) {
-    for (const [logicalName, upstreamId] of Object.entries(group.modelMap)) {
-      if (mergedModelMap[logicalName] === undefined) {
-        mergedModelMap[logicalName] = upstreamId
-      }
-    }
-  }
   return {
     ...channel,
     credentialGroups: groups,
@@ -237,7 +208,6 @@ function withGroupAggregates(channel: Channel): Channel {
     hasAltToken: syncAltSlot ? (alt?.hasToken ?? false) : channel.hasAltToken,
     models: merge('models'),
     modelCache: merge('modelCache'),
-    modelMap: mergedModelMap,
   }
 }
 

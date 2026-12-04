@@ -230,7 +230,6 @@ describe('useStoryboardVideoExecutionController', () => {
           channels: [
             {
               id: 'video-channel',
-              modelMap: {},
               models: [],
               modelCache: [],
             },
@@ -605,8 +604,8 @@ describe('useStoryboardVideoExecutionController', () => {
         defaultForNewNode,
         getState: () => ({
           channels: [
-            { id: 'channel-first-last', modelMap: {}, models: [], modelCache: [] },
-            { id: 'channel-image-only', modelMap: {}, models: [], modelCache: [] },
+            { id: 'channel-first-last',  models: [], modelCache: [] },
+            { id: 'channel-image-only',  models: [], modelCache: [] },
           ],
         }),
       } as unknown as ChannelStore,
@@ -693,7 +692,7 @@ describe('useStoryboardVideoExecutionController', () => {
         }),
         getState: () => ({
           channels: [
-            { id: 'video-channel', modelMap: {}, models: [], modelCache: [] },
+            { id: 'video-channel',  models: [], modelCache: [] },
           ],
         }),
       } as unknown as ChannelStore,
@@ -843,7 +842,7 @@ describe('useStoryboardVideoExecutionController', () => {
         }),
         getState: () => ({
           channels: [
-            { id: 'video-channel', modelMap: {}, models: [], modelCache: [] },
+            { id: 'video-channel',  models: [], modelCache: [] },
           ],
         }),
       } as unknown as ChannelStore,
@@ -921,7 +920,7 @@ describe('useStoryboardVideoExecutionController', () => {
           }),
           getState: () => ({
             channels: [
-              { id: 'video-channel', modelMap: {}, models: [], modelCache: [] },
+              { id: 'video-channel',  models: [], modelCache: [] },
             ],
           }),
         } as unknown as ChannelStore,
@@ -1087,7 +1086,7 @@ describe('useStoryboardVideoExecutionController', () => {
         }),
         getState: () => ({
           channels: [
-            { id: 'video-channel', modelMap: {}, models: [], modelCache: [] },
+            { id: 'video-channel',  models: [], modelCache: [] },
           ],
         }),
       } as unknown as ChannelStore,
@@ -1209,7 +1208,7 @@ describe('useStoryboardVideoExecutionController', () => {
         }),
         getState: () => ({
           channels: [
-            { id: 'video-channel', modelMap: {}, models: [], modelCache: [] },
+            { id: 'video-channel',  models: [], modelCache: [] },
           ],
         }),
       } as unknown as ChannelStore,

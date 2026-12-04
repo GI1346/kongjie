@@ -1,4 +1,4 @@
-import type { PresetVendor } from '../../../domain/project/modelPresets'
+import type { PresetVendor } from '../../../domain/project/modelVendor'
 
 import anthropic from '../../../assets/model-logos/anthropic.svg'
 import baidu from '../../../assets/model-logos/baidu.svg'

@@ -50,7 +50,6 @@ describe('previewOf', () => {
         enabled: true,
         models: [{ id: 'gpt-image-2.5', category: 'image' as const, inputTypes: ['text' as const] }],
         modelCache: [],
-        modelMap: {},
       },
       {
         id: 'off',
@@ -58,7 +57,6 @@ describe('previewOf', () => {
         enabled: false,
         models: [{ id: 'gpt-image-2.5', category: 'image' as const, inputTypes: ['text' as const] }],
         modelCache: [],
-        modelMap: {},
       },
     ]
     const preview = previewOf(

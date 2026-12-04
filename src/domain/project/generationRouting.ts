@@ -7,7 +7,6 @@ import type {
   RunRequest,
   RunRouteCandidate,
 } from '../shared/execution/types'
-import { resolveUpstreamModel } from './modelMapping'
 import {
   resolveRouteFor,
   routeCandidatesFor,
@@ -67,10 +66,10 @@ export function buildGenerationRoutePlan(opts: {
       enabled: channel.enabled,
       hasToken: channel.hasToken,
       priority: channel.priority,
+      order: channel.order,
       weight: channel.weight,
       lastTestLatency: channel.lastTestLatency,
       models: channel.models,
-      modelMap: channel.modelMap,
       credentialGroups: channel.credentialGroups.map((group) => ({
         id: group.id,
         hasToken: group.hasToken,
@@ -167,13 +166,11 @@ function sourceOf(channel: Channel): RouteChannelSource {
     weight: channel.weight,
     lastTestLatency: channel.lastTestLatency,
     modelIds: channel.models.map((model) => model.id),
-    modelMap: channel.modelMap,
     credentialGroups: channel.credentialGroups.map((group) => ({
       id: group.id,
       hasToken: group.hasToken,
       priority: group.priority,
       modelIds: group.models.map((model) => model.id),
-      modelMap: group.modelMap,
     })),
   }
 }
@@ -182,7 +179,7 @@ function capableModels(
   channel: Channel,
   category: GenerationMediaKind,
 ): ModelCapability[] {
-  return channel.models.filter((model) => model.category === category)
+  return (channel.credentialGroups.length ? channel.credentialGroups.flatMap((group) => group.models) : channel.models).filter((model) => model.category === category)
 }
 
 function firstLogicalModel(
@@ -195,12 +192,11 @@ function firstLogicalModel(
   if (
     recipe?.channelId === channel.id &&
     recipeModel &&
-    (models.some((model) => model.id === recipeModel) ||
-      Boolean(channel.modelMap?.[recipeModel]?.trim()))
+    models.some((model) => model.id === recipeModel)
   ) {
     return recipeModel
   }
-  return models[0]?.id ?? Object.keys(channel.modelMap ?? {})[0] ?? null
+  return models[0]?.id ?? null
 }
 
 function directTarget(
@@ -210,7 +206,6 @@ function directTarget(
   const candidates = routeCandidatesFor(
     [sourceOf(channel)],
     logicalModel,
-    resolveUpstreamModel,
   )
   const candidate = selectRoute(candidates, 'priority')
   if (!candidate?.upstreamModel) return null
@@ -272,7 +267,7 @@ export function resolveGenerationTarget(opts: {
     const route = resolveRouteFor(
       pool.map(sourceOf),
       requestedModel,
-      { strategy, resolve: resolveUpstreamModel, ...(random !== undefined ? { random } : {}) },
+      { strategy, ...(random !== undefined ? { random } : {}) },
     )
     return route
       ? {
@@ -311,7 +306,7 @@ export function resolveGenerationTarget(opts: {
     const routed = resolveRouteFor(
       pool.map(sourceOf),
       recipeModel,
-      { strategy, resolve: resolveUpstreamModel, ...(random !== undefined ? { random } : {}) },
+      { strategy, ...(random !== undefined ? { random } : {}) },
     )
     if (routed) {
       return {

@@ -9,7 +9,6 @@ import {
   type RouteCandidate,
   type RouteChannelSource,
 } from './modelRouting'
-import { resolveUpstreamModel } from './modelMapping'
 
 const cand = (over: Partial<RouteCandidate> & { channelId: string }): RouteCandidate => ({
   enabled: true,
@@ -161,8 +160,7 @@ describe('resolveRouteForChannel', () => {
     priority: 0,
     weight: 0,
     lastTestLatency: null,
-    modelIds: ['GPT Image 2'],
-    modelMap: { 'GPT Image 2': 'gpt-image-2' },
+    modelIds: ['gpt-image-2'],
     ...over,
   })
 
@@ -173,9 +171,8 @@ describe('resolveRouteForChannel', () => {
           source('builtin', { priority: 999 }),
           source('soon图', { priority: 0 }),
         ],
-        'GPT Image 2',
+        'gpt-image-2',
         'soon图',
-        resolveUpstreamModel,
       ),
     ).toEqual({
       ok: true,
@@ -184,19 +181,19 @@ describe('resolveRouteForChannel', () => {
   })
 
   it('节点指定渠道不可用时如实拒绝，不静默改道', () => {
-    expect(resolveRouteForChannel([source('soon图', { enabled: false })], 'GPT Image 2', 'soon图', resolveUpstreamModel)).toEqual({
+    expect(resolveRouteForChannel([source('soon图', { enabled: false })], 'gpt-image-2', 'soon图')).toEqual({
       ok: false,
       reason: 'channel_disabled',
     })
-    expect(resolveRouteForChannel([source('soon图')], 'GPT Image 2', 'missing', resolveUpstreamModel)).toEqual({
+    expect(resolveRouteForChannel([source('soon图')], 'gpt-image-2', 'missing')).toEqual({
       ok: false,
       reason: 'channel_missing',
     })
-    expect(resolveRouteForChannel([source('soon图', { hasToken: false })], 'GPT Image 2', 'soon图', resolveUpstreamModel)).toEqual({
+    expect(resolveRouteForChannel([source('soon图', { hasToken: false })], 'gpt-image-2', 'soon图')).toEqual({
       ok: false,
       reason: 'channel_no_token',
     })
-    expect(resolveRouteForChannel([source('soon图', { modelIds: [], modelMap: {} })], 'GPT Image 2', 'soon图', resolveUpstreamModel)).toEqual({
+    expect(resolveRouteForChannel([source('soon图', { modelIds: [],  })], 'gpt-image-2', 'soon图')).toEqual({
       ok: false,
       reason: 'model_missing',
     })
@@ -213,9 +210,8 @@ describe('resolveRouteForChannel', () => {
             ],
           }),
         ],
-        'GPT Image 2',
+        'gpt-image-2',
         'multi-key',
-        resolveUpstreamModel,
       ),
     ).toEqual({
       ok: true,
@@ -240,9 +236,8 @@ describe('resolveRouteForChannel', () => {
             ],
           }),
         ],
-        'GPT Image 2',
+        'gpt-image-2',
         'multi-key',
-        resolveUpstreamModel,
       ),
     ).toEqual({ ok: false, reason: 'channel_no_token' })
   })
@@ -258,9 +253,8 @@ describe('resolveRouteForChannel', () => {
             ],
           }),
         ],
-        'GPT Image 2',
+        'gpt-image-2',
         'multi-key',
-        resolveUpstreamModel,
       ),
     ).toEqual({
       ok: true,
@@ -283,7 +277,6 @@ describe('resolveNodeRoute', () => {
     weight: 0,
     lastTestLatency: null,
     modelIds: [],
-    modelMap: {},
     ...over,
   })
 
@@ -294,16 +287,14 @@ describe('resolveNodeRoute', () => {
           source('builtin', {
             priority: 99,
             modelIds: ['gpt-image-2'],
-            modelMap: { 'GPT Image 2': 'gpt-image-2' },
           }),
           source('soon图', {
             modelIds: ['gpt-image-2'],
-            modelMap: { 'GPT Image 2': 'gpt-image-2' },
           }),
         ],
-        'GPT Image 2',
+        'gpt-image-2',
         'soon图',
-        { resolve: resolveUpstreamModel },
+        {  },
       ),
     ).toEqual({
       ok: true,
@@ -321,12 +312,11 @@ describe('resolveNodeRoute', () => {
           }),
           source('soon图', {
             modelIds: ['gpt-image-2'],
-            modelMap: { 'GPT Image 2': 'gpt-image-2' },
           }),
         ],
-        'GPT Image 2',
+        'gpt-image-2',
         'deleted-channel',
-        { resolve: resolveUpstreamModel },
+        {  },
       ),
     ).toEqual({
       ok: false,
@@ -341,25 +331,22 @@ describe('resolveNodeRoute', () => {
           source('builtin', { modelIds: ['other-model'] }),
           source('soon图', {
             modelIds: ['gpt-image-2'],
-            modelMap: { 'GPT Image 2': 'gpt-image-2' },
           }),
         ],
-        'GPT Image 2',
+        'gpt-image-2',
         'builtin',
-        { resolve: resolveUpstreamModel },
+        {  },
       ),
     ).toEqual({ ok: false, reason: 'model_missing' })
   })
 
   it('原渠道停用 / 缺令牌时失败，不借修复之名换站', () => {
     expect(
-      resolveNodeRoute([source('soon图', { enabled: false })], 'GPT Image 2', 'soon图', {
-        resolve: resolveUpstreamModel,
+      resolveNodeRoute([source('soon图', { enabled: false })], 'gpt-image-2', 'soon图', {
       }),
     ).toEqual({ ok: false, reason: 'channel_disabled' })
     expect(
-      resolveNodeRoute([source('soon图', { hasToken: false })], 'GPT Image 2', 'soon图', {
-        resolve: resolveUpstreamModel,
+      resolveNodeRoute([source('soon图', { hasToken: false })], 'gpt-image-2', 'soon图', {
       }),
     ).toEqual({ ok: false, reason: 'channel_no_token' })
   })
@@ -369,18 +356,15 @@ describe('resolveNodeRoute', () => {
       source('old', {
         hasToken: false,
         modelIds: ['gpt-image-2'],
-        modelMap: { 'GPT Image 2': 'gpt-image-2' },
       }),
       source('ready', {
         priority: 10,
         modelIds: ['gpt-image-2'],
-        modelMap: { 'GPT Image 2': 'gpt-image-2' },
       }),
     ]
 
     expect(
-      resolveNodeRoute(channels, 'GPT Image 2', 'old', {
-        resolve: resolveUpstreamModel,
+      resolveNodeRoute(channels, 'gpt-image-2', 'old', {
         fallbackFromExplicit: true,
       }),
     ).toEqual({
@@ -396,13 +380,11 @@ describe('resolveNodeRoute', () => {
           source('old', {
             hasToken: false,
             modelIds: ['gpt-image-2'],
-            modelMap: { 'GPT Image 2': 'gpt-image-2' },
           }),
         ],
-        'GPT Image 2',
+        'gpt-image-2',
         'old',
         {
-          resolve: resolveUpstreamModel,
           fallbackFromExplicit: true,
         },
       ),
@@ -418,7 +400,6 @@ describe('routeCandidatesFor', () => {
     weight: 0,
     lastTestLatency: null,
     modelIds: [],
-    modelMap: {},
     ...over,
   })
 
@@ -426,35 +407,21 @@ describe('routeCandidatesFor', () => {
     const out = routeCandidatesFor(
       [ch({ id: 'a', modelIds: ['image-2'] }), ch({ id: 'b', modelIds: ['other'] })],
       'image-2',
-      resolveUpstreamModel,
     )
     expect(out.map((c) => c.channelId)).toEqual(['a'])
   })
 
-  it('★ 上游 ID 按**各渠道自己的**映射表解析（同名不同站）', () => {
-    const out = routeCandidatesFor(
-      [
-        ch({ id: 'A', modelIds: ['image-2'], modelMap: { 'image-2': 'gpt-image-2' } }),
-        ch({ id: 'B', modelIds: ['image-2'] }), // 无映射 → 恒等
-      ],
-      'image-2',
-      resolveUpstreamModel,
-    )
-    expect(out[0]!.upstreamModel).toBe('gpt-image-2')
-    expect(out[1]!.upstreamModel).toBe('image-2')
-  })
 
   it('★ 延迟与优先度透传（选路的两条排序依据）', () => {
     const out = routeCandidatesFor(
       [ch({ id: 'a', modelIds: ['m'], priority: 7, lastTestLatency: 42 })],
       'm',
-      resolveUpstreamModel,
     )
     expect(out[0]).toMatchObject({ priority: 7, latencyMs: 42 })
   })
 
   it('空逻辑名不产生候选', () => {
-    expect(routeCandidatesFor([ch({ id: 'a', modelIds: ['m'] })], '  ', resolveUpstreamModel)).toEqual(
+    expect(routeCandidatesFor([ch({ id: 'a', modelIds: ['m'] })], '  ')).toEqual(
       [],
     )
   })
@@ -466,52 +433,19 @@ describe('routeCandidatesFor', () => {
         ch({ id: 'fast', modelIds: ['image-2'], lastTestLatency: 20 }),
       ],
       'image-2',
-      resolveUpstreamModel,
     )
     expect(selectRoute(candidates, 'performance')?.channelId).toBe('fast')
   })
 
   /**
-   * ★ 用户 2026-09-27 第 7 轮：前端显示名（`GPT Image 2.5 Flare`）
+   * ★ 用户 2026-09-27 第 7 轮：前端显示名（`gpt-image-2.5 Flare`）
    * 在中转站里叫 `gpt-image-2.5-flare`，**勾选列表里没有这个名字**。
    *
    * 若候选只看 `modelIds`，用户配好映射后选路依然找不到任何候选 ——
    * 表现为「映射填了、还是发不出去」。故映射表里出现该逻辑名也算提供。
    */
-  it('★ 只在 modelMap 里配了映射（勾选列表没有该名字）也算候选', () => {
-    const out = routeCandidatesFor(
-      [
-        ch({
-          id: 'A',
-          modelIds: ['gpt-image-2.5-flare'],
-          modelMap: { 'GPT Image 2.5 Flare': 'gpt-image-2.5-flare' },
-        }),
-      ],
-      'GPT Image 2.5 Flare',
-      resolveUpstreamModel,
-    )
-    expect(out).toHaveLength(1)
-    expect(out[0]!.upstreamModel).toBe('gpt-image-2.5-flare')
-  })
 
-  it('★ 固定显示名经别名命中时，返回渠道真实上游 ID 而不是显示名', () => {
-    const out = routeCandidatesFor(
-      [ch({ id: 'A', modelIds: ['gpt-6-astra'] })],
-      'GPT-6 Astra',
-      resolveUpstreamModel,
-    )
-    expect(out).toHaveLength(1)
-    expect(out[0]!.upstreamModel).toBe('gpt-6-astra')
-  })
 
-  it('映射值为空白 → 不算提供（那是「没配」，不是「配成空」）', () => {
-    const out = routeCandidatesFor(
-      [ch({ id: 'A', modelIds: ['other'], modelMap: { 'GPT Image 2.5 Flare': '   ' } })],
-      'GPT Image 2.5 Flare',
-      resolveUpstreamModel,
-    )
-    expect(out).toEqual([])
-  })
 
   it('★ 多 Key 分组按真实模型归属选组，并返回同模型的分组优先级列表', () => {
     const out = routeCandidatesFor(
@@ -527,7 +461,6 @@ describe('routeCandidatesFor', () => {
         }),
       ],
       'gpt-image-2',
-      resolveUpstreamModel,
     )
     expect(out).toHaveLength(2)
     expect(out[0]).toMatchObject({
@@ -542,65 +475,6 @@ describe('routeCandidatesFor', () => {
     })
   })
 
-  it('★★ 同一渠道的不同分组可把不同真实 ID 映射到同一前端模型，并按分组优先级与模型覆盖选路', () => {
-    const channel = ch({
-      id: 'A',
-      modelMap: {
-        Gemini: 'gemini-standard',
-        GPT: 'gpt-4o',
-      },
-      credentialGroups: [
-        {
-          id: 'standard',
-          hasToken: true,
-          priority: 20,
-          modelIds: ['gemini-standard', 'gpt-4o'],
-          modelMap: {
-            Gemini: 'gemini-standard',
-            GPT: 'gpt-4o',
-          },
-        },
-        {
-          id: 'premium',
-          hasToken: true,
-          priority: 10,
-          modelIds: ['gemini-premium'],
-          modelMap: {
-            Gemini: 'gemini-premium',
-          },
-        },
-      ],
-    })
-
-    const gemini = routeCandidatesFor([channel], 'Gemini', resolveUpstreamModel)
-    expect(gemini).toHaveLength(2)
-    expect(selectRoute(gemini, 'priority')).toMatchObject({
-      credentialGroupId: 'standard',
-      upstreamModel: 'gemini-standard',
-    })
-
-    const premiumFirst = routeCandidatesFor(
-      [{
-        ...channel,
-        credentialGroups: channel.credentialGroups!.map((group) =>
-          group.id === 'standard' ? { ...group, priority: 0 } : { ...group, priority: 30 },
-        ),
-      }],
-      'Gemini',
-      resolveUpstreamModel,
-    )
-    expect(selectRoute(premiumFirst, 'priority')).toMatchObject({
-      credentialGroupId: 'premium',
-      upstreamModel: 'gemini-premium',
-    })
-
-    const gpt = routeCandidatesFor([channel], 'GPT', resolveUpstreamModel)
-    expect(gpt).toHaveLength(1)
-    expect(selectRoute(gpt, 'priority')).toMatchObject({
-      credentialGroupId: 'standard',
-      upstreamModel: 'gpt-4o',
-    })
-  })
 
   it('★ 有分组但所有分组都没有该模型时不回退渠道级旧列表', () => {
     expect(
@@ -615,7 +489,6 @@ describe('routeCandidatesFor', () => {
           }),
         ],
         'gpt-image-2',
-        resolveUpstreamModel,
       ),
     ).toEqual([])
   })
@@ -626,7 +499,6 @@ describe('routeCandidatesFor', () => {
         ch({
           id: 'soon',
           modelIds: ['gpt-image-2'],
-          modelMap: { 'GPT Image 2': 'gpt-image-2' },
           credentialGroups: [
             {
               id: 'primary',
@@ -643,8 +515,7 @@ describe('routeCandidatesFor', () => {
           ],
         }),
       ],
-      'GPT Image 2',
-      resolveUpstreamModel,
+      'gpt-image-2',
     )
 
     expect(out).toHaveLength(1)
@@ -680,7 +551,6 @@ describe('routeCandidatesFor', () => {
         }),
       ],
       'gpt-image-2',
-      resolveUpstreamModel,
     )
 
     expect(selectRoute(out, 'priority')).toMatchObject({
@@ -698,7 +568,6 @@ describe('resolveRouteFor', () => {
     weight: 0,
     lastTestLatency: null,
     modelIds: [],
-    modelMap: {},
     ...over,
   })
 
@@ -732,16 +601,6 @@ describe('resolveRouteFor', () => {
     expect(picked?.channelId).toBe('y')
   })
 
-  it('★ 返回的是被选中渠道**自己映射**出来的上游 ID（各站叫法不同）', () => {
-    const picked = resolveRouteFor(
-      [
-        ch({ id: 'A', modelIds: ['image-2'], modelMap: { 'image-2': 'gpt-image-2' }, priority: 9 }),
-        ch({ id: 'B', modelIds: ['image-2'], priority: 1 }),
-      ],
-      'image-2',
-    )
-    expect(picked).toEqual({ channelId: 'A', upstreamModel: 'gpt-image-2' })
-  })
 
   it('★ attempt 走降级：主站优先度高但失败一次后降到下一档', () => {
     const list = [
