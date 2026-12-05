@@ -15,6 +15,15 @@ const node = (id: string, type: NodeSnapshot['type'], data: NodeSnapshot['data']
 const sample = () => pasteTableTsv(emptyTable(), ['一\t阴天', '二\t晴天'].join('\n'))
 
 describe('多维表格', () => {
+  it('默认两列两行，无文字字段，TSV 自动补列及行', () => {
+    const fresh = emptyTable()
+    expect(fresh).toEqual({ inputChannels: [{ id: 'input', name: '输入 1', mode: 'auto' }, { id: 'input-2', name: '输入 2', mode: 'auto' }],
+      columns: [], rows: [{ id: 'row-1', cells: {} }, { id: 'row-2', cells: {} }], selectedRows: [], nextRowNumber: 3 })
+    const pasted = pasteTableTsv(fresh, ['甲\t乙', '丙\t丁', '戊\t己'].join('\n'))
+    expect(pasted.columns.map(({ name }) => name)).toEqual(['字段 1', '字段 2'])
+    expect(pasted.rows).toHaveLength(3)
+    expect(pasted.rows[2]?.cells['field-2']?.text).toBe('己')
+  })
   it('从焦点单元格扩展 TSV，删字段和行时清掉单元格与勾选', () => {
     const table = pasteTableTsv(sample(), '三\t多云', 2, 1)
     expect(table.rows).toHaveLength(3)
@@ -61,7 +70,7 @@ describe('多维表格', () => {
     const data = addTableInput(emptyTable())
     const target = node('table', 'table', data)
     const graph = { projectId: 'p', nodes: [source, target], edges: [] }
-    const port = data.inputChannels[1]!.id
+    const port = data.inputChannels[2]!.id
     expect(canConnect(source, target, graph, { targetPort: port }).ok).toBe(true)
     expect(canConnect(source, { ...target, data: emptyTable() }, graph, { targetPort: port }).ok).toBe(false)
   })

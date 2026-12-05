@@ -1,6 +1,6 @@
 import { usePlatform } from '../../../app/providers/PlatformProvider'
 import { projectTable, reorderTableInput } from '../../../domain/canvas/table/tableProjection'
-import { normalizeTableInputs, readTableImport, tableCell, updateTableCell, type TableData } from '../../../domain/canvas/table/tableModel'
+import { normalizeTableInputs, tableCell, updateTableCell, type TableData } from '../../../domain/canvas/table/tableModel'
 import { connectConcurrentCommands, tableUpdateCommands } from '../../../features/canvas/execution/tableGraphCommands'
 import { importAssetFile } from '../../../features/canvas/importAsset'
 import { createId } from '../../../shared/id'
@@ -33,22 +33,6 @@ export function useTableActions(id: string) {
           ...(tableCell(table, row, col).assets ?? []), { id: createId('table-asset'), assetHash: asset.hash, mime: asset.mime, title: asset.name ?? file.name },
         ] }), true)
       } catch { store.notify('图片导入失败', 'error') }
-    },
-    async importJson(file: File) {
-      const previous = dataOf()
-      try {
-        const data = readTableImport(JSON.parse(await file.text()))
-        if (!data) throw new Error('invalid table')
-        if (dataOf() !== previous) { store.notify('表格已变更，请重新导入', 'error'); return }
-        edit(() => data)
-      } catch { store.notify('无法导入：JSON 表格格式无效', 'error') }
-    },
-    async exportJson() {
-      const data = dataOf()
-      if (!data) return
-      try {
-        await platform.files.saveFile('多维表格.json', new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }))
-      } catch { store.notify('无法导出表格', 'error') }
     },
     connect() {
       const node = nodeOf()

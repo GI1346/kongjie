@@ -12,7 +12,7 @@ export interface TableMedia {
   local?: { rowId: string; index: number }
 }
 export interface TableInputCell { media: TableMedia[]; text: string; overridden: boolean }
-interface TableInputColumn { channel: TableInputChannel; cells: TableInputCell[]; order: string[] }
+interface TableInputColumn { channel: TableInputChannel; itemCount: number; cells: TableInputCell[]; order: string[] }
 export interface TableProjection { table: TableData; inputColumns: TableInputColumn[]; rows: TableRunRow[] }
 
 /** Compute one column's image order without changing its text or connection identities. */
@@ -35,7 +35,7 @@ function projectedColumn(table: TableData, channel: TableInputChannel, items: No
   const known = new Set(saved)
   let next = 0
   const order = original.map((id) => known.has(id) ? saved[next++]! : id)
-  return { channel, order, cells: cells.map((cell) => ({ ...cell, media: cell.media.map((item) => slots.get(order[positions.get(item.key)!]!)!) })) }
+  return { channel, itemCount: items.length, order, cells: cells.map((cell) => ({ ...cell, media: cell.media.map((item) => slots.get(order[positions.get(item.key)!]!)!) })) }
 }
 
 /** The editor, preview cards and executor all see exactly the same rows. */

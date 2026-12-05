@@ -5,7 +5,7 @@ import type { GraphSnapshot } from '../../../domain/canvas/model/graph'
 import type { NodeSnapshot } from '../../../domain/canvas/model/node'
 import { concurrentSpec } from '../../../domain/canvas/nodeSpecs/concurrent'
 import { generationSpec } from '../../../domain/canvas/nodeSpecs/generation'
-import { emptyTable } from '../../../domain/canvas/table/tableModel'
+import { addTableColumn, emptyTable } from '../../../domain/canvas/table/tableModel'
 import { projectTable } from '../../../domain/canvas/table/tableProjection'
 import { TableNodeView } from '../nodes/table/TableNodeView'
 import { ConcurrentNodeView } from '../nodes/concurrent/ConcurrentNodeView'
@@ -26,7 +26,7 @@ vi.mock('../panels/creation/useCreationSourceMenu', () => ({ useCreationSourceMe
 vi.mock('../../../features/shared/assets', () => ({ useAssetThumb: (hash: string) => ({ url: 'https://example.invalid/' + hash, thumb: true }) }))
 
 const base = { projectId: 'p', parentId: null, disabled: false, x: 0, y: 0, w: 440, h: 265, title: 'fixture' }
-const table: NodeSnapshot = { ...base, id: 'tab', type: 'table', data: emptyTable() }
+const table: NodeSnapshot = { ...base, id: 'tab', type: 'table', data: addTableColumn(emptyTable()) }
 const image: NodeSnapshot = { ...base, id: 'img', type: 'generation', title: '上游图', data: { ...generationSpec.createDefaultData(), assetHash: 'hash-1' } }
 const data = { ...concurrentSpec.createDefaultData(), additionalPrompt: '使用冷色' }
 data.generation = { ...data.generation, model: 'real-model-id', channelId: 'real-channel' }
@@ -63,7 +63,9 @@ it('both nodes leave all three blank bands draggable while protecting actual con
 it('shows media and final prompt before running, and exposes the real model alongside its display name', () => {
   const html = renderToStaticMarkup(createElement(ConcurrentNodeView, props(runner)))
   expect(html).toContain('data-concurrent-row="row-1"')
-  expect(html).toContain('待运行')
+  expect(html).not.toContain('待运行')
+  expect(html).not.toContain('0 图')
+  expect(html).not.toContain('<select')
   expect(html).toContain('https://example.invalid/hash-1')
   expect(html).toContain('使用冷色')
   expect(mocks.source).toHaveBeenLastCalledWith(expect.objectContaining({ apiOnly: false, apiAndWeb: true,

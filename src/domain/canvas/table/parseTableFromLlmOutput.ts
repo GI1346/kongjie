@@ -9,7 +9,7 @@ function fromRows(headers: unknown[], rows: unknown[][]): TableData | null {
   const table = emptyTable()
   table.columns = Array.from({ length: count }, (_, i) => ({ id: `field-${i + 1}`, name: str(headers[i]).trim() || `字段 ${i + 1}` }))
   table.rows = values.map((row, i) => ({ id: `row-${i + 1}`, cells: Object.fromEntries(table.columns.map(({ id }, index) => [id, { text: str(row[index]) }])) }))
-  return { ...table, rowsFromData: true }
+  return { ...table, nextRowNumber: table.rows.length + 1, rowsFromData: true }
 }
 
 function jsonTable(raw: unknown): TableData | null {

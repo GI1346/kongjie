@@ -293,6 +293,7 @@ const PortDots = memo(function PortDots({
         const ax = r.left + Number(el.dataset.portAnchorX ?? 0)
         const ay = r.top + Number(el.dataset.portAnchorY ?? 0)
         if (x < r.left || x > r.right || y < r.top || y > r.bottom) continue
+        if (hit.exteriorOnly && (hit.side === 'left' ? x > ax : x < ax)) continue
         const d = Math.hypot(x - ax, y - ay)
         if (d < bestDist) {
           bestDist = d
@@ -391,6 +392,7 @@ const PortDots = memo(function PortDots({
         el.dataset.portPointer = portHitAcceptsPointer({
           zoom,
           pointer: { x: e.clientX, y: e.clientY },
+          exterior: hit.exteriorOnly ? { edgeX: box.left + hit.edgeX * zoom, side: hit.side } : undefined,
           dotCenter: {
             x: box.left + hit.x * zoom,
             y: box.top + hit.y * zoom,
@@ -451,6 +453,7 @@ const PortDots = memo(function PortDots({
             className={styles.hit}
             data-flow-port-hit={`${hit.nodeId}:${hit.portId}`}
             data-port-side={hit.side}
+            data-port-exterior={hit.exteriorOnly ? '1' : undefined}
             data-port-kind={hit.kind}
             data-port-open="0"
             data-port-pointer="0"
@@ -468,6 +471,7 @@ const PortDots = memo(function PortDots({
               top: hitTop,
               width: hit.size,
               height: hit.size,
+              ...(hit.exteriorOnly ? { clipPath: hit.side === 'left' ? 'inset(0 ' + (hitLeft + hit.size - hit.edgeX) + 'px 0 0)' : 'inset(0 0 0 ' + (hit.edgeX - hitLeft) + 'px)' } : {}),
               transform: 'scale(var(--port-inverse-scale))',
               transformOrigin: `${hit.edgeX - hitLeft}px ${hit.y - hitTop}px`,
             }}

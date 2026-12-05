@@ -31,7 +31,10 @@ const key = (prefix: string, rows: readonly { id: string }[]) => {
 }
 
 export function emptyTable(): TableData {
-  return { inputChannels: [{ id: 'input', name: '输入 1', mode: 'auto' }], columns: [{ id: 'field-1', name: '提示词' }], rows: [], selectedRows: [] }
+  return {
+    inputChannels: [{ id: 'input', name: '输入 1', mode: 'auto' }, { id: 'input-2', name: '输入 2', mode: 'auto' }],
+    columns: [], rows: [{ id: 'row-1', cells: {} }, { id: 'row-2', cells: {} }], selectedRows: [], nextRowNumber: 3,
+  }
 }
 
 export function addTableInput(table: TableData): TableData {

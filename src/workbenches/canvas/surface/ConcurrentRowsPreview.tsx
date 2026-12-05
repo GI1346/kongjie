@@ -16,20 +16,21 @@ export function ConcurrentRowsPreview({ rows, rowStates, activeIds, independent,
     const state = rowStates.get(row.id)
     const assets = row.inputs.filter((item) => item.kind === 'asset')
     const on = activeIds.has(row.id)
+    const images = assets.filter((asset) => asset.mime.startsWith('image/')).length
     return <li key={row.id} className={concurrent.row} data-concurrent-row={row.id} data-selected={on} data-row-status={state?.status}
       onClick={(event) => { if (!(event.target as Element).closest('.nodrag')) toggleRow(row.id) }}>
       <div className={concurrent.rowHead}>
         <label className="nodrag"><input className="nodrag" type="checkbox" aria-label={'运行第 ' + (row.index + 1) + ' 行'}
           checked={on} disabled={!independent || disabled} onChange={() => toggleRow(row.id)} /></label>
-        <strong>#{row.index + 1}</strong><span>{assets.filter((asset) => asset.mime.startsWith('image/')).length} 图</span>
-        <span className={concurrent.status} title={state?.error}>{state ? statusLabels[state.status] : '待运行'}</span>
+        <strong>#{row.index + 1}</strong>{images > 0 && <span>{images} 图</span>}
+        {state && <span className={concurrent.status} title={state.error}>{statusLabels[state.status]}</span>}
       </div>
       <div className={concurrent.rowBody}>
         {assets.length > 0 && <div className={concurrent.thumbs + ' nowheel'} data-wheel-owner="1" onWheel={(e) => e.stopPropagation()}>
           {assets.map((asset, index) => <RowMedia key={asset.assetHash + ':' + index} hash={asset.assetHash} mime={asset.mime}
             onClick={() => emit({ type: 'openLightbox', assetHash: asset.assetHash })} />)}
         </div>}
-        <div className={concurrent.rowText + ' nodrag'}>{concurrentPrompt(row.prompt, additional) || '无提示词'}</div>
+        <div className={concurrent.rowText + ' nodrag nowheel'} data-wheel-owner="1" onWheel={(e) => e.stopPropagation()}>{concurrentPrompt(row.prompt, additional) || '无提示词'}</div>
       </div>
     </li>
   })}</ul>

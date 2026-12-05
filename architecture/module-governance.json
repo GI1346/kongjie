@@ -15968,9 +15968,9 @@
     {
       "module": "src/workbenches/canvas/surface/useTableActions.ts",
       "owner": "canvas-flow-ui",
-      "responsibility": "将输入事件交给共享素材导入、表格命令和 JSON 文件入口。",
+      "responsibility": "将表格编辑、图片导入及连接并发节点意图分派到画布命令。",
       "owns": [
-        "节点界面命令适配"
+        "表格编辑、图片导入及连接命令适配"
       ],
       "doesNotOwn": [
         "TSV 解析与模型请求规则"
@@ -16038,6 +16038,25 @@
         "src/workbenches/canvas/surface/CanvasTableNodes.test.ts"
       ],
       "budget": 180
+    },
+    {
+      "module": "src/workbenches/canvas/surface/ConcurrentApiParameters.tsx",
+      "owner": "canvas-flow-ui",
+      "responsibility": "组合共享生成参数规格，渲染并发节点的统一参数弹窗。",
+      "owns": [
+        "并发图像及视频参数控件组合"
+      ],
+      "doesNotOwn": [
+        "模型选路及请求协议"
+      ],
+      "publicApi": [
+        "ConcurrentApiParameters",
+        "concurrentVideoSections"
+      ],
+      "test": [
+        "src/workbenches/canvas/surface/ConcurrentApiParameters.test.ts"
+      ],
+      "budget": 120
     }
   ]
 }

@@ -59,7 +59,7 @@ it('uses live selected table rows, persists text output and cleans up deleted in
   const launch = vi.fn()
   await runConcurrentTable({ store, node: { ...stored, data }, retry: false, completeText, launch, signal: new AbortController().signal })
   expect(launch).not.toHaveBeenCalled()
-  expect(completeText).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ text: '提示词：第二条\n\n使用冷色', model: 'mock-chat-1' }))
+  expect(completeText).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ text: '字段 1：第二条\n\n使用冷色', model: 'mock-chat-1' }))
   expect(concurrentRunsOf(store).get(next.id).rows).toEqual([{ id: 'row-2', index: 1, status: 'succeeded' }])
   const result = store.getSnapshot().nodes.find(({ title }) => title.startsWith('第 2 行'))!
   expect(result.data).toMatchObject({ text: '完成的文字' })

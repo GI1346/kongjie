@@ -61,6 +61,13 @@ describe('端点命中层几何', () => {
     expect(hits[0].size).toBe(PORT_HIT_SIZE)
   })
 
+  it('leaves interactive table and concurrent interiors to their node controls', () => {
+    const hits = portHitsOf(graphOf([node('t', 100, 200, 560, 396, 'table'), node('c', 800, 200, 392, 560, 'concurrent')]))
+    expect(hits.every(hit => hit.exteriorOnly)).toBe(true)
+    expect(portHitAcceptsPointer({ zoom: 1, pointer: { x: 120, y: 200 }, dotCenter: { x: 60, y: 200 }, exterior: { edgeX: 100, side: 'left' } })).toBe(false)
+    expect(portHitAcceptsPointer({ zoom: 1, pointer: { x: 60, y: 200 }, dotCenter: { x: 60, y: 200 }, exterior: { edgeX: 100, side: 'left' } })).toBe(true)
+  })
+
   it('culls offscreen port DOM while keeping the warm-up margin', () => {
     const hits = portHitsOf(
       graphOf([node('near', 1300, 0, 160, 80), node('far', 5000, 5000, 160, 80)]),

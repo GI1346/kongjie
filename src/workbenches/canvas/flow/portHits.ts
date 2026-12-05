@@ -49,7 +49,9 @@ export function portHitAcceptsPointer(input: {
   zoom: number
   pointer: { x: number; y: number }
   dotCenter: { x: number; y: number }
+  exterior?: { edgeX: number; side: 'left' | 'right' }
 }): boolean {
+  if (input.exterior && (input.exterior.side === 'left' ? input.pointer.x > input.exterior.edgeX : input.pointer.x < input.exterior.edgeX)) return false
   if (input.zoom >= PORT_PRECISE_HIT_ZOOM) return true
   return (
     Math.hypot(
@@ -97,6 +99,8 @@ export interface PortHit {
   nodeBottom: number
   /** 命中方块的边长（世界单位） */
   size: number
+  /** Nodes with controls near their edges cannot share the interior hit area. */
+  exteriorOnly?: boolean
 }
 
 /**
@@ -172,6 +176,7 @@ export function portHitsOfNode(
       nodeTop: rect.y,
       nodeBottom: rect.y + rect.h,
       size: PORT_HIT_SIZE,
+      exteriorOnly: node.type === 'table' || node.type === 'concurrent',
     }
   })
 }

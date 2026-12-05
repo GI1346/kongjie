@@ -24,7 +24,7 @@ it('previews input-only rows, and uses the same media order in requests after cr
   const withLocal = updateTableCell(after.table, 'row-1', 'input', { assets: [{ id: 'local', assetHash: 'local', mime: 'image/png', title: '补充图' }] })
   expect(projectTable(withLocal, graph, 'table').inputColumns[0]?.cells.map(({ media }) => media.map(({ key }) => key)))
     .toEqual([['b', 'local'], ['a']])
-  const fixed = projectTable({ ...pasteTableTsv(data, '一行'), rowsFromData: true }, graph, 'table')
+  const fixed = projectTable({ ...pasteTableTsv({ ...data, rows: [] }, '一行'), rowsFromData: true }, graph, 'table')
   expect(fixed.rows).toHaveLength(1)
 })
 
@@ -36,7 +36,8 @@ it('keeps old field images in an input and preserves local media plus overridden
   expect(view.inputColumns[0]?.cells[0]?.media.map(({ title }) => title)).toEqual(['a', '旧图'])
   expect(view.rows[0]?.prompt).toContain('新文字')
   expect(view.table.rows[0]?.cells['field-1']).toEqual({ text: '分镜' })
-  expect(removeTableInput(view.table, 'input')).toBe(view.table)
+  const single = removeTableInput(view.table, 'input-2')
+  expect(removeTableInput(single, 'input')).toBe(single)
 })
 
 it('independent selection and retries respect stable row identities and skip successful rows', () => {
