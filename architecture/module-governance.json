@@ -15619,6 +15619,64 @@
         "src/pages/SettingsPage/settingsPageCssArchitecture.test.ts"
       ],
       "budget": 250
+    },
+    {
+      "module": "src/platform/channels/s65536Common.ts",
+      "owner": "channel-adapters",
+      "responsibility": "加载按 Key 返回的 65536 模型目录并处理可取消等待。",
+      "owns": [
+        "加载按 Key 返回的 65536 模型目录并处理可取消等待。"
+      ],
+      "doesNotOwn": [
+        "Key 分组管理、选路和界面布局"
+      ],
+      "publicApi": [
+        "abortIfNeeded",
+        "s65536Delay",
+        "s65536Catalog",
+        "s65536Request"
+      ],
+      "test": [
+        "src/platform/channels/s65536Chat.test.ts",
+        "src/platform/channels/s65536Task.test.ts"
+      ],
+      "budget": 105
+    },
+    {
+      "module": "src/platform/channels/s65536Chat.ts",
+      "owner": "channel-adapters",
+      "responsibility": "复用 OpenAI 对话执行，处理 65536 预输出退避与 Responses 回退。",
+      "owns": [
+        "复用 OpenAI 对话执行，处理 65536 预输出退避与 Responses 回退。"
+      ],
+      "doesNotOwn": [
+        "Key 分组管理、选路和界面布局"
+      ],
+      "publicApi": [
+        "createS65536ChatAdapter"
+      ],
+      "test": [
+        "src/platform/channels/s65536Chat.test.ts"
+      ],
+      "budget": 180
+    },
+    {
+      "module": "src/platform/channels/s65536Task.ts",
+      "owner": "channel-adapters",
+      "responsibility": "提交并轮询 65536 生图和视频任务，下载本地可用产物。",
+      "owns": [
+        "提交并轮询 65536 生图和视频任务，下载本地可用产物。"
+      ],
+      "doesNotOwn": [
+        "Key 分组管理、选路和界面布局"
+      ],
+      "publicApi": [
+        "createS65536TaskAdapter"
+      ],
+      "test": [
+        "src/platform/channels/s65536Task.test.ts"
+      ],
+      "budget": 330
     }
   ]
 }

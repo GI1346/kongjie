@@ -40,7 +40,14 @@ export function hasChannelBrandIcon(protocol: string): boolean {
 /** 通用矢量标记（自定义 / 认不出协议时兜底）：插头意象 —— 用户要的「默认有一个矢量图标」 */
 const FALLBACK = 'M12 3v5M8.5 8h7v4.5a3.5 3.5 0 0 1-7 0zM12 16v5'
 
+const MARKS: Record<string, string> = {
+  '65536-chat': 'M4 5h16v11H9l-5 4V5ZM8 9h8M8 12h5',
+  '65536-task': 'M4 4h16v16H4zM7 16l3-4 3 3 2-2 2 3M8 8h.01',
+}
+
 const LABEL: Record<string, string> = {
+  '65536-chat': '65536 · 对话',
+  '65536-task': '65536 · 任务',
   modelscope: 'ModelScope 魔搭',
   agnes: 'Agnes',
   'runninghub-api': 'RunningHub',
@@ -96,7 +103,7 @@ export function ChannelIcon({ protocol, icon, size = 18 }: ChannelIconProps) {
         strokeLinejoin="round"
         aria-hidden
       >
-        <path d={FALLBACK} />
+        <path d={MARKS[protocol] ?? FALLBACK} />
       </svg>
     </span>
   )

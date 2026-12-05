@@ -37,11 +37,11 @@ export type PresetVendor =
   | 'jimeng'
 
 const vendors: readonly [RegExp, PresetVendor][] = [
-  [/(?:openai|(?:^|[-/:])gpt(?:[-_.]|$)|dall[-_.]?e|^o[1-9](?:-|$)|sora|whisper)/, 'openai'],
+  [/(?:openai|codex|(?:^|[-/:])gpt(?:[-_.]|$)|dall[-_.]?e|^o[1-9](?:-|$)|sora|whisper)/, 'openai'],
   [/(?:google|gemini|imagen|(?:^|[-/:])veo|banana)/, 'google'],
   [/anthropic|claude/, 'anthropic'], [/deepseek/, 'deepseek'],
   [/qwen|wanx|^wan[-2.]|alibaba/, 'alibaba'], [/midjourney|^mj[-_]/, 'midjourney'],
-  [/seedance|seedream|volcengine|bytedance|ark[-/]/, 'bytedance'], [/doubao/, 'doubao'], [/jimeng/, 'jimeng'],
+  [/seedance|seedream|seedvr2|volcengine|bytedance|ark[-/]/, 'bytedance'], [/doubao/, 'doubao'], [/jimeng/, 'jimeng'],
   [/agnes/, 'agnes'], [/minimax|hailuo|abab/, 'minimax'], [/glm|zhipu|cogvideo/, 'zhipu'],
   [/hunyuan|tencent/, 'tencent'], [/grok|^xai/, 'xai'], [/mistral|mixtral|codestral/, 'mistral'],
   [/moonshot|kimi/, 'moonshot'], [/ernie|baidu/, 'baidu'], [/cohere|^command[-_]/, 'cohere'],

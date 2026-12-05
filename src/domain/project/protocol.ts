@@ -353,6 +353,22 @@ export const BUILTIN_PROTOCOLS: ProtocolDefinition[] = [
     note: '异步任务协议：提交后轮询 /v1/tasks/{task_id} 取结果（图像 / 视频）。对话请另建 OpenAI 兼容渠道。',
   },
   {
+    id: '65536-chat', name: '65536 · 对话', short: '65536C',
+    family: 'openai-compatible', kind: 'station', status: 'ready', capabilities: ['chat'],
+    versionPath: '/v1', defaultBaseUrl: 'https://api-cn.65536.space',
+    alternateBaseUrls: ['https://api.65536.space', 'https://api-intl.65536.space', 'https://api-cn-1.65536.space', 'https://api-cn-2.65536.space', 'https://api-cn-3.65536.space'],
+    docUrl: 'https://my.65535.space/',
+    note: '支持在渠道内新建多个 Key 分组分别填写 Gemini - Std 与 OpenAi - Pro 的 Key，各自拉取并勾选真实模型。使用大陆优化节点建议直连。',
+  },
+  {
+    id: '65536-task', name: '65536 · 任务（生图 + 视频）', short: '65536T',
+    family: 'async-task', kind: 'station', status: 'ready', capabilities: ['image', 'video'],
+    versionPath: '/v1', defaultBaseUrl: 'https://task.65536.space',
+    alternateBaseUrls: ['https://task-cn.65536.space', 'https://task-intl.65536.space', 'https://task-cn-1.65536.space', 'https://task-cn-2.65536.space', 'https://task-cn-3.65536.space'],
+    docUrl: 'https://my.65535.space/',
+    note: '任务专用分组：原生异步接口 POST /v1/tasks 提交、GET /v1/tasks/{id} 轮询，同时支持 Gemini/GPT/Grok/SeedVR2 生图与 Grok/Seedance/Veo 视频模型。',
+  },
+  {
     id: 'runninghub',
     name: 'RunningHub（本机 CLI · 已停用）',
     short: 'RH',

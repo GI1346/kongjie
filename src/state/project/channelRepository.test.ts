@@ -24,8 +24,10 @@ describe('channelRepository', () => {
     await repo.seedBuiltins()
     const rows = await repo.list()
     const soon = rows.find((channel) => channel.id === 'ch_builtin_soonstudio')
-    expect(rows.filter((channel) => channel.id.startsWith('ch_builtin_'))).toHaveLength(5)
+    expect(rows.filter((channel) => channel.id.startsWith('ch_builtin_'))).toHaveLength(7)
     expect(soon?.name).toBe('SoonStudio')
+    expect(rows.find(({ id }) => id === 'ch_builtin_65536_chat')).toMatchObject({ protocol: '65536-chat', baseUrl: 'https://api-cn.65536.space', models: [], hasToken: false })
+    expect(rows.find(({ id }) => id === 'ch_builtin_65536_task')).toMatchObject({ protocol: '65536-task', baseUrl: 'https://task.65536.space', models: [], hasToken: false })
     expect(soon?.protocol).toBe('soonstudio')
     expect(soon?.baseUrl).toBe('https://soonstudio.ai')
     /**

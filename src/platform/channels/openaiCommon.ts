@@ -84,6 +84,7 @@ export const NETWORK_MESSAGE: Record<
 
 export function httpMessage(status: number): string {
   if (status === 401 || status === 403) return 'API Key 无效或无权限（401/403）'
+  if (status === 402) return '账户余额不足（402）'
   if (status === 404) return '端点不存在，检查地址与协议（404）'
   if (status === 429) return '请求过于频繁（429）'
   if (status >= 500) return `服务端错误（${status}）`
@@ -227,7 +228,7 @@ export function toModelCapability(
     (id.includes('tts') || id.includes('speech') || id.includes('voice')
       ? 'audio'
       : id.includes('video') ||
-          ['seedance', 'kling', 'veo', 'sora', 'hailuo', 'pika', 'runway', 'luma', 'wan'].some(
+          ['seedance', 'sd-v2', 'kling', 'veo', 'sora', 'hailuo', 'pika', 'runway', 'luma', 'wan'].some(
             (mark) => id.includes(mark),
           )
         ? 'video'
@@ -242,6 +243,7 @@ export function toModelCapability(
               'sdxl',
               'imagen',
               'seedream',
+              'seedvr2',
               'recraft',
               'ideogram',
               'gpt-image',
@@ -250,6 +252,7 @@ export function toModelCapability(
               : [
                 'chat',
                 'gpt-',
+                'codex-',
                 'claude',
                 'gemini',
                 'deepseek',

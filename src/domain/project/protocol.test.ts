@@ -16,6 +16,13 @@ import {
 } from './protocol'
 
 describe('内置协议目录', () => {
+  it('keeps new chat and task hosts separate without reviving the legacy protocols', () => {
+    expect(protocolById('65536-chat')).toMatchObject({ family: 'openai-compatible', capabilities: ['chat'], versionPath: '/v1' })
+    expect(protocolById('65536-task')).toMatchObject({ family: 'async-task', capabilities: ['image', 'video'], versionPath: '/v1' })
+    expect(stationProtocolForUrl('https://api-cn-3.65536.space/v1')?.id).toBe('65536-chat')
+    expect(stationProtocolForUrl('https://task-intl.65536.space/v1')?.id).toBe('65536-task')
+    expect(protocolById('65535')).toBeUndefined()
+  })
   it('每条协议都有非空 id / name / short，且 id 唯一', () => {
     const ids = new Set<string>()
     for (const p of BUILTIN_PROTOCOLS) {

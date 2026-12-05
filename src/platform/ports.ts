@@ -233,6 +233,8 @@ export interface StreamChunk {
     arguments?: string
   }[]
   error?: AppError
+  /** Error arrived inside an SSE response, rather than as the HTTP status. */
+  fromEvent?: true
 }
 
 export interface NetworkPort {

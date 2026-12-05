@@ -18,7 +18,8 @@ git remote -v
 | 应用标识和数据 | 包名 `kongjie`，版本从 `0.1.0` 开始，Tauri 标识取 `com.<gh_slug>.kongjie`（当前 `com.gi1346.kongjie`）。独立存储目录、WebView 配置及本机服务端口；不能复用原版的默认库、桌面标识或本机服务入口。保持七处版本核对和 SQLite `TABLE_NAMES`。 |
 | 私有分发与签名 | `updater.endpoints` 保持 `[]`，`windows.installMode` 保持 `quiet`，保留产物签名及防误用原版公钥的检查。仅手动下载、覆盖安装；脚本负责本地打包和验签，输出 `kongjie_<版本>_x64-setup.exe` 和 `.sig`；不生成发布用更新清单。签名优先使用 `TAURI_SIGNING_PRIVATE_KEY`（文件路径或密钥内容）；未设置时，依次查找仓库父目录下的 `.tauri/kongjie-updater.key` 和 `%USERPROFILE%\.tauri\kongjie-updater.key`（非 Windows 为用户主目录）。不得写死盘符、输出私钥内容、把私钥入库或复用原版密钥。 |
 | 真实模型直连 | 永久移除模型映射、`modelMap`、`PRESET_*_MODELS`、别名改写及「不常用」屏蔽；旧行可读取，但其映射不参与运行。只从已启用渠道和 Key 分组的勾选列表按类别和优先级取真实 ID，并原样发送。保留 `priority`、`performance`、`balanced`、`round_robin`、`maxAttempts` 与 `allowedCandidates`。 |
-| 旧协议退役 | 永久移除旧 `65535` 域名、协议定义、适配器和特判。不识别的旧渠道保留本地记录和凭据，但不参与选路或进入模型目录。保留 SSE 空 `choices` 的 usage 过滤及 TCP 端口上限 `65535`。后续拿到新站文档后用独立适配器接入，不在通用适配器或组件里恢复旧站特判。 |
+| Phase 2 · 65536 | 对话协议 `65536-chat` 复用通用 OpenAI/Gemini 对话能力，用原生多 Key 分组隔离 Gemini - Std 与 OpenAi - Pro；图像与视频由独立 `65536-task` 适配器使用任务专用 Key。两个协议只在目录与适配器注册表分流，发送勾选的真实模型 ID。不在状态、仓储、生成客户端或页面实现站点特判。匿名目录可访问；真实分组能力与任务计费仍待本人使用真实 Key 验收。 |
+| 旧协议退役 | 永久移除旧 `65535` 域名、协议定义、适配器和特判。不识别的旧渠道保留本地记录和凭据，但不参与选路或进入模型目录。保留 SSE 空 `choices` 的 usage 过滤及 TCP 端口上限 `65535`。新站使用独立适配器接入，不在通用适配器或组件里恢复旧站特判。 |
 
 ## B. 界面布局层差异
 

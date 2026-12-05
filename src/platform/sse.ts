@@ -23,10 +23,35 @@ export function parseSSELine(line: string): StreamChunk | null {
 
   try {
     const parsed = JSON.parse(payload) as Record<string, unknown>
+    if (typeof parsed.type === 'string' && parsed.type.startsWith('response.')) {
+      if (parsed.type === 'response.completed') return { type: 'done' }
+      if (parsed.type === 'response.failed' || parsed.type === 'response.incomplete') {
+        return { type: 'error', fromEvent: true, error: { kind: 'execution', detail: 'accepted', message: parsed.type } }
+      }
+      if (parsed.type === 'response.output_text.delta' && typeof parsed.delta === 'string') {
+        return { type: 'delta', text: parsed.delta }
+      }
+      if (parsed.type === 'response.reasoning_summary_text.delta' && typeof parsed.delta === 'string') {
+        return { type: 'delta', reasoning: parsed.delta }
+      }
+      if (typeof parsed.output_index !== 'number') return null
+      const index = parsed.output_index
+      if (parsed.type === 'response.output_item.added' && parsed.item && typeof parsed.item === 'object') {
+        const item = parsed.item as Record<string, unknown>
+        if (item.type === 'function_call' && typeof item.call_id === 'string' && typeof item.name === 'string') {
+          return { type: 'tool_call', toolCallDeltas: [{ index, id: item.call_id, name: item.name }] }
+        }
+      }
+      if (parsed.type === 'response.function_call_arguments.delta' && typeof parsed.delta === 'string') {
+        return { type: 'tool_call', toolCallDeltas: [{ index, arguments: parsed.delta }] }
+      }
+      return null
+    }
     if (parsed.error && typeof parsed.error === 'object') {
       const error = parsed.error as Record<string, unknown>
       return {
         type: 'error',
+        fromEvent: true,
         error: {
           kind: 'http',
           status: 502,

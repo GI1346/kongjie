@@ -5,6 +5,8 @@ import { createOpenAiChatAdapter } from './openaiChat'
 import { createOpenAiImagesAdapter } from './openaiImages'
 import { createOpenAiVideoAdapter } from './openaiVideo'
 import { createOpenAiSpeechAdapter } from './openaiSpeech'
+import { createS65536ChatAdapter } from './s65536Chat'
+import { createS65536TaskAdapter } from './s65536Task'
 import { createAsyncTaskAdapter } from './asyncTask'
 import { createRunningHubAdapter } from './runninghub'
 import { createCliGatewayAdapter } from './cliGateway'
@@ -111,6 +113,7 @@ export function createChannelAdapter(
     case 'mock':
       return createMockChannel()
     case 'openai-compatible':
+      if (config.protocol === '65536-chat') return createS65536ChatAdapter(config, deps)
       return createOpenAiCompatibleAdapter(config, deps)
     /**
      * 异步任务族：提交只回 `task_id`，产物要轮询 `GET {base}/tasks/{id}` 才拿得到。
@@ -124,6 +127,7 @@ export function createChannelAdapter(
        * 不通用。故**同族内按协议分流**，既有 async-task 行为一字不动。
        */
       if (config.protocol === 'runninghub-api') return createRunningHubAdapter(config, deps)
+      if (config.protocol === '65536-task') return createS65536TaskAdapter(config, deps)
       return createAsyncTaskAdapter(config, deps)
     /**
      * CLI 族（对账 #308）：**桌面壳里真的起本机命令**（`cliRun.ts`），

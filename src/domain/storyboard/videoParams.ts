@@ -264,6 +264,19 @@ export const VIDEO_PARAM_SPECS: Record<string, VideoParamSpec> = {
    * - **没有时长参数**：时长由提示词 / 任务类型决定，不是 `duration` 字段；
    * - 原生音频默认生成，**没有「生成音频」开关**，所以 `supportsAudio` 保持 false。
    */
+  // Model-family defaults for native task models. The gateway still validates each SKU.
+  'grok-imagine-video': {
+    ratios: ['auto', '16:9', '9:16', '1:1', '4:3', '3:4', '3:2', '2:3'],
+    sizes: ['480p', '720p'], seconds: { min: 1, max: 15, default: 5 },
+    counts: [1], modes: ['text', 'first-last-frame', 'all-purpose'],
+    supportsAudio: false, dialect: 'openai-videos',
+  },
+  'veo-omni': {
+    ratios: ['16:9', '9:16'], sizes: ['720p', '1080p', '4k'],
+    seconds: { min: 4, max: 8, default: 8 },
+    counts: [1], modes: ['text', 'first-last-frame', 'all-purpose'],
+    supportsAudio: false, dialect: 'openai-videos',
+  },
   'gemini-omni-1.1-flash': {
     ratios: ['16:9', '9:16'],
     sizes: ['360p', '720p', '1080p', '4k'],
@@ -313,6 +326,13 @@ export function videoParamsFor(model: string): VideoParamSpec | undefined {
   const direct = VIDEO_PARAM_SPECS[name] ?? VIDEO_PARAM_SPECS[ALIASES[name] ?? '']
   if (direct) return direct
   const lower = name.toLowerCase()
+  if (lower.includes('grok-imagine-video')) return VIDEO_PARAM_SPECS['grok-imagine-video']
+  if (lower.includes('veo-omni-')) return VIDEO_PARAM_SPECS['veo-omni']
+  const seedanceNative = /seedance-(2)[.-]([05])(?:-[\w.-]+)?-native$/.exec(lower)
+  if (seedanceNative) {
+    const spec = VIDEO_PARAM_SPECS[`seedance-${seedanceNative[1]}.${seedanceNative[2]}`]!
+    return { ...spec, modes: ['text', 'first-last-frame', 'all-purpose'], disabledModes: [], counts: [1], supportsAudio: false }
+  }
   if (lower.includes('seedance-2.5')) return VIDEO_PARAM_SPECS['seedance-2.5']
   if (lower.includes('seedance-2.0')) return VIDEO_PARAM_SPECS['seedance-2.0']
   if (lower.includes('minimax-h3-max') || lower.includes('minimax h3 max')) {

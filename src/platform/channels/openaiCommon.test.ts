@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { classifyError, statusToFailure } from './openaiCommon'
+import { classifyError, httpMessage, statusToFailure, toModelCapability } from './openaiCommon'
 
 describe('statusToFailure · 429', () => {
   it('names free-tier throttling without claiming the model is unavailable', () => {
@@ -47,4 +47,12 @@ describe('statusToFailure · 429', () => {
     })
     expect(out.message).toContain('上游没有可用授权账号')
   })
+})
+
+
+it('classifies distinctive model families and reports insufficient balance', () => {
+  expect(toModelCapability('seedvr2-7b').category).toBe('image')
+  expect(toModelCapability('codex-auto-review').category).toBe('chat')
+  expect(toModelCapability('sd-v2-native').category).toBe('video')
+  expect(httpMessage(402)).toBe('账户余额不足（402）')
 })

@@ -26,6 +26,8 @@ export const BUILTIN_CHANNEL_IDS = [
   'ch_builtin_runninghub',
   'ch_builtin_runninghub_global',
   'ch_builtin_soonstudio',
+  'ch_builtin_65536_chat',
+  'ch_builtin_65536_task',
 ] as const
 
 /**
@@ -90,7 +92,8 @@ export const BUILTIN_CHANNELS: readonly BuiltinChannelSpec[] = [
     baseUrl: 'https://www.runninghub.ai',
   },
   { id: 'ch_builtin_soonstudio', name: 'SoonStudio', protocol: 'soonstudio' },
-  /** id 沿用旧的 `_chat`，只为让已存在的内置行原地升级成合并协议 */
+  { id: 'ch_builtin_65536_chat', name: '65536 · 对话', protocol: '65536-chat' },
+  { id: 'ch_builtin_65536_task', name: '65536 · 任务', protocol: '65536-task' },
 ]
 
 /** 这条渠道是不是内置的（界面据此禁用删除 / 锁定名称与协议） */
