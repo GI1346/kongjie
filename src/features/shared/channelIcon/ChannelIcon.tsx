@@ -19,7 +19,7 @@ const LOGOS: Record<string, string> = {
 }
 
 export function hasChannelBrandIcon(protocol: string): boolean {
-  return Boolean(LOGOS[protocol])
+  return Object.hasOwn(LOGOS, protocol) || Object.hasOwn(MARKS, protocol)
 }
 
 /**
@@ -88,7 +88,7 @@ export function ChannelIcon({ protocol, icon, size = 18 }: ChannelIconProps) {
       className={styles.plate}
       style={{ '--channel-plate': `${size}px` } as CSSProperties}
       data-channel-icon={protocol}
-      data-channel-icon-kind="default"
+      data-channel-icon-kind={Object.hasOwn(MARKS, protocol) ? 'brand' : 'default'}
       title={LABEL[protocol] ?? '自定义渠道'}
       aria-hidden
     >

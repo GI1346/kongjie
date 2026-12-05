@@ -4,8 +4,6 @@ import {
   useRef,
   useSyncExternalStore,
   useState,
-  type Dispatch,
-  type SetStateAction,
 } from 'react'
 import { useChannels } from '../../app/providers/ChannelStoreProvider'
 import {
@@ -43,8 +41,6 @@ import { SettingsChannelQuickTest } from '../../features/settings/SettingsChanne
 import { initialSelectedChannelId, useWorkflowsPageOpener } from './settingsPage/workflowsPageLink'
 import { SettingsChannelOverlays } from './settingsPage/SettingsChannelOverlays'
 
-type SettingsSetter<T> = Dispatch<SetStateAction<T>>
-
 const settingsTimerPorts: interactionLifecycle.TimerPorts = {
   setTimeout: (handler, delay) => window.setTimeout(handler, delay),
   clearTimeout: (timer) => window.clearTimeout(timer),
@@ -72,20 +68,6 @@ function listenResize(listener: () => void): () => void {
 function listenScroll(listener: () => void): () => void {
   window.addEventListener('scroll', listener, true)
   return () => window.removeEventListener('scroll', listener, true)
-}
-
-function patchFormSetter(
-  setName: SettingsSetter<string>,
-  setProtocol: SettingsSetter<string>,
-  setBaseUrl: SettingsSetter<string>,
-  setEnabled: SettingsSetter<boolean>,
-): (next: Partial<ChannelFormState>) => void {
-  return (next) => {
-    if (next.name !== undefined) setName(next.name)
-    if (next.protocol !== undefined) setProtocol(next.protocol)
-    if (next.baseUrl !== undefined) setBaseUrl(next.baseUrl)
-    if (next.enabled !== undefined) setEnabled(next.enabled)
-  }
 }
 
 function profileFocusSetter(ref: { current: HTMLElement | null }): (value: HTMLElement | null) => void {
@@ -163,10 +145,9 @@ export function SettingsPage({ embedded = false }: { embedded?: boolean } = {}) 
   const [profileSaving, setProfileSaving] = useState(false)
   const profileFileRef = useRef<HTMLInputElement | null>(null)
   const profileReturnFocusRef = useRef<HTMLElement | null>(null)
-  const [name, setName] = useState('')
-  const [protocol, setProtocol] = useState('mock')
-  const [baseUrl, setBaseUrl] = useState('')
-  const [enabled, setEnabled] = useState(false)
+  const [form, setForm] = useState<ChannelFormState>({
+    formChannelId: null, name: '', protocol: 'mock', baseUrl: '', enabled: false,
+  })
   /** 令牌的输入 / 显示 / 已存状态都在 `ChannelTokenField` 里（一行一份，见上面的组件） */
   const [busy, setBusy] = useState(false)
   /**
@@ -258,6 +239,12 @@ export function SettingsPage({ embedded = false }: { embedded?: boolean } = {}) 
 
   // 深链接的渠道可能在第一次渲染后才加载；普通保存不得重置表单草稿。
   const selectedLoaded = selected !== null
+  const { name, protocol, baseUrl, enabled } = form.formChannelId === selectedId ? form : selected ?? form
+  const patchForm: ChannelActionPorts['setForm'] = (channelId, patch, expected) => {
+    setForm((current) => current.formChannelId === channelId && (!expected || current === expected)
+      ? { ...current, ...patch }
+      : current)
+  }
   useEffect(() => {
     const ch = channels.getState().channels.find((c) => c.id === selectedId) ?? null
     interactionLifecycle.applySelectedChannelChange(ch, {
@@ -267,7 +254,7 @@ export function SettingsPage({ embedded = false }: { embedded?: boolean } = {}) 
         setMenuConfirmDelete(false)
       },
       setActiveGroupId,
-      setForm: patchFormSetter(setName, setProtocol, setBaseUrl, setEnabled),
+      setForm,
     })
   }, [selectedId, selectedLoaded, channels])
 
@@ -318,7 +305,7 @@ export function SettingsPage({ embedded = false }: { embedded?: boolean } = {}) 
     setActiveGroupId,
     setChannelFilter,
     setChannelSearch,
-    setForm: patchFormSetter(setName, setProtocol, setBaseUrl, setEnabled),
+    setForm: patchForm,
     setBusy,
     setVerifiedFor,
     setChannelMenu,
@@ -338,7 +325,7 @@ export function SettingsPage({ embedded = false }: { embedded?: boolean } = {}) 
   }
   const channelState = (): ChannelActionState => ({
     selectedId,
-    form: { name, protocol, baseUrl, enabled },
+    form,
     selected,
     selectedKeyGroups,
     activeGroup,
@@ -481,8 +468,8 @@ export function SettingsPage({ embedded = false }: { embedded?: boolean } = {}) 
                 statusLine={statusLine}
                 statusTone={statusTone}
                 showMockNote={showMockNote}
-                setProtocol={setProtocol}
-                setBaseUrl={setBaseUrl}
+                setProtocol={(protocol) => patchForm(selected.id, { protocol })}
+                setBaseUrl={(baseUrl) => patchForm(selected.id, { baseUrl })}
                 setCatalogVersion={setCatalogVersion}
                 onPersistForm={persistForm}
                 onEnabledChange={(next) => void handleEnableChange(next)}

@@ -9,6 +9,7 @@ import type {
   CreateChannelInput,
 } from '../../domain/project/channel'
 import { createChannel } from '../../domain/project/channel'
+import { protocolById } from '../../domain/project/protocol'
 import {
   BUILTIN_CHANNEL_IDS,
   BUILTIN_CHANNELS,
@@ -69,7 +70,7 @@ const toChannel = (row: Record<string, unknown>): Channel => {
           name: group.name,
           credentialRef: group.credentialRef,
           tokenTail: group.tokenTail ?? null,
-          hasToken: group.hasToken ?? group.tokenTail !== null,
+          hasToken: group.hasToken ?? group.tokenTail != null,
           priority: Number.isFinite(group.priority) ? Math.trunc(group.priority) : 0,
           models: (group.models ?? []).map(
             (selected) => group.modelCache?.find((model) => model.id === selected.id) ?? selected,
@@ -198,6 +199,27 @@ function withGroupAggregates(channel: Channel): Channel {
   }
 }
 
+/** Add missing defaults without changing any configured key or discarding a draft group. */
+function withDefaultCredentialGroups(channel: Channel): Channel {
+  const defaults = protocolById(channel.protocol)?.defaultCredentialGroups
+  if (!defaults?.length || channel.hasToken || channel.hasAltToken ||
+    channel.credentialGroups.some((group) => group.hasToken || group.tokenTail)) return channel
+  const groups = [...channel.credentialGroups]
+  let createdAt = Math.max(channel.createdAt, ...groups.map((group) => group.createdAt))
+  let changed = false
+  for (const preset of defaults) {
+    if (groups.some((group) => group.name === preset.name)) continue
+    const placeholder = groups.findIndex((group) => group.name === '默认分组' && group.priority === 0)
+    if (placeholder >= 0) groups[placeholder] = { ...groups[placeholder]!, ...preset }
+    else groups.push({
+      ...initialCredentialGroup(channel, groups.length ? createId('cred') : channel.credentialRef ?? createId('cred'), ++createdAt),
+      ...preset, models: [], modelCache: [],
+    })
+    changed = true
+  }
+  return changed ? withGroupAggregates({ ...channel, credentialGroups: groups }) : channel
+}
+
 export function createChannelRepository(storage: StoragePort, credentials: CredentialPort): ChannelRepository {
   const credentialAccess = createCredentialAccess(credentials)
   const credentialsPort: CredentialReadPort = { load: credentialAccess.load }
@@ -268,12 +290,11 @@ export function createChannelRepository(storage: StoragePort, credentials: Crede
        * 只在**名字仍是旧默认值**时跟着改 —— 用户自己改成别的名字说明他有主意，不动。
        */
       const renameToSiteName = (LEGACY_BUILTIN_NAMES[spec.id] ?? []).includes(existing.name)
-      if (existing.protocol === spec.protocol && !renameToSiteName) continue
-      const next = {
-        ...existing,
-        protocol: spec.protocol,
-        ...(renameToSiteName ? { name: spec.name } : {}),
-      }
+      const normalized = existing.protocol !== spec.protocol || renameToSiteName
+        ? { ...existing, protocol: spec.protocol, ...(renameToSiteName ? { name: spec.name } : {}) }
+        : existing
+      const next = withDefaultCredentialGroups(normalized)
+      if (next === existing) continue
       await storage.put('channels', {
         ...next,
       } as unknown as RowOf<TableName>)
@@ -301,7 +322,7 @@ export function createChannelRepository(storage: StoragePort, credentials: Crede
             ]
           : []),
       ]
-      return ch
+      return withDefaultCredentialGroups(ch)
     })
     await storage.bulkPut('channels', created as unknown as RowOf<TableName>[])
     changed = true
@@ -334,8 +355,9 @@ export function createChannelRepository(storage: StoragePort, credentials: Crede
           ]
         : []),
     ]
-    await storage.put('channels', ch as unknown as RowOf<TableName>)
-    return ch
+    const next = withDefaultCredentialGroups(ch)
+    await storage.put('channels', next as unknown as RowOf<TableName>)
+    return next
   }
 
   const update = async (id: string, patch: Partial<Channel>): Promise<Channel> => {

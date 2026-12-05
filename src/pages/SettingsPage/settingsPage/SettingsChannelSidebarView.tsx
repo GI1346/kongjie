@@ -156,9 +156,7 @@ export function SettingsChannelSidebarView({
                 <button
                   type="button"
                   className={styles.itemMain}
-                  onPointerDown={(event) => {
-                    if (event.button === 0) onSelectChannel(ch.id)
-                  }}
+                  // Let the previously focused editor blur before switching its channel.
                   onClick={() => onSelectChannel(ch.id)}
                   onKeyDown={(event: ReactKeyboardEvent<HTMLButtonElement>) => {
                     const menuKey =

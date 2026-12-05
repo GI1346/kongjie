@@ -28,6 +28,13 @@ describe('channelRepository', () => {
     expect(soon?.name).toBe('SoonStudio')
     expect(rows.find(({ id }) => id === 'ch_builtin_65536_chat')).toMatchObject({ protocol: '65536-chat', baseUrl: 'https://api-cn.65536.space', models: [], hasToken: false })
     expect(rows.find(({ id }) => id === 'ch_builtin_65536_task')).toMatchObject({ protocol: '65536-task', baseUrl: 'https://task.65536.space', models: [], hasToken: false })
+    expect(rows.find(({ id }) => id === 'ch_builtin_65536_chat')?.credentialGroups).toEqual([
+      expect.objectContaining({ name: 'Gemini - Std', priority: 0 }),
+      expect.objectContaining({ name: 'OpenAi - Pro', priority: 0 }),
+    ])
+    expect(rows.find(({ id }) => id === 'ch_builtin_65536_task')?.credentialGroups).toEqual([
+      expect.objectContaining({ name: '任务专用分组', priority: 0 }),
+    ])
     expect(soon?.protocol).toBe('soonstudio')
     expect(soon?.baseUrl).toBe('https://soonstudio.ai')
     /**
@@ -41,6 +48,32 @@ describe('channelRepository', () => {
     expect(rhGlobal?.protocol).toBe('runninghub-api')
     expect(rows.some((channel) => channel.id === 'ch_builtin_runninghub_llm')).toBe(false)
     expect(rows.some((channel) => channel.id === 'ch_builtin_runninghub_llm_global')).toBe(false)
+  })
+
+  it('upgrades unconfigured builtins idempotently and keeps saved groups unchanged', async () => {
+    const p = createMemoryPlatform()
+    const repo = createChannelRepository(p.storage, p.credentials)
+    const chat = 'ch_builtin_65536_chat'
+    const task = 'ch_builtin_65536_task'
+    for (const [id, protocol] of [[chat, '65536-chat'], [task, '65536-task']] as const) {
+      await p.storage.put('channels', {
+        id, protocol, name: id, baseUrl: 'https://custom.example',
+        credentialRef: `cred-${id}`, tokenTail: id === task ? 'saved' : null, hasToken: id === task,
+        credentialGroups: [{ id: 'existing', name: id === task ? '我的任务 Key' : '默认分组', credentialRef: `cred-${id}`, hasToken: id === task, priority: 0, models: [], modelCache: [], createdAt: 1 }],
+      })
+    }
+    const configuredBefore = await repo.get(task)
+    await repo.seedBuiltins()
+    const updated = await repo.get(chat)
+    expect(updated?.baseUrl).toBe('https://custom.example')
+    expect(updated?.credentialGroups).toEqual([
+      expect.objectContaining({ id: 'existing', name: 'Gemini - Std', priority: 0 }),
+      expect.objectContaining({ name: 'OpenAi - Pro', priority: 0 }),
+    ])
+    expect(new Set(updated?.credentialGroups.map((group) => group.credentialRef)).size).toBe(2)
+    expect(await repo.get(task)).toEqual(configuredBefore)
+    await repo.seedBuiltins()
+    expect(await repo.get(chat)).toEqual(updated)
   })
 
   it('强制删除两条 RunningHub LLM 内置行，即使已经保存令牌和模型', async () => {

@@ -1,5 +1,6 @@
 import { createElement, createRef, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { BUILTIN_CATALOG } from '../../../domain/project/protocol'
 import { describe, expect, it } from 'vitest'
 import type { Channel, ChannelCredentialGroup } from '../../../domain/project/channel'
 import type { ProtocolCatalog, ProtocolDefinition } from '../../../domain/project/protocol'
@@ -23,6 +24,22 @@ const render = <Props extends object>(
 ) => renderToStaticMarkup(createElement(component, props))
 
 describe('SettingsPage 视图拆分', () => {
+  it('两个 65536 模型服务各显示自己的图标，不显示数字缩写', () => {
+    const rows = ['chat', 'task'].map((kind) => ({
+      id: `ch_builtin_65536_${kind}`, protocol: `65536-${kind}`,
+      name: kind === 'chat' ? '65536 · 对话' : '65536 · 任务', icon: null, enabled: true, models: [], modelCache: [],
+    }) as unknown as Channel)
+    const noop = () => {}
+    const html = render(SettingsChannelSidebarView, {
+      catalog: BUILTIN_CATALOG, channels: rows, visibleChannels: rows, selectedId: rows[0]!.id,
+      channelSearch: '', channelFilter: 'all', dragId: null, openChannelId: null,
+      onSearchChange: noop, onFilterChange: noop, onSelectChannel: noop, onOpenChannelMenu: noop,
+      onOpenChannelMenuFromButton: noop, onDragStart: noop, onDragEnd: noop, onDropOnChannel: noop, onCreate: noop,
+    })
+    expect(html).toContain('data-channel-icon="65536-chat" data-channel-icon-kind="brand"')
+    expect(html).toContain('data-channel-icon="65536-task" data-channel-icon-kind="brand"')
+    expect(html).not.toContain('data-channel-monogram')
+  })
   it('全局路由直接保留两个原始 section，不增加布局包裹层', () => {
     const html = render(SettingsGlobalRouteView, {
       strategy: 'priority',

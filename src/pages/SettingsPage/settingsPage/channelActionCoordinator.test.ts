@@ -62,7 +62,7 @@ function harness(overrides: Partial<ChannelActionState> = {}) {
   } as unknown as ChannelActionPorts
   const state: ChannelActionState = {
     selectedId: 'c1',
-    form: { name: '服务', protocol: 'mock', baseUrl: ' https://api ', enabled: true },
+    form: { formChannelId: 'c1', name: '服务', protocol: 'mock', baseUrl: ' https://api ', enabled: true },
     selected: { id: 'c1', name: '服务', icon: null } as unknown as Channel,
     selectedKeyGroups: [
       { id: 'g1', name: '主 Key', priority: 1, createdAt: 1, models: [], modelCache: [] },
@@ -89,6 +89,17 @@ function harness(overrides: Partial<ChannelActionState> = {}) {
 }
 
 describe('channelActionCoordinator', () => {
+  it('ignores a stale blur after the sidebar selection changes', async () => {
+    const { actions, state, channels } = harness({ selectedId: 'c2' })
+    expect(await actions.persistForm(state)).toBeNull()
+    await actions.verify(state)
+    await actions.detect(state)
+    await actions.refresh(state)
+    expect(channels.update).not.toHaveBeenCalled()
+    expect(channels.verify).not.toHaveBeenCalled()
+    expect(channels.detectProtocol).not.toHaveBeenCalled()
+    expect(channels.refreshModels).not.toHaveBeenCalled()
+  })
   it('创建渠道时跳过隐藏协议，并重置筛选和选中项', async () => {
     const { actions, state, ports, channels } = harness()
     await actions.create(state)
@@ -106,8 +117,8 @@ describe('channelActionCoordinator', () => {
     const { actions, state, ports, channels } = harness()
     channels.setEnabled.mockRejectedValueOnce(new Error('保存失败'))
     await actions.setEnabled(state, true)
-    expect(ports.setForm).toHaveBeenNthCalledWith(1, { enabled: true })
-    expect(ports.setForm).toHaveBeenNthCalledWith(2, { enabled: false })
+    expect(ports.setForm).toHaveBeenNthCalledWith(1, 'c1', { enabled: true })
+    expect(ports.setForm).toHaveBeenNthCalledWith(2, 'c1', { enabled: false })
     expect(ports.alert).toHaveBeenCalledWith('保存失败')
   })
 
@@ -135,7 +146,7 @@ describe('channelActionCoordinator', () => {
         protocol: 'mock',
         source: action === 'refresh' ? 'models' : action,
       })
-      if (action === 'detect') expect(ports.setForm).toHaveBeenCalledWith({ protocol: 'openai-compatible' })
+      if (action === 'detect') expect(ports.setForm).toHaveBeenCalledWith('c1', { protocol: 'openai-compatible' })
     }
   })
 
@@ -143,7 +154,7 @@ describe('channelActionCoordinator', () => {
     const { actions, state, ports, calls } = harness()
     ports.setProfileSaving = vi.fn((value) => calls.push(`saving:${value}`))
     await actions.saveProfileDrawer(state)
-    expect(ports.setForm).toHaveBeenCalledWith({ name: '新名称' })
+    expect(ports.setForm).toHaveBeenCalledWith('c1', { name: '新名称' })
     expect(ports.setProfileDrawerOpen).toHaveBeenCalledWith(false)
     expect(calls).toEqual(['saving:true', 'saving:false'])
   })

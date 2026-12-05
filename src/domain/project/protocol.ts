@@ -144,6 +144,8 @@ export interface ProtocolDefinition {
    */
   probe?: boolean
   credentials?: ProtocolCredential[]
+  /** Presets for a channel without saved credentials. They do not define additional key slots. */
+  defaultCredentialGroups?: readonly { name: string; priority: number }[]
 }
 
 /**
@@ -354,6 +356,7 @@ export const BUILTIN_PROTOCOLS: ProtocolDefinition[] = [
   },
   {
     id: '65536-chat', name: '65536 · 对话', short: '65536C',
+    defaultCredentialGroups: [{ name: 'Gemini - Std', priority: 0 }, { name: 'OpenAi - Pro', priority: 0 }],
     family: 'openai-compatible', kind: 'station', status: 'ready', capabilities: ['chat'],
     versionPath: '/v1', defaultBaseUrl: 'https://api-cn.65536.space',
     alternateBaseUrls: ['https://api.65536.space', 'https://api-intl.65536.space', 'https://api-cn-1.65536.space', 'https://api-cn-2.65536.space', 'https://api-cn-3.65536.space'],
@@ -362,6 +365,7 @@ export const BUILTIN_PROTOCOLS: ProtocolDefinition[] = [
   },
   {
     id: '65536-task', name: '65536 · 任务（生图 + 视频）', short: '65536T',
+    defaultCredentialGroups: [{ name: '任务专用分组', priority: 0 }],
     family: 'async-task', kind: 'station', status: 'ready', capabilities: ['image', 'video'],
     versionPath: '/v1', defaultBaseUrl: 'https://task.65536.space',
     alternateBaseUrls: ['https://task-cn.65536.space', 'https://task-intl.65536.space', 'https://task-cn-1.65536.space', 'https://task-cn-2.65536.space', 'https://task-cn-3.65536.space'],

@@ -10,6 +10,7 @@ import { applySelection, initialChecked, removeModel } from '../../../domain/pro
 import { measureProfileDrawerBounds } from '../settingsPageConstants'
 
 export interface ChannelFormState {
+  formChannelId: string | null
   name: string
   protocol: string
   baseUrl: string
@@ -41,7 +42,7 @@ export interface ChannelActionPorts {
   setActiveGroupId(value: string | null): void
   setChannelFilter(value: 'all' | 'enabled' | 'disabled'): void
   setChannelSearch(value: string): void
-  setForm(next: Partial<ChannelFormState>): void
+  setForm(channelId: string, next: Partial<Omit<ChannelFormState, 'formChannelId'>>, expected?: ChannelFormState): void
   setBusy(value: boolean): void
   setVerifiedFor(value: { channelId: string; protocol: string; source: 'verify' | 'models' | 'detect' } | null): void
   setChannelMenu(value: { channelId: string; x: number; y: number } | null): void
@@ -70,23 +71,25 @@ function rawErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-function syncForm(saved: Channel, ports: ChannelActionPorts): void {
-  ports.setForm({
+function syncForm(saved: Channel, ports: ChannelActionPorts, expected?: ChannelFormState): void {
+  ports.setForm(saved.id, {
     name: saved.name,
     protocol: saved.protocol,
     baseUrl: saved.baseUrl,
     enabled: saved.enabled,
-  })
+  }, expected)
 }
 
-async function persistForm(state: ChannelActionState, ports: ChannelActionPorts): Promise<Channel> {
-  const saved = await ports.channels.update(state.selectedId!, {
+async function persistForm(state: ChannelActionState, ports: ChannelActionPorts): Promise<Channel | null> {
+  const { selectedId, form } = state
+  if (!selectedId || form.formChannelId !== selectedId) return null
+  const saved = await ports.channels.update(selectedId, {
     name: state.form.name.trim() || '新建服务',
     protocol: state.form.protocol,
     baseUrl: state.form.baseUrl.trim(),
     enabled: state.form.enabled,
   })
-  syncForm(saved, ports)
+  syncForm(saved, ports, form)
   return saved
 }
 
@@ -113,11 +116,11 @@ export function createChannelActions(ports: ChannelActionPorts) {
     },
     setEnabled: async (state: ChannelActionState, next: boolean) => {
       if (!state.selectedId) return
-      ports.setForm({ enabled: next })
+      ports.setForm(state.selectedId, { enabled: next })
       try {
         await ports.channels.setEnabled(state.selectedId, next)
       } catch (error) {
-        ports.setForm({ enabled: !next })
+        ports.setForm(state.selectedId, { enabled: !next })
         ports.alert(errorMessage(error, '保存启用状态失败'))
       }
     },
@@ -138,7 +141,7 @@ export function createChannelActions(ports: ChannelActionPorts) {
           name: nextName,
           icon: state.profileIconDraft,
         })
-        ports.setForm({ name: saved.name })
+        ports.setForm(saved.id, { name: saved.name })
         ports.setProfileNameDraft(saved.name)
         ports.setProfileIconDraft(saved.icon)
         ports.setProfileDrawerOpen(false)
@@ -154,7 +157,7 @@ export function createChannelActions(ports: ChannelActionPorts) {
       if (!state.selectedId) return
       ports.setBusy(true)
       try {
-        await persistForm(state, ports)
+        if (!(await persistForm(state, ports))) return
         ports.setVerifiedFor({ channelId: state.selectedId, protocol: state.form.protocol, source: 'verify' })
         await ports.channels.verify(state.selectedId, state.activeGroup?.id)
       } finally {
@@ -165,10 +168,10 @@ export function createChannelActions(ports: ChannelActionPorts) {
       if (!state.selectedId) return
       ports.setBusy(true)
       try {
-        await persistForm(state, ports)
+        if (!(await persistForm(state, ports))) return
         ports.setVerifiedFor({ channelId: state.selectedId, protocol: state.form.protocol, source: 'detect' })
         const hit = await ports.channels.detectProtocol(state.selectedId, state.activeGroup?.id)
-        if (hit) ports.setForm({ protocol: hit })
+        if (hit) ports.setForm(state.selectedId, { protocol: hit })
       } finally {
         ports.setBusy(false)
       }
@@ -177,7 +180,7 @@ export function createChannelActions(ports: ChannelActionPorts) {
       if (!state.selectedId) return
       ports.setBusy(true)
       try {
-        await persistForm(state, ports)
+        if (!(await persistForm(state, ports))) return
         ports.setVerifiedFor({ channelId: state.selectedId, protocol: state.form.protocol, source: 'models' })
         await ports.channels.refreshModels(state.selectedId, state.activeGroup?.id)
       } finally {

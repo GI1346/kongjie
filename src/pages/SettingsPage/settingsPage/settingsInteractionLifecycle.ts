@@ -13,7 +13,7 @@ export interface SelectedChannelPorts {
   setForm(form: ChannelActionState['form']): void
 }
 
-/** 顺序是契约：先撤掉旧渠道的浮层、映射草稿与计时器，再初始化新渠道。 */
+/** 顺序是契约：先撤掉旧渠道的浮层，再初始化属于新渠道的表单。 */
 export function applySelectedChannelChange(
   channel: Channel | null,
   ports: SelectedChannelPorts,
@@ -26,6 +26,7 @@ export function applySelectedChannelChange(
   )
   ports.setActiveGroupId(groups[0]?.id ?? null)
   ports.setForm({
+    formChannelId: channel.id,
     name: channel.name,
     protocol: channel.protocol,
     baseUrl: channel.baseUrl,
