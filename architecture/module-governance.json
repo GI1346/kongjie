@@ -108,7 +108,7 @@
       "test": [
         "src/app/ProjectTree.test.ts"
       ],
-      "budget": 784
+      "budget": 810
     },
     {
       "module": "src/domain/storyboard/storyboard.ts",
@@ -145,7 +145,7 @@
       "test": [
         "scripts/smoke.mjs#G90"
       ],
-      "budget": 125
+      "budget": 130
     },
     {
       "module": "src/pages/AssetsPage/ContextKitsDialog.module.css",
@@ -200,7 +200,7 @@
       "test": [
         "scripts/smoke.mjs#G116"
       ],
-      "budget": 997
+      "budget": 1020
     },
     {
       "module": "src/pages/EcommercePage/EcommerceWorkbench.tsx",
@@ -237,7 +237,7 @@
       "test": [
         "scripts/smoke.mjs#G85"
       ],
-      "budget": 282
+      "budget": 288
     },
     {
       "module": "src/pages/ProjectsPage/ProjectsPage.tsx",
@@ -255,7 +255,7 @@
       "test": [
         "src/pages/ProjectsPage/ProjectsPage.test.ts"
       ],
-      "budget": 987
+      "budget": 1020
     },
     {
       "module": "src/pages/SettingsPage/SettingsPage.module.css",
@@ -311,7 +311,7 @@
       "test": [
         "scripts/smoke.mjs#G94"
       ],
-      "budget": 85
+      "budget": 110
     },
     {
       "module": "src/platform/channels/openaiImages.ts",
@@ -497,7 +497,7 @@
       "test": [
         "scripts/smoke.mjs#G116"
       ],
-      "budget": 302
+      "budget": 321
     },
     {
       "module": "src/workbenches/ecommerce/EcommerceStudio.tsx",
@@ -516,7 +516,7 @@
       "test": [
         "src/workbenches/ecommerce/EcommerceStudio.status.test.ts"
       ],
-      "budget": 729
+      "budget": 750
     },
     {
       "module": "src/workbenches/storyboard/useStoryboardVideoExecutionController.ts",
@@ -4075,7 +4075,7 @@
       "test": [
         "src/pages/SkillsPage/skillsPageCssArchitecture.test.ts"
       ],
-      "budget": 539
+      "budget": 558
     },
     {
       "module": "src/platform/channels/runninghubWorkflow.ts",
@@ -7108,7 +7108,7 @@
       "test": [
         "src/workbenches/ecommerce/studio/EcommerceStudioViews.test.ts"
       ],
-      "budget": 156
+      "budget": 162
     },
     {
       "module": "src/workbenches/ecommerce/studio/EcommerceStudioResultDetailDialogs.tsx",

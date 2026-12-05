@@ -236,15 +236,15 @@
   background: var(--bg-hover);
 }
 
-/* 原有宽视口规则保持实际声明不变 */
+/* 工作室网格按窗口宽度降列，卡片填满对应列。 */
 @media (max-width: 1180px) {
   .grid {
-    grid-template-columns: repeat(auto-fill, 303px);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 @media (max-width: 900px) {
   .grid {
-    grid-template-columns: repeat(auto-fill, 303px);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 @media (max-width: 680px) {
@@ -252,11 +252,11 @@
     padding-inline: var(--space-4);
   }
   .grid {
-    grid-template-columns: repeat(auto-fill, min(303px, 100%));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .thumb,
   .newCard {
-    width: min(303px, 100%);
+    width: 100%;
   }
   .sectionHead {
     align-items: flex-start;
@@ -267,7 +267,7 @@
     flex-wrap: wrap;
   }
   .search {
-    flex: 1 1 180px;
+    flex: 1 1 var(--studio-gallery-min);
   }
 }
 @media (max-width: 460px) {
@@ -280,3 +280,7 @@
     text-overflow: ellipsis;
   }
 }
+
+.folderPanel { composes: folderPanel from './ProjectsPageShell.module.css'; }
+.kindBadge { composes: kindBadge from './ProjectsPageCards.module.css'; }
+.trashCover { composes: trashCover from './ProjectsPageTrash.module.css'; }

@@ -228,3 +228,6 @@
     transform: translateY(0) scale(1);
   }
 }
+
+/* 标题栏与工作室容器同一视觉节奏。 */
+.menus { gap: var(--space-1); }

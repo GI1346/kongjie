@@ -163,6 +163,9 @@ export interface EcommerceLongImageTools {
 
 export interface EcommerceStudioProps {
   projectName: string
+  projectId?: string
+  projectOptions?: readonly { id: string; name: string }[]
+  onSwitchProject?: (id: string) => void
   initialDraft?: EcommerceFormDraft | null
   initialProducts?: readonly EcommerceUpload[]
   initialReferences?: readonly EcommerceUpload[]

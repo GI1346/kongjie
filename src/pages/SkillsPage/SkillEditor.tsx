@@ -127,6 +127,8 @@ export function SkillEditor({
         </div>
       )}
 
+      <div className={styles.editorFields}>
+      <div className={styles.editorMeta}>
       <label className={styles.field}>
         <span className={styles.label}>名称（≤{SKILL_LIMITS.nameMax} 字）</span>
         <input
@@ -168,6 +170,7 @@ export function SkillEditor({
         />
       </label>
 
+      </div>
       <label className={`${styles.field} ${styles.grow}`}>
         <span className={styles.label}>
           技能正文（= 系统指令，≤{SKILL_LIMITS.contentMax} 字）
@@ -185,6 +188,7 @@ export function SkillEditor({
         />
       </label>
 
+      </div>
       <div className={styles.actions}>
         {builtin ? (
           <>

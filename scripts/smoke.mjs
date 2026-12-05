@@ -16933,7 +16933,7 @@ async function g82(browser) {
   const sources = await page
     .locator('[data-skills-source-tab]')
     .evaluateAll((els) => els.map((e) => e.getAttribute('data-skills-source-tab')))
-  rec(g, '★ 一级分 LibTV / 即梦 / 我的', JSON.stringify(sources) === JSON.stringify(['libtv', 'jimeng', 'mine']), sources.join(','))
+  rec(g, '★ 一级分全部 / 内置 / LibTV / 即梦 / 我的技能', JSON.stringify(sources) === JSON.stringify(['all', 'builtin', 'libtv', 'jimeng', 'mine']), sources.join(','))
 
   await page.locator('[data-skills-source-tab="mine"]').click()
   await sleep(400)
@@ -19453,11 +19453,11 @@ async function g90(browser) {
   })
   rec(
     g,
-    '★★ 素材页是三排：标题 → 整行筛选 → 左筛选 + 右内容',
+    '★★ 素材页统一标题与筛选，同一顶部工具区之下是左筛选 + 右内容',
     !!rows.title &&
       !!rows.toolbar &&
       !!rows.rail &&
-      rows.title.bottom <= rows.toolbar.y + 1 &&
+      rows.title.y >= rows.toolbar.y - 1 && rows.title.bottom <= rows.toolbar.bottom + 1 &&
       rows.toolbar.bottom <= rows.rail.y + 1 &&
       rows.rail.x < rows.stage.x,
     JSON.stringify({ title: rows.title, toolbar: rows.toolbar, rail: rows.rail, stage: rows.stage }),
@@ -30687,11 +30687,8 @@ async function g123(browser) {
   await page.locator('[data-app-sidebar]').hover()
   await sleep(350)
   await ensureSidebarOpen(page)
-  const ecGroup = page.locator('[data-project-tree-group-id="workbench:ecommerce"]')
-  if ((await ecGroup.locator('[data-project-tree-item]').count()) === 0) {
-    await ecGroup.locator('button').first().click()
-  }
-  const ecRecent = ecGroup.locator('[data-project-tree-item]').first()
+  const ecGroup = page.locator('[data-project-tree-group-id="recent"]')
+  const ecRecent = ecGroup.locator('[data-project-tree-workbench="ecommerce"]').first()
   const ecRecentCount = await ecRecent.count()
   await ecRecent.locator('button').first().click()
   await page.waitForURL(/\/ecommerce\//, { timeout: 10000 }).catch(() => {})
@@ -40261,7 +40258,8 @@ async function g162(browser) {
   const expectedCollapsed = Math.min(5, canvasProjectCount)
   const expectedHidden = Math.max(0, canvasProjectCount - 5)
 
-  const group = page.locator('[data-project-tree-group-id="workbench:canvas"]')
+  await page.locator('[data-projects-folders]').click()
+  const group = page.locator('[data-project-tree-management] [data-project-tree-group-id="workbench:canvas"]')
   await group.waitFor({ state: 'visible', timeout: 10_000 })
   const collapsedItems = group.locator('[data-project-tree-item]')
   rec(
@@ -40343,7 +40341,7 @@ async function g162(browser) {
   await gotoSettings(page)
   await ensureSidebarOpen(page)
 
-  const activeGroup = page.locator('[data-project-tree-group-id="workbench:canvas"]')
+  const activeGroup = page.locator('[data-project-tree-group-id="recent"]')
   const activeRow = activeGroup.locator('[data-project-tree-item="g162-p1"]')
   rec(
     g,
@@ -40353,8 +40351,8 @@ async function g162(browser) {
   )
   rec(
     g,
-    '★★ 当前画布若原本排在第 6 条后，收起状态仍被临时提到前 5 条',
-    (await activeGroup.locator('[data-project-tree-item]').count()) === 5 &&
+    '★★ 当前画布即使原本较早，仍在至多 6 条最近项目中高亮',
+    (await activeGroup.locator('[data-project-tree-item]').count()) <= 6 &&
       (await activeGroup.locator('[data-project-tree-item]').first().getAttribute(
         'data-project-tree-item',
       )) === 'g162-p1',

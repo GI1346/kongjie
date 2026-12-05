@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePlatform } from '../../app/providers/PlatformProvider'
+import { activeCanvasId } from '../../state/project/activeCanvas'
+import { sendAssetToActiveCanvas } from '../../features/assets/sendToActiveCanvas'
 import { InspirationShot } from './InspirationShot'
 import { filterCases, tagCounts, type InspirationCase } from '../../domain/inspiration/cases'
 import type { DesignResearchItem } from '../../domain/inspiration/designResearch'
@@ -74,6 +76,28 @@ export function InspirationPage() {
   const [tagsCollapsed, setTagsCollapsed] = useState(false)
   const [limit, setLimit] = useState(PAGE_SIZE)
   const [copiedId, setCopiedId] = useState<string | null>(null)
+  const [sendNotice, setSendNotice] = useState('')
+  const [sendingCase, setSendingCase] = useState<string | null>(null)
+  const sendCase = async (item: InspirationCase) => {
+    if (sendingCase) return
+    if (!activeCanvasId()) { setSendNotice('先打开一个画布，再发送灵感图片'); return }
+    if (!item.imageUrl) return
+    setSendingCase(item.id)
+    setSendNotice('')
+    try {
+      const hash = await repo.cacheImage(item.sourceId, item.id, item.imageUrl)
+      if (!hash) throw new Error('暂时无法读取图片')
+      const [asset] = await platform.storage.query('assets', { id: hash }, { includePayload: false })
+      if (!asset) throw new Error('素材尚未缓存，请重试')
+      const sent = await sendAssetToActiveCanvas(platform, {
+        hash, mime: String(asset.mime ?? 'image/png'), bytes: 0, savedAt: Date.now(), prompt: item.prompt,
+        width: typeof asset.width === 'number' ? asset.width : undefined,
+        height: typeof asset.height === 'number' ? asset.height : undefined,
+      })
+      setSendNotice('已发送到画布「' + sent.projectName + '」')
+    } catch (error) { setSendNotice(error instanceof Error ? error.message : '发送图片失败') }
+    finally { setSendingCase(null) }
+  }
   /** 收藏的案例 id（存 `presets` 表，见 `FAV_KEY`） */
   const [favs, setFavs] = useState<Set<string>>(new Set())
   /** 左侧「我的收藏」那一档：只看收藏过的 */
@@ -381,7 +405,12 @@ export function InspirationPage() {
 
   return (
     <div className={styles.page} data-inspiration-page>
-      <header className={styles.head}>
+      <div
+        className={styles.toolbar}
+        data-inspiration-toolbar
+        data-model-state={modelCategory ?? ''}
+      >
+      <div className={styles.head}>
         <h1 className={styles.title} data-inspiration-heading>
           灵感库
         </h1>
@@ -390,18 +419,12 @@ export function InspirationPage() {
             ? '正在读取…'
             : `开源案例库 ${activeCases.length} 个案例 · ${enabledSources.length} 个来源`}
         </p>
-      </header>
-
-      <div
-        className={styles.toolbar}
-        data-inspiration-toolbar
-        data-model-state={modelCategory ?? ''}
-      >
+      </div>
         <input
           className={styles.search}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="搜索标题、提示词、标签或作者…"
+          placeholder="搜索灵感"
           aria-label="搜索灵感案例"
           data-inspiration-search
         />
@@ -436,6 +459,25 @@ export function InspirationPage() {
             </button>
           ))}
         </div>
+        <button
+              type="button"
+              className={favOnly ? `${styles.refresh} ${styles.favoriteOn}` : styles.refresh}
+              data-inspiration-fav-filter
+              aria-pressed={favOnly}
+              onClick={() => {
+                const next = !favOnly
+                setFavOnly(next)
+                /** 与来源是一组单选：打开收藏 = 清掉来源，避免两个同时亮 */
+                if (next) setSourceId(null)
+              }}
+            >
+              <span className={styles.railItemLabel}>仅看收藏</span>
+              <span className={styles.railItemCount}>{favs.size}</span>
+            </button>
+        <select className={styles.sourceSelect} aria-label="灵感来源" value={sourceId ?? ''} onChange={event => { setSourceId(event.target.value || null); setFavOnly(false) }}>
+          <option value="">全部来源</option>
+          {enabledSources.map(source => <option key={source.id} value={source.id}>{source.name}</option>)}
+        </select>
         <span className={styles.count} data-inspiration-count>
           {filtered.length} 个结果
         </span>
@@ -507,21 +549,7 @@ export function InspirationPage() {
               <span className={styles.railItemLabel}>全部来源</span>
               <span className={styles.railItemCount}>{activeCases.length}</span>
             </button>
-            <button
-              type="button"
-              className={favOnly ? `${styles.railItem} ${styles.railOn}` : styles.railItem}
-              data-inspiration-fav-filter
-              aria-pressed={favOnly}
-              onClick={() => {
-                const next = !favOnly
-                setFavOnly(next)
-                /** 与来源是一组单选：打开收藏 = 清掉来源，避免两个同时亮 */
-                if (next) setSourceId(null)
-              }}
-            >
-              <span className={styles.railItemLabel}>我的收藏</span>
-              <span className={styles.railItemCount}>{favs.size}</span>
-            </button>
+
             {enabledSources.map((s) => (
               <button
                 key={s.id}
@@ -533,7 +561,7 @@ export function InspirationPage() {
                 }
                 data-inspiration-source={s.id}
                 aria-pressed={sourceId === s.id && !favOnly}
-                title={s.note}
+                title={s.name + (s.note ? ' · ' + s.note : '')}
                 onClick={() => {
                   if (sourceId === s.id) {
                     setSourceId(null)
@@ -581,6 +609,7 @@ export function InspirationPage() {
         </aside>
 
         <main className={styles.main}>
+          {sendNotice && <p className={styles.warn} role="status">{sendNotice}</p>}
           {Object.entries(errors).length > 0 && (
             <p className={styles.warn} data-inspiration-error>
               {Object.entries(errors)
@@ -629,6 +658,7 @@ export function InspirationPage() {
                           fill={favs.has(c.id) ? 'currentColor' : 'none'}
                         />
                       </button>
+                      {c.imageUrl && <button type="button" className={styles.copy + ' ' + styles.sendCase} data-inspiration-send={c.id} disabled={sendingCase !== null} onClick={() => void sendCase(c)}>{sendingCase === c.id ? '发送中…' : '发到画布'}</button>}
                       <span className={styles.badge}>
                         {c.kind === 'video' ? '视频 · ' : ''}
                         {c.sourceName}

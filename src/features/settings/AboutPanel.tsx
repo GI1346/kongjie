@@ -44,6 +44,7 @@ export function AboutPanel() {
         <p className={styles.caption} data-about-version>
           当前版本 {APP_VERSION}。本地优先的 AI 出图 / 出视频工作台：用你自己的渠道，数据留在你自己的机器上。
         </p>
+        <p className={styles.caption} data-about-update>在线检查更新已停用。请使用本人私有仓库中的安装包手动覆盖升级。</p>
       </section>
 
       {BLOCKS.map((b, i) => (

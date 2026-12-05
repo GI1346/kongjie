@@ -25,6 +25,17 @@ describe('模板库', () => {
     ])
   })
 
+  it('table-concurrent 创建已连接的表格和并发节点，且作为一次撤销操作', () => {
+    const store = createCanvasStore({ platform, projectId: 'p-table' })
+    seedTemplate(store, 'table-concurrent')
+    const graph = store.getSnapshot()
+    expect(graph.nodes.map(node => node.type)).toEqual(['table', 'concurrent'])
+    expect(graph.edges).toHaveLength(1)
+    expect(graph.edges[0]).toMatchObject({ source: graph.nodes[0]!.id, target: graph.nodes[1]!.id })
+    store.undo()
+    expect(store.getSnapshot().nodes).toHaveLength(0)
+  })
+
   it('blank 不生成任何节点，也不进撤销栈', () => {
     const store = createCanvasStore({ platform, projectId: 'p-blank' })
     seedTemplate(store, 'blank')

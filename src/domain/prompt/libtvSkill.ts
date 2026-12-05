@@ -24,7 +24,7 @@ export const LIBTV_CATEGORIES = ['全部', ...LIBTV_CONTENT_CATEGORIES] as const
 
 export type LibtvCategory = (typeof LIBTV_CATEGORIES)[number]
 
-export type LibtvSourceGroup = 'libtv' | 'jimeng' | 'mine'
+export type LibtvSourceGroup = 'all' | 'builtin' | 'libtv' | 'jimeng' | 'mine'
 
 export interface LibtvCase {
   productionCaseUrl?: string | null

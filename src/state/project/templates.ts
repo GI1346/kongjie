@@ -25,6 +25,7 @@ export type TemplateId =
   | 'img2video'
   | 'batch-img'
   | 'batch-style'
+  | 'table-concurrent'
 
 export interface TemplateMeta {
   id: TemplateId
@@ -117,6 +118,13 @@ const BLUEPRINTS: Record<TemplateId, TemplateBlueprint> = {
 
   // §5.4「批量套图」：批量容器空着等用户拖入素材（外部素材由用户提供，不预造假图），
   // 容器作为上游连到生成节点，跑起来是「每个素材各出一份结果」（§6.12）。
+  'table-concurrent': {
+    nodes: [
+      { type: 'table', x: 0, y: 0, title: '多维表格' },
+      { type: 'concurrent', x: 680, y: 0, title: '并发生成' },
+    ],
+    edges: [{ from: 0, to: 1 }],
+  },
   'batch-style': {
     nodes: [
       { type: 'generation', x: 0, y: 0, title: '素材' },

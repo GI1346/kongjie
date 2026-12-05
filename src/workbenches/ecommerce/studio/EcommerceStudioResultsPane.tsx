@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { EcommerceUsage } from '../../../domain/ecommerce/types'
 import { styles } from './studioStyles'
 import { ResultStatusOverlay } from './EcommerceStudioStatusViews'
@@ -33,6 +33,7 @@ export function EcommerceStudioResultsPane({
   running: boolean
   onActivateMode: (mode: StudioMode) => void
 }) {
+  const [gallery, setGallery] = useState(false)
   return (
     <section className={styles.results} data-ecommerce-results>
       <nav className={styles.modeBar} data-ecommerce-modes>
@@ -60,7 +61,9 @@ export function EcommerceStudioResultsPane({
           </button>
         ))}
       </nav>
-      {workbench ?? (visibleResults.length === 0 ? (
+      {workbench && <div className={styles.resultViewBar}><span>成图工作区</span><div><button type="button" aria-pressed={!gallery} onClick={() => setGallery(false)}>工作台</button><button type="button" aria-pressed={gallery} onClick={() => setGallery(true)}>画廊</button></div></div>}
+      {workbench && <div className={styles.resultHost} hidden={gallery}>{workbench}</div>}
+      {(!workbench || gallery) && (visibleResults.length === 0 ? (
         <div className={styles.caseSection} data-ecommerce-empty>
           <div className={styles.carousel} data-ecommerce-case-carousel>
             {carouselCases.map((item, index) => (

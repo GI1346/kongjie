@@ -182,3 +182,5 @@
 .myAssetsShellSlot > * {
   pointer-events: auto;
 }
+
+.workspace { border: var(--border); }

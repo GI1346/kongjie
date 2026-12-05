@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { ProjectTree } from '../../app/ProjectTree'
 import { usePlatform } from '../../app/providers/PlatformProvider'
 import { createProjectRepository, type ProjectRepository } from '../../state/project/repository'
 import {
@@ -25,7 +26,7 @@ import {
   IconSelect,
   IconTrash,
   HomeEmptyState,
-  ProjectCard,
+  ProjectCard, ProjectCover,
 } from './ProjectsPageViews'
 import { PROJECT_KIND_ORDER, projectKindCounts, projectsForKind, type ProjectKind } from './projectListProjection'
 import { requestNewProjectChoice } from '../../state/ui/newProjectChoice'
@@ -61,6 +62,8 @@ function cleanupMessage(stats: ProjectCleanupStats) {
  */
 export function ProjectsPage() {
   const platform = usePlatform()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const foldersOpen = searchParams.get('folders') === '1'
   const navigate = useNavigate()
 
   // 仓库与列表 store 跟随首页生命周期创建一次（直连 platform.storage）
@@ -156,6 +159,21 @@ export function ProjectsPage() {
    */
   const [trashOpen, setTrashOpen] = useState(false)
   const [trashItems, setTrashItems] = useState<ProjectListItem[]>([])
+  const [trashEstimate, setTrashEstimate] = useState<number | null>(null)
+  useEffect(() => {
+    let active = true
+    setTrashEstimate(null)
+    if (trashOpen && trashItems.length && platform.storage.projectCleanup) {
+      void platform.storage.projectCleanup(trashItems.map(item => item.id), true).then(stats => { if (active) setTrashEstimate(stats.estimatedBytes) }).catch(() => {})
+    }
+    return () => { active = false }
+  }, [platform.storage, trashOpen, trashItems])
+  const [trashCount, setTrashCount] = useState<number | null>(null)
+  useEffect(() => {
+    let active = true
+    void platform.storage.query('projects', {}).then(rows => { if (active) setTrashCount(rows.filter(row => !!row.deletedAt).length) }).catch(() => {})
+    return () => { active = false }
+  }, [platform.storage, visible, trashOpen, trashItems])
   const [trashSelectedIds, setTrashSelectedIds] = useState<ReadonlySet<string>>(new Set())
   const [trashSelectionAnchor, setTrashSelectionAnchor] = useState<string | null>(null)
   const [trashBusy, setTrashBusy] = useState(false)
@@ -563,6 +581,10 @@ export function ProjectsPage() {
         {/* —— 我的项目 —— */}
         <section className={styles.section}>
           <div className={styles.sectionHead}>
+            {trashOpen ? <>
+              <h2 className={styles.sectionTitle} data-projects-heading>回收站</h2>
+              <button className={styles.importBtn} data-projects-trash-toggle aria-pressed={true} onClick={() => void toggleTrash()}>← 返回项目列表</button>
+            </> : <>
             <div className={styles.titleGroup}>
               <h2 className={styles.sectionTitle} data-projects-heading>
                 项目
@@ -589,6 +611,7 @@ export function ProjectsPage() {
                   )
                 })}
               </div>
+              <button className={styles.importBtn} data-projects-folders aria-pressed={foldersOpen} onClick={() => setSearchParams(foldersOpen ? {} : { folders: '1' })}>文件夹</button>
               <button
                 className={`${styles.selectToggle} ${selecting ? styles.selectToggleOn : ''}`}
                 type="button"
@@ -636,10 +659,12 @@ export function ProjectsPage() {
                 aria-pressed={trashOpen}
                 onClick={() => void toggleTrash()}
               >
-                回收站
+                回收站 {trashCount === null ? '' : `(${trashCount})`}
               </button>
             </div>
+            </>}
           </div>
+          {!trashOpen && foldersOpen && <div className={styles.folderPanel}><ProjectTree open activeProjectId={null} /></div>}
 
           {trashOpen && (
             <div className={styles.trashPanel} data-projects-trash>
@@ -648,7 +673,7 @@ export function ProjectsPage() {
                   回收站（{trashItems.length}）
                 </span>
                 <span className={styles.trashHint}>
-                  删除的项目在这里，可随时还原；彻底删除之后不可恢复
+                  彻底删除将同步清理关联图片、缩略图缓存与运行日志 · 预计可释放 {mb(trashEstimate ?? trashItems.reduce((sum, item) => sum + (item.cleanup?.estimatedBytes ?? 0), 0))}
                 </span>
                 {trashItems.length > 0 && (
                   <button
@@ -763,10 +788,11 @@ export function ProjectsPage() {
                           <Icon icon={Check} size="sm" />
                         )}
                       </button>
-                      <span className={styles.trashName}>{p.name}</span>
+                      <div className={styles.trashCover}><ProjectCover item={p} /></div>
+                      <span className={styles.trashName}>{p.name}<small className={styles.trashCleanup}>{WORKBENCHES[p.workbench].label}</small></span>
                       <span className={styles.trashMeta}>
                         {p.deletedAt ? `删除于 ${formatRelative(p.deletedAt)}` : ''} · {p.nodeCount} 个节点
-                        {p.cleanup && <small className={styles.trashCleanup} data-trash-cleanup>{p.cleanup.associatedAssets} 份关联素材 · {p.cleanup.deletedLogs} 条日志 · 预计释放 {mb(p.cleanup.estimatedBytes)}</small>}
+                        {p.cleanup && <small className={styles.trashCleanup} data-trash-cleanup>{p.cleanup.associatedAssets} 份关联素材 · {p.cleanup.deletedLogs} 条日志 · 预计释放 {mb(p.cleanup.estimatedBytes ?? 0)}</small>}
                       </span>
                       <button
                         className={styles.ghost}
@@ -791,7 +817,7 @@ export function ProjectsPage() {
             </div>
           )}
 
-          {shown.length === 0 && !loading ? (
+          {!trashOpen && (shown.length === 0 && !loading ? (
             <HomeEmptyState onCreate={requestNewProjectChoice} />
           ) : (
             <div className={styles.grid}>
@@ -843,7 +869,7 @@ export function ProjectsPage() {
                 />
               ))}
             </div>
-          )}
+          ))}
         </section>
 
       </main>

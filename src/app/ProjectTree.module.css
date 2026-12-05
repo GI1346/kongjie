@@ -599,3 +599,14 @@
     transform: translateY(0) scale(1);
   }
 }
+
+.root[data-recent-only='true'] .scroll { flex: 0 1 auto; }
+.root[data-project-tree-management='true'] { margin-top: 0; }
+
+.root[data-recent-only='true'] .projectMain { padding: 0 var(--space-2); }
+.root[data-recent-only='true'] .projectTime { display: none; }
+.root[data-recent-only='true'] .projectName { color: var(--text-1); }
+.root[data-recent-only='true'] .projectRow:hover .projectMain,
+.root[data-recent-only='true'] .projectRow:focus-within .projectMain,
+.root[data-recent-only='true'] .projectRow:has(.iconButtonOn) .projectMain { padding-right: calc(var(--studio-control-height) + var(--space-4)); }
+.root[data-recent-only='true'] .rowActions { background: var(--bg-canvas); border-radius: var(--radius-control); }

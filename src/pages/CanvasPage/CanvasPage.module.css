@@ -162,3 +162,13 @@
   color: var(--danger);
   font-size: var(--fs-label);
 }
+
+.emptyWrap { max-width: var(--studio-content-width); width: 100%; min-height: 100%; box-sizing: border-box; padding: var(--space-8); justify-content: center; align-items: center; text-align: center; }
+.emptyText { max-width: 64ch; }
+.launchGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; gap: var(--space-4); margin-block: var(--space-5); }
+.launchCard { min-height: var(--studio-launch-height); display: flex; flex-direction: column; justify-content: center; align-items: flex-start; text-align: left; gap: var(--space-3); background: var(--bg-surface); color: var(--text-1); padding: var(--space-5); border: var(--border); border-radius: var(--radius-studio); font: inherit; cursor: pointer; }
+.launchCard:hover { background: var(--bg-hover); }
+.launchCard span { color: var(--text-2); font-size: var(--fs-label); }
+.topLeftActions, .topRightActions { border: var(--border); border-radius: var(--radius-studio); padding: var(--space-1); background: var(--bg-surface); gap: var(--space-1); }
+.topBtn { border-color: transparent; }
+@media (max-width: 720px) { .launchGrid { grid-template-columns: 1fr; } }

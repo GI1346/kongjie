@@ -50,6 +50,7 @@ export function SkillLibraryView({
         onQuery={state.setQuery}
         onToggleFavorite={(pick) => void state.toggleFavorite(pick)}
         onOpenDetail={state.setDetail}
+        onEdit={onEdit}
         onUse={(pick) => void state.addToAgent(pick)}
         onNew={onNew}
         onOpenPresets={onOpenPresets}

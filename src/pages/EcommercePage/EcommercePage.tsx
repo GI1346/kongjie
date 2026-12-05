@@ -210,6 +210,15 @@ function restoredUploadsOf(
 
 function StudioHost({ projectId }: { projectId: string }) {
   const platform = usePlatform()
+  const navigate = useNavigate()
+  const [projectOptions, setProjectOptions] = useState<{ id: string; name: string }[]>([])
+  useEffect(() => {
+    let active = true
+    void platform.storage.query('projects', {}, { includePayload: false }).then(rows => {
+      if (active) setProjectOptions(rows.filter(row => row.workbench === 'ecommerce' && !row.deletedAt).map(row => ({ id: row.id, name: String(row.name ?? '未命名项目') })))
+    }).catch(() => {})
+    return () => { active = false }
+  }, [platform.storage, projectId])
   const channels = useChannels()
   const exec = useEcommerceExecution()
   const [legacyNodes, setLegacyNodes] = useState<LegacyGenerationNode[]>([])
@@ -888,6 +897,9 @@ function StudioHost({ projectId }: { projectId: string }) {
   return (
     <EcommerceStudio
       projectName={projectName || '未命名项目'}
+      projectId={projectId}
+      projectOptions={projectOptions}
+      onSwitchProject={id => navigate(projectRoute('ecommerce', id))}
       initialDraft={savedDraft}
       initialProducts={initialUploads.products}
       initialReferences={initialUploads.references}

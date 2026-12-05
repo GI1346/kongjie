@@ -102,13 +102,13 @@ function CanvasEmpty() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
-  const create = async () => {
+  const create = async (template?: TemplateId) => {
     setBusy(true)
     setError('')
     try {
       const repo = createProjectRepository(platform.storage)
       const project = await repo.create({ name: '未命名项目', workbench: 'canvas' })
-      navigate(projectRoute('canvas', project.id))
+      navigate(projectRoute('canvas', project.id), { state: { template } })
     } catch {
       setError('新建项目失败，稍后再试')
       setBusy(false)
@@ -121,15 +121,11 @@ function CanvasEmpty() {
       <p className={styles.emptyText}>
         从素材、提示词与模型节点开始，在一块可以无限延展的工作区里完成生图、生视频和后续修改。
       </p>
-      <button
-        type="button"
-        className={styles.primary}
-        disabled={busy}
-        data-canvas-create
-        onClick={() => void create()}
-      >
-        {busy ? '正在新建…' : '新建画布项目'}
-      </button>
+      <div className={styles.launchGrid}>
+        <button type="button" className={styles.launchCard} disabled={busy} data-canvas-create onClick={() => void create()}><strong>空白画布</strong><span>从零开始自由创作 →</span></button>
+        <button type="button" className={styles.launchCard} disabled={busy} onClick={() => void create('table-concurrent')}><strong>多维表格并发流</strong><span>逐行组织素材与生成任务 →</span></button>
+        <button type="button" className={styles.launchCard} disabled={busy} onClick={() => void createProjectRepository(platform.storage).list().then(items => { const recent = items.filter(p => p.workbench === 'canvas').sort((a,b) => b.updatedAt-a.updatedAt)[0]; navigate(recent ? projectRoute('canvas', recent.id) : '/projects') }).catch(() => setError('读取项目失败'))}><strong>打开最近画布</strong><span>继续上次创作 →</span></button>
+      </div>
       {error ? <p className={styles.error}>{error}</p> : null}
       <p className={styles.emptyHint}>
         也可以从「项目」页新建，在类型菜单中选择画布。

@@ -1,52 +1,82 @@
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { requestNewProjectChoice } from '../../state/ui/newProjectChoice'
+import { openGlobalSettings } from '../../state/ui/globalSettings'
+import { usePlatform } from '../../app/providers/PlatformProvider'
+import { useChannels } from '../../app/providers/ChannelStoreProvider'
+import { createProjectRepository } from '../../state/project/repository'
+import { getProjectsRevision, subscribeProjectsChanged } from '../../state/project/projectEvents'
+import { createWebChannelAccountStore } from '../../state/project/webChannelAccountStore'
+import { WORKBENCHES, WORKBENCH_ORDER, projectRoute, type WorkbenchId } from '../../domain/shared/workbench'
+import type { ProjectListItem } from '../../domain/project/project'
+import { formatRelative } from '../../domain/shared/time'
+import { useAssetMeta } from '../../features/shared/assets/index'
 import { CatLogo } from '../../app/CatLogo'
-import { KongjieWordmark } from '../../app/QinghuaWordmark'
 import styles from './HomePage.module.css'
 
-/**
- * 首页（产品文档 §5.1：`/`）。
- *
- * 2026-09-27 应用壳改版后它**变轻了**：原来那个叫「首页」的页面装着项目网格，
- * 而项目网格已按 §5.1 迁到一级「项目」页（`/projects`）。
- * 这里只留欢迎与快捷入口 —— 首页是「进门第一眼」，不是第二个项目页。
- *
- * 刻意**不画顶栏 / 品牌 / 主题切换**：那些归应用壳（§5.2）。
- */
+const LAUNCH = {
+  canvas: { title: '无限画布', hint: '自由连接素材、提示词与生成节点', mark: '↗' },
+  ecommerce: { title: '电商工作台', hint: '商品素材、营销方案与成图制作', mark: '▦' },
+  storyboard: { title: '漫剧分镜', hint: '组织剧本、分集与逐镜生成', mark: '▤' },
+}
+
+function RecentProject({ item, onOpen }: { item: ProjectListItem; onOpen: () => void }) {
+  const asset = useAssetMeta(item.coverHash ?? undefined, { preferThumb: true })
+  return <button type="button" className={styles.project} onClick={onOpen} title={item.name}>
+    <span className={styles.cover}>
+      {asset.url && (asset.mime?.startsWith('video/') ? <video src={asset.url} muted preload="metadata" /> : <img src={asset.url} alt="" />)}
+      <span className={styles.badge}>{WORKBENCHES[item.workbench].label}</span>
+    </span>
+    <strong>{item.name}</strong><small>{formatRelative(item.updatedAt)}</small>
+  </button>
+}
+
 export function HomePage() {
   const navigate = useNavigate()
-
+  const { storage } = usePlatform()
+  const channels = useChannels()
+  const state = useSyncExternalStore(channels.subscribe, channels.getState, channels.getState)
+  const revision = useSyncExternalStore(subscribeProjectsChanged, getProjectsRevision, getProjectsRevision)
+  const [recent, setRecent] = useState<ProjectListItem[]>([])
+  const [accounts, setAccounts] = useState<number | null>(null)
+  const [used, setUsed] = useState<number | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let active = true
+    void createProjectRepository(storage).list().then(items => { if (active) setRecent([...items].sort((a,b) => b.updatedAt-a.updatedAt).slice(0, 8)) }).catch(() => {})
+    void createWebChannelAccountStore(storage).load().then(pool => { if (active) setAccounts(pool.accounts.length) }).catch(() => {})
+    void storage.estimateUsage().then(value => { if (active) setUsed(value.used) }).catch(() => {})
+    return () => { active = false }
+  }, [storage, revision])
+  const create = async (workbench: WorkbenchId) => {
+    setBusy(true)
+    setError('')
+    try {
+      const item = await createProjectRepository(storage).create({ workbench })
+      navigate(projectRoute(workbench, item.id))
+    } catch { setError('创建项目失败，请重试'); setBusy(false) }
+  }
   return (
     <div className={styles.page} data-home-page>
-      <div className={styles.inner}>
-        <CatLogo size={72} className={styles.logo} />
-        <h1 className={styles.title} aria-label="空界">
-          <KongjieWordmark className={styles.wordmark} />
-        </h1>
-        <p className={styles.subtitle}>给图片与视频生成用的无限画布</p>
-
-        <div className={styles.actions}>
-          <button
-            type="button"
-            className={styles.primary}
-            data-home-new
-            onClick={requestNewProjectChoice}
-          >
-            新建项目
-          </button>
-          {/*
-            「我的项目」是次入口：要看/管理已有项目、想从模板开始时走这条。
-          */}
-          <button
-            type="button"
-            className={styles.ghost}
-            data-home-projects
-            onClick={() => navigate('/projects')}
-          >
-            我的项目
-          </button>
+      <main className={styles.inner}>
+        <header className={styles.header}>
+          <div><div className={styles.brand}><CatLogo size={24} /> 空界工作室</div>
+            <h1 className={styles.title}>欢迎回来</h1><p className={styles.subtitle}>从一个想法开始，在这里继续你的创作。</p></div>
+          <div className={styles.status}>
+            <button onClick={() => openGlobalSettings('channels')}>API 渠道 <b>{state.loaded ? state.channels.filter(c => c.enabled).length : '…'}</b></button>
+            <button onClick={() => openGlobalSettings('webChannels')}>网页账号 <b>{accounts ?? '…'}</b></button>
+            <button onClick={() => openGlobalSettings('storage')}>存储 <b>{used === null ? '…' : `${(used / 1024 ** 2).toFixed(1)} MB`}</b></button>
+          </div>
+        </header>
+        <div className={styles.sectionHead}><h2>开始创作</h2><button className={styles.primary} data-home-new onClick={requestNewProjectChoice}>＋ 新建项目</button></div>
+        <div className={styles.launchGrid}>
+          {WORKBENCH_ORDER.map(id => <button key={id} disabled={busy} className={styles.launch} onClick={() => void create(id)}><span className={styles.mark}>{LAUNCH[id].mark}</span><strong>新建{LAUNCH[id].title}</strong><small>{LAUNCH[id].hint}</small><span className={styles.arrow}>→</span></button>)}
         </div>
-      </div>
+        {error && <p role="alert">{error}</p>}
+        <div className={styles.sectionHead}><h2>最近编辑</h2><button className={styles.ghost} data-home-projects onClick={() => navigate('/projects')}>查看全部项目 →</button></div>
+        {recent.length ? <div className={styles.projectGrid}>{recent.map(item => <RecentProject key={item.id} item={item} onOpen={() => navigate(projectRoute(item.workbench,item.id))} />)}</div> : <p className={styles.empty}>还没有最近项目，选择上方工作台创建你的第一个项目。</p>}
+      </main>
     </div>
   )
 }

@@ -1,5 +1,5 @@
 .grid {
-  columns: 240px;
+  columns: var(--studio-gallery-min);
   column-gap: var(--space-5);
 }
 

@@ -21,7 +21,7 @@ import { noticeA11y, type NoticeTone } from '../../domain/ui/notice'
 import { createAssetLibraryRepository } from '../../state/project/assetLibraryRepository'
 import { createAssetHistoryRepository } from '../../state/project/assetHistoryRepository'
 import { createAssetLibraryStore } from '../../state/project/assetLibraryStore'
-import type { AssetsView } from '../../state/project/assetLibraryStore'
+import type { AssetFilter, AssetsView } from '../../state/project/assetLibraryStore'
 import { activeCanvasId } from '../../state/project/activeCanvas'
 /*
  * 品牌套件入口已移到画布工作区左上，并由应用壳统一挂载弹窗；素材页不再持有
@@ -123,6 +123,7 @@ export function AssetsPage() {
   const state = useSyncExternalStore(store.subscribe, store.getState, store.getState)
   const {
     visible: assets,
+    filter: media,
     loading,
     query,
     quick,
@@ -508,16 +509,37 @@ export function AssetsPage() {
 
   return (
     <div className={styles.page} data-assets-page>
-      <header className={styles.head}>
+      <div className={styles.toolbar}>
+      <div className={styles.head}>
         {/* 标题与侧栏统一为「生成历史」 */}
         <h1 className={styles.title} data-assets-heading>
           生成历史
         </h1>
         <p className={styles.subtitle}>每一次创作，都在这里。浏览、整理与复用你的生成素材。</p>
-      </header>
+      </div>
 
       {/* 第 2 排：整行筛选规则。`data-assets-*` 锚点一个不动 —— 它们是既有接口 */}
-      <div className={styles.toolbar}>
+        <div className={styles.quickSegment} role="group" aria-label="快速筛选">
+          {QUICK_FILTERS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={quick === item.id ? `${styles.railItem} ${styles.railItemOn}` : styles.railItem}
+              data-assets-quick={item.id}
+              aria-pressed={quick === item.id}
+              onClick={() => store.setQuick(item.id)}
+            >
+              <span className={styles.railItemLabel}>{item.label}</span>
+              <span className={styles.railItemCount} data-assets-quick-count={item.id}>
+                {counts[item.id === 'all' ? 'all' : item.id]}
+                {historyHasMore && item.id !== 'saved' ? '+' : ''}
+              </span>
+            </button>
+          ))}
+        </div>
+        <select className={styles.mediaSelect} aria-label="媒体类型" value={media} onChange={e => store.setFilter(e.target.value as AssetFilter)}>
+          <option value="all">全部媒体</option><option value="image">图片</option><option value="video">视频</option><option value="audio">音频</option>
+        </select>
         <input
           className={styles.search}
           type="search"
@@ -608,25 +630,7 @@ export function AssetsPage() {
         两个区块都对**全量**计数 —— 数字不随当前筛选跳，用户才能拿它当"库里有什么"的读表。
       */}
       <aside className={styles.rail} data-assets-rail>
-        <div className={styles.railGroup}>
-          <div className={styles.railLabel}>快速筛选</div>
-          {QUICK_FILTERS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={quick === item.id ? `${styles.railItem} ${styles.railItemOn}` : styles.railItem}
-              data-assets-quick={item.id}
-              aria-pressed={quick === item.id}
-              onClick={() => store.setQuick(item.id)}
-            >
-              <span className={styles.railItemLabel}>{item.label}</span>
-              <span className={styles.railItemCount} data-assets-quick-count={item.id}>
-                {counts[item.id === 'all' ? 'all' : item.id]}
-                {historyHasMore && item.id !== 'saved' ? '+' : ''}
-              </span>
-            </button>
-          ))}
-        </div>
+
 
         <div className={styles.railGroup}>
           <div className={styles.railLabel}>模型生成分组</div>

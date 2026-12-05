@@ -63,6 +63,7 @@ export function SkillsBrowser({
   onQuery,
   onToggleFavorite,
   onOpenDetail,
+  onEdit,
   onUse,
   onNew,
   onOpenPresets,
@@ -76,6 +77,7 @@ export function SkillsBrowser({
   onQuery: (query: string) => void
   onToggleFavorite: (pick: SkillCardPick) => void
   onOpenDetail: (pick: SkillCardPick) => void
+  onEdit?: (pick: SkillCardPick) => void
   onUse: (pick: SkillCardPick) => void
   onNew: (draft: Omit<UserSkill, 'id' | 'updatedAt' | 'source'>) => void
   onOpenPresets: () => void
@@ -124,8 +126,8 @@ export function SkillsBrowser({
   )
 
   const cards = useMemo<SkillCardPick[]>(() => {
-    if (source === 'libtv') {
-      return libtvSkills
+    if (source === 'libtv' || source === 'all') {
+      const external = libtvSkills
         .filter((skill) => category === '全部' || libtvCategoryOf(skill) === category)
         .filter((skill) =>
           searchHit(
@@ -140,18 +142,21 @@ export function SkillsBrowser({
           ),
         )
         .map((skill) => ({ kind: 'libtv' as const, skill }))
+      if (source === 'libtv') return external
+      const local: SkillCardPick[] = [...userSkills.map(skill => ({ kind: 'user' as const, skill })), ...builtinSkills.map(skill => ({ kind: 'builtin' as const, skill }))]
+      return [...local.filter(item => searchHit([item.skill.name, item.skill.description, ...item.skill.tags], query)), ...external]
     }
     const list =
       source === 'jimeng'
         ? jimengSkills.map((skill) => ({ kind: 'builtin' as const, skill }))
-        : [
+        : source === 'builtin' ? [...jimengSkills, ...otherBuiltins].map(skill => ({ kind: 'builtin' as const, skill })) : [
             ...userSkills.map((skill) => ({ kind: 'user' as const, skill })),
             ...otherBuiltins.map((skill) => ({ kind: 'builtin' as const, skill })),
           ]
     return list.filter((item) =>
       searchHit([item.skill.name, item.skill.description, ...item.skill.tags], query),
     )
-  }, [category, jimengSkills, libtvSkills, otherBuiltins, query, source, userSkills])
+  }, [builtinSkills, category, jimengSkills, libtvSkills, otherBuiltins, query, source, userSkills])
 
   useEffect(() => {
     setVisibleLimit(30)
@@ -195,7 +200,11 @@ export function SkillsBrowser({
 
   return (
     <div className={styles.browser} data-skills-browser>
+      <header className={styles.libraryHead}>
+      <h1 className={styles.levelTitle}>技能库</h1>
       <div className={styles.sourceTabs} role="tablist" aria-label="技能来源">
+        <button type="button" role="tab" aria-selected={source === 'all'} data-skills-source-tab="all" className={source === 'all' ? styles.sourceTab + ' ' + styles.sourceTabOn : styles.sourceTab} onClick={() => onSource('all')}>全部</button>
+        <button type="button" role="tab" aria-selected={source === 'builtin'} data-skills-source-tab="builtin" className={source === 'builtin' ? styles.sourceTab + ' ' + styles.sourceTabOn : styles.sourceTab} onClick={() => onSource('builtin')}>内置</button>
         <button
           type="button"
           role="tab"
@@ -226,11 +235,56 @@ export function SkillsBrowser({
           data-skills-source-tab="mine"
           onClick={() => onSource('mine')}
         >
-          我的
+          我的技能
           <span>{mineCount}</span>
         </button>
       </div>
 
+        <input
+          className={styles.search}
+          type="search"
+          placeholder="搜索 Skill"
+          aria-label="搜索 Skill"
+          value={query}
+          data-skills-search
+          onChange={(event) => onQuery(event.target.value)}
+        />
+        <div className={styles.browserActions}>
+          <button type="button" className={styles.ghost} data-skills-presets onClick={onOpenPresets}>
+            预设文案
+          </button>
+          <button
+            type="button"
+            className={styles.primary}
+            data-skills-new
+            onClick={() =>
+              onNew({ name: '', description: '', content: '', inputMode: 'text', tags: [] })
+            }
+          >
+            ＋ 新建技能
+          </button>
+          <button
+            type="button"
+            className={styles.ghost}
+            data-skills-import
+            onClick={() => fileRef.current?.click()}
+          >
+            导入 md
+          </button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".md,text/markdown"
+            multiple
+            hidden
+            data-skills-file
+            onChange={(event) => {
+              void importFiles(event.target.files)
+              event.target.value = ''
+            }}
+          />
+        </div>
+      </header>
       <div className={styles.browserBar}>
         {source === 'libtv' ? (
           <div className={styles.filters} role="tablist" aria-label="LibTV 分类">
@@ -254,50 +308,6 @@ export function SkillsBrowser({
             {source === 'jimeng' ? '项目内置的即梦 Skill' : '我的技能与空界内置'}
           </span>
         )}
-        <input
-          className={styles.search}
-          type="search"
-          placeholder="搜索 Skill"
-          aria-label="搜索 Skill"
-          value={query}
-          data-skills-search
-          onChange={(event) => onQuery(event.target.value)}
-        />
-        <div className={styles.browserActions}>
-          <button type="button" className={styles.ghost} data-skills-presets onClick={onOpenPresets}>
-            功能预设词
-          </button>
-          <button
-            type="button"
-            className={styles.ghost}
-            data-skills-new
-            onClick={() =>
-              onNew({ name: '', description: '', content: '', inputMode: 'text', tags: [] })
-            }
-          >
-            ＋ 新建
-          </button>
-          <button
-            type="button"
-            className={styles.primary}
-            data-skills-import
-            onClick={() => fileRef.current?.click()}
-          >
-            导入 md
-          </button>
-          <input
-            ref={fileRef}
-            type="file"
-            accept=".md,text/markdown"
-            multiple
-            hidden
-            data-skills-file
-            onChange={(event) => {
-              void importFiles(event.target.files)
-              event.target.value = ''
-            }}
-          />
-        </div>
       </div>
 
       {notice ? (
@@ -379,6 +389,7 @@ export function SkillsBrowser({
                 </div>
 
                 <div className={styles.cardActions} data-skill-hover-actions>
+                  <button type="button" className={styles.cardUse} onClick={event => { event.stopPropagation(); if (onEdit && pick.kind !== 'libtv') onEdit(pick); else onOpenDetail(pick) }} onDoubleClick={event => event.stopPropagation()}>{onEdit && pick.kind !== 'libtv' ? '编辑' : '详情'}</button>
                   <button
                     type="button"
                     className={favorite ? `${styles.cardActionIcon} ${styles.starOn}` : styles.cardActionIcon}
@@ -406,7 +417,7 @@ export function SkillsBrowser({
                     }}
                     onDoubleClick={(event) => event.stopPropagation()}
                   >
-                    使用
+                    加入画布 Agent
                   </button>
                 </div>
               </article>

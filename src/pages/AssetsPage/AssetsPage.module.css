@@ -123,3 +123,6 @@
 .previewSpacer { composes: previewSpacer from './AssetsPagePreview.module.css'; }
 .ghost { composes: ghost from './AssetsPagePreview.module.css'; }
 .dangerGhost { composes: dangerGhost from './AssetsPagePreview.module.css'; composes: dangerGhost from './AssetsPageShellDetails.module.css'; }
+
+.quickSegment { composes: quickSegment from './AssetsPageShell.module.css'; }
+.mediaSelect { composes: mediaSelect from './AssetsPageShell.module.css'; }

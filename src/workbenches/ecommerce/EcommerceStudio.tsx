@@ -75,6 +75,10 @@ export { GenerationStageView }
 export { ResultStatusOverlay } from './studio/EcommerceStudioStatusViews'
 
 export function EcommerceStudio({
+  projectName = '未命名项目',
+  projectId,
+  projectOptions = [],
+  onSwitchProject,
   initialDraft = null,
   initialProducts = [],
   initialReferences = [],
@@ -531,6 +535,7 @@ export function EcommerceStudio({
 
   return (
     <div className={styles.wrap} data-ecommerce-studio>
+      <header className={styles.studioHead}><h1>电商工作台</h1>{onSwitchProject && projectOptions.length ? <select className={styles.projectSelect} aria-label="切换电商项目" value={projectId} onChange={event => onSwitchProject(event.target.value)}>{projectOptions.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}</select> : <span>{projectName}</span>}<button type="button" disabled={running} onClick={start}>{running ? '生成中…' : '开始生成'}</button></header>
       <EcommerceStudioCategoryRail
         category={category}
         onSelect={activateCategory}

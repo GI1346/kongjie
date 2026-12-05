@@ -36,8 +36,8 @@
    * 「渠道 / 应用与工作流 / 条目设置」，1240×852 装不下两栏卡片与节点图。
    * 上限抬到 1480×940，小屏仍按视口留边。
    */
-  width: min(1480px, calc(100vw - var(--space-6) * 2));
-  height: min(940px, calc(100vh - var(--space-6) * 2));
+  width: min(var(--studio-modal-width), calc(100vw - var(--space-6) * 2));
+  height: min(var(--studio-modal-height), calc(100vh - var(--space-6) * 2));
   background: var(--bg-canvas);
   border-radius: var(--radius-node);
   box-shadow: var(--shadow-float);
@@ -107,7 +107,7 @@
  */
 .nav {
   flex: none;
-  width: 216px;
+  width: var(--studio-nav-width);
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -518,3 +518,12 @@
   .panelClosing,
   .sectionPane { animation: none; }
 }
+
+.panel { border: var(--border); border-radius: var(--radius-studio); }
+.sectionPane > * { width: 100%; max-width: none; }
+.content { --settings-card-padding: var(--space-4); }
+.navGroupTitle { padding-top: var(--space-2); }
+/* 渠道 / 网页渠道保留其复杂编辑器所需的工作空间。 */
+.panel:has([data-global-settings-tab='channels'][aria-pressed='true'], [data-global-settings-tab='webChannels'][aria-pressed='true']) { width: min(var(--studio-content-width), calc(100vw - var(--space-6) * 2)); }
+
+.nav > .search { position: sticky; top: 0; z-index: 1; background: var(--bg-canvas); padding-block: var(--space-1); }

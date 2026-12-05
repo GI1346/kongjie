@@ -55,3 +55,6 @@
   font-size: var(--fs-label);
   color: var(--danger);
 }
+
+.emptyWrap { width: min(100%, var(--studio-content-width)); box-sizing: border-box; min-height: 100%; padding: var(--space-8); align-items: center; justify-content: center; text-align: center; }
+.emptyText { max-width: 64ch; }

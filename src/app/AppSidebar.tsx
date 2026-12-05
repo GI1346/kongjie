@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import type { WorkbenchId } from '../domain/shared/workbench'
 import {
@@ -12,7 +12,6 @@ import {
   toggleSidebarPin,
 } from './sidebarState'
 import { ThemeToggle } from './ThemeToggle'
-import { UpdateButton } from './UpdateNotice'
 import { CatLogo } from './CatLogo'
 import { KongjieWordmark } from './QinghuaWordmark'
 import { isTauri } from '@tauri-apps/api/core'
@@ -37,6 +36,8 @@ import {
   subscribeActiveCanvas,
 } from '../state/project/activeCanvas'
 import { preloadAssetsPage } from './routes'
+import { usePlatform } from './providers/PlatformProvider'
+import { getProjectsRevision, subscribeProjectsChanged } from '../state/project/projectEvents'
 
 /**
  * 应用壳左侧功能栏（产品文档 §2.2 / 架构文档 §5.10）。
@@ -134,6 +135,17 @@ export function AppSidebar() {
    * 渲染整棵树时没有订阅能力，第三参就是那条路径的取值 —— 缺了它会直接抛。
    */
   const open = useSyncExternalStore(subscribeSidebar, getSidebarOpen, getSidebarOpen)
+  const { storage } = usePlatform()
+  const revision = useSyncExternalStore(subscribeProjectsChanged, getProjectsRevision, getProjectsRevision)
+  const [counts, setCounts] = useState<{ projects: number; assets: number } | null>(null)
+  useEffect(() => {
+    if (!open) return
+    let alive = true
+    const countProjects = storage.queryPage ? storage.queryPage('projects', {}, { missingFields: ['deletedAt'], limit: 1 }).then(p => p.total) : storage.query('projects', {}).then(rows => rows.filter(p => !p.deletedAt).length)
+    const countAssets = storage.queryPage ? storage.queryPage('assets', {}, { limit: 1 }).then(p => p.total) : storage.query('assets', {}).then(rows => rows.length)
+    void Promise.all([countProjects, countAssets]).then(([projects, assets]) => { if (alive) setCounts({ projects, assets }) }).catch(() => {})
+    return () => { alive = false }
+  }, [storage, revision, location.pathname, open])
   /*
    * 常驻态单独订阅一次：它是**另一个真相源**（悬停已经展开时，点"常驻"不会改变
    * `getSidebarOpen()`，只订阅 `open` 的话按钮的 `aria-pressed` 会停在旧值）。
@@ -395,7 +407,7 @@ export function AppSidebar() {
             }}
           />
         )}
-        {NAV.map((item) => {
+        {NAV.map((item, index) => {
           const Icon = item.icon
           const preloadOnIntent =
             item.to === '/assets'
@@ -406,6 +418,8 @@ export function AppSidebar() {
                 }
               : undefined
           return (
+            <Fragment key={item.to}>
+            {(index === 0 || item.to === '/skills') && <span className={styles.navGroup} data-sidebar-text>{index === 0 ? '工作区' : '资产与能力'}</span>}
             <Link
               key={item.to}
               to={navTargetFor(item.to, projectForNav(item.to))}
@@ -436,12 +450,14 @@ export function AppSidebar() {
               <span className={styles.itemText} data-sidebar-text data-sidebar-label>
                 {item.label}
               </span>
+              {counts && (item.to === '/projects' || item.to === '/assets') && <span className={styles.navCount} data-sidebar-text>{item.to === '/projects' ? counts.projects : counts.assets}</span>}
             </Link>
+            </Fragment>
           )
         })}
       </nav>
 
-      <ProjectTree open={open} activeProjectId={selectedProjectId} />
+      <ProjectTree open={open} activeProjectId={selectedProjectId} recentOnly />
 
       {/* 底部：主题切换常驻（用户 2026-09-27：主题放侧栏底部；收起态也保留图标位） */}
       <div className={styles.foot}>
@@ -469,7 +485,6 @@ export function AppSidebar() {
           </span>
         </button>
         {/* 自动更新入口（方案 §5）：浏览器里没有这一项，按钮自己消失 */}
-        <UpdateButton open={open} />
         {/*
           ⚠️ **这里不再传 `compact`**（对账 #281）：紧凑态是"换个形状"，换形状时
           图标与文字会一起重排 —— 而侧栏这一处只需要"文字跟着宽度淡出"，

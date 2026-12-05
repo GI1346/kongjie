@@ -88,6 +88,7 @@ interface RenameTarget {
 interface ProjectTreeProps {
   open: boolean
   activeProjectId: string | null
+  recentOnly?: boolean
 }
 
 const SHORT_WORKBENCH_LABEL: Record<WorkbenchId, string> = {
@@ -102,7 +103,7 @@ const SHORT_WORKBENCH_LABEL: Record<WorkbenchId, string> = {
  * 项目与文件夹的可见变更走 `projectEvents`，因此重命名、置顶、移动后不需要切页；
  * 菜单与确认框使用 portal，避免被侧栏的滚动容器裁切。
  */
-export function ProjectTree({ open, activeProjectId }: ProjectTreeProps) {
+export function ProjectTree({ open, activeProjectId, recentOnly = false }: ProjectTreeProps) {
   const platform = usePlatform()
   const navigate = useNavigate()
   const repo = useMemo(
@@ -341,16 +342,17 @@ export function ProjectTree({ open, activeProjectId }: ProjectTreeProps) {
       : null
 
   return (
-    <section className={styles.root} data-sidebar-project-tree data-sidebar-text>
+    <section className={styles.root} data-sidebar-project-tree={recentOnly || undefined} data-project-tree-management={!recentOnly || undefined} data-sidebar-text data-recent-only={recentOnly || undefined}>
       <div className={styles.heading}>
-        <span className={styles.headingText}>所有项目</span>
+        <span className={styles.headingText}>{recentOnly ? '最近打开' : '所有项目'}</span>
         <button
           type="button"
           className={styles.headingAction}
-          title="新建文件夹"
-          aria-label="新建文件夹"
-          data-project-tree-new-folder
-          onClick={() => void createFolder()}
+          title={recentOnly ? '管理文件夹' : '新建文件夹'}
+          aria-label={recentOnly ? '管理文件夹' : '新建文件夹'}
+          data-project-tree-new-folder={!recentOnly || undefined}
+          data-project-tree-manage={recentOnly || undefined}
+          onClick={() => recentOnly ? navigate('/projects?folders=1') : void createFolder()}
         >
           <IconPlus size="sm" />
         </button>
@@ -365,6 +367,15 @@ export function ProjectTree({ open, activeProjectId }: ProjectTreeProps) {
           </div>
         ) : projects.length === 0 && folders.length === 0 ? (
           <div className={styles.empty}>还没有项目</div>
+        ) : recentOnly ? (
+          <ul className={styles.list} data-project-tree-group-id="recent">
+            {[...projects].sort((a, b) => Number(b.id === activeProjectId) - Number(a.id === activeProjectId) || b.updatedAt - a.updatedAt).slice(0, 6).map((project) => (
+              <ProjectRow key={project.id} project={project} active={project.id === activeProjectId}
+                onOpen={() => navigate(projectRoute(project.workbench, project.id))}
+                onTogglePin={() => void repo.setProjectPinned(project.id, !project.pinnedAt)}
+                onMore={(button) => showMenu({ kind: 'project', id: project.id }, button)} />
+            ))}
+          </ul>
         ) : (
           <>
             {tree.pinnedProjects.length > 0 && (

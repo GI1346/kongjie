@@ -671,3 +671,10 @@
     height: 36px;
   }
 }
+
+.newBtn, .newBtn:hover { background: var(--accent); color: var(--accent-text); border: var(--border); }
+.navGroup { color: var(--text-2); font-size: var(--fs-chip); font-weight: var(--fw-title); padding: var(--space-2) var(--space-3) var(--space-1); }
+.navCount { margin-left: auto; margin-right: var(--space-2); font-size: var(--fs-chip); color: var(--text-2); }
+.rail:not(.railOpen) .navGroup, .rail:not(.railOpen) .navCount { display: none; }
+
+.newBtn:hover { background: color-mix(in srgb, var(--accent) 90%, var(--bg-surface)); }

@@ -114,7 +114,7 @@
 /* 直接子块：定宽居中 + 左右内距（= 上一版 `.main` 的口径，观感不变） */
 .main > * {
   width: 100%;
-  max-width: 1520px;
+  max-width: var(--studio-content-width);
   margin-inline: auto;
   box-sizing: border-box;
   padding-inline: var(--space-8);
@@ -174,14 +174,14 @@
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, 303px);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   justify-content: center;
   gap: var(--space-5);
 }
 
 .status {
   width: 100%;
-  max-width: 1520px;
+  max-width: var(--studio-content-width);
   margin-inline: auto;
   box-sizing: border-box;
   flex: none;
@@ -253,10 +253,17 @@
     padding-inline: var(--space-4);
   }
   .grid {
-    grid-template-columns: repeat(auto-fill, min(303px, 100%));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .sectionHead {
     align-items: flex-start;
     flex-direction: column;
   }
 }
+
+.sectionHead { padding-bottom: var(--space-4); border-bottom: var(--border); flex-wrap: wrap; }
+.titleGroup { flex-wrap: wrap; }
+.grid { align-items: start; }
+.folderPanel { border: var(--border); border-radius: var(--radius-studio); padding: var(--space-4); max-height: 40vh; overflow: auto; background: var(--bg-surface); }
+@media (max-width: 1100px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 720px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

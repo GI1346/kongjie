@@ -22,6 +22,7 @@ export function ShotMediaPanel({
   return (
     <>
       <div className={styles.shotBar}>
+        {!shot.imageHash && !shot.videoHash && <span className={styles.shotPlaceholder}>待生成镜头</span>}
         {shot.videoHash ? (
           <span className={styles.shotVideo} data-storyboard-shot-video-preview={shot.id}>
             <ShotVideo hash={shot.videoHash} />

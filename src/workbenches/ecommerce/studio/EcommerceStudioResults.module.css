@@ -375,3 +375,11 @@
   gap: var(--space-1);
   margin-left: auto;
 }
+
+.resultViewBar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); color: var(--text-2); font-size: var(--fs-label); }
+.resultViewBar > div { display: flex; gap: var(--space-1); padding: var(--space-1); border-radius: var(--radius-pill); background: var(--bg-subtle); }
+.resultViewBar button { border: none; border-radius: var(--radius-pill); background: transparent; color: var(--text-2); font: inherit; padding: var(--space-1) var(--space-3); cursor: pointer; }
+.resultViewBar button[aria-pressed='true'] { background: var(--bg-selected); color: var(--text-1); }
+.resultHost { flex: 1; min-height: 0; display: flex; }
+.resultHost[hidden] { display: none; }
+.grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--studio-gallery-min)), 1fr)); }

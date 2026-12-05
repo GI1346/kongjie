@@ -24,7 +24,6 @@ import {
 import type { IconSize } from '../ui/icon'
 import {
   GLOBAL_SETTINGS_BRIDGE_KEY,
-  GLOBAL_SETTINGS_GROUPS,
   GLOBAL_SETTINGS_SECTIONS,
   closeGlobalSettings,
   getGlobalSettings,
@@ -325,8 +324,8 @@ export function GlobalSettingsOverlay() {
               分组顺序与栏目归属都在 `state/ui/globalSettings` 里定义，
               这里只负责画出来 —— 菜单顺序与搜索、路由共用同一份数据，不会漂移。
             */}
-            {GLOBAL_SETTINGS_GROUPS.map((group) => {
-              const items = visible.filter((item) => item.group === group)
+            {(['模型与渠道', '数据与存储', '外观与系统'] as const).map((group) => {
+              const items = visible.filter((item) => group === '模型与渠道' ? item.group === '连接' || item.group === '生成' : group === '数据与存储' ? item.group === '数据' : item.group === '外观' || item.group === '系统')
               if (items.length === 0) return null
               return (
                 <div key={group} className={styles.navGroup}>

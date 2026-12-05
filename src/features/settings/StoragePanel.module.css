@@ -315,3 +315,8 @@
 .cleanupKeep { background: var(--success-soft); color: var(--success); }
 .cleanupRemove { background: var(--bg-subtle); color: var(--danger); border: 1px solid var(--danger); }
 .cleanupColumns ul { padding-inline-start: var(--space-4); margin: var(--space-2) 0 0; }
+
+.block { border: var(--border); border-radius: var(--radius-studio); background: var(--bg-surface); }
+.facts > div { border: var(--border); border-radius: var(--radius-control); background: var(--bg-subtle); padding: var(--space-3); gap: var(--space-1); }
+.facts dd { font-size: var(--fs-panel-title); white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 720px) { .facts { grid-template-columns: repeat(2, minmax(0,1fr)); } }

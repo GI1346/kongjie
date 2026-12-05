@@ -148,3 +148,15 @@
 }
 
 .trashCleanup { display: block; color: var(--text-2); font-size: var(--fs-chip); white-space: normal; }
+
+.trashPanel { background: var(--bg-canvas); border: none; padding: 0; }
+.trashHead { padding: var(--space-4); border: var(--border); border-radius: var(--radius-studio); background: var(--bg-subtle); }
+.trashItem { gap: var(--space-3); padding: var(--space-3); border: var(--border); border-radius: var(--radius-studio); background: var(--bg-surface); }
+.trashCover { flex: 0 0 var(--studio-cover-thumb); width: var(--studio-cover-thumb); }
+.trashName { flex: 1; min-width: 0; max-width: none; }
+.trashMeta { flex: 2; min-width: 0; white-space: normal; }
+.trashList { gap: var(--space-2); }
+
+.trashItemSelected { border-color: var(--stroke-focus); }
+.trashCover > * { width: 100%; }
+.trashItem .ghost, .trashItem .trashDanger { white-space: nowrap; }

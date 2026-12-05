@@ -83,3 +83,17 @@
 .skillBody { composes: skillBody from './SkillsPageSharedControls.module.css'; }
 .skillJsonBody { composes: skillJsonBody from './SkillsPageSharedControls.module.css'; }
 .skillBodyEmpty { composes: skillBodyEmpty from './SkillsPageSharedControls.module.css'; }
+
+.levelTitle { margin: 0; font-size: var(--fs-page-title); line-height: var(--lh-page-title); color: var(--text-1); }
+.cardActions { justify-content: flex-end; }
+
+.libraryHead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding-bottom: var(--space-3); border-bottom: var(--border); }
+.libraryHead .sourceTabs { border: none; }
+.libraryHead .search { flex: 1 1 var(--studio-gallery-min); }
+.libraryHead .browserActions { margin-left: 0; flex-wrap: wrap; }
+
+.editorFields { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: var(--space-4); }
+.editorMeta { display: flex; flex-direction: column; gap: var(--space-4); }
+.editorFields > .grow { min-height: 0; }
+.editorFields > .grow textarea { flex: 1; min-height: var(--studio-launch-height); }
+@media (max-width: 720px) { .editorFields { display: flex; flex-direction: column; } }

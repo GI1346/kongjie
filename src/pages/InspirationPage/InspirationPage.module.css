@@ -926,3 +926,35 @@
 
 .imageRetry { display: block; margin: var(--space-2) auto 0; padding: var(--space-1) var(--space-2); border: 1px solid var(--stroke); border-radius: var(--radius-control); background: var(--bg-surface); color: var(--text-1); cursor: pointer; font: inherit; }
 .imageRetry:hover { background: var(--bg-hover); }
+
+.page { max-width: var(--studio-content-width); margin-inline: auto; width: 100%; }
+.head { padding-bottom: var(--space-2); }
+.toolbar { gap: var(--space-2); padding-bottom: var(--space-3); border-bottom: var(--border); }
+.grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--studio-gallery-min)), 1fr)); gap: var(--space-3); }
+
+.favoriteOn { background: var(--bg-selected); border-color: var(--stroke-focus); }
+.toolbar [data-inspiration-fav-filter] { display: flex; align-items: center; gap: var(--space-1); white-space: nowrap; }
+.toolbarActions { gap: var(--space-1); }
+.toolbarActions .refresh { padding-inline: var(--space-2); white-space: nowrap; }
+
+.toolbar { padding: var(--space-4) var(--space-6); }
+.toolbar .head { padding: 0; margin-right: var(--space-2); }
+.toolbar .title { white-space: nowrap; }
+.toolbar .sub { display: none; }
+.toolbar .search { order: 2; }
+.toolbarActions { order: 3; }
+.toolbar .modelButtons { flex: 1 1 auto; }
+.toolbar .count { white-space: nowrap; }
+.sendCase { position: absolute; right: var(--space-2); bottom: var(--space-2); opacity: 0; z-index: 1; }
+.card:hover .sendCase, .card:focus-within .sendCase { opacity: 1; }
+@media (hover: none) { .sendCase { opacity: 1; } }
+
+.sourceSelect { flex: 0 1 var(--studio-nav-width); min-width: 0; max-width: var(--studio-launch-height); height: var(--studio-control-height); font: inherit; font-size: var(--fs-label); color: var(--text-1); background: var(--bg-surface); border: var(--border); border-radius: var(--radius-control); padding-inline: var(--space-2); }
+.fav { opacity: 0; }
+.favOn, .card:hover .fav, .card:focus-within .fav { opacity: 1; }
+@media (hover: none) { .fav { opacity: 1; } }
+
+.toolbar .modelButtons { min-width: 0; }
+.toolbar .head { flex: 0 0 auto; }
+.toolbar .refresh { white-space: nowrap; }
+@media (max-width: 1180px) { .toolbar .search { flex: 1 1 var(--studio-gallery-min); } .toolbarActions { flex: 0 0 auto; } }

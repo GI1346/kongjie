@@ -22,7 +22,7 @@ export function HomeEmptyState({ onCreate }: { onCreate: () => void }) {
  * 项目封面（用户 2026-09-27 第 2 条）：
  * 「用最后一张生成的图片作为封面，平铺展示，不要拉伸，占满显示项目卡片的显示区域即可」。
  */
-function ProjectCover({ item }: { item: ProjectListItem }) {
+export function ProjectCover({ item }: { item: ProjectListItem }) {
   const meta = useAssetMeta(item.coverHash ?? undefined)
 
   if (!meta.url) {
@@ -94,6 +94,7 @@ export function ProjectCard(props: {
       }}
     >
       <ProjectCover item={project} />
+      <span className={styles.kindBadge}>{project.workbench === 'canvas' ? '画布' : project.workbench === 'ecommerce' ? '电商' : '漫剧'}</span>
       {selecting && (
         <span
           className={`${styles.selectMark} ${selected ? styles.selectMarkOn : ''}`}
