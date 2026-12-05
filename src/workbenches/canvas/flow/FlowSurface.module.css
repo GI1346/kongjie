@@ -115,8 +115,7 @@
  * 若以后还有别的节点要「画出框外」，别加例外清单 —— 让它自己也带上
  * 一个「本节点会出框」的 data 锚点，再在这里平级补一条。
  */
-.flow :global(.react-flow__node:has([data-loop-node])),
-.flow :global(.react-flow__node:has([data-concurrent-node] [data-param-popup])) {
+.flow :global(.react-flow__node:has([data-loop-node])) {
   content-visibility: visible;
 }
 

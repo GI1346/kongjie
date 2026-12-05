@@ -1,5 +1,6 @@
 import { matchesChoiceQuery } from '../../../features/shared/choicePicker/optionSearch'
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 
 import styles from './ParamPicker.module.css'
 import { RATIO_FOLLOW_SOURCE } from '../../../domain/canvas/layout/constants'
@@ -292,7 +293,14 @@ const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayout
  * 面板当场消失）。组件里挂一个 document 捕获监听会**抢在**面板之前把它关掉，
  * 面板那边的「已被消费」协议就失效了 —— 表现是「按 Esc 想收起下拉，整个面板没了」。
  */
+const PortalContext = createContext(false)
+
+export function ParamPickerPortalProvider({ children }: { children: ReactNode }) {
+  return <PortalContext.Provider value>{children}</PortalContext.Provider>
+}
+
 export function ParamPicker(props: ParamPickerProps) {
+  const portal = useContext(PortalContext)
   const { name, ariaLabel, label, open, onToggle, onClose, size = 'panel' } = props
   const [query, setQuery] = useState('')
   /**
@@ -490,36 +498,51 @@ export function ParamPicker(props: ParamPickerProps) {
     const wrap = wrapRef.current
     const pop = popRef.current
     if (!wrap || !pop) return
-    const anchor = wrap.getBoundingClientRect()
-    const scale = wrap.offsetHeight > 0 ? anchor.height / wrap.offsetHeight : 1
-    const height = (pop.offsetHeight > 0 ? pop.offsetHeight * (scale || 1) : pop.getBoundingClientRect().height)
-    const placement = resolvePopupPlacement({
-      anchorTop: anchor.top,
-      anchorBottom: anchor.bottom,
-      viewportHeight: window.innerHeight,
-      popupHeight: height,
-      scale,
-      capHeight: props.capHeight,
-      preferredPlacement: props.preferredPlacement,
-    })
-    setBelow(placement.below)
-    setMaxHeight(placement.maxHeight)
-    const bounds = props.fitViewport
-      ? { left: 12, right: window.innerWidth - 12 }
-      : wrap.closest('[data-agent-panel]')?.getBoundingClientRect()
-    if (bounds) {
-      const rect = pop.getBoundingClientRect()
-      const applied = shiftXRef.current * (scale || 1)
-      const shift = popupShiftIntoBounds(
-        { left: rect.left - applied, right: rect.right - applied },
-        bounds,
-        props.fitViewport ? 0 : 8,
-      )
-      const next = Math.round(shift / (scale || 1))
-      shiftXRef.current = next
-      setShiftX(next)
+    let frame = 0
+    let previous = ''
+    const measure = () => {
+      const anchor = wrap.getBoundingClientRect()
+      const signature = [anchor.top, anchor.left, anchor.width, anchor.height, window.innerWidth, window.innerHeight].join(':')
+      if (signature === previous) return
+      previous = signature
+      if (portal && pop.parentElement) Object.assign(pop.parentElement.style, {
+        left: (anchor.left + anchor.width / 2) + 'px', top: anchor.top + 'px', height: anchor.height + 'px',
+      })
+      const scale = !portal && wrap.offsetHeight > 0 ? anchor.height / wrap.offsetHeight : 1
+      const height = (pop.offsetHeight > 0 ? pop.offsetHeight * (scale || 1) : pop.getBoundingClientRect().height)
+      const placement = resolvePopupPlacement({
+        anchorTop: anchor.top,
+        anchorBottom: anchor.bottom,
+        viewportHeight: window.innerHeight,
+        popupHeight: height,
+        scale,
+        capHeight: props.capHeight,
+        preferredPlacement: props.preferredPlacement,
+      })
+      setBelow(placement.below)
+      setMaxHeight(placement.maxHeight)
+      const bounds = portal || props.fitViewport
+        ? { left: 12, right: window.innerWidth - 12 }
+        : wrap.closest('[data-agent-panel]')?.getBoundingClientRect()
+      if (bounds) {
+        const rect = pop.getBoundingClientRect()
+        const applied = shiftXRef.current * (scale || 1)
+        const shift = popupShiftIntoBounds(
+          { left: rect.left - applied, right: rect.right - applied },
+          bounds,
+          portal || props.fitViewport ? 0 : 8,
+        )
+        const next = Math.round(shift / (scale || 1))
+        shiftXRef.current = next
+        setShiftX(next)
+      }
     }
-  }, [open, showPopup, totalOptions, props.capHeight, props.bodyKey, props.fitViewport, props.preferredPlacement, preferredBelow])
+    measure()
+    if (!portal) return
+    const track = () => { measure(); frame = requestAnimationFrame(track) }
+    frame = requestAnimationFrame(track)
+    return () => cancelAnimationFrame(frame)
+  }, [open, showPopup, totalOptions, props.capHeight, props.bodyKey, props.fitViewport, props.preferredPlacement, preferredBelow, portal])
 
   /**
    * 点击浮层外关闭。
@@ -531,15 +554,14 @@ export function ParamPicker(props: ParamPickerProps) {
   useEffect(() => {
     if (!open) return
     const onDown = (e: PointerEvent) => {
-      if (!wrapRef.current?.contains(e.target as Node)) onClose()
+      const target = e.target as Node
+      if (!wrapRef.current?.contains(target) && !popRef.current?.contains(target)) onClose()
     }
     document.addEventListener('pointerdown', onDown, true)
     return () => document.removeEventListener('pointerdown', onDown, true)
   }, [open, onClose])
 
-  return (
-    <span className={styles.wrap} ref={wrapRef}>
-      <button
+  const trigger = <button
         type="button"
         className={[
           styles.chip,
@@ -549,7 +571,7 @@ export function ParamPicker(props: ParamPickerProps) {
            * 单枚 chip 那 160px 上限装不下 —— 放开到能读完整的一行。
            */
           grouped ? styles.chipWideLabel : '',
-          open ? styles.chipOpen : '',
+          open ? styles.chipOpen : '', portal ? 'nodrag' : '',
         ]
           .filter(Boolean)
           .join(' ')}
@@ -564,11 +586,11 @@ export function ParamPicker(props: ParamPickerProps) {
         {props.triggerIcon ?? currentIcon}
         {label !== '' && <span className={styles.chipLabel}>{label}</span>}
       </button>
-      {showPopup && (
+  const popup = showPopup ? (
         <div
           ref={popRef}
           className={[
-            styles.popup,
+            styles.popup, 'nowheel',
             grouped || props.body ? styles.grouped : VARIANT_CLASS[sections[0]!.variant],
             /** 滑块接管之后，选中的那一块自己不再画底（避免「旧的先灭、新的先亮」破坏滑动） */
             singleThumb ? styles.pillThumbReady : '',
@@ -577,7 +599,7 @@ export function ParamPicker(props: ParamPickerProps) {
           ]
             .filter(Boolean)
             .join(' ')}
-          data-param-fit-viewport={props.fitViewport || undefined}
+          data-param-fit-viewport={portal || props.fitViewport || undefined}
           data-param-popup={name}
           data-param-closing={isClosing ? 'true' : undefined}
           data-param-variant={grouped ? 'grouped' : sections[0]!.variant}
@@ -586,7 +608,7 @@ export function ParamPicker(props: ParamPickerProps) {
           style={
             maxHeight || shiftX
               ? {
-                  ...(maxHeight ? { maxHeight: `${maxHeight}px` } : {}),
+                  ...(maxHeight ? { maxHeight: `${maxHeight}px`, ...(portal ? { ['--source-popup-room']: Math.max(66, maxHeight - 30) + 'px' } : {}) } : {}),
                   /* 用 margin 而不是 transform：transform 归居中与入场动画所有 */
                   ...(shiftX ? { marginLeft: `${shiftX}px` } : {}),
                 }
@@ -597,6 +619,9 @@ export function ParamPicker(props: ParamPickerProps) {
            * 滚轮不该穿到底下的画布去缩放 —— 哪怕这个菜单当前没得滚。
            */
           data-wheel-owner="1"
+          onWheel={(e) => e.stopPropagation()}
+          onPointerDown={portal ? (e) => e.stopPropagation() : undefined}
+          onClick={portal ? (e) => e.stopPropagation() : undefined}
           role="listbox"
           aria-label={ariaLabel}
         >
@@ -782,9 +807,15 @@ export function ParamPicker(props: ParamPickerProps) {
             </>
           )}
         </div>
-      )}
-    </span>
-  )
+  ) : null
+  return <span className={styles.wrap} ref={wrapRef} onKeyDown={portal && open ? (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); wrapRef.current?.querySelector('button')?.focus() }
+  } : undefined}>
+    {trigger}
+    {popup && portal && typeof document !== 'undefined'
+      ? createPortal(<div className={styles.viewportAnchor} data-param-portal>{popup}</div>, document.body)
+      : popup}
+  </span>
 }
 
 /** 形态 → CSS module 类名。浮层与分组内的那层容器共用同一份映射 */

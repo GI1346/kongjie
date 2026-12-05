@@ -15807,9 +15807,9 @@
       ],
       "publicApi": [
         "emptyTable",
-        "rowsForTable",
         "pasteTableTsv",
-        "readTableImport"
+        "readTableImport",
+        "normalizeTableInputs"
       ],
       "test": [
         "src/domain/canvas/table/tableModel.test.ts"
@@ -15980,6 +15980,62 @@
       ],
       "test": [
         "src/workbenches/canvas/execution/provider/tableExecution.test.ts"
+      ],
+      "budget": 180
+    },
+    {
+      "module": "src/domain/canvas/table/tableProjection.ts",
+      "owner": "canvas-domain-graph",
+      "responsibility": "从实时连线和表格内容生成输入列、顺序及执行行快照。",
+      "owns": [
+        "行数与跨行媒体顺序投影"
+      ],
+      "doesNotOwn": [
+        "缩略图渲染和生成调用"
+      ],
+      "publicApi": [
+        "projectTable",
+        "reorderTableInput",
+        "rowsForTable"
+      ],
+      "test": [
+        "src/domain/canvas/table/tableProjection.test.ts"
+      ],
+      "budget": 180
+    },
+    {
+      "module": "src/workbenches/canvas/surface/ConcurrentRowsPreview.tsx",
+      "owner": "canvas-flow-ui",
+      "responsibility": "渲染并发行的图文、选中态与运行状态预览。",
+      "owns": [
+        "只读预览卡片和行选择入口"
+      ],
+      "doesNotOwn": [
+        "并发分配和素材持久化"
+      ],
+      "publicApi": [
+        "ConcurrentRowsPreview"
+      ],
+      "test": [
+        "src/workbenches/canvas/surface/CanvasTableNodes.test.ts"
+      ],
+      "budget": 180
+    },
+    {
+      "module": "src/workbenches/canvas/nodes/concurrent/ConcurrentNodeView.module.css",
+      "owner": "canvas-flow-ui",
+      "responsibility": "约束并发卡片、图条、选中态和底部操作布局。",
+      "owns": [
+        "并发节点样式和滚动区域"
+      ],
+      "doesNotOwn": [
+        "生成参数解析及执行状态"
+      ],
+      "publicApi": [
+        "CSS_MODULE: 并发行预览及底部运行控制区"
+      ],
+      "test": [
+        "src/workbenches/canvas/surface/CanvasTableNodes.test.ts"
       ],
       "budget": 180
     }

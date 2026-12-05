@@ -1,119 +1,131 @@
 import { useRef, type DragEvent } from 'react'
 import {
-  addTableColumn, addTableInput, addTableRow, moveTableAsset, pasteTableTsv, removeTableColumn, removeTableRow,
-  updateTableCell, type TableAsset, type TableData, type TablePairing,
+  addTableColumn, addTableInput, addTableRow, moveTableAsset, pasteTableTsv, removeTableColumn, removeTableInput, removeTableRow,
+  tableCell, updateTableCell, type TableData, type TablePairing,
 } from '../../../../domain/canvas/table/tableModel'
+import type { TableMedia } from '../../../../domain/canvas/table/tableProjection'
 import { useAssetThumb } from '../../../../features/shared/assets'
-import { Icon, Image, Plus, Trash2 } from '../../../../ui/icon'
+import { Clapperboard, Icon, Image, Plus, Trash2 } from '../../../../ui/icon'
 import type { NodeViewProps } from '../registry'
 import { useTableActions } from '../../surface/useTableActions'
 import styles from './TableNodeView.module.css'
 
 function Thumbnail({ asset, onOpen, onDelete, onDrag, onDrop, onDragEnd }: {
-  asset: TableAsset; onOpen(): void; onDelete(): void; onDrag(e: DragEvent): void; onDrop(e: DragEvent): void; onDragEnd(): void
+  asset: TableMedia; onOpen(): void; onDelete?: () => void; onDrag(e: DragEvent): void; onDrop(e: DragEvent): void; onDragEnd(): void
 }) {
-  const { url } = useAssetThumb(asset.assetHash)
+  const { url, thumb } = useAssetThumb(asset.input.assetHash)
+  const video = asset.input.mime.startsWith('video/')
   return <span className={styles.media} onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
-    <button type="button" className={styles.thumb} draggable onDragStart={onDrag} onDragEnd={onDragEnd} title={asset.title} aria-label={'预览 ' + asset.title} onClick={onOpen}>
-      {url ? <img src={url} alt="" draggable={false} /> : <Icon icon={Image} size="sm" />}
+    <button type="button" className={styles.thumb + ' nodrag'} draggable onDragStart={onDrag} onDragEnd={onDragEnd}
+      title={asset.title} aria-label={'预览 ' + asset.title} onClick={onOpen}>
+      {url && (!video || thumb) ? <img src={url} alt="" draggable={false} /> : <Icon icon={video ? Clapperboard : Image} size="sm" />}
     </button>
-    <button type="button" aria-label={'删除 ' + asset.title} onClick={onDelete}>×</button>
+    {onDelete && <button type="button" className="nodrag" aria-label={'删除 ' + asset.title} onClick={onDelete}>×</button>}
   </span>
 }
 
 export function TableNodeView({ node, emit }: NodeViewProps) {
-  const data = node.data as TableData
   const action = useTableActions(node.id)
+  const { table: data, inputColumns } = action.project(node.data as TableData)
   const json = useRef<HTMLInputElement>(null)
   const image = useRef<HTMLInputElement>(null)
   const cellTarget = useRef<{ row: string; col: string } | null>(null)
-  const drag = useRef<{ col: string; row: string; index: number } | null>(null)
-  const drop = (e: DragEvent, col: string, row: string, index: number) => {
+  const drag = useRef<{ col: string; media: TableMedia } | null>(null)
+  const drop = (e: DragEvent, col: string, row: string, to?: TableMedia) => {
     e.preventDefault(); e.stopPropagation()
     const source = drag.current
     drag.current = null
-    if (source?.col === col) action.edit((table) => moveTableAsset(table, col, source.row, source.index, row, index))
-    else for (const file of Array.from(e.dataTransfer.files)) void action.importImage(file, row, col)
+    if (source) {
+      if (source.col !== col) return
+      if (to) action.reorder(col, source.media.key, to.key)
+      else if (source.media.local) {
+        const local = source.media.local
+        action.edit((table) => moveTableAsset(table, col, local.rowId, local.index, row, tableCell(table, row, col).assets?.length ?? 0), true)
+      }
+      return
+    }
+    for (const file of Array.from(e.dataTransfer.files)) void action.importImage(file, row, col)
   }
   return <div className={styles.card} data-table-node>
-    <div className={styles.bar + ' nodrag nopan'}>
-      <details className={styles.inputs}>
-        <summary>输入端口 · {data.inputChannels.length}</summary>
-        <div className={styles.ports + ' nowheel'} data-wheel-owner="1" onWheel={(e) => e.stopPropagation()}>
-          {data.inputChannels.map((input) => <div key={input.id} className={styles.bar}>
-            <input aria-label="端口名称" defaultValue={input.name} key={input.name} onBlur={(e) => {
-              const name = e.target.value.trim() || input.name
-              if (name !== input.name) action.edit((table) => ({ ...table, inputChannels: table.inputChannels.map((item) => item.id === input.id ? { ...item, name } : item) }))
-            }} />
-            <select aria-label={input.name + ' 配对方式'} value={input.mode} onChange={(e) => {
-              const mode = e.target.value as TablePairing
-              action.edit((table) => ({ ...table, inputChannels: table.inputChannels.map((item) => item.id === input.id ? { ...item, mode } : item) }))
-            }}><option value="auto">自动</option><option value="sequence">顺序</option><option value="shared">共享末项</option></select>
-            <span title="已连接的上游">{action.count(input.id)} 条</span>
-            <button type="button" aria-label={'删除端口 ' + input.name} onClick={() => action.edit((table) => ({ ...table, inputChannels: table.inputChannels.filter((item) => item.id !== input.id) }))}>×</button>
-          </div>)}
-          <button type="button" onClick={() => action.edit(addTableInput)}>+ 输入端口</button>
-        </div>
-      </details>
-      <button type="button" onClick={() => action.edit(addTableColumn)}>+ 字段</button>
-      <button type="button" onClick={() => json.current?.click()}>导入 JSON</button>
-      <button type="button" onClick={() => void action.exportJson()}>导出 JSON</button>
+    <div className={styles.bar} data-table-header>
+      <strong>多维表格</strong><span>{data.rows.length} 行 · {inputColumns.length} 输入</span><span>已选 {data.selectedRows.length}</span>
+      <button type="button" className="nodrag" onClick={() => action.edit(addTableInput)}>+ 输入</button>
+      <button type="button" className="nodrag" onClick={() => action.edit(addTableColumn)}>+ 字段</button>
+      <button type="button" className="nodrag" onClick={() => void action.exportJson()}>导出 JSON</button>
+      <button type="button" className="nodrag" onClick={() => json.current?.click()}>导入 JSON</button>
     </div>
-    <input hidden ref={json} type="file" accept=".json,application/json" onChange={(e) => {
+    <input hidden className="nodrag" ref={json} type="file" accept=".json,application/json" onChange={(e) => {
       const file = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (file) void action.importJson(file)
     }} />
-    <input hidden ref={image} type="file" accept="image/*" multiple onChange={(e) => {
+    <input hidden className="nodrag" ref={image} type="file" accept="image/*" multiple onChange={(e) => {
       const files = Array.from(e.currentTarget.files ?? []); e.currentTarget.value = ''
       const target = cellTarget.current
       if (target) for (const file of files) void action.importImage(file, target.row, target.col)
     }} />
-    <div className={styles.grid + ' nodrag nopan nowheel'} data-wheel-owner="1" tabIndex={0} aria-label="表格数据区" onWheel={(e) => e.stopPropagation()}
+    <div className={styles.grid + ' nowheel'} data-wheel-owner="1" data-table-scroll tabIndex={0} aria-label="表格数据区" onWheel={(e) => e.stopPropagation()}
       onPaste={(e) => { if (!e.clipboardData.types.includes('text/plain')) return; e.preventDefault(); action.edit((table) => pasteTableTsv(table, e.clipboardData.getData('text/plain'))) }}>
       <table>
-        <thead><tr><th scope="col">行</th>{data.columns.map((col) => <th scope="col" key={col.id}><div className={styles.bar}>
-          <input key={col.name} aria-label="字段名称" defaultValue={col.name} onBlur={(e) => {
+        <thead><tr><th scope="col">#</th>{inputColumns.map(({ channel }, n) => <th scope="col" key={channel.id} data-table-input-header={channel.id}>
+          <div className={styles.inputHeading}><span>{channel.name || '输入 ' + (n + 1)}</span>
+            <button type="button" className="nodrag" disabled={inputColumns.length <= 1} aria-label={'移除 ' + channel.name}
+              onClick={() => action.edit((table) => removeTableInput(table, channel.id))}>×</button>
+          </div>
+          <select className="nodrag" aria-label={channel.name + ' 配对方式'} value={channel.mode} onChange={(e) => {
+            const mode = e.target.value as TablePairing
+            action.edit((table) => ({ ...table, inputChannels: table.inputChannels.map((input) => input.id === channel.id ? { ...input, mode } : input) }))
+          }}><option value="auto">自动·逐行/共享</option><option value="sequence">逐行配对</option><option value="shared">共享末项</option></select>
+        </th>)}{data.columns.map((col) => <th scope="col" key={col.id}><div className={styles.columnHeading}>
+          <input className="nodrag" key={col.name} aria-label="字段名称" defaultValue={col.name} onBlur={(e) => {
             const name = e.target.value.trim() || col.name
             if (name !== col.name) action.edit((table) => ({ ...table, columns: table.columns.map((item) => item.id === col.id ? { ...item, name } : item) }))
-          }}/>
-          <button type="button" aria-label={'删除字段 ' + col.name} onClick={() => action.edit((table) => removeTableColumn(table, col.id))}>×</button>
+          }} />
+          <button type="button" className="nodrag" aria-label={'删除字段 ' + col.name} onClick={() => action.edit((table) => removeTableColumn(table, col.id))}>×</button>
         </div></th>)}<th scope="col" aria-label="行操作" /></tr></thead>
         <tbody>{data.rows.map((row, i) => <tr key={row.id}>
-          <th scope="row"><label className={styles.rowSelect}><input type="checkbox" aria-label={'勾选第 ' + (i + 1) + ' 行'} checked={data.selectedRows.includes(row.id)} onChange={(e) => {
+          <th scope="row"><label className={styles.rowSelect + ' nodrag'}><input className="nodrag" type="checkbox" aria-label={'勾选第 ' + (i + 1) + ' 行'} checked={data.selectedRows.includes(row.id)} onChange={(e) => {
             const checked = e.target.checked
-            action.edit((table) => ({ ...table, selectedRows: checked ? [...new Set([...table.selectedRows, row.id])] : table.selectedRows.filter((id) => id !== row.id) }))
+            action.edit((table) => ({ ...table, selectedRows: checked ? [...new Set([...table.selectedRows, row.id])] : table.selectedRows.filter((id) => id !== row.id) }), true)
           }} />{i + 1}</label></th>
-          {data.columns.map((col, j) => {
-            const cell = row.cells[col.id] ?? { text: '' }
-            const assets = cell.assets ?? []
-            return <td key={col.id} onDragOver={(e) => { e.preventDefault(); e.stopPropagation() }} onDrop={(e) => drop(e, col.id, row.id, assets.length)}>
-              <textarea aria-label={'第 ' + (i + 1) + ' 行 ' + col.name} key={cell.text} defaultValue={cell.text} rows={1}
-                onBlur={(e) => { const text = e.target.value; if (text !== cell.text) action.edit((table) => updateTableCell(table, row.id, col.id, { text })) }}
-                onPaste={(e) => {
-                  const text = e.clipboardData.getData('text/plain')
-                  e.stopPropagation()
-                  if (!text.includes(String.fromCharCode(9))) return
-                  e.preventDefault(); action.edit((table) => pasteTableTsv(table, text, i, j))
-                }} />
-              <div className={styles.assets}>{assets.map((asset, index) => <Thumbnail key={asset.assetHash + ':' + index} asset={asset}
-                onOpen={() => emit({ type: 'openLightbox', assetHash: asset.assetHash })}
-                onDelete={() => action.edit((table) => updateTableCell(table, row.id, col.id, { assets: assets.filter((_, n) => n !== index) }))}
-                onDrag={(e) => { e.stopPropagation(); drag.current = { col: col.id, row: row.id, index }; e.dataTransfer.setData('application/x-kongjie-table', 'image'); e.dataTransfer.effectAllowed = 'move' }}
-                onDragEnd={() => { drag.current = null }} onDrop={(e) => drop(e, col.id, row.id, index)} />)}
-                <button type="button" aria-label="添加单元格图片" title="添加单元格图片" onClick={() => {
-                  cellTarget.current = { row: row.id, col: col.id }; image.current?.click()
-                }}><Icon icon={Image} size="sm" /></button>
+          {inputColumns.map(({ channel, cells }) => {
+            const cell = cells[i]!
+            return <td key={channel.id} data-table-input-cell={channel.id} onDragOver={(e) => { e.preventDefault(); e.stopPropagation() }} onDrop={(e) => drop(e, channel.id, row.id)}>
+              <div className={styles.assets}>{cell.media.map((asset) => <Thumbnail key={asset.key} asset={asset}
+                onOpen={() => emit({ type: 'openLightbox', assetHash: asset.input.assetHash })}
+                onDelete={asset.local && (() => {
+                  const local = asset.local!
+                  action.edit((table) => updateTableCell(table, local.rowId, channel.id, { assets: tableCell(table, local.rowId, channel.id).assets?.filter((_, index) => index !== local.index) }), true)
+                })}
+                onDrag={(e) => { e.stopPropagation(); drag.current = { col: channel.id, media: asset }; e.dataTransfer.setData('application/x-kongjie-table', asset.key); e.dataTransfer.effectAllowed = 'move' }}
+                onDragEnd={() => { drag.current = null }} onDrop={(e) => drop(e, channel.id, row.id, asset)} />)}
+                <button type="button" className="nodrag" aria-label="添加输入图片" title="添加输入图片" onClick={() => {
+                  cellTarget.current = { row: row.id, col: channel.id }; image.current?.click()
+                }}><Icon icon={Plus} size="sm" /></button>
               </div>
+              {(!cell.media.length || cell.overridden) && <textarea className="nodrag nowheel" aria-label={'第 ' + (i + 1) + ' 行 ' + channel.name}
+                key={cell.text} defaultValue={cell.text} rows={1} onPaste={(e) => e.stopPropagation()}
+                onBlur={(e) => { const text = e.target.value; if (text !== cell.text) action.edit((table) => updateTableCell(table, row.id, channel.id, { textOverride: text }), true) }} />}
             </td>
           })}
-          <td><button type="button" aria-label={'删除第 ' + (i + 1) + ' 行'} onClick={() => action.edit((table) => removeTableRow(table, row.id))}><Icon icon={Trash2} size="sm" /></button></td>
+          {data.columns.map((col, j) => {
+            const cell = tableCell(data, row.id, col.id)
+            return <td key={col.id} data-table-field-cell={col.id}><textarea className="nodrag nowheel" aria-label={'第 ' + (i + 1) + ' 行 ' + col.name} key={cell.text} defaultValue={cell.text} rows={1}
+              onBlur={(e) => { const text = e.target.value; if (text !== cell.text) action.edit((table) => updateTableCell(table, row.id, col.id, { text }), true) }}
+              onPaste={(e) => {
+                const text = e.clipboardData.getData('text/plain')
+                e.stopPropagation()
+                if (!text.includes(String.fromCharCode(9))) return
+                e.preventDefault(); action.edit((table) => pasteTableTsv(table, text, i, j), true)
+              }} /></td>
+          })}
+          <td><button type="button" className="nodrag" aria-label={'删除第 ' + (i + 1) + ' 行'} onClick={() => action.edit((table) => removeTableRow(table, row.id), true)}><Icon icon={Trash2} size="sm" /></button></td>
         </tr>)}</tbody>
       </table>
-      {!data.rows.length && <p className={styles.hint}>添加数据行，或在这里粘贴 TSV 表格。</p>}
+      {!data.rows.length && <p className={styles.hint}>连接上游、添加数据行，或在这里粘贴 TSV 表格。</p>}
     </div>
-    <div className={styles.footer + ' nodrag nopan'}>
-      <button type="button" onClick={() => action.edit(addTableRow)}><Icon icon={Plus} size="sm" /> 数据行</button>
-      <span>{data.selectedRows.length} / {data.rows.length} 行</span>
-      <button type="button" className={styles.primary} onClick={action.connect}>连接并发节点</button>
+    <div className={styles.footer} data-table-footer>
+      <button type="button" className="nodrag" onClick={() => action.edit(addTableRow, true)}><Icon icon={Plus} size="sm" /> 数据行</button>
+      <span />
+      <button type="button" className={styles.primary + ' nodrag'} onClick={action.connect}>连接并发节点（同步 {data.selectedRows.length} 行）</button>
     </div>
   </div>
 }

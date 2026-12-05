@@ -970,3 +970,6 @@
     transform: translateY(0);
   }
 }
+/* Node pickers live outside the transformed canvas and above its connection handles. */
+.viewportAnchor { position: fixed; z-index: 1200; pointer-events: none; width: 0; }
+.viewportAnchor .popup:not(.popupClosing) { pointer-events: auto; }

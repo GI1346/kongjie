@@ -53,13 +53,13 @@ it('uses live selected table rows, persists text output and cleans up deleted in
   const next = connectConcurrentCommands(store.getSnapshot(), store.getSnapshot().nodes[0]!)
   for (const command of next.commands) store.dispatch(command)
   const stored = store.getSnapshot().nodes.find(({ id }) => id === next.id)!
-  const data = { ...concurrentSpec.createDefaultData(), mode: 'text' as const, range: 'selected' as const }
+  const data = { ...concurrentSpec.createDefaultData(), mode: 'text' as const, range: 'selected' as const, additionalPrompt: '使用冷色' }
   data.generation = { ...data.generation, model: 'mock-chat-1', channelId: 'local' }
   const completeText = vi.fn(async (_req: CanvasTextRequest) => '完成的文字')
   const launch = vi.fn()
   await runConcurrentTable({ store, node: { ...stored, data }, retry: false, completeText, launch, signal: new AbortController().signal })
   expect(launch).not.toHaveBeenCalled()
-  expect(completeText).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ text: '提示词：第二条', model: 'mock-chat-1' }))
+  expect(completeText).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ text: '提示词：第二条\n\n使用冷色', model: 'mock-chat-1' }))
   expect(concurrentRunsOf(store).get(next.id).rows).toEqual([{ id: 'row-2', index: 1, status: 'succeeded' }])
   const result = store.getSnapshot().nodes.find(({ title }) => title.startsWith('第 2 行'))!
   expect(result.data).toMatchObject({ text: '完成的文字' })

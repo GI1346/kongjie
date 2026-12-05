@@ -33,7 +33,7 @@ export function forceNewSessionControl(
   disabled?: boolean,
 ) {
   return <button type="button" role="switch" aria-checked={checked} aria-label="强制新对话"
-    title="开启后下一轮将新建当天网页对话" className={picker.chip}
+    title="开启后下一轮将新建当天网页对话" className={picker.chip + ' nodrag'}
     data-web-new-session disabled={disabled}
     onClick={() => onEvent({ type: 'setWebChatParams', params: { forceNewWebSession: !checked } })}>
     新对话 · {checked ? '开' : '关'}

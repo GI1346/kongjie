@@ -1,8 +1,9 @@
 import type { NodeSnapshot, PromptData } from '../../../../domain/canvas/model/node'
 import { toWorldRectInGraph } from '../../../../domain/canvas/geometry/coords'
-import { concurrentRows, type ConcurrentData } from '../../../../domain/canvas/table/concurrentModel'
+import { concurrentPrompt, concurrentRows, unfinishedRowPositions, type ConcurrentData } from '../../../../domain/canvas/table/concurrentModel'
 import { parseTableFromLlmOutput } from '../../../../domain/canvas/table/parseTableFromLlmOutput'
-import { rowsForTable, tableInputItems } from '../../../../domain/canvas/table/tableModel'
+import { tableInputItems } from '../../../../domain/canvas/table/tableModel'
+import { rowsForTable } from '../../../../domain/canvas/table/tableProjection'
 import { webChatParamsOf } from '../../../../domain/shared/webChannelChatParams'
 import { fingerprintBytes } from '../../../../domain/shared/hash'
 import { concurrentRowPlan } from '../../../../features/canvas/execution/concurrentRowPlan'
@@ -57,11 +58,10 @@ export async function runConcurrentTable(input: {
   const { mode, generation } = node.data
   if (!generation.model || !generation.channelId) { store.notify('请先选择生成模型', 'error'); return }
   const previous = runs.get(node.id)
-  const failures = new Map((previous.tableId === table.id ? previous.rows : [])
-    .filter((row) => row.status === 'failed').map((row) => [row.id, row.index]))
+  const failures = unfinishedRowPositions(previous.tableId === table.id ? previous.rows : [])
   const rows = concurrentRows(rowsForTable(table.data, graph, table.id), node.data, table.data.selectedRows,
     retry ? new Set(failures.keys()) : undefined).map((row) => retry ? { ...row, index: failures.get(row.id)! } : row)
-  if (!rows.length) { store.notify(retry ? '没有可重试的失败行' : '所选范围内没有数据行', 'error'); return }
+  if (!rows.length) { store.notify(retry ? '没有可重试的未完成行' : '所选范围内没有数据行', 'error'); return }
   const world = toWorldRectInGraph(node, graph)
   const source = { ...node, ...world }
   const results = new Set(graph.edges.filter((edge) => edge.source === node.id).map((edge) => edge.target))
@@ -71,12 +71,13 @@ export async function runConcurrentTable(input: {
     if (!store.getSnapshot().nodes.some((item) => item.id === node.id)) runs.cancel(node.id)
   })
   await runs.start(node.id, originY, retry, { rows, tableId: table.id, concurrency: node.data.concurrency, signal, async execute(row, rowSignal) {
-    if (!row.prompt && !row.inputs.length) throw new Error('此行没有提示词或参考素材')
+    const prompt = concurrentPrompt(row.prompt, node.data.additionalPrompt)
+    if (!prompt && !row.inputs.length) throw new Error('此行没有提示词或参考素材')
     rowSignal.throwIfAborted()
     if (!store.getSnapshot().nodes.some((item) => item.id === node.id)) throw new Error('并发节点已删除')
     if (mode === 'text') {
       const text = (await completeText({ channelId: generation.channelId, model: generation.model,
-        subjectId: node.id, purpose: 'text', system: '', text: row.prompt || '按本行参考素材生成',
+        subjectId: node.id, purpose: 'text', system: '', text: prompt || '按本行参考素材生成',
         inputs: row.inputs, params: webChatParamsOf(generation), signal: rowSignal })).trim()
       if (!text) throw new Error('渠道没有返回文本')
       const bytes = new TextEncoder().encode(text)

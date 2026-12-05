@@ -28,7 +28,7 @@ export function promptTableCommands(graph: GraphSnapshot, node: NodeSnapshot, da
     // Regenerated rows are new work. Old failure states must never target their replacements.
     const offset = Math.max(table.data.nextRowNumber ?? 1, ...table.data.rows.map(({ id }) => (Number(/^row-(\d+)$/.exec(id)?.[1]) || 0) + 1))
     const rows = data.rows.map((row, index) => ({ ...row, id: 'row-' + (offset + index) }))
-    return tableUpdateCommands(graph, table.id, { ...data, rows, nextRowNumber: offset + rows.length, inputChannels: table.data.inputChannels })
+    return tableUpdateCommands(graph, table.id, { ...data, rows, nextRowNumber: offset + rows.length, inputChannels: table.data.inputChannels, inputImageOrder: {} })
   }
   const id = createId('node')
   const world = toWorldRectInGraph(node, graph)
@@ -41,12 +41,14 @@ export function promptTableCommands(graph: GraphSnapshot, node: NodeSnapshot, da
 
 export function connectConcurrentCommands(graph: GraphSnapshot, node: NodeSnapshot): { id: string; commands: Command[] } {
   const existing = graph.edges.find((edge) => edge.source === node.id && graph.nodes.some((other) => other.id === edge.target && other.type === 'concurrent'))
-  if (existing) return { id: existing.target, commands: [] }
+  const selectedRowIds = (node.data as TableData).selectedRows ?? []
+  const selection = { range: selectedRowIds.length ? 'selected' as const : 'from' as const, selectedRowIds }
+  if (existing) return { id: existing.target, commands: [{ kind: 'node.updateData', id: existing.target, patch: selection }] }
   const id = createId('node')
   const world = toWorldRectInGraph(node, graph)
   return { id, commands: [
     { kind: 'node.create', projectId: graph.projectId, type: 'concurrent', id,
-      data: { ...concurrentSpec.createDefaultData(), range: 'selected' }, at: { x: world.x + world.w + 56, y: world.y } },
+      data: { ...concurrentSpec.createDefaultData(), ...selection }, at: { x: world.x + world.w + 56, y: world.y } },
     { kind: 'edge.connect', source: node.id, target: id },
   ] }
 }

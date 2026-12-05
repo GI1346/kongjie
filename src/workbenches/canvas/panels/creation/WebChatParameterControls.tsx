@@ -34,7 +34,7 @@ export function WebChatParameterControls({
   return <>
     {model?.deepSeekToggles && (['deepThinking', 'smartSearch'] as const).map(key => {
       const checked = data[key] ?? defaults[key] ?? false
-      return <button key={key} type="button" role="switch" aria-checked={checked} className={picker.chip}
+      return <button key={key} type="button" role="switch" aria-checked={checked} className={picker.chip + ' nodrag'}
         disabled={disabled} onClick={() => onEvent({ type: 'setWebChatParams', params: { [key]: !checked } })}>
         {key === 'deepThinking' ? '深度思考' : '智能搜索'} · {checked ? '开' : '关'}
       </button>

@@ -6,6 +6,7 @@
   width: 500px;
   max-width: min(500px, calc(100vw - 54px));
   height: 360px;
+  max-height: var(--source-popup-room, none);
   align-items: stretch;
   overflow: hidden;
 }

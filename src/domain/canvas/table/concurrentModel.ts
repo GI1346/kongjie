@@ -8,6 +8,8 @@ export interface ConcurrentData {
   mode: ConcurrentMode
   range: ConcurrentRange
   startRow: number
+  selectedRowIds?: string[]
+  additionalPrompt?: string
   generation: GenerationData
 }
 
@@ -18,8 +20,15 @@ export function concurrencyLimit(value: number): number {
 export function concurrentRows(
   rows: readonly TableRunRow[], data: ConcurrentData, selected: readonly string[], failed?: ReadonlySet<string>,
 ): TableRunRow[] {
-  if (failed) return rows.filter(({ id }) => failed.has(id))
-  if (data.range === 'selected') return rows.filter(({ id }) => selected.includes(id))
-  if (data.range === 'from') return rows.filter(({ index }) => index >= Math.max(1, data.startRow || 1) - 1)
-  return [...rows]
+  const picked = new Set(data.selectedRowIds ?? selected)
+  return rows.filter(({ id, index }) => (!failed || failed.has(id)) &&
+    (data.range === 'selected' ? picked.has(id) : data.range !== 'from' || index >= Math.max(1, data.startRow || 1) - 1))
+}
+
+export function concurrentPrompt(text: string, additional?: string): string {
+  return [text.trim(), additional?.trim()].filter(Boolean).join('\n\n')
+}
+
+export function unfinishedRowPositions<T extends { id: string; index: number; status: string }>(rows: readonly T[]): Map<string, number> {
+  return new Map(rows.filter(({ status }) => status !== 'succeeded').map(({ id, index }) => [id, index]))
 }

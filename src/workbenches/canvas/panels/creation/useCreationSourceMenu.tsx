@@ -39,7 +39,7 @@ export interface CreationSourceMenuInput {
   onClosePicker: () => void
   onEvent: (event: PanelEvent) => void
   /** 提示词面板只选 API 对话模型，但复用同一套双栏菜单（对账 #1227） */
-  apiOnly?: boolean
+  apiOnly?: boolean; apiAndWeb?: boolean
   onSelectApiModel?: (modelName: string) => void
   /** 是否启用来源菜单 */
   enabledMenu: boolean
@@ -47,13 +47,13 @@ export interface CreationSourceMenuInput {
 }
 
 export function useCreationSourceMenu(input: CreationSourceMenuInput) {
-  const { data, workflowSources, enabled, allChannels, onEvent } = input
+  const { data, workflowSources, enabled, allChannels, onEvent, apiAndWeb = false } = input
   const apiOnly = input.apiOnly === true
   const open = input.openPicker === 'model'
   const openWorkflows = useOpenWorkflowsPage()
   const apiLabelOf = (model: string) => toLogicalName(allChannels, model)
   const peek = creationSourceState({ data, workflowSources, channels: allChannels, cli: null, webChannels: null, wantedCategory: input.wantedCategory, apiLabelOf })
-  const cli = useCliPanelSources(input.enabledMenu && !apiOnly && (open || peek.source === 'cli'))
+  const cli = useCliPanelSources(input.enabledMenu && !apiOnly && !apiAndWeb && (open || peek.source === 'cli'))
   const webChannels = useWebChannelPanelSources(input.enabledMenu && (open || peek.source === 'web'))
   const state = creationSourceState({ data, workflowSources, channels: allChannels, cli, webChannels, wantedCategory: input.wantedCategory, apiLabelOf, apiDefault: input.apiLabel })
 
@@ -80,12 +80,12 @@ export function useCreationSourceMenu(input: CreationSourceMenuInput) {
         cli,
         webChannels,
         wantedCategory: input.wantedCategory,
-        apiOnly,
+        apiOnly: apiOnly || apiAndWeb,
         currentModel: data.model ?? '',
         currentInstance: data.workflowInstance === 'plus' ? 'plus' : 'default',
       }),
     /* rows / siteOf 由 workflowSources 派生，不单列依赖 */
-    [input.globalModelIds, enabled, workflowSources, cli, webChannels, input.wantedCategory, apiOnly, data.model, data.workflowInstance],
+    [input.globalModelIds, enabled, workflowSources, cli, webChannels, input.wantedCategory, apiOnly, apiAndWeb, data.model, data.workflowInstance],
   )
 
   const pick = (row: SourceMenuRow) => {
@@ -126,7 +126,7 @@ export function useCreationSourceMenu(input: CreationSourceMenuInput) {
           : (state.cliTool?.tool.name ?? state.cliToolId ?? '本机 CLI')
   const icon =
     state.source === 'api'
-      ? input.iconForModel(input.apiLabel)
+      ? input.iconForModel(apiAndWeb ? data.model : input.apiLabel)
       : state.source === 'workflow'
         ? channelIconFor(current?.protocol ?? 'runninghub-api')
         : state.source === 'web'
@@ -139,7 +139,7 @@ export function useCreationSourceMenu(input: CreationSourceMenuInput) {
       ariaLabel={input.categoryLabel}
       source={state.source === 'web' ? 'web' : apiOnly ? 'api' : state.source}
       activeTabId={state.source === 'web' ? (state.webTabId ?? undefined) : undefined}
-      selected={state.selected} modelId={state.source === 'api' ? input.apiLabel : undefined}
+      selected={state.selected} modelId={state.source === 'api' ? (apiAndWeb ? data.model : input.apiLabel) || undefined : undefined}
       label={state.source === 'web' ? label : apiOnly ? input.apiLabel : label}
       icon={state.source === 'web' ? icon : apiOnly ? input.iconForModel(input.apiLabel) : icon}
       iconFor={(item) =>

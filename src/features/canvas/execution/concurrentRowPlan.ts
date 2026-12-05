@@ -1,6 +1,6 @@
 import type { GraphSnapshot } from '../../../domain/canvas/model/graph'
 import type { GenerationData, NodeSnapshot } from '../../../domain/canvas/model/node'
-import type { ConcurrentData } from '../../../domain/canvas/table/concurrentModel'
+import { concurrentPrompt, type ConcurrentData } from '../../../domain/canvas/table/concurrentModel'
 import type { TableRunRow } from '../../../domain/canvas/table/tableModel'
 import { createId } from '../../../shared/id'
 import { buildRunPlan, type RunPlan } from './buildRunPlan'
@@ -12,7 +12,7 @@ export function concurrentRowPlan(
   const configured = node.data.generation
   const generation: GenerationData = {
     ...configured, mode: node.data.mode === 'video' ? 'video' : 'image',
-    count: configured.count === 0 ? 0 : 1, prompt: row.prompt || '按本行参考素材生成',
+    count: configured.count === 0 ? 0 : 1, prompt: concurrentPrompt(row.prompt, node.data.additionalPrompt) || '按本行参考素材生成',
   }
   const virtual = { ...node, type: 'generation' as const, parentId: null, data: generation }
   const plan = buildRunPlan('node', { originNodeId: node.id }, { ...graph, nodes: [virtual], edges: [] }, 'single', { rowInputs: row.inputs })

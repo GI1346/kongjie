@@ -95,7 +95,8 @@ export function SourceModelMenu(props: SourceModelMenuProps) {
       <div className={styles.tabs}>
         <div
           ref={tabListRef}
-          className={thumb ? `${styles.tabList} ${styles.tabListThumbReady}` : styles.tabList}
+          className={styles.tabList + ' nowheel' + (thumb ? ' ' + styles.tabListThumbReady : '')}
+          data-wheel-owner="1" onWheel={(e) => e.stopPropagation()}
           role="tablist"
           aria-label="生成来源"
           aria-orientation="vertical"
@@ -174,7 +175,7 @@ export function SourceModelMenu(props: SourceModelMenuProps) {
               <button type="button" className={styles.emptyGo} onClick={() => setQuery('')}>清空搜索</button>
             </div>
           ) : (
-            <div className={styles.groups}>
+            <div className={styles.groups + ' nowheel'} data-wheel-owner="1" onWheel={(e) => e.stopPropagation()}>
               {groups.map((group) => (
                 <div key={group.label || 'all'} className={styles.group} data-source-group={group.label}>
                   {group.label ? <span className={picker.sectionTitle}>{group.label}</span> : null}

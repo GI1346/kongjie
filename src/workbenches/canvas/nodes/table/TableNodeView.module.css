@@ -30,17 +30,17 @@
 .footer span { flex: 1; color: var(--text-2); }
 .card .primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
 .card .primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.1); }
-.inputs { width: auto; }
-.inputs[open] { width: 100%; }
-.inputs summary { cursor: pointer; padding: 3px 4px; }
-.ports { max-height: 97px; overflow: auto; }
-.ports .bar { flex-wrap: nowrap; margin: 3px 0; }
-.ports input { width: 112px; }
 .grid { flex: 1 1 0; min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .grid table { border-spacing: 0; width: 100%; }
 .grid :is(th,td) { text-align: left; vertical-align: top; border: 1px solid var(--node-border-inner); border-width: 0 1px 1px 0; padding: 3px; }
 .grid thead th { position: sticky; top: 0; z-index: 1; background: var(--node-inset); }
-.grid th .bar { flex-wrap: nowrap; }
+.inputHeading, .columnHeading { display: flex; align-items: center; gap: var(--space-1); }
+.inputHeading span { flex: 1; }
+.grid th[data-table-input-header] { min-width: 118px; }
+.grid th select { width: 100%; }
+.grid td[data-table-input-cell] { min-width: 118px; }
+.grid td[data-table-input-cell] textarea { min-width: 0; margin-top: 2px; }
+.card > [data-table-header] span { color: var(--text-2); }
 .grid th input:not([type=checkbox]) { min-width: 98px; max-width: 145px; }
 .grid td textarea { width: 100%; min-width: 120px; resize: vertical; }
 .rowSelect { display: flex; gap: 2px; align-items: center; white-space: nowrap; }
@@ -49,6 +49,3 @@
 .card .thumb { padding: 0; }
 .hint { color: var(--text-2); margin: var(--space-2); }
 .progress { accent-color: var(--accent); width: calc(100% - 16px); margin: 2px 8px; height: 5px; }
-.results { list-style: none; margin: 0; padding: 0 var(--space-2); }
-.results li { display: flex; flex-wrap: wrap; gap: var(--space-1); padding: 4px 0; border-bottom: 1px solid var(--node-border-inner); overflow-wrap: anywhere; }
-.results li > span:last-child { color: var(--text-2); }

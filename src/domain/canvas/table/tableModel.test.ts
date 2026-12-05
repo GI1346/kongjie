@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { addTableColumn, addTableInput, emptyTable, moveTableAsset, pasteTableTsv, readTableImport,
-  removeTableColumn, removeTableRow, rowsForTable, tableItemAt, updateTableCell, type TableData } from './tableModel'
+  removeTableColumn, removeTableRow, tableItemAt, updateTableCell, type TableData } from './tableModel'
+import { rowsForTable } from './tableProjection'
 import type { GraphSnapshot } from '../model/graph'
 import type { NodeSnapshot } from '../model/node'
 import { assetHashesOf } from '../graph/assetRefs'

@@ -65,13 +65,14 @@ it('stops queued and in-flight rows; retry only resubmits failures', async () =>
 it('uses the real model ID, writes asset commands and lands successful rows in fixed cells', () => {
   registerAllSpecs()
   const data = concurrentSpec.createDefaultData()
+  data.additionalPrompt = '淡蓝背景'
   data.generation = { ...data.generation, channelId: 'api', model: 'real-model-id' }
   const node: NodeSnapshot<ConcurrentData> = { id: 'n', projectId: 'p', type: 'concurrent', x: 200, y: 30, w: 345, h: 265, parentId: null, disabled: false, title: '并发生成', data }
   const graph = { projectId: 'p', nodes: [node], edges: [] }
   const plan = concurrentRowPlan(graph, node, rows[4]!, 70)
   const task = plan.tasks[0]!
   expect(task.request.model).toBe('real-model-id')
-  expect(task.request.prompt).toBe('row 4')
+  expect(task.request.prompt).toBe('row 4\n\n淡蓝背景')
   const placement = createCanvasPlacement(() => 'p')
   const targetId = task.concurrentOutput!.targetId
   const commands = placement.commit(task, targetId, [{ hash: 'sha', mime: 'image/png', bytes: new Uint8Array([0]), width: 256, height: 256 }])
