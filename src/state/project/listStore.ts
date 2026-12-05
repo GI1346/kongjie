@@ -4,6 +4,7 @@ import type {
   ProjectFolder,
   ProjectListItem,
 } from '../../domain/project/project'
+import type { ProjectCleanupStats } from '../../platform/ports'
 import type { ProjectRepository } from './repository'
 
 /**
@@ -55,13 +56,13 @@ export interface ProjectListActions {
   /** 从回收站还原，并把它放回列表 */
   restore: (id: string) => Promise<void>
   /** 彻底删除单个项目（不可逆） */
-  purge: (id: string) => Promise<void>
+  purge: (id: string) => Promise<ProjectCleanupStats>
   /** 批量彻底删除（不可逆） */
-  purgeMany: (ids: readonly string[]) => Promise<number>
+  purgeMany: (ids: readonly string[]) => Promise<ProjectCleanupStats>
   /** 清空回收站，返回清掉的数量 */
-  purgeAll: () => Promise<number>
+  purgeAll: () => Promise<ProjectCleanupStats>
   /** 清理 N 天前删掉的项目（对账 #409：用户点两下才执行，后台不自动删），返回清掉的数量 */
-  purgeOlderThan: (days: number) => Promise<number>
+  purgeOlderThan: (days: number) => Promise<ProjectCleanupStats>
   setSort: (sort: ProjectSort) => void
   setQuery: (query: string) => void
 }
@@ -217,9 +218,7 @@ export function createProjectListStore(repo: ProjectRepository): ProjectListStor
     await load()
   }
 
-  const purge: ProjectListActions['purge'] = async (id) => {
-    await repo.purge(id)
-  }
+  const purge: ProjectListActions['purge'] = (id) => repo.purge(id)
 
   const purgeMany: ProjectListActions['purgeMany'] = (ids) => repo.purgeMany(ids)
 

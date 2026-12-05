@@ -1,3 +1,4 @@
+import { inspirationMediaUrls } from './media'
 import type { InspirationMediaKind, InspirationSource, ReadmeStyle } from './sources'
 
 /**
@@ -423,7 +424,7 @@ export function parseTextCases(
   const prompt = typeof text === 'string' ? text.trim() : ''
   if (!prompt) return []
   const heading = /^#\s+(.+)$/m.exec(prompt)?.[1]?.trim()
-  const media = source.mediaByUrl?.[sourceUrl]
+  const media = source.mediaByUrl?.[sourceUrl] ?? inspirationMediaUrls(sourceUrl).map(url => source.mediaByUrl?.[url]).find(Boolean)
   const mode = sourceUrl.includes('ref-en')
     ? '全参考模式'
     : sourceUrl.includes('base-en')
@@ -463,7 +464,7 @@ export function parseRequestCases(
   }
   const prompt = str(payload.prompt)
   if (!prompt) return []
-  const media = source.mediaByUrl?.[sourceUrl]
+  const media = source.mediaByUrl?.[sourceUrl] ?? inspirationMediaUrls(sourceUrl).map(url => source.mediaByUrl?.[url]).find(Boolean)
   const fallbackTitle = sourceUrl.split('/').pop()?.replace(/\.sh$/, '') || source.name
   return [
     {

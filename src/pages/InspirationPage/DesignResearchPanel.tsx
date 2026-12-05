@@ -158,7 +158,7 @@ function ResearchImage({ imageUrl }: { imageUrl: string }) {
   return (
     <span ref={hostRef} className={styles.imageFrame}>
       {src ? (
-        <img src={src} alt="" />
+        <img src={src} alt="" referrerPolicy="no-referrer" />
       ) : (
         <span className={styles.noImage}>
           {!isPublicHttpUrl(imageUrl)

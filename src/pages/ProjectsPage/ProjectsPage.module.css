@@ -113,7 +113,7 @@
 .trashItemSelected { composes: trashItemSelected from './ProjectsPageTrash.module.css'; }
 .trashCheck { composes: trashCheck from './ProjectsPageTrash.module.css'; }
 .trashName { composes: trashName from './ProjectsPageTrash.module.css'; }
-.trashMeta { composes: trashMeta from './ProjectsPageTrash.module.css'; }
+.trashMeta { composes: trashMeta from './ProjectsPageTrash.module.css'; } .trashCleanup { composes: trashCleanup from './ProjectsPageTrash.module.css'; }
 .ghost { composes: ghost from './ProjectsPageTrash.module.css'; }
 .trashDanger { composes: trashDanger from './ProjectsPageTrash.module.css'; }
 

@@ -264,6 +264,8 @@ pub fn run() {
             storage_admin::open_dir,
             storage_admin::cache_usage,
             storage_admin::clear_cache,
+            storage_admin::inspect_global_cleanup,
+            storage_admin::purge_global_data,
             storage_admin::profile_backup_info,
             network_fetch::fetch_bytes,
             network_fetch::fetch_text,

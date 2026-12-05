@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import type {
   StorageAdminPort,
+  GlobalCleanupStats,
   StorageMigrationReport,
   StorageReplaceResult,
   StorageStartupState,
@@ -18,6 +19,8 @@ import type {
  */
 export function createTauriStorageAdmin(): StorageAdminPort {
   return {
+    inspectGlobalCleanup: () => invoke<GlobalCleanupStats>('inspect_global_cleanup'),
+    purgeGlobalData: () => invoke<GlobalCleanupStats>('purge_global_data'),
     dataDir: () => invoke<string>('data_dir_path'),
     pickDataDir: () => invoke<string | null>('pick_data_dir'),
     setDataDir: (path) => invoke<string>('set_data_dir', { path }),

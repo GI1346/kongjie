@@ -206,6 +206,10 @@ export function createSharedStorage(): StoragePort {
   }
 
   const port: StoragePort = {
+    async projectCleanup(ids, inspect) {
+      await transactionTail
+      return await post('/projects/cleanup', { ids, inspect }, 10 * 60_000) as import('../ports').ProjectCleanupStats
+    },
     async open() {
       const started = Date.now()
       while (true) {

@@ -12,6 +12,7 @@ import { noticeA11y } from '../../domain/ui/notice'
 import { formatRelative } from '../../domain/shared/time'
 import { toggleProjectSelection } from '../../domain/project/selection'
 import { TEMPLATES, type TemplateId } from '../../state/project/templates'
+import type { ProjectCleanupStats } from '../../platform/ports'
 import type { ProjectListItem } from '../../domain/project/project'
 import { Check, Icon } from '../../ui/icon'
 import styles from './ProjectsPage.module.css'
@@ -41,6 +42,11 @@ import { deleteProjectsWithRuntime, reportDeleteFailure, retryProjectCleanup } f
 import { dropProjectFlow, exportProjectFlow, importProjectFlow, type ProjectActionPorts } from './projectsPage/projectActionCoordinator'
 
 export { HomeEmptyState, ProjectCard } from './ProjectsPageViews'
+
+const mb = (bytes: number) => bytes > 0 && bytes < 10 * 1024 ? bytes + ' B' : (bytes / 1024 / 1024).toFixed(2) + ' MB'
+function cleanupMessage(stats: ProjectCleanupStats) {
+  return '已彻底删除 ' + stats.deletedProjects + ' 个项目并清理 ' + stats.deletedAssets + ' 份关联素材、' + stats.deletedLogs + ' 条日志，释放 ' + mb(stats.freedBytes) + (stats.fileFailures ? '（' + stats.fileFailures + ' 个文件未能清理）' : '')
+}
 
 /**
  * 项目页（产品文档 §5.1 / §5.3；路由 `/projects`）。
@@ -299,10 +305,10 @@ export function ProjectsPage() {
     if (trashBusy) return
     setTrashBusy(true)
     try {
-      await deleteProjectsWithRuntime([id], () => store.purge(id))
+      const stats = await deleteProjectsWithRuntime([id], () => store.purge(id))
       await refreshTrash()
       setCleanupOperationId(null)
-      setStatus('已彻底删除（不可恢复）')
+      setStatus(cleanupMessage(stats), stats.fileFailures ? 'error' : 'info')
     } catch (error) {
       reportFailure(error, '彻底删除失败')
       await refreshTrash()
@@ -313,7 +319,6 @@ export function ProjectsPage() {
 
   const handlePurgeAll = async () => {
     if (trashBusy) return
-    const total = trashItems.length
     setTrashBusy(true)
     setTrashConfirmClear(false)
     try {
@@ -323,7 +328,7 @@ export function ProjectsPage() {
       )
       await refreshTrash()
       setCleanupOperationId(null)
-      setStatus(`已清空回收站（${n} / ${total} 个项目）`)
+      setStatus(cleanupMessage(n), n.fileFailures ? 'error' : 'info')
     } catch (error) {
       reportFailure(
         error,
@@ -391,7 +396,7 @@ export function ProjectsPage() {
       setTrashSelectedIds(new Set())
       setTrashSelectionAnchor(null)
       setCleanupOperationId(null)
-      setStatus(`已彻底删除 ${n} 个项目（不可恢复）`)
+      setStatus(cleanupMessage(n), n.fileFailures ? 'error' : 'info')
     } catch (error) {
       reportFailure(
         error,
@@ -421,7 +426,7 @@ export function ProjectsPage() {
       await refreshTrash()
       setCleanupOperationId(null)
       setStatus(
-        n > 0 ? `已清理 ${n} 个 ${TRASH_KEEP_DAYS} 天前的项目（不可恢复）` : `没有超过 ${TRASH_KEEP_DAYS} 天的项目`,
+        n.deletedProjects > 0 ? cleanupMessage(n) : `没有超过 ${TRASH_KEEP_DAYS} 天的项目`,
       )
     } catch (error) {
       reportFailure(error, '清理旧项目失败')
@@ -761,6 +766,7 @@ export function ProjectsPage() {
                       <span className={styles.trashName}>{p.name}</span>
                       <span className={styles.trashMeta}>
                         {p.deletedAt ? `删除于 ${formatRelative(p.deletedAt)}` : ''} · {p.nodeCount} 个节点
+                        {p.cleanup && <small className={styles.trashCleanup} data-trash-cleanup>{p.cleanup.associatedAssets} 份关联素材 · {p.cleanup.deletedLogs} 条日志 · 预计释放 {mb(p.cleanup.estimatedBytes)}</small>}
                       </span>
                       <button
                         className={styles.ghost}

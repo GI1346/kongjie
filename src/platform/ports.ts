@@ -153,7 +153,29 @@ export interface StorageScanOptions {
   includePayload?: boolean
 }
 
+export interface ProjectCleanupStats {
+  deletedProjects: number
+  associatedAssets: number
+  deletedAssets: number
+  deletedLogs: number
+  estimatedBytes: number
+  freedBytes: number
+  assetHashes: string[]
+  fileFailures: number
+}
+export interface GlobalCleanupStats {
+  counts: Record<string, number>
+  mediaBytes: number
+  cacheBytes: number
+  logBytes: number
+  estimatedBytes: number
+  freedBytes: number
+  fileFailures: number
+  remainingCacheBytes?: number
+}
 export interface StoragePort {
+  /** Atomic reference-aware project cleanup in the authoritative store. Inspect never mutates. */
+  projectCleanup?(ids: readonly string[], inspect: boolean): Promise<ProjectCleanupStats>
   open(): Promise<void>
   transaction<T>(tables: TableName[], fn: (tx: StoragePort) => Promise<T>): Promise<T>
   put<K extends TableName>(table: K, row: RowOf<K>): Promise<void>
@@ -457,6 +479,8 @@ export interface UpdatePort {
  * 调用方必须容错（界面上如实说"仅在桌面应用可用"，别当错误）。
  */
 export interface StorageAdminPort {
+  inspectGlobalCleanup?(): Promise<GlobalCleanupStats>
+  purgeGlobalData?(): Promise<GlobalCleanupStats>
   /** 数据目录绝对路径（项目 / 令牌 / 素材库都在里面） */
   dataDir(): Promise<string>
   /**

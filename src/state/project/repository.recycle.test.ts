@@ -111,7 +111,7 @@ describe('回收站 · 软删与还原', () => {
 
     await repo.remove('p2')
     const purged = await repo.purgeAll()
-    expect(purged).toBe(1)
+    expect(purged.deletedProjects).toBe(1)
     expect(await repo.listDeleted()).toHaveLength(0)
     expect(await platform.storage.query('projects', {})).toHaveLength(0)
   })
@@ -121,7 +121,7 @@ describe('回收站 · 软删与还原', () => {
     const repo = createProjectRepository(platform.storage)
     await repo.removeMany(['p1', 'p2'])
 
-    expect(await repo.purgeMany(['p1', '不存在'])).toBe(1)
+    expect((await repo.purgeMany(['p1', '不存在'])).deletedProjects).toBe(1)
     expect((await repo.listDeleted()).map((project) => project.id)).toEqual(['p2'])
     expect(await platform.storage.query('projects', { id: 'p1' })).toHaveLength(0)
     expect(await platform.storage.query('nodes', { projectId: 'p1' })).toHaveLength(0)
@@ -177,7 +177,7 @@ describe('回收站 · 清理 N 天前', () => {
 
     const purged = await repo.purgeOlderThan(30, NOW)
 
-    expect(purged).toBe(1)
+    expect(purged.deletedProjects).toBe(1)
     expect((await repo.listDeleted()).map((p) => p.id)).toEqual(['p2'])
     /** 级联：超期那条的图 / 连线 / 记录 / 会话一起清（与「彻底删除」同一套口径） */
     expect(await platform.storage.query('nodes', { projectId: 'p1' })).toHaveLength(0)
@@ -199,7 +199,7 @@ describe('回收站 · 清理 N 天前', () => {
     const repo = createProjectRepository(platform.storage)
     await repo.remove('p1') // 刚刚删的
 
-    expect(await repo.purgeOlderThan(30, Date.now())).toBe(0)
+    expect((await repo.purgeOlderThan(30, Date.now())).deletedProjects).toBe(0)
     expect(await repo.listDeleted()).toHaveLength(1)
     expect(await platform.storage.query('nodes', { projectId: 'p1' })).toHaveLength(2)
   })
@@ -209,7 +209,7 @@ describe('回收站 · 清理 N 天前', () => {
     const repo = createProjectRepository(platform.storage)
     await putDeleted(platform, 'p1', NOW - 30 * DAY)
 
-    expect(await repo.purgeOlderThan(30, NOW)).toBe(0)
+    expect((await repo.purgeOlderThan(30, NOW)).deletedProjects).toBe(0)
     expect(await repo.listDeleted()).toHaveLength(1)
   })
 })

@@ -1264,20 +1264,33 @@ pub(crate) fn current_data_dir(_app: &tauri::AppHandle) -> Option<PathBuf> {
 
 /// WebView2 的 profile 默认区（网页缓存就在它下面）。
 fn profile_default_dir(app: &tauri::AppHandle) -> Option<PathBuf> {
-    Some(
-        shared_shell_profile_dir(app)?
-            .join("EBWebView")
-            .join("Default"),
-    )
+    let shell=shared_shell_profile_dir(app)?;
+    let browser=shell.join("EBWebView");
+    let default=browser.join("Default");
+    for path in [&shell,&browser,&default] { if std::fs::symlink_metadata(path).map(|m|cache_reparse(&m)).unwrap_or(true) { return None; } }
+    Some(default)
 }
 
+fn cache_reparse(meta: &std::fs::Metadata) -> bool {
+    if meta.file_type().is_symlink() { return true; }
+    #[cfg(windows)] { use std::os::windows::fs::MetadataExt; if meta.file_attributes() & 0x400 != 0 { return true; } }
+    false
+}
+fn clear_cache_files(root: &Path, path: &Path) {
+    let Ok(meta) = std::fs::symlink_metadata(path) else { return; };
+    if cache_reparse(&meta) || !root.canonicalize().ok().zip(path.canonicalize().ok()).is_some_and(|(base,p)| p.starts_with(base)) { return; }
+    if meta.is_file() { let _ = std::fs::remove_file(path); }
+    else if meta.is_dir() { if let Ok(entries) = std::fs::read_dir(path) { for entry in entries.flatten() { clear_cache_files(root,&entry.path()); } } }
+}
 fn dir_size(dir: &Path) -> u64 {
+    if std::fs::symlink_metadata(dir).map(|m|cache_reparse(&m)).unwrap_or(true) { return 0; }
     let Ok(entries) = std::fs::read_dir(dir) else {
         return 0;
     };
     let mut total = 0;
     for entry in entries.flatten() {
         let path = entry.path();
+        if entry.metadata().map(|m| cache_reparse(&m)).unwrap_or(true) { continue; }
         match entry.file_type() {
             Ok(kind) if kind.is_dir() => total += dir_size(&path),
             Ok(kind) if kind.is_file() => {
@@ -1290,6 +1303,21 @@ fn dir_size(dir: &Path) -> u64 {
 }
 
 /// 可清理的网页缓存现在占多少字节。
+fn webchannel_temp_paths() -> Vec<PathBuf> {
+    let root = std::env::temp_dir().join("qinghua-webchannel");
+    if std::fs::symlink_metadata(&root).map(|m| cache_reparse(&m)).unwrap_or(true) { return Vec::new(); }
+    let prefixes = [format!("dl-{}-", std::process::id()),format!("up-{}-",std::process::id())];
+    std::fs::read_dir(&root).ok().into_iter().flatten().flatten().filter(|entry| entry.file_name().to_str().is_some_and(|name| prefixes.iter().any(|prefix| name.starts_with(prefix))))
+        .map(|entry|entry.path()).collect()
+}
+fn webchannel_temp_bytes() -> u64 { webchannel_temp_paths().iter().map(|path| dir_size(path)).sum() }
+fn clear_webchannel_temp() -> u64 {
+    let before=webchannel_temp_bytes();
+    let root=std::env::temp_dir().join("qinghua-webchannel");
+    for path in webchannel_temp_paths() { clear_cache_files(&root,&path); }
+    before.saturating_sub(webchannel_temp_bytes())
+}
+
 fn cache_bytes(app: &tauri::AppHandle) -> u64 {
     let Some(default) = profile_default_dir(app) else {
         return 0;
@@ -1344,7 +1372,7 @@ pub(crate) fn clear_cache(app: tauri::AppHandle) -> u64 {
             for entry in entries.flatten() {
                 let name_ok = entry.file_name().to_str().is_some_and(is_cache_dir_name);
                 if name_ok && entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false) {
-                    let _ = std::fs::remove_dir_all(entry.path());
+                    clear_cache_files(&default, &entry.path());
                 }
             }
         }
@@ -1353,9 +1381,38 @@ pub(crate) fn clear_cache(app: tauri::AppHandle) -> u64 {
 }
 
 
+#[tauri::command]
+pub(crate) async fn inspect_global_cleanup(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
+    let mut result = tauri::async_runtime::spawn_blocking(|| qinghua_shared_store::global_cleanup(true)).await.map_err(|e|e.to_string())??;
+    let shell = cache_bytes(&app) + webchannel_temp_bytes();
+    result["cacheBytes"] = serde_json::json!(result["cacheBytes"].as_u64().unwrap_or(0) + shell);
+    result["estimatedBytes"] = serde_json::json!(result["estimatedBytes"].as_u64().unwrap_or(0) + shell);
+    Ok(result)
+}
+
+#[tauri::command]
+pub(crate) async fn purge_global_data(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
+    let mut result = tauri::async_runtime::spawn_blocking(|| qinghua_shared_store::global_cleanup(false)).await.map_err(|e|e.to_string())??;
+    let freed = clear_cache(app.clone()) + clear_webchannel_temp();
+    result["freedBytes"] = serde_json::json!(result["freedBytes"].as_u64().unwrap_or(0) + freed);
+    result["remainingCacheBytes"] = serde_json::json!(cache_bytes(&app) + webchannel_temp_bytes());
+    Ok(result)
+}
+
 #[cfg(test)]
 mod storage_tests {
     use super::*;
+
+    #[test]
+    fn global_shell_cache_cleanup_does_not_touch_browser_profiles() {
+        let root=backup_temp_dir("global-cache");
+        let cache=root.join("shell-v2/EBWebView/Default/Cache");
+        std::fs::create_dir_all(&cache).unwrap(); std::fs::write(cache.join("file"),b"cache").unwrap();
+        for name in ["browser-profile","browser-profiles/account"] {let dir=root.join(name);std::fs::create_dir_all(&dir).unwrap();std::fs::write(dir.join("Cookies"),b"keep").unwrap();}
+        clear_cache_files(&root.join("shell-v2/EBWebView/Default"),&cache);
+        assert!(!cache.join("file").exists());assert_eq!(std::fs::read(root.join("browser-profile/Cookies")).unwrap(),b"keep");assert_eq!(std::fs::read(root.join("browser-profiles/account/Cookies")).unwrap(),b"keep");
+        let _=std::fs::remove_dir_all(root);
+    }
 
     #[test]
     fn cache_whitelist_covers_browser_caches() {

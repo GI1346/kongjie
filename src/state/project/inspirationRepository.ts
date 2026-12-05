@@ -9,6 +9,8 @@ import {
 } from '../../domain/inspiration/cases'
 import type { InspirationSource } from '../../domain/inspiration/sources'
 import { errorTextOf } from '../../shared/result'
+import { inspirationMediaUrls, validatedInspirationMime } from '../../domain/inspiration/media'
+import { invalidateAssets } from '../../platform/assetInvalidation'
 import { fingerprintBytes } from '../../domain/shared/hash'
 
 /**
@@ -38,7 +40,7 @@ export interface InspirationRepository {
    */
   refresh(source: InspirationSource, signal: AbortSignal): Promise<CachedSource>
   /** 首次看到某张预览图时把字节缓存到本地；失败返回 null，不阻塞卡片显示外链。 */
-  cacheImage(sourceId: string, caseId: string, url: string): Promise<string | null>
+  cacheImage(sourceId: string, caseId: string, url: string, force?: boolean): Promise<string | null>
 }
 
 const write = (
@@ -48,12 +50,34 @@ const write = (
   fetchedAt: number,
 ) => storage.put('inspirationCache', { id: sourceId, sourceId, cases, fetchedAt })
 
-const imageCacheJobs = new Map<string, Promise<string | null>>()
+const queues = new WeakMap<StoragePort, Map<string, Promise<unknown>>>()
+const jobs = new WeakMap<StoragePort, Map<string, Promise<string | null>>>()
+const paused = new WeakSet<StoragePort>()
+export function inspirationWritesPaused(storage: StoragePort): boolean { return paused.has(storage) }
+/** Quiesce writes before global cleanup; pending network results are discarded while paused. */
+export async function pauseInspirationWrites(storage: StoragePort): Promise<() => void> {
+  paused.add(storage)
+  await Promise.allSettled([...(queues.get(storage)?.values() ?? [])])
+  return () => { paused.delete(storage) }
+}
+function serial<T>(storage: StoragePort, id: string, run: () => Promise<T>): Promise<T> {
+  const queue = queues.get(storage) ?? new Map<string, Promise<unknown>>()
+  queues.set(storage, queue)
+  const next = (queue.get(id) ?? Promise.resolve()).catch(() => undefined).then(run)
+  queue.set(id, next)
+  return next.finally(() => { if (queue.get(id) === next) queue.delete(id) })
+}
 
 export function createInspirationRepository(
   storage: StoragePort,
   network: NetworkPort,
+  desktopProxy = false,
 ): InspirationRepository {
+  const imageCacheJobs = jobs.get(storage) ?? new Map<string, Promise<string | null>>()
+  jobs.set(storage, imageCacheJobs)
+  async function pull(url: string, signal: AbortSignal, max: number) {
+    return network.request({ url, method: 'GET', timeoutMs: 30_000, ...(desktopProxy ? { publicOnly: true } : {}), maxResponseBytes: max }, signal)
+  }
   const toCached = (row: Record<string, unknown> | undefined): CachedSource | null => {
     if (!row) return null
     const sourceId = typeof row.sourceId === 'string' ? row.sourceId : String(row.id ?? '')
@@ -86,12 +110,13 @@ export function createInspirationRepository(
     },
 
     async remove(sourceId) {
-      await storage.delete('inspirationCache', sourceId)
+      await serial(storage, sourceId, () => storage.delete('inspirationCache', sourceId))
     },
 
     async refresh(source, signal) {
       const previous = await repo.read(source.id)
       try {
+        if (paused.has(storage)) throw new Error('存储清理中')
         const multiUrls = source.dataUrls?.length ? source.dataUrls : null
         const multi = !!multiUrls
         const urls =
@@ -102,8 +127,16 @@ export function createInspirationRepository(
         const allCases: InspirationCase[] = []
         let partialError: string | undefined
         const readOne = async (url: string): Promise<InspirationCase[]> => {
-          const res = await network.request({ url, method: 'GET', timeoutMs: 60_000 }, signal)
-          if (res.status < 200 || res.status >= 300) throw new Error(`HTTP ${res.status}`)
+          let res: Awaited<ReturnType<NetworkPort['request']>> | undefined
+          let error: unknown
+          for (const candidate of inspirationMediaUrls(url)) {
+            try {
+              const next = await pull(candidate, signal, 30 * 1024 * 1024)
+              if (next.status < 200 || next.status >= 300) throw new Error('HTTP ' + next.status)
+              res = next; break
+            } catch (err) { error = err }
+          }
+          if (!res) throw error ?? new Error('无可用公开来源')
           const cases =
             source.format === 'readme'
               ? parseReadmeCases(await res.text(), source)
@@ -131,13 +164,13 @@ export function createInspirationRepository(
             partialError = `部分分片加载失败：${errorTextOf(failed[0]!.reason)}`
           }
         } else {
-          let lastError: Error | null = null
+          let lastError: unknown
           for (const url of urls) {
             try {
               allCases.push(...(await readOne(url)))
               break
             } catch (error) {
-              lastError = error instanceof Error ? error : new Error(String(error))
+              lastError = error
             }
           }
           if (allCases.length === 0 && lastError) throw lastError
@@ -155,10 +188,22 @@ export function createInspirationRepository(
               ])
             : fresh
         const fetchedAt = Date.now()
-        await write(storage, source.id, cases, fetchedAt)
+        const merged = await serial(storage, source.id, async () => {
+          signal.throwIfAborted()
+          if (paused.has(storage)) throw new Error('存储清理中')
+          const latest = await repo.read(source.id)
+          const prior = new Map(latest?.cases.map(item => [item.id,item]))
+          // Recompute the partial merge at commit time too; an earlier snapshot must not revive a removed hash.
+          const next = (partialError && latest ? dedupeIds([...latest.cases.filter(item => !freshIds.has(item.id)), ...fresh]) : cases).map(item => {
+            const old = prior.get(item.id)
+            return old?.imageHash && old.imageUrl === item.imageUrl ? { ...item, imageHash: old.imageHash } : item
+          })
+          await write(storage, source.id, next, fetchedAt)
+          return next
+        })
         return {
           sourceId: source.id,
-          cases,
+          cases: merged,
           fetchedAt,
           ...(partialError ? { error: partialError } : {}),
         }
@@ -172,48 +217,53 @@ export function createInspirationRepository(
       }
     },
 
-    async cacheImage(sourceId, caseId, url) {
-      const key = `${sourceId}:${caseId}:${url}`
+    async cacheImage(sourceId, caseId, url, force = false) {
+      if (paused.has(storage)) return null
+      const key = JSON.stringify([sourceId,caseId,url,force])
       const existing = imageCacheJobs.get(key)
       if (existing) return existing
       const job = (async (): Promise<string | null> => {
         try {
-          const cached = await repo.read(sourceId)
-          const hit = cached?.cases.find((item) => item.id === caseId)
+          const hit = (await repo.read(sourceId))?.cases.find(item => item.id === caseId && item.imageUrl === url)
           if (!hit) return null
-          if (hit.imageHash) return hit.imageHash
-          const response = await network.request(
-            { url, method: 'GET', timeoutMs: 30_000 },
-            new AbortController().signal,
-          )
-          if (response.status < 200 || response.status >= 300) return null
-          const bytes = new Uint8Array(await response.arrayBuffer())
-          if (bytes.length === 0) return null
-          const hash = await fingerprintBytes(bytes)
-          const headerMime = Object.entries(response.headers).find(
-            ([name]) => name.toLowerCase() === 'content-type',
-          )?.[1]
-          const mime = (headerMime ?? 'image/jpeg').split(';')[0]!.trim()
-          await storage.put('assets', {
-            id: hash,
-            hash,
-            mime,
-            bytes,
-            createdAt: Date.now(),
-            projectId: 'inspiration-library',
-          } as never)
-          if (cached) {
-            const cases = cached.cases.map((item) =>
-              item.id === caseId ? { ...item, imageHash: hash } : item,
-            )
-            await write(storage, sourceId, cases, cached.fetchedAt)
+          if (hit.imageHash && !force) {
+            try {
+              const [asset] = await storage.query('assets', {id:hit.imageHash})
+              if (asset?.bytes instanceof Uint8Array && validatedInspirationMime(asset.bytes,String(asset.mime ?? ''))) return hit.imageHash
+            } catch { /* Missing backing file: re-fetch. */ }
           }
-          return hash
-        } catch {
-          return null
-        } finally {
-          imageCacheJobs.delete(key)
-        }
+          let image: { bytes: Uint8Array; mime: string } | undefined
+          for (const candidate of inspirationMediaUrls(url)) {
+            try {
+              const response = await pull(candidate, new AbortController().signal, 20 * 1024 * 1024)
+              if (response.status < 200 || response.status >= 300) continue
+              const bytes = new Uint8Array(await response.arrayBuffer())
+              const header = Object.entries(response.headers).find(([name]) => name.toLowerCase() === 'content-type')?.[1] ?? ''
+              const mime = validatedInspirationMime(bytes, header)
+              if (mime && bytes.length <= 20 * 1024 * 1024) { image = { bytes, mime }; break }
+            } catch { /* Retry only a known mirror. */ }
+          }
+          const hash = image ? await fingerprintBytes(image.bytes) : null
+          return await serial(storage, sourceId, async () => {
+            if (paused.has(storage)) return null
+            const latest = await repo.read(sourceId)
+            const current = latest?.cases.find(item => item.id === caseId && item.imageUrl === url)
+            if (!latest || !current) return null
+            if (image && hash) await storage.put('assets', { id: hash, hash, ...image, createdAt: Date.now(), projectId: 'inspiration-library' })
+            // If another cache job repaired this case in the meantime, never overwrite its result with a failure.
+            if (!hash && current.imageHash !== hit.imageHash) return current.imageHash ?? null
+            const cases = latest.cases.map(item => {
+              if (item.id !== caseId) return item
+              const {imageHash: _old, ...rest} = item
+              void _old
+              return hash ? { ...rest, imageHash: hash } : rest
+            })
+            await write(storage, sourceId, cases, latest.fetchedAt)
+            if (force && hash) invalidateAssets([hash])
+            return hash
+          })
+        } catch { return null }
+        finally { imageCacheJobs.delete(key) }
       })()
       imageCacheJobs.set(key, job)
       return job

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { expectedAssetPath } from '../../../domain/shared/assetLocation'
 import { useAssetPlatform } from './AssetPlatformContext'
 import { loadAssetUrl, type AssetMeta } from './assetReader'
+import { subscribeAssetInvalidation } from '../../../platform/assetInvalidation'
 import { subscribeAssetRelocated } from './relocateAsset'
 
 export { loadAssetUrl, type AssetMeta } from './assetReader'
@@ -25,9 +26,12 @@ export function useAssetMeta(
 
   useEffect(() => {
     if (!hash) return
-    return subscribeAssetRelocated(hash, () => {
+    const offRelocated = subscribeAssetRelocated(hash, () => setReloadTick((tick) => tick + 1))
+    const offInvalidated = subscribeAssetInvalidation(hash, () => {
+      setMeta({ url: null, mime: null, missing: true })
       setReloadTick((tick) => tick + 1)
     })
+    return () => { offRelocated(); offInvalidated() }
   }, [hash])
 
   useEffect(() => {

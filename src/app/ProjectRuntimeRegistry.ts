@@ -817,8 +817,9 @@ export async function prepareProjectRuntimes(
 export async function withPreparedProjectRuntimes<T>(
   projectIds: readonly string[],
   work: () => Promise<T>,
-  options: ProjectRuntimePrepareOptions = {},
+  options: ProjectRuntimePrepareOptions & { includeRegistered?: boolean } = {},
 ): Promise<T> {
+  if (options.includeRegistered) projectIds = [...new Set([...registrations.keys(), ...projectIds])]
   const pending = operationForExactIds(projectIds)
   if (pending?.phase === 'cleanup_failed') {
     const retried = await commitOperation(pending)
@@ -834,7 +835,6 @@ export async function withPreparedProjectRuntimes<T>(
       throw pending.recoveryError ?? recoveryErrorFor(pending)
     }
   }
-
   const disposal = await prepareProjectRuntimes(projectIds, options)
   let result: T
   try {

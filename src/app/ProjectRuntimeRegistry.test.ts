@@ -135,6 +135,13 @@ describe('ProjectRuntimeRegistry', () => {
     expect(attempts).toBe(2)
   })
 
+  it('global cleanup also drains registered runtimes without a stored project row', async () => {
+    const order: string[] = []
+    registerProjectRuntime({ projectId: 'demo', key: 'canvas-agent', beginDispose: () => control(async () => { order.push('drain') }, { order }) })
+    await withPreparedProjectRuntimes(['stored-project'], async () => { order.push('purge') }, { includeRegistered: true })
+    expect(order).toEqual(['drain', 'purge', 'finalize'])
+  })
+
   it('数据库失败时 rollback，finalize 不会提前执行', async () => {
     const order: string[] = []
     registerProjectRuntime({

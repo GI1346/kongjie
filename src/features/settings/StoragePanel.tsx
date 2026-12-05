@@ -17,6 +17,7 @@ import {
   readStorageOverviewSnapshot,
   rememberStorageOverviewUpdate,
 } from './storageOverviewCache'
+import { GlobalCleanupCard } from './GlobalCleanupCard'
 import styles from './StoragePanel.module.css'
 
 interface MediaCounts {
@@ -33,6 +34,7 @@ export function StoragePanel() {
   const admin = platform.storageAdmin
   const cached = readStorageOverviewSnapshot(platform.storage)
 
+  const [refreshVersion, setRefreshVersion] = useState(0)
   const [projects, setProjects] = useState<number | null>(cached?.projects ?? null)
   const [assets, setAssets] = useState<StorageAssetCounts | null>(cached?.assets ?? null)
   const [usage, setUsage] = useState<StorageUsage | null>(cached?.usage ?? null)
@@ -71,7 +73,7 @@ export function StoragePanel() {
       },
     )
     return refresh.cancel
-  }, [platform.storage, admin])
+  }, [platform.storage, admin, refreshVersion])
 
   const clearCache = async () => {
     if (!admin) return
@@ -508,6 +510,7 @@ export function StoragePanel() {
         </div>
       </section>
 
+      {admin?.purgeGlobalData && <GlobalCleanupCard disabled={busy || switchingDir || migrationPhase !== 'idle' || variantBusy !== null} onCleaned={() => setRefreshVersion(v => v + 1)} />}
       {status && (
         <p className={styles.status} role="status" aria-live="polite" data-storage-status>
           {status}

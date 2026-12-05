@@ -78,7 +78,7 @@ export interface InspirationSource {
  * 而用户在国内 —— 灵感库的刷新成功率直接取决于这条链路的可达性。
  * jsDelivr 是 GitHub 的只读镜像 CDN，路径规则 `gh/OWNER/REPO@BRANCH/PATH`。
  */
-const MINIMAX_H3_BASE = 'https://raw.githubusercontent.com/MiniMax-AI/MiniMax-H3/main/'
+const MINIMAX_H3_BASE = 'https://cdn.jsdelivr.net/gh/MiniMax-AI/MiniMax-H3@main/'
 
 const MINIMAX_H3_SKILLS = [
   '3d-animation-short-generator',
@@ -168,7 +168,7 @@ export const DEFAULT_INSPIRATION_SOURCES: readonly InspirationSource[] = [
       'https://raw.githubusercontent.com/BaYue-SYJ/shuixian-prompts/main/shuixian-unified/data/prompts.part3.json',
     ],
     imageBase:
-      'https://cdn.jsdelivr.net/gh/BaYue-SYJ/shuixian-prompts@main/shuixian-unified/',
+      'https://r2.qqsrc.com/',
     note: '5,000+ 中文图片提示词，覆盖即梦、可灵、Seedream、Midjourney 等模型',
     format: 'json',
     modelCategory: '即梦',
@@ -180,19 +180,19 @@ export const DEFAULT_INSPIRATION_SOURCES: readonly InspirationSource[] = [
     name: 'MiniMax H3 官方提示词',
     repo: 'https://github.com/MiniMax-AI/MiniMax-H3',
     dataUrl:
-      'https://raw.githubusercontent.com/MiniMax-AI/MiniMax-H3/main/skills/h3-prompt-writing/references/base-en.txt',
+      'https://cdn.jsdelivr.net/gh/MiniMax-AI/MiniMax-H3@main/skills/h3-prompt-writing/references/base-en.txt',
     dataUrls: [
-      'https://raw.githubusercontent.com/MiniMax-AI/MiniMax-H3/main/skills/h3-prompt-writing/SKILL.md',
-      'https://raw.githubusercontent.com/MiniMax-AI/MiniMax-H3/main/skills/h3-prompt-writing/references/base-en.txt',
-      'https://raw.githubusercontent.com/MiniMax-AI/MiniMax-H3/main/skills/h3-prompt-writing/references/ref-en.txt',
-      'https://raw.githubusercontent.com/MiniMax-AI/MiniMax-H3/main/skills/3d-animation-short-generator/SKILL.cn.md',
-      'https://raw.githubusercontent.com/MiniMax-AI/MiniMax-H3/main/skills/brand-promo-video-generator/SKILL.cn.md',
-      'https://raw.githubusercontent.com/MiniMax-AI/MiniMax-H3/main/skills/co-op-game-intro-generator/SKILL.cn.md',
-      'https://raw.githubusercontent.com/MiniMax-AI/MiniMax-H3/main/skills/handdrawn-live-video-generator/SKILL.cn.md',
-      'https://raw.githubusercontent.com/MiniMax-AI/MiniMax-H3/main/skills/minimalist-product-ad-generator/SKILL.cn.md',
-      'https://raw.githubusercontent.com/MiniMax-AI/MiniMax-H3/main/skills/music-video-subtitle-generator/SKILL.cn.md',
-      'https://raw.githubusercontent.com/MiniMax-AI/MiniMax-H3/main/skills/paper-collage-explainer-generator/SKILL.cn.md',
-      'https://raw.githubusercontent.com/MiniMax-AI/MiniMax-H3/main/skills/papercraft-stop-motion-explainer/SKILL.cn.md',
+      'https://cdn.jsdelivr.net/gh/MiniMax-AI/MiniMax-H3@main/skills/h3-prompt-writing/SKILL.md',
+      'https://cdn.jsdelivr.net/gh/MiniMax-AI/MiniMax-H3@main/skills/h3-prompt-writing/references/base-en.txt',
+      'https://cdn.jsdelivr.net/gh/MiniMax-AI/MiniMax-H3@main/skills/h3-prompt-writing/references/ref-en.txt',
+      'https://cdn.jsdelivr.net/gh/MiniMax-AI/MiniMax-H3@main/skills/3d-animation-short-generator/SKILL.cn.md',
+      'https://cdn.jsdelivr.net/gh/MiniMax-AI/MiniMax-H3@main/skills/brand-promo-video-generator/SKILL.cn.md',
+      'https://cdn.jsdelivr.net/gh/MiniMax-AI/MiniMax-H3@main/skills/co-op-game-intro-generator/SKILL.cn.md',
+      'https://cdn.jsdelivr.net/gh/MiniMax-AI/MiniMax-H3@main/skills/handdrawn-live-video-generator/SKILL.cn.md',
+      'https://cdn.jsdelivr.net/gh/MiniMax-AI/MiniMax-H3@main/skills/minimalist-product-ad-generator/SKILL.cn.md',
+      'https://cdn.jsdelivr.net/gh/MiniMax-AI/MiniMax-H3@main/skills/music-video-subtitle-generator/SKILL.cn.md',
+      'https://cdn.jsdelivr.net/gh/MiniMax-AI/MiniMax-H3@main/skills/paper-collage-explainer-generator/SKILL.cn.md',
+      'https://cdn.jsdelivr.net/gh/MiniMax-AI/MiniMax-H3@main/skills/papercraft-stop-motion-explainer/SKILL.cn.md',
     ],
     mediaByUrl: MINIMAX_H3_MEDIA,
     imageBase: '',

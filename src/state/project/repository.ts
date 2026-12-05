@@ -1,4 +1,5 @@
-import type { StoragePort, TableName } from '../../platform/ports'
+import { cleanupProjects, emptyProjectCleanup } from './projectCleanup'
+import type { StoragePort, TableName, ProjectCleanupStats } from '../../platform/ports'
 import {
   createProject,
   createProjectFolder,
@@ -43,11 +44,11 @@ export interface ProjectRepository {
   /** 从回收站还原（清掉 deletedAt） */
   restore(id: string): Promise<void>
   /** **永久删除**：从回收站里彻底清掉，这时才动级联表 */
-  purge(id: string): Promise<void>
+  purge(id: string): Promise<ProjectCleanupStats>
   /** 批量彻底删除（一个事务内完成，供回收站多选使用） */
-  purgeMany(ids: readonly string[]): Promise<number>
+  purgeMany(ids: readonly string[]): Promise<ProjectCleanupStats>
   /** 清空回收站（逐个永久删除） */
-  purgeAll(): Promise<number>
+  purgeAll(): Promise<ProjectCleanupStats>
   /**
    * **清理 N 天前**删掉的项目（对账 #409）。
    *
@@ -60,7 +61,7 @@ export interface ProjectRepository {
    * @param now  注入时钟（单测用；默认 `Date.now()`）
    * @returns 实际清掉的项目数
    */
-  purgeOlderThan(days: number, now?: number): Promise<number>
+  purgeOlderThan(days: number, now?: number): Promise<ProjectCleanupStats>
 }
 
 /** 图数据：跟随项目**复制**，也跟随项目**删除** */
@@ -99,6 +100,9 @@ const PROJECT_CASCADE_TABLES: TableName[] = [
   'contextMemories',
   'contextMemoryRevisions',
   'projectContextBindings',
+  'snapshots',
+  'referenceItems',
+  'referenceUsages',
 ]
 
 export function createProjectRepository(storage: StoragePort): ProjectRepository {
@@ -167,21 +171,7 @@ export function createProjectRepository(storage: StoragePort): ProjectRepository
   }
 
   /** 批量彻底删除：级联表各扫一次，避免回收站多选时 N×M 次查询。 */
-  const purgeProjects = async (ids: readonly string[]): Promise<number> => {
-    const targets = new Set(ids.filter(Boolean))
-    if (targets.size === 0) return 0
-    await storage.transaction(['projects', ...PROJECT_CASCADE_TABLES], async (tx) => {
-      for (const id of targets) await tx.delete('projects', id)
-      for (const table of PROJECT_CASCADE_TABLES) {
-        const rows = await tx.query(table, {})
-        for (const row of rows) {
-          if (!targets.has(String(row.projectId))) continue
-          await tx.delete(table, row.id)
-        }
-      }
-    })
-    return targets.size
-  }
+  const purgeProjects = (ids: readonly string[]) => cleanupProjects(storage, PROJECT_CASCADE_TABLES, ids, false)
 
   /**
    * 回收站里的项目（按删除时间倒序）。
@@ -338,7 +328,7 @@ export function createProjectRepository(storage: StoragePort): ProjectRepository
     },
 
     async listDeleted() {
-      return Promise.all((await listDeletedProjects()).map(toListItem))
+      return Promise.all((await listDeletedProjects()).map(async (p) => ({ ...await toListItem(p), cleanup: await cleanupProjects(storage, PROJECT_CASCADE_TABLES, [p.id], true) })))
     },
 
     get,
@@ -394,20 +384,21 @@ export function createProjectRepository(storage: StoragePort): ProjectRepository
     },
 
     async purge(id) {
-      await purgeProjects([id])
-      notifyProjectsChanged()
+      const result = await purgeProjects([id])
+      if (result.deletedProjects) notifyProjectsChanged()
+      return result
     },
 
     async purgeMany(ids) {
       const deleted = new Set((await listDeletedProjects()).map((project) => project.id))
       const n = await purgeProjects(ids.filter((id) => deleted.has(id)))
-      if (n > 0) notifyProjectsChanged()
+      if (n.deletedProjects > 0) notifyProjectsChanged()
       return n
     },
 
     async purgeAll() {
       const deleted = await listDeletedProjects()
-      if (deleted.length === 0) return 0
+      if (deleted.length === 0) return emptyProjectCleanup()
       const n = await purgeProjects(deleted.map((project) => project.id))
       notifyProjectsChanged()
       return n
@@ -416,7 +407,7 @@ export function createProjectRepository(storage: StoragePort): ProjectRepository
     async purgeOlderThan(days, now = Date.now()) {
       const cutoff = now - days * 24 * 60 * 60 * 1000
       const old = (await listDeletedProjects()).filter((p) => (p.deletedAt ?? 0) < cutoff)
-      if (old.length === 0) return 0
+      if (old.length === 0) return emptyProjectCleanup()
       const n = await purgeProjects(old.map((project) => project.id))
       notifyProjectsChanged()
       return n

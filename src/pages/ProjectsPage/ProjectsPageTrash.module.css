@@ -146,3 +146,5 @@
   opacity: 0.45;
   cursor: default;
 }
+
+.trashCleanup { display: block; color: var(--text-2); font-size: var(--fs-chip); white-space: normal; }

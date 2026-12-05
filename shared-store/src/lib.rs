@@ -697,6 +697,8 @@ fn load_asset(root: &Path, id: &str) -> Result<(Vec<u8>, String), String> {
 }
 
 trait StoreBackend: Send + Sync {
+    fn project_cleanup(&self, _ids: &[String], _inspect: bool) -> Result<Value,String> { Err("需要 V2 存储".into()) }
+    fn global_cleanup(&self, _inspect: bool) -> Result<Value,String> { Err("需要 V2 存储".into()) }
     fn kind(&self) -> &'static str;
     fn root(&self) -> &Path;
     fn put(&self, table: &str, row: &Value) -> Result<(), String>;
@@ -1007,6 +1009,8 @@ impl StoreBackend for Store {
 }
 
 impl StoreBackend for sqlite::SqliteStore {
+    fn project_cleanup(&self, ids: &[String], inspect: bool) -> Result<Value,String> { self.project_cleanup(ids,inspect) }
+    fn global_cleanup(&self, inspect: bool) -> Result<Value,String> { self.global_cleanup(inspect) }
     fn kind(&self) -> &'static str {
         "sqlite-v2"
     }
@@ -1137,6 +1141,12 @@ fn open_backend(data_dir: &Path, requested: &str) -> Result<Arc<dyn StoreBackend
     }
 }
 
+pub fn global_cleanup(inspect: bool) -> Result<Value,String> {
+    let active=ACTIVE_BACKEND.get().ok_or("shared-store has not started")?;
+    let backend=active.write().map_err(|_|"shared-store backend lock poisoned")?;
+    backend.global_cleanup(inspect)
+}
+
 pub fn switch_backend(data_dir: &Path, backend: &str) -> Result<(), String> {
     let next = open_backend(data_dir, backend)?;
     let active = ACTIVE_BACKEND
@@ -1223,10 +1233,19 @@ fn handle(backends: Arc<RwLock<Arc<dyn StoreBackend>>>, mut request: Request) {
         );
         return;
     }
-    let store = backends
-        .read()
-        .expect("shared-store backend lock poisoned")
-        .clone();
+    if request.method() == &Method::Post && path == "/projects/cleanup" {
+        #[derive(Deserialize)]
+        struct CleanupRequest { ids: Vec<String>, inspect: bool }
+        let result = body_json::<CleanupRequest>(&mut request).and_then(|body| {
+            let backend = backends.write().map_err(|_| "shared-store backend lock poisoned".to_string())?;
+            backend.project_cleanup(&body.ids, body.inspect)
+        });
+        let (code, value) = match result { Ok(v) => (200,v), Err(e) => (400,json!({"ok":false,"error":e})) };
+        let _ = respond_json(request, StatusCode(code), value, origin.as_deref());
+        return;
+    }
+    // Hold through the whole request: cleanup takes the exclusive lock before deleting bytes.
+    let store = backends.read().expect("shared-store backend lock poisoned");
 
     if request.method() == &Method::Get && path.starts_with("/asset/") {
         let id = path.trim_start_matches("/asset/");

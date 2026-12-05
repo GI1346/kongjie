@@ -38,6 +38,7 @@ export interface Project {
  */
 export interface ProjectListItem extends Project {
   nodeCount: number
+  cleanup?: { associatedAssets: number; deletedAssets: number; deletedLogs: number; estimatedBytes: number }
   /**
    * 项目封面的**素材 hash**（用户 2026-09-27：用最后一张生成图当封面）。
    *

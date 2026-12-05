@@ -1,3 +1,4 @@
+mod cleanup;
 use crate::hash::sha1_hex;
 use crate::strip_payload;
 use base64::Engine;
@@ -11,7 +12,6 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
-
 pub const SCHEMA_VERSION: i64 = 3;
 
 static TEMP_SEQUENCE: AtomicU64 = AtomicU64::new(1);

@@ -16057,6 +16057,100 @@
         "src/workbenches/canvas/surface/ConcurrentApiParameters.test.ts"
       ],
       "budget": 120
+    },
+    {
+      "module": "src/domain/inspiration/media.ts",
+      "owner": "inspiration-domain",
+      "responsibility": "校验预览媒体响应的类型魔数并枚举确定的 GitHub 镜像。",
+      "owns": [
+        "媒体校验和已知镜像路径"
+      ],
+      "doesNotOwn": [
+        "页面展示与网络请求"
+      ],
+      "publicApi": [
+        "inspirationMediaUrls",
+        "validatedInspirationMime"
+      ],
+      "test": [
+        "src/state/project/inspirationImageCache.test.ts"
+      ],
+      "budget": 180
+    },
+    {
+      "module": "src/features/settings/GlobalCleanupCard.tsx",
+      "owner": "storage-settings",
+      "responsibility": "展示深度清理预估、保留和删除范围确认以及完成回执。",
+      "owns": [
+        "高危操作确认与状态展示"
+      ],
+      "doesNotOwn": [
+        "SQLite 文件删除及凭据策略"
+      ],
+      "publicApi": [
+        "GlobalCleanupCard"
+      ],
+      "test": [
+        "src/features/settings/StoragePanel.test.ts"
+      ],
+      "budget": 180
+    },
+    {
+      "module": "src/pages/InspirationPage/InspirationShot.tsx",
+      "owner": "inspiration-ui",
+      "responsibility": "显示可自愈的本地缓存及外链预览，提供失败重试。",
+      "owns": [
+        "图片显示与回退交互"
+      ],
+      "doesNotOwn": [
+        "缓存校验和磁盘持久化"
+      ],
+      "publicApi": [
+        "InspirationShot",
+        "useInspirationPreview"
+      ],
+      "test": [
+        "src/state/project/inspirationImageCache.test.ts"
+      ],
+      "budget": 180
+    },
+    {
+      "module": "src/platform/assetInvalidation.ts",
+      "owner": "asset-runtime",
+      "responsibility": "在素材完成清理后失效新素材缓存及订阅的显示对象。",
+      "owns": [
+        "素材缓存事件通知"
+      ],
+      "doesNotOwn": [
+        "SQLite 引用判断"
+      ],
+      "publicApi": [
+        "subscribeAssetInvalidation",
+        "invalidateAssets"
+      ],
+      "test": [
+        "src/state/project/projectCleanup.test.ts"
+      ],
+      "budget": 180
+    },
+    {
+      "module": "src/state/project/projectCleanup.ts",
+      "owner": "project-storage",
+      "responsibility": "调用权威存储排他清理并为内存存储提供相同的引用保护和统计。",
+      "owns": [
+        "项目级联与资产清理入口"
+      ],
+      "doesNotOwn": [
+        "页面确认及物理文件遍历"
+      ],
+      "publicApi": [
+        "cleanupProjects",
+        "emptyProjectCleanup"
+      ],
+      "test": [
+        "src/state/project/projectCleanup.test.ts"
+      ],
+      "budget": 180
     }
   ]
 }

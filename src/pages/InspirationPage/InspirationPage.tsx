@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePlatform } from '../../app/providers/PlatformProvider'
-import { useAsset } from '../../features/shared/assets/index'
+import { InspirationShot } from './InspirationShot'
 import { filterCases, tagCounts, type InspirationCase } from '../../domain/inspiration/cases'
 import type { DesignResearchItem } from '../../domain/inspiration/designResearch'
 import { saveDesignResearchItem } from '../../features/shared/research/saveResearchItem'
-import { createInspirationRepository } from '../../state/project/inspirationRepository'
+import { createInspirationRepository, inspirationWritesPaused } from '../../state/project/inspirationRepository'
 import {
   addCustomInspirationSource,
   loadInspirationSources,
@@ -36,60 +36,6 @@ const PAGE_SIZE = 24
 const FAV_KEY = 'inspiration:favorites'
 const UI_KEY = 'inspiration:ui:v1'
 
-function InspirationShot({
-  item,
-  repo,
-  onCached,
-  onOpen,
-}: {
-  item: InspirationCase
-  repo: ReturnType<typeof createInspirationRepository>
-  onCached: (sourceId: string, caseId: string, hash: string) => void
-  onOpen: () => void
-}) {
-  const cached = useAsset(item.imageHash ?? '')
-  const imageSrc = cached ?? item.imageUrl
-
-  useEffect(() => {
-    if (item.imageHash || !item.imageUrl) return
-    let alive = true
-    void repo.cacheImage(item.sourceId, item.id, item.imageUrl).then((hash) => {
-      if (alive && hash) onCached(item.sourceId, item.id, hash)
-    })
-    return () => {
-      alive = false
-    }
-  }, [item.id, item.imageHash, item.imageUrl, item.sourceId, onCached, repo])
-
-  if (item.videoUrl) {
-    return (
-      <video
-        src={item.videoUrl}
-        poster={imageSrc || undefined}
-        muted
-        playsInline
-        preload="metadata"
-        data-inspiration-open
-        data-inspiration-cached={item.imageHash ? 'true' : undefined}
-        onClick={onOpen}
-      />
-    )
-  }
-  if (imageSrc) {
-    return (
-      <img
-        src={imageSrc}
-        alt={item.title}
-        loading="lazy"
-        data-inspiration-open
-        data-inspiration-cached={item.imageHash ? 'true' : undefined}
-        onClick={onOpen}
-      />
-    )
-  }
-  return <span className={styles.shotEmpty}>没有预览图</span>
-}
-
 /**
  * 灵感库（用户 2026-10-14：「我要在左边菜单加一个灵感库，用 github 上开源的库，
  * 直接链接他们的内容」）。
@@ -105,7 +51,7 @@ function InspirationShot({
 export function InspirationPage() {
   const platform = usePlatform()
   const repo = useMemo(
-    () => createInspirationRepository(platform.storage, platform.network),
+    () => createInspirationRepository(platform.storage, platform.network, Boolean(platform.remoteBytes?.request)),
     [platform],
   )
 
@@ -170,17 +116,17 @@ export function InspirationPage() {
   )
 
   const rememberCachedImage = useCallback(
-    (cachedSourceId: string, caseId: string, hash: string) => {
+    (cachedSourceId: string, caseId: string, hash: string | null) => {
       setCases((prev) =>
         prev.map((item) =>
           item.sourceId === cachedSourceId && item.id === caseId
-            ? { ...item, imageHash: hash }
+            ? { ...item, imageHash: hash ?? undefined }
             : item,
         ),
       )
       setDetail((prev) =>
         prev && prev.sourceId === cachedSourceId && prev.id === caseId
-          ? { ...prev, imageHash: hash }
+          ? { ...prev, imageHash: hash ?? undefined }
           : prev,
       )
     },
@@ -209,7 +155,7 @@ export function InspirationPage() {
       setRefreshingIds(new Set(targets.map((source) => source.id)))
       try {
         const out = await Promise.all(targets.map((source) => repo.refresh(source, ac.signal)))
-        if (ac.signal.aborted) return
+        if (ac.signal.aborted || inspirationWritesPaused(platform.storage)) return
         const ids = new Set(targets.map((source) => source.id))
         setErrors((prev) => {
           const next = { ...prev }
@@ -762,6 +708,8 @@ export function InspirationPage() {
       {detail && (
         <InspirationDetail
           item={detail}
+          repo={repo}
+          onCached={rememberCachedImage}
           onClose={() => setDetail(null)}
           onPrevious={
             detailIndex > 0 ? () => setDetail(visible[detailIndex - 1] ?? null) : undefined

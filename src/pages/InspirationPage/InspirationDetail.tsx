@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { usePlatform } from '../../app/providers/PlatformProvider'
 import type { InspirationCase } from '../../domain/inspiration/cases'
-import { useAsset } from '../../features/shared/assets/index'
+import { useMemo } from 'react'
+import { createInspirationRepository, type InspirationRepository } from '../../state/project/inspirationRepository'
+import { useInspirationPreview } from './InspirationShot'
 import styles from './InspirationPage.module.css'
 
 /**
@@ -33,16 +35,20 @@ export function InspirationDetail({
   onPrevious,
   onNext,
   positionLabel,
+  repo, onCached,
 }: {
   item: InspirationCase
   onClose: () => void
   onPrevious?: () => void
   onNext?: () => void
   positionLabel?: string
+  repo?: InspirationRepository
+  onCached?: (sourceId: string, caseId: string, hash: string | null) => void
 }) {
   const platform = usePlatform()
-  const cachedPoster = useAsset(item.imageHash ?? '')
-  const imageSrc = cachedPoster || item.imageUrl
+  const defaultRepo = useMemo(() => createInspirationRepository(platform.storage,platform.network,Boolean(platform.remoteBytes?.request)),[platform])
+  const preview = useInspirationPreview(item, repo ?? defaultRepo, onCached)
+  const imageSrc = preview.src
   const [copied, setCopied] = useState(false)
   const [downloadState, setDownloadState] = useState('')
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -137,9 +143,9 @@ export function InspirationDetail({
               data-inspiration-detail-video
             />
           ) : imageSrc ? (
-            <img src={imageSrc} alt={item.title} data-inspiration-detail-image />
+            <img key={imageSrc} src={imageSrc} alt={item.title} referrerPolicy="no-referrer" data-inspiration-detail-image onError={preview.fail} />
           ) : (
-            <span className={styles.shotEmpty}>这个案例没有预览图</span>
+            <span className={styles.shotEmpty}>{item.imageUrl ? <>图片暂时无法加载<button type="button" className={styles.imageRetry} onClick={preview.retry}>重试加载</button></> : '这个案例没有预览图'}</span>
           )}
           <button
             type="button"
