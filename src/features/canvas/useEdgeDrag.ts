@@ -3,7 +3,7 @@ import type { PointerEvent as ReactPointerEvent } from 'react'
 import type { CanvasStore } from '../../state/workbenches/canvas/store'
 import type { GraphSnapshot } from '../../domain/canvas/model/graph'
 import { canConnect } from '../../domain/canvas/graph/canConnect'
-import { getSpec } from '../../domain/canvas/nodeSpecs/registry'
+import { getSpec, portsOf } from '../../domain/canvas/nodeSpecs/registry'
 import {
   INPUT_PORT,
   OUTPUT_PORT,
@@ -126,11 +126,12 @@ export function nearestInputPort(
   node: { x: number; y: number; w: number; h: number },
   type: Parameters<typeof getSpec>[0],
   point: { x: number; y: number },
+  snapshot?: GraphSnapshot['nodes'][number],
 ): PortDecl | null {
   const spec = getSpec(type)
   if (!spec) return null
   /** 共用口（`both`）也算输入口：把线拖到它身上就是接进来（参考实现的共用口口径） */
-  const inputs = portDeclsOf(spec.ports).filter((p) => p.kind === 'input' || p.kind === 'both')
+  const inputs = portDeclsOf(snapshot ? portsOf(snapshot) : spec.ports).filter((p) => p.kind === 'input' || p.kind === 'both')
   if (inputs.length === 0) return null
   let best = inputs[0]
   let bestDist = Infinity
@@ -186,7 +187,7 @@ export function useEdgeDrag(store: CanvasStore) {
       const fromAlso = sources.slice(1)
       const node = graph.nodes.find((n) => n.id === fromId)
       if (!node) return
-      const decl = portDeclOf(getSpec(node.type)?.ports ?? { input: false, output: false }, portId)
+      const decl = portDeclOf(portsOf(node), portId)
       if (!decl) return
       /**
        * 掐掉这次按下的**默认行为**：不让浏览器把手势判成原生拖放（图片 / 选中文本默认可拖）
@@ -220,7 +221,7 @@ export function useEdgeDrag(store: CanvasStore) {
         .flatMap((id) => {
           const n = graph.nodes.find((x) => x.id === id)
           if (!n) return []
-          const d = portDeclOf(getSpec(n.type)?.ports ?? { input: false, output: false }, portId)
+          const d = portDeclOf(portsOf(n), portId)
           if (!d) return []
           const p = n.parentId ? graph.nodes.find((x) => x.id === n.parentId) : undefined
           return [portAnchorWorld(toWorldRect(n, p), d)]
@@ -374,7 +375,7 @@ export function wireAll(
   for (const id of expandContainers(graph, [dragNodeId, ...(also ?? [])])) {
     const source = graph.nodes.find((n) => n.id === id)
     if (!source) continue
-    const decl = portDeclOf(getSpec(source.type)?.ports ?? { input: false, output: false }, portId)
+    const decl = portDeclOf(portsOf(source), portId)
     if (!decl) continue
     const result = checkConnect(store, id, decl, hoveredId, point)
     if (result.ok) wired.push(result.ports)
@@ -428,7 +429,7 @@ export function nodeAtPoint(point: { x: number; y: number }, graph: GraphSnapsho
     const r = toWorldRect(n, null)
     const spec = getSpec(n.type)
     if (!spec) continue
-    for (const decl of portDeclsOf(spec.ports)) {
+    for (const decl of portDeclsOf(portsOf(n))) {
       const a = portAnchorWorld(r, decl)
       if (Math.hypot(a.x - point.x, a.y - point.y) <= PORT_HIT_RADIUS) return n.id
     }
@@ -469,7 +470,7 @@ function checkConnect(
    */
   if (dragPort.kind !== 'input') {
     const world = toWorldRect(hovered, hovered.parentId ? index.get(hovered.parentId) : undefined)
-    const targetPort = nearestInputPort(world, hovered.type, point)
+    const targetPort = nearestInputPort(world, hovered.type, point, hovered)
     if (!targetPort) return { ok: false, reason: `${hovered.type} 没有输入端点` }
     wired = {
       source: dragNode.id,

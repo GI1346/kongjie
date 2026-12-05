@@ -28,7 +28,7 @@
    * `--fs-label` / `--fs-chip` / `--picker-*`）。
    */
   zoom: var(--panel-zoom, 0.75);
-  width: 840px;
+  width: var(--panel-width, 840px);
   /**
    * **面板内的字号覆盖**（用户 2026-10-05 第 5 条）。
    *

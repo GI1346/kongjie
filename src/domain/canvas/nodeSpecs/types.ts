@@ -51,6 +51,7 @@ export interface NodeSpec<TData extends NodeData = NodeData> {
    * 需要额外口（如融合节点的 `patch`）时补 `extras`，位置由声明给出（见 `./ports`）。
    */
   ports: NodePorts
+  portsFor?(node: NodeSnapshot<TData>): NodePorts
   accepts: {
     upstream: NodeType[]
     children?: NodeType[]

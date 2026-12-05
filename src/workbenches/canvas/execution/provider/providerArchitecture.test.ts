@@ -73,6 +73,7 @@ describe('canvas execution provider architecture', () => {
     expect(names).toEqual([
       './promptPreparation.ts',
       './runCallbacks.ts',
+      './tableExecution.ts',
       './textExecution.ts',
     ])
     for (const [, source] of production) {

@@ -20,7 +20,7 @@ import { isContainerType } from '../model/node'
 import { canConnect } from '../graph/canConnect'
 import { CREATABLE_TYPES } from './contextMenu'
 import { portDeclsOf } from '../nodeSpecs/ports'
-import { getSpec } from '../nodeSpecs/registry'
+import { getSpec, portsOf } from '../nodeSpecs/registry'
 import { DEFAULT_SOURCE_PORT, DEFAULT_TARGET_PORT } from '../model/edge'
 
 export type LinkSide = 'input' | 'output'
@@ -62,7 +62,7 @@ function probeOf(type: NodeType, parentId: string | null): NodeSnapshot {
     h: 0,
     title: '',
     disabled: false,
-    data: {} as NodeSnapshot['data'],
+    data: getSpec(type)?.createDefaultData() ?? {} as NodeSnapshot['data'],
   }
 }
 
@@ -99,13 +99,12 @@ export function linkMenuSections(input: {
    * 从 `patch` 口反向拖或直接拖到节点上（那时按离指针最近的口判定）。
    */
   const portsFor = (other: NodeSnapshot): { sourcePort: string; targetPort: string } => {
-    const spec = getSpec(other.type)
     /**
      * 对端用哪只口：优先真正的输入口，其次**共用口**（`both`）。
      * 只认 `kind === 'input'` 的话，一个只有共用口的节点在菜单里会永远连不上
      * （退回到不存在的默认口 ⇒ `canConnect` 直接拒）。
      */
-    const decls = spec ? portDeclsOf(spec.ports) : []
+    const decls = portDeclsOf(portsOf(other))
     /**
      * 对端的「出」口同理：优先真正的输出口，其次**共用口**。
      * 写死 `output` 会让「从别人的输入口反拖找上游」列不出融合节点 ——

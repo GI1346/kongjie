@@ -53,6 +53,8 @@ export const CREATABLE_TYPES: readonly { type: NodeType; label: string }[] = [
   { type: 'generation', label: '生成节点' },
   { type: 'compare', label: '对比节点' },
   { type: 'fusion', label: '融合节点' },
+  { type: 'table', label: '多维表格' },
+  { type: 'concurrent', label: '并发生成' },
 ]
 
 /** 右键菜单里带「生成」项的类型（§4.1：生成节点 / 批量节点） */

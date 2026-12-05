@@ -32,7 +32,7 @@ export const generationSpec: NodeSpec<GenerationData> = {
   ports: { input: true, output: true },
   // M1 模板「图生视频」需要 图片生成 → 视频生成 的连线；故 generation 也接受 generation 上游。
   // 仅扩展 accepts，不引入新节点类型；执行期多模态输入（图→视频）的收集属 M2 范围。
-  accepts: { upstream: ['prompt', 'generation', 'fusion'] },
+  accepts: { upstream: ['prompt', 'generation', 'fusion', 'concurrent'] },
   createDefaultData(): GenerationData {
     return {
       mode: 'image',
@@ -69,6 +69,11 @@ export const generationSpec: NodeSpec<GenerationData> = {
       if (input.kind !== 'asset' || seenAssetHashes.has(input.assetHash)) continue
       seenAssetHashes.add(input.assetHash)
       inputs.push(input)
+    }
+    for (const ref of node.data.concurrentReferences ?? []) {
+      if (presetOn || hidden.has(node.id) || seenAssetHashes.has(ref.assetHash)) continue
+      seenAssetHashes.add(ref.assetHash)
+      inputs.push({ kind: 'asset', nodeId: node.id, ...ref })
     }
     for (const id of directUpstream(node.id, graph.edges)) {
       if (hidden.has(id)) continue

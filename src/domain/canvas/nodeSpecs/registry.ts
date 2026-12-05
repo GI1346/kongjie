@@ -1,5 +1,10 @@
-import type { NodeType, NodeData } from '../model/node'
+import type { NodeType, NodeData, NodeSnapshot } from '../model/node'
 import type { NodeSpec } from './types'
+
+export function portsOf(node: NodeSnapshot) {
+  const spec = getSpec(node.type)
+  return spec?.portsFor?.(node) ?? spec?.ports ?? { input: false, output: false }
+}
 
 const specs = new Map<NodeType, NodeSpec<NodeData>>()
 

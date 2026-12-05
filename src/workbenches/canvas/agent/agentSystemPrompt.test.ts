@@ -1,5 +1,6 @@
 import { describe, expect, it, beforeEach } from 'vitest'
 import { allSpecs, registerAllSpecs } from '../../../domain/canvas/nodeSpecs'
+import { AGENT_NODE_TYPES } from '../../../domain/agent/plan'
 import {
   buildAgentSystemPrompt,
   buildAgentSystemPromptWithContext,
@@ -23,10 +24,12 @@ import {
 beforeEach(() => registerAllSpecs())
 
 describe('画布词表', () => {
-  it('★★ 每种注册的节点都在词表里（词表从代码生成，不手写第二份）', () => {
+  const allowed: ReadonlySet<string> = new Set(AGENT_NODE_TYPES)
+  it('★★ 只公布计划校验支持的节点类型（包括节点规格，不手写第二份）', () => {
     const vocab = buildCanvasVocabulary()
     for (const spec of allSpecs()) {
-      expect(vocab).toContain(`${spec.type}（${spec.label}）`)
+      if (allowed.has(spec.type)) expect(vocab).toContain(`${spec.type}（${spec.label}）`)
+      else expect(vocab).not.toContain(`${spec.type}（${spec.label}）`)
     }
   })
 
@@ -38,10 +41,10 @@ describe('画布词表', () => {
 
   it('★ 每种节点都写明「能接的上游」，且与其规格一致', () => {
     const vocab = buildCanvasVocabulary()
-    for (const spec of allSpecs()) {
+    for (const spec of allSpecs().filter((spec) => allowed.has(spec.type))) {
       const line = vocab.split('\n').find((l) => l.includes(`${spec.type}（${spec.label}）`))
       const next = vocab.split('\n')[vocab.split('\n').indexOf(line!) + 1]!
-      for (const up of spec.accepts?.upstream ?? []) expect(next).toContain(up)
+      for (const up of spec.accepts.upstream.filter((up) => allowed.has(up))) expect(next).toContain(up)
     }
   })
 

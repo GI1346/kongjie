@@ -6,7 +6,7 @@ import { canArrange } from '../../../domain/canvas/layout/arrange'
 import { ARRANGE_MODES, type ArrangeMode } from '../../../domain/canvas/layout/arrangeModes'
 import type { NodeType } from '../../../domain/canvas/model/node'
 import { fitCanvasView } from '../surface/fitView'
-import { Slice } from '../../../ui/icon'
+import { Grid3x3, Icon, Network, Slice } from '../../../ui/icon'
 import { toggleKnifePinned } from '../../../features/canvas/knifeMode'
 import { useKnifeOn } from '../../../features/canvas/useKnifeMode'
 import styles from './CanvasToolbar.module.css'
@@ -71,6 +71,8 @@ const NODE_MENU: readonly { type: NodeType; label: string; icon: ReactNode }[] =
   { type: 'generation', label: '生成节点', icon: <IconGeneration size={ICON_SIZE} /> },
   { type: 'compare', label: '对比节点', icon: <IconCompare size={ICON_SIZE} /> },
   { type: 'fusion', label: '融合节点', icon: <IconFusion size={ICON_SIZE} /> },
+  { type: 'table', label: '多维表格', icon: <Icon icon={Grid3x3} px={ICON_SIZE} /> },
+  { type: 'concurrent', label: '并发生成', icon: <Icon icon={Network} px={ICON_SIZE} /> },
 ]
 
 /**

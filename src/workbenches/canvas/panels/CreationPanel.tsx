@@ -125,6 +125,7 @@ export function CreationPanel(props: CreationPanelProps) {
   const enabled = useMemo(() => allChannels.filter((channel) => channel.enabled), [allChannels])
   /** 面板形态判定要先于兜底：解析链按它决定模型类别（chat / video / image） */
   const promptMode = props.mode === 'prompt'
+  const tableMode = promptMode && props.llmOutputMode === 'list'
   /** 视频是生成节点的功能类别（`data.mode`），参数集与图片模式不同（§6.8） */
   const videoMode = !promptMode && data.mode === 'video'
   /** 仅在节点模型为空时解析并写回默认配方，已有模型绝不覆盖。 */
@@ -700,7 +701,7 @@ export function CreationPanel(props: CreationPanelProps) {
     runsDownstream: props.runsDownstream === true,
     running: props.running,
     disabled: props.disabled === true,
-    enabledChannelCount: enabled.length,
+    enabledChannelCount: tableMode && sourceMenu.source === 'web' ? 1 : enabled.length,
     allChannelCount: allChannels.length,
     sourceBlockedReason: sourceMenu.blockedReason,
   })
@@ -848,6 +849,10 @@ export function CreationPanel(props: CreationPanelProps) {
         }
       }}
     >
+      {promptMode && <div className={styles.outputModes} role="group" aria-label="提示词产出方式">
+        <button type="button" aria-pressed={!tableMode} disabled={props.running} onClick={() => onEvent({ type: 'setLlmOutputMode', mode: 'text' })}>文本</button>
+        <button type="button" aria-pressed={tableMode} disabled={props.running} onClick={() => onEvent({ type: 'setLlmOutputMode', mode: 'list' })}>多维表格</button>
+      </div>}
       <CreationAssetsView
         assetsEmpty={assetsEmpty}
         emptyHint={model.emptyHint}
@@ -950,8 +955,8 @@ export function CreationPanel(props: CreationPanelProps) {
           running={props.running}
           busyGlobal={busyGlobal}
           runDisabled={runDisabled}
-          runLabel={runLabel}
-          runTitle={runTitle}
+          runLabel={tableMode && !props.running ? '生成多维表格' : runLabel}
+          runTitle={tableMode && !props.running && !blockedReason ? '生成多维表格' : runTitle}
           blockedReason={blockedReason}
           disabled={props.disabled === true}
           onTogglePreset={togglePreset}

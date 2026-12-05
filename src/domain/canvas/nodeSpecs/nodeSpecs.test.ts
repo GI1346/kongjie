@@ -43,12 +43,14 @@ describe('节点规格注册表', () => {
     registerAllSpecs()
     expect(registeredTypes().sort()).toEqual([
       'compare',
+      'concurrent',
       'fusion',
       'generation',
       'group',
       'prompt',
+      'table',
     ])
-    expect(allSpecs()).toHaveLength(5)
+    expect(allSpecs()).toHaveLength(7)
   })
 
   it('提示词节点默认数据可用，输入收集返回自身文本', () => {

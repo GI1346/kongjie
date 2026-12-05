@@ -1,6 +1,7 @@
 import { Fragment, memo, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { Handle, Position, type NodeProps } from '@xyflow/react'
 import { NodeFrame } from '../frame/NodeFrame'
+import { portsOf } from '../../../domain/canvas/nodeSpecs/registry'
 import { getNodeDefinition } from '../nodes/registry'
 import { portDeclsOf } from '../../../domain/canvas/nodeSpecs/ports'
 import { heightFromContentOf, resizeLockOf } from '../../../domain/canvas/nodeSpecs/resizeLock'
@@ -67,7 +68,7 @@ function FlowNodeInner({ data, selected }: NodeProps) {
    * 端点声明：只用来画 **React Flow 的 `Handle` 锚点**（`handleNodes`）。
    * 看得见的那颗圆点在 `FlowPortLayer` 上（见那里的说明），`NodeFrame` 不参与。
    */
-  const ports = portDeclsOf(def.ports)
+  const ports = portDeclsOf(portsOf(node))
   /**
    * 容器（分组 / 批量）的最小尺寸**随内容走**（= 内容 + 四边等距 20px，见 `packContainer.ts`）：
    * 少了这一条，缩小手柄能一直往里拖，把子节点**压住**（用户 2026-10-06 第 13 批第 7 条：

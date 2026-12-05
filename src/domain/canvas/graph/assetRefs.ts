@@ -1,4 +1,5 @@
 import type { CompareData, CropContext, GenerationData, NodeSnapshot } from '../model/node'
+import type { TableData } from '../table/tableModel'
 import { resultImagesOf } from './resultImages'
 
 /**
@@ -24,10 +25,18 @@ export function assetHashesOfNode(node: NodeSnapshot): string[] {
     if (typeof hash === 'string' && hash.length > 0) out.add(hash)
   }
 
+  if (node.type === 'table') {
+    for (const row of (node.data as TableData).rows ?? [])
+      for (const cell of Object.values(row.cells))
+        for (const asset of cell.assets ?? []) add(asset.assetHash)
+  }
   for (const hash of resultImagesOf(node)) add(hash)
+
+  if (node.type === 'prompt' && 'textResult' in node.data) add(node.data.textResult?.assetHash)
 
   const data = node.data as Partial<GenerationData> & Partial<CompareData>
   add(data.assetHash)
+  if (Array.isArray(data.concurrentReferences)) for (const reference of data.concurrentReferences) add(reference?.assetHash)
   if (Array.isArray(data.generationHistory)) for (const version of data.generationHistory) add(version?.assetHash)
   add(data.compareWith)
   add(data.leftAssetHash)

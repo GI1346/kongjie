@@ -56,6 +56,7 @@ const PANEL_GAP = 12
  * 于是屏幕上：面板尺寸不变、字变大。
  */
 const PANEL_ZOOM = 0.75
+const PANEL_WIDTH = 840
 /** 出现创作参数面板的节点类型（§6.1「单选提示词 / 生成 / 分组 / 批量节点时出现」） */
 const PANEL_TYPES = new Set<NodeSnapshot['type']>(['prompt', 'generation'])
 /**
@@ -195,6 +196,7 @@ const workflowSources = useWorkflowPanelSources()
   const rect = visualWorldRectInGraph(visibleNode, graph)
   // world → screen：屏幕 = (世界 - 视口平移) × zoom（与画布视口的 transform 互逆）
   const screenX = (rect.x + rect.w / 2 - viewport.x) * viewport.zoom
+  const panelEdge = PANEL_WIDTH * PANEL_ZOOM / 2 + PANEL_GAP
   const screenY = (rect.y + rect.h - viewport.y) * viewport.zoom + PANEL_GAP
   // 面板可用竖向空间 = 画布表面高度 − 锚点位置 − 底部留白（同坐标系，避免 --shell-gap 溢出；下限 220px）
   const surfaceHeight =
@@ -208,7 +210,11 @@ const workflowSources = useWorkflowPanelSources()
       className="panel-anchor"
       style={{
         position: 'absolute',
-        left: screenX,
+        // The leftmost prompt mode must remain reachable even at the edge of the canvas.
+        left: visibleNode.type === 'prompt'
+          ? `clamp(min(50%, ${panelEdge}px), ${screenX}px, max(50%, calc(100% - ${panelEdge}px)))`
+          : screenX,
+        ['--panel-width' as string]: PANEL_WIDTH + 'px',
         top: screenY,
         transform: 'translateX(-50%)',
         zIndex: 20,
@@ -255,6 +261,7 @@ const workflowSources = useWorkflowPanelSources()
         onEvent={emitPanelEvent}
         onClose={() => store.setSelection([])}
         mode={visibleNode.type === 'prompt' ? 'prompt' : 'generation'}
+        llmOutputMode={visibleNode.type === 'prompt' ? (visibleNode.data as PromptData).llmOutputMode : undefined}
         // 功能类别切换只给生成节点（§6.8）：分组 / 批量共用同一面板，但类别由内容决定
         showCategoryToggle={visibleNode.type === 'generation'}
         /**
@@ -572,6 +579,9 @@ function handlePanelEvent(
   }
 
   switch (event.type) {
+    case 'setLlmOutputMode':
+      if (node.type === 'prompt') store.dispatch({ kind: 'node.updateData', id: node.id, patch: { llmOutputMode: event.mode } })
+      break
     case 'setPrompt':
       /*
        * 用户 2026-10-23：「面板 = LLM 输入草稿、上方节点 = 结果」：

@@ -2,7 +2,7 @@ import type { GraphSnapshot } from '../../../domain/canvas/model/graph'
 import type { Edge } from '../../../domain/canvas/model/edge'
 import { indexNodes } from '../../../domain/canvas/model/graph'
 import { toWorldRectInGraph } from '../../../domain/canvas/geometry/coords'
-import { getSpec } from '../../../domain/canvas/nodeSpecs/registry'
+import { portsOf } from '../../../domain/canvas/nodeSpecs/registry'
 import { portDeclOf } from '../../../domain/canvas/nodeSpecs/ports'
 import { portAnchorWorld } from '../../../features/canvas/useEdgeDrag'
 import { getBezierPath, Position } from '@xyflow/react'
@@ -107,8 +107,8 @@ export function childEdgePaths(
     const tgt = index.get(e.target)
     if (!src || !tgt) continue
 
-    const srcDecl = portDeclOf(getSpec(src.type)?.ports ?? { input: false, output: false }, e.sourcePort ?? 'output')
-    const tgtDecl = portDeclOf(getSpec(tgt.type)?.ports ?? { input: false, output: false }, e.targetPort ?? 'input')
+    const srcDecl = portDeclOf(portsOf(src), e.sourcePort ?? 'output')
+    const tgtDecl = portDeclOf(portsOf(tgt), e.targetPort ?? 'input')
     if (!srcDecl || !tgtDecl) continue
 
     /**

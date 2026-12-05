@@ -45,6 +45,7 @@ export interface CanvasRunTask extends SharedRunTask {
    * reuse = 写回已有节点；new = 先建节点再写回。
    */
   slot: SlotPlan
+  concurrentOutput?: { targetId: string; rowIndex: number; originY: number }
   /** 执行前冻结的参数快照（画布参数类型） */
   params: NodeData
   /**
@@ -208,6 +209,8 @@ export function buildRunPlan(
     /** Agent 本轮绑定的项目套件素材；仅用于这次请求，不改写手动创建的节点。 */
     contextAssets?: readonly GenerationContextAsset[]
     legacyPlacement?: boolean
+    /** Already resolved by a table row; do not expand graph inputs again. */
+    rowInputs?: NodeInput[]
   } = {},
 ): RunPlan {
   const newDownstream = mode === 'single-alt'
@@ -315,7 +318,7 @@ export function buildRunPlan(
      * 分组（不做生成）在这一步照常拿到空输入；真正的"不能跑"由下面 `toRunRequest` 的缺失决定 ——
      * 组没有那个入口，于是在这里被跳过。**别用分支特判类型**：能力在哪就断在哪。
      */
-    const inputs = spec.collectInputs({ node: effectiveNode, graph: working })
+    const inputs = opts.rowInputs ?? spec.collectInputs({ node: effectiveNode, graph: working })
     const expansions = expandInputs(inputs)
 
     expansions.forEach((expansion, seq) => {

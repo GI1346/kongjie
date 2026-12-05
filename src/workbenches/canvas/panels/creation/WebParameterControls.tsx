@@ -24,6 +24,7 @@ export interface WebParameterControlsProps {
   onClosePicker: () => void
   onEvent: (event: PanelEvent) => void
   disabled?: boolean
+  singlePerRun?: boolean
 }
 
 export function forceNewSessionControl(
@@ -131,6 +132,7 @@ export function WebParameterControls({
   onClosePicker,
   onEvent,
   disabled,
+  singlePerRun,
 }: WebParameterControlsProps) {
   const resolvedSiteId = siteId ?? parseWebModelId(data.model)?.siteId ?? null
   const showNewSession = Boolean(model && resolvedSiteId !== 'flow')
@@ -146,7 +148,7 @@ export function WebParameterControls({
   }
 
   if (!videoMode && model) {
-    const { label, sections } = buildWebImageSections(model, data, {
+    const { label, sections } = buildWebImageSections(singlePerRun ? { ...model, counts: undefined } : model, data, {
       onSelectRatio: (ratio) => onEvent({ type: 'setRatio', ratio }),
       onSelectResolution: (resolution) => onEvent({ type: 'setResolution', resolution }),
       onSelectQuality: (quality) => onEvent({ type: 'setQuality', quality }),

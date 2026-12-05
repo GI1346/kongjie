@@ -1,3 +1,5 @@
+import type { TableData } from '../table/tableModel'
+import type { ConcurrentData } from '../table/concurrentModel'
 import type { GenerationSource, SourceSlots } from './generationSource'
 export type NodeType =
   | 'prompt'
@@ -8,6 +10,8 @@ export type NodeType =
   | 'batch'
   | 'loop'
   | 'fusion'
+  | 'table'
+  | 'concurrent'
 
 /** 容器类节点：子节点用 parentId 归属（结果组不在 NodeType 内，见 model/resultGroup.ts） */
 export const CONTAINER_TYPES: ReadonlySet<NodeType> = new Set<NodeType>(['group'])
@@ -36,6 +40,8 @@ export interface WebChatParams {
 }
 
 export interface PromptData extends WebChatParams {
+  llmOutputMode?: 'text' | 'list'
+  textResult?: { assetHash: string }
   text: string
   /**
    * 创作面板里的**输入草稿**。
@@ -112,6 +118,7 @@ export interface GenerationHistoryItem {
 
 export interface GenerationData extends WebChatParams {
   assetOrigin?: 'upload' | 'generated'
+  concurrentReferences?: { assetHash: string; mime: string; naturalSize?: { width: number; height: number } }[]
   generationHistory?: GenerationHistoryItem[]
   activeHistoryIndex?: number
   mode: 'image' | 'video'
@@ -445,6 +452,8 @@ export type NodeData =
   | BatchData
   | LoopData
   | FusionData
+  | TableData
+  | ConcurrentData
 
 export interface NodeSnapshot<TData extends NodeData = NodeData> extends NodeBase {
   data: TData

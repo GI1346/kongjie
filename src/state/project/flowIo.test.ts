@@ -70,6 +70,17 @@ const baseGraph: FlowGraph = {
 }
 
 describe('flowIo 导出 / 导入', () => {
+  it('exports table cell images even when the asset is owned by a different project', async () => {
+    const { platform, getSaved } = makePlatform({
+      projects: [baseProject as unknown as Row],
+      nodes: [{ ...baseGraph.nodes[0], type: 'table', data: { rows: [{ id: 'r', cells: {
+        c: { text: '', assets: [{ assetHash: 'table-image', mime: 'image/png', title: '参考图' }] },
+      } }] } }] as unknown as Row[],
+      assets: [{ id: 'table-image', hash: 'table-image', projectId: 'other', mime: 'image/png', bytes: new Uint8Array([1, 2, 3]) }],
+    })
+    await exportProject(platform, 'proj1', { embedAssets: true })
+    expect(await getSaved()?.text()).toContain('AQID')
+  })
   it('导出后再导入还原等价项目（id 重映射、规模一致）', async () => {
     const seed: Partial<Record<TableName, Row[]>> = {
       projects: [baseProject as unknown as Row],

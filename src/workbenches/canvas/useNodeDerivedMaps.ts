@@ -9,7 +9,7 @@ import { targetPortOf } from '../../domain/canvas/model/edge'
 import { excludedNodeIds } from '../../domain/canvas/graph/excludedNodes'
 import { promptSpec } from '../../domain/canvas/nodeSpecs/prompt'
 import { portDeclsOf } from '../../domain/canvas/nodeSpecs/ports'
-import { getSpec } from '../../domain/canvas/nodeSpecs/registry'
+import { getSpec, portsOf } from '../../domain/canvas/nodeSpecs/registry'
 import {
   conflictReason,
   missingContextKind,
@@ -134,7 +134,7 @@ export function useNodeDerivedMaps(graph: GraphSnapshot): NodeDerivedMaps {
       const spec = getSpec(n.type)
       if (!spec) continue
       // 共用口（both）也算输入口：融合节点右侧那只口就是 both
-      const inputs = portDeclsOf(spec.ports).filter((p) => p.kind === 'input' || p.kind === 'both')
+      const inputs = portDeclsOf(portsOf(n)).filter((p) => p.kind === 'input' || p.kind === 'both')
       // 单口节点：upstreamHashes 已经表达了同一件事
       if (inputs.length < 2) continue
       const byPort: Record<string, InputPortAsset[]> = {}

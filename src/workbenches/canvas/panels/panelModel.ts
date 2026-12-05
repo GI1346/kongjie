@@ -142,6 +142,7 @@ export interface RecipeSnapshot {
 
 /** 面板事件：全部是语义事件，由页面装配层翻译成命令（架构 §4.7） */
 export type PanelEvent =
+  | { type: 'setLlmOutputMode'; mode: 'text' | 'list' }
   | { type: 'setPrompt'; text: string }
   | { type: 'setChannel'; channelId: string }
   | {

@@ -1,6 +1,7 @@
 import type { NodeSnapshot } from '../../../domain/canvas/model/node'
 import { GENERATION_PARAM_KEYS } from '../../../domain/canvas/nodeSpecs/newNodePreset'
-import { allSpecs } from '../../../domain/canvas/nodeSpecs/registry'
+import { getSpec } from '../../../domain/canvas/nodeSpecs/registry'
+import { AGENT_NODE_TYPES } from '../../../domain/agent/plan'
 import { summarizeGraph, type GraphSummary } from './tools'
 import type { ToolDeclaration } from '../../../domain/shared/execution/types'
 import type { GenerationAvailability } from '../../../domain/project/generationRouting'
@@ -410,8 +411,11 @@ const LIGHT_IDENTITY_AND_RULES = [
  */
 export function buildCanvasVocabulary(): string {
   const lines: string[] = ['## 画布上有哪些节点（唯一合法的类型清单）']
-  for (const spec of allSpecs()) {
-    const accepts = spec.accepts?.upstream ?? []
+  const allowed: ReadonlySet<string> = new Set(AGENT_NODE_TYPES)
+  for (const type of AGENT_NODE_TYPES) {
+    const spec = getSpec(type)
+    if (!spec) continue
+    const accepts = spec.accepts.upstream.filter((up) => allowed.has(up))
     const ports = spec.ports
     lines.push(`- ${spec.type}（${spec.label}）`)
     lines.push(`  能接的上游：${accepts.length ? accepts.join(' / ') : '无（源头节点）'}`)

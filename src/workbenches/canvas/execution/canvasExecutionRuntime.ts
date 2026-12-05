@@ -25,6 +25,7 @@ export interface CanvasProjectExecutionRuntime {
   >
   channelInterruptedPlans: Set<string>
   preparingPrompt: Set<string>
+  tableSplitControllers: Map<string, AbortController>
   planProgress: Map<string, { done: number; total: number }>
   versionMax: Map<string, number>
   versionInitialization?: Promise<void>
@@ -56,6 +57,7 @@ function createCanvasExecutionRuntime(
     nodeScopedRunCancellation: createNodeScopedRunCancellation(),
     channelInterruptedPlans: new Set(),
     preparingPrompt: new Set(),
+    tableSplitControllers: new Map(),
     planProgress: new Map(),
     versionMax: new Map(),
   }

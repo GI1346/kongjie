@@ -15,6 +15,10 @@ import type {
   GenerationContextAsset,
   NodeSnapshot,
 } from '../../../domain/canvas/model/node'
+import { concurrentRunsOf } from '../../../features/canvas/execution/concurrentTableRun'
+import type { ConcurrentData } from '../../../domain/canvas/table/concurrentModel'
+import { errorTextOf } from '../../../shared/result'
+import { runConcurrentTable, splitPromptIntoTable } from './provider/tableExecution'
 import { createCanvasPlacement } from '../../../features/canvas/execution/canvasPlacement'
 import { fuseNode } from '../../../features/canvas/execution/fuseNode'
 // 执行引擎与宿主上移共享层（M6-5 路径 B）：画布注入自己的命令类型与落位适配器
@@ -93,6 +97,7 @@ export interface CanvasExecutionApi {
     nodeId: string,
     opts?: {
       alt?: boolean
+      retryFailed?: boolean
       inPlace?: boolean
       signal?: AbortSignal
       contextAssets?: readonly GenerationContextAsset[]
@@ -376,6 +381,7 @@ export function CanvasExecutionProvider({
           message: '同批任务预检失败，整批未启动',
         }
       })
+      if (plan.tasks.every((task) => task.concurrentOutput)) return { ok: false, canceled: false, failures: allFailures }
       const errorByNode = new Map<
         string,
         CanvasRunPreflightFailure['error']
@@ -462,7 +468,7 @@ export function CanvasExecutionProvider({
       const map = preflight.adapters
       runtime.adapterMaps.set(plan.id, map)
       const taskToNode = new Map(
-        plan.tasks.map((task) => [task.id, task.nodeId] as const),
+        plan.tasks.map((task) => [task.id, task.concurrentOutput?.targetId ?? task.nodeId] as const),
       )
       const taskChannels = preflight.taskChannels
       runtime.taskToNodeMaps.set(plan.id, taskToNode)
@@ -664,6 +670,7 @@ export function CanvasExecutionProvider({
       nodeId: string,
       opts?: {
         alt?: boolean
+        retryFailed?: boolean
         inPlace?: boolean
         signal?: AbortSignal
         contextAssets?: readonly GenerationContextAsset[]
@@ -675,6 +682,28 @@ export function CanvasExecutionProvider({
         let graph = store.getSnapshot()
       const node = graph.nodes.find((n) => n.id === nodeId)
       if (signal.aborted) return
+      if (node?.type === 'concurrent') {
+        await runConcurrentTable({ store, node: node as NodeSnapshot<ConcurrentData>, retry: !!opts?.retryFailed, signal, launch, completeText })
+        return
+      }
+      if (node?.type === 'prompt' && (node.data as PromptData).llmOutputMode === 'list') {
+        if (node.disabled || preparingPrompt.has(nodeId)) return
+        preparingPrompt.add(nodeId)
+        const controller = new AbortController()
+        runtime.tableSplitControllers.set(nodeId, controller)
+        const splitSignal = AbortSignal.any([signal, controller.signal])
+        updateCanvasRunStates(projectId, (prev) => new Map(prev).set(nodeId, { kind: 'running', startedAt: Date.now() }))
+        try {
+          await splitPromptIntoTable(store, node as NodeSnapshot<PromptData>, completeText, splitSignal)
+        } catch (error) {
+          if (!splitSignal.aborted) store.notify(errorTextOf(error), 'error')
+        } finally {
+          runtime.tableSplitControllers.delete(nodeId)
+          preparingPrompt.delete(nodeId)
+          updateCanvasRunStates(projectId, (prev) => { const next = new Map(prev); next.delete(nodeId); return next })
+        }
+        return
+      }
 
       /**
        * 融合节点走**第三条路**（产品文档 §6.23）：它不调渠道，产物来自本地像素合成。
@@ -799,6 +828,9 @@ export function CanvasExecutionProvider({
       explainEmptyPlan,
       applySkillIfSelected,
       applyComposeIfNeeded,
+      completeText,
+      projectId,
+      preparingPrompt,
       appendFusionRecord,
       workbench,
       platform,
@@ -834,9 +866,11 @@ export function CanvasExecutionProvider({
 
   const cancel = useCallback(
     (nodeId: string) => {
+      runtime.tableSplitControllers.get(nodeId)?.abort()
+      concurrentRunsOf(store).cancel(nodeId)
       runtime.nodeScopedRunCancellation.cancelForNode(nodeId, cancelRun)
     },
-    [cancelRun, runtime],
+    [cancelRun, runtime, store],
   )
 
   const api: CanvasExecutionApi = useMemo(

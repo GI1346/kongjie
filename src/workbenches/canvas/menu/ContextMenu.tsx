@@ -19,7 +19,7 @@ import { useAssetFolderActions } from '../../../features/canvas/useAssetFolderAc
 import { noOverlapDelta } from '../../../features/canvas/duplicatePlacement'
 import { saveAssetToLibrary } from '../../../features/canvas/saveAssetToLibrary'
 import { lightboxSourceRectForNode } from '../../../features/canvas/lightboxSourceRect'
-import { Download, Icon } from '../../../ui/icon'
+import { Download, Grid3x3, Icon, Network } from '../../../ui/icon'
 import styles from './ContextMenu.module.css'
 import { useOverlayExit } from '../overlay/useOverlayExit'
 import {
@@ -66,6 +66,8 @@ const MENU_ICON: Record<string, ReactNode> = {
   'create:loop': <IconLoop size={MENU_ICON_SIZE} />,
   /** 融合节点：与左侧「＋」菜单取同一份图标组件（各画一套迟早漂） */
   'create:fusion': <IconFusion size={MENU_ICON_SIZE} />,
+  'create:table': <Icon icon={Grid3x3} px={MENU_ICON_SIZE} />,
+  'create:concurrent': <Icon icon={Network} px={MENU_ICON_SIZE} />,
   /** 运行类 / 编辑类：与节点功能栏取同一份矢量图标（用户 2026-10-16：#550） */
   run: <IconPlay size={MENU_ICON_SIZE} />,
   duplicate: <IconDuplicate size={MENU_ICON_SIZE} />,

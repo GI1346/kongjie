@@ -1,6 +1,6 @@
 import type { GraphSnapshot } from '../../../domain/canvas/model/graph'
 import { portDeclsOf } from '../../../domain/canvas/nodeSpecs/ports'
-import { getSpec } from '../../../domain/canvas/nodeSpecs/registry'
+import { getSpec, portsOf } from '../../../domain/canvas/nodeSpecs/registry'
 import {
   PORT_CENTER_OFFSET,
   PORT_HIT_INNER_PAD,
@@ -148,7 +148,7 @@ export function portHitsOfNode(
    * 不会出现「顶层对、组内偏一截」。
    */
   const rect = toWorldRectInGraph(node, graph)
-  return portDeclsOf(spec.ports).map((decl) => {
+  return portDeclsOf(portsOf(node)).map((decl) => {
     const edgeX = decl.side === 'left' ? rect.x : rect.x + rect.w
     const outward = decl.side === 'left' ? -1 : 1
     const cx = edgeX + outward * PORT_CENTER_OFFSET

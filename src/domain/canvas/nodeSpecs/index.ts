@@ -1,3 +1,5 @@
+import { tableSpec } from './table'
+import { concurrentSpec } from './concurrent'
 import { registerSpec, resetSpecs } from './registry'
 import { promptSpec } from './prompt'
 import { generationSpec } from './generation'
@@ -16,6 +18,8 @@ export function registerAllSpecs(): void {
   registerSpec(compareSpec)
   registerSpec(groupSpec)
   registerSpec(fusionSpec)
+  registerSpec(tableSpec)
+  registerSpec(concurrentSpec)
 }
 
 export { getSpec, allSpecs, registeredTypes, resetSpecs } from './registry'

@@ -14,6 +14,7 @@
 import type { RunRecord as CanvasRunRecord } from '../../../domain/canvas/model/runRecord'
 import type { Command } from '../../../state/commands'
 import { assetNodeSize, ratioNodeSize } from '../../../domain/canvas/layout/assetNodeSize'
+import { concurrentResultCell } from './concurrentTableRun'
 import { recordGenerationVersion } from '../../../domain/canvas/model/generationHistory'
 import type { GenerationData } from '../../../domain/canvas/model/node'
 import { generatedNodeTitle, isGenericGenerationTitle } from '../../../domain/canvas/naming/autoTitle'
@@ -46,6 +47,7 @@ export function createCanvasPlacement(getProjectId: () => string, dataOf?: (id: 
   return {
     begin(task, ctx) {
       const { isRepeat } = ctx
+      if (task.concurrentOutput) return { targetId: task.concurrentOutput.targetId, commands: [] }
       if (task.slot.kind === 'reuse' && !isRepeat) {
         return { targetId: task.slot.nodeId, commands: [] }
       }
@@ -207,7 +209,8 @@ export function createCanvasPlacement(getProjectId: () => string, dataOf?: (id: 
        * 现在不再区分：产物回来就以**真实比例**重算节点尺寸，
        * 节点框 = 产物框，白框消失（灯箱与节点显示也因此一致）。
        */
-      const size = natural ? assetNodeSize(natural) : null
+      const cell = task.concurrentOutput && concurrentResultCell(task.sourceRect, task.concurrentOutput.rowIndex, task.concurrentOutput.originY)
+      const size = fitConcurrentSize(natural ? assetNodeSize(natural) : null, cell)
       /**
        * 素材本体**必须在 commit 里落库**，不能等地一步的 `finalize`：
        * 单一产物根本不走 finalize（不建结果组），若只在那里 `asset.put`，
@@ -251,6 +254,12 @@ export function createCanvasPlacement(getProjectId: () => string, dataOf?: (id: 
         : []
       return [
         ...stored,
+        ...(cell ? [
+          { kind: 'node.create' as const, id: targetId, type: 'generation' as const, projectId: getProjectId(),
+            at: { x: cell.x, y: cell.y }, title: task.autoTitle, parentId: task.containerId,
+            data: { ...task.sourceData, __carrierOf: task.nodeId }, size: size ?? undefined },
+          { kind: 'edge.connect' as const, source: task.nodeId, target: targetId },
+        ] : []),
         ...rename,
         {
           kind: 'node.updateData',
@@ -419,7 +428,8 @@ function expandDynamicMultiNodes(
     const slotIdx = reuseSelf || reuseOther ? extraIndex : extraIndex + 1
     const col = slotIdx % cols
     const row = Math.floor(slotIdx / cols)
-    const nodeSize = slotSizes[slotIdx]!
+    const extraCell = task.concurrentOutput && concurrentResultCell(task.sourceRect, task.concurrentOutput.rowIndex, task.concurrentOutput.originY, extraIndex + 1)
+    const nodeSize = fitConcurrentSize(slotSizes[slotIdx]!, extraCell)!
     const extraId = createId('node')
     const title = generatedNodeTitle({
       prompt: promptText,
@@ -454,7 +464,7 @@ function expandDynamicMultiNodes(
       kind: 'node.create',
       projectId,
       type: 'generation',
-      at: { x: colX[col]!, y: rowY[row]! },
+      at: extraCell ? { x: extraCell.x, y: extraCell.y } : { x: colX[col]!, y: rowY[row]! },
       id: extraId,
       title,
       data,
@@ -466,6 +476,10 @@ function expandDynamicMultiNodes(
     }
   })
   return commands
+}
+
+function fitConcurrentSize(size: { w: number; h: number } | null, cell?: { w: number; h: number }) {
+  return size && cell ? { w: Math.min(size.w, cell.w), h: Math.min(size.h, cell.h) } : size
 }
 
 /** 画布落位适配器类型别名（供宿主与测试显式标注） */

@@ -3,6 +3,8 @@ import { PromptNodeView } from './prompt/PromptNodeView'
 import { GenerationNodeView } from './generation/GenerationNodeView'
 import { CompareNodeView } from './compare/CompareNodeView'
 import { GroupNodeView } from './group/GroupNodeView'
+import { TableNodeView } from './table/TableNodeView'
+import { ConcurrentNodeView } from './concurrent/ConcurrentNodeView'
 import { FusionNodeView } from './fusion/FusionNodeView'
 
 /**
@@ -19,6 +21,8 @@ export function registerAllViews(): void {
   registerView('compare', { View: CompareNodeView })
   registerView('group', { View: GroupNodeView })
   registerView('fusion', { View: FusionNodeView })
+  registerView('table', { View: TableNodeView })
+  registerView('concurrent', { View: ConcurrentNodeView })
   assertRegistryConsistent()
 }
 

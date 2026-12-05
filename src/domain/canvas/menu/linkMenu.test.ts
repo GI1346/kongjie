@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { linkMenuSections, type LinkSide } from './linkMenu'
-import { registerAllSpecs, resetSpecs } from '../nodeSpecs'
+import { getSpec, registerAllSpecs, resetSpecs } from '../nodeSpecs'
 import { canConnect } from '../graph/canConnect'
 import type { GraphSnapshot } from '../model/graph'
 import type { NodeSnapshot, NodeType } from '../model/node'
@@ -22,7 +22,7 @@ function node(id: string, type: NodeType, extra: Partial<NodeSnapshot> = {}): No
     h: 60,
     title: id,
     disabled: false,
-    data: {} as NodeSnapshot['data'],
+    data: getSpec(type)?.createDefaultData() ?? {} as NodeSnapshot['data'],
     ...extra,
   }
 }
@@ -52,7 +52,7 @@ describe('linkMenuSections / 空白松手菜单（§6.14）', () => {
     // loop 于 2026-09-22 并入（§6.22）：循环节点也能被新建并连接
     // ⚠️ 2026-10-06（第 13 批 #317）：分组已从「可新建」撤掉（菜单 / 拖线两侧同源），
     //    打组只从多选工具栏 / Ctrl+G 来，故这里不再列 group。
-    expect(idsOf('output', 'a', g, 'create')).toEqual(['prompt', 'generation'])
+    expect(idsOf('output', 'a', g, 'create')).toEqual(['prompt', 'generation', 'table'])
   })
 
   it('输出侧：对比节点不接受提示词上游，故不出现在新建列表（不是建好却连不上的死项）', () => {
@@ -100,6 +100,7 @@ describe('linkMenuSections / 空白松手菜单（§6.14）', () => {
       'prompt',
       'generation',
       'fusion',
+      'concurrent',
     ])
     expect(idsOf('input', 'g', g, 'connect')).toEqual([])
   })

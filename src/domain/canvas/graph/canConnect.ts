@@ -1,7 +1,7 @@
 import type { NodeSnapshot } from '../model/node'
 import type { GraphSnapshot } from '../model/graph'
 import { indexNodes } from '../model/graph'
-import { getSpec } from '../nodeSpecs/registry'
+import { getSpec, portsOf } from '../nodeSpecs/registry'
 import { portAcceptsInput, portAcceptsOutput, portDeclOf } from '../nodeSpecs/ports'
 import { DEFAULT_SOURCE_PORT, DEFAULT_TARGET_PORT, hasEdge } from '../model/edge'
 import { isReachable } from './topoSort'
@@ -43,8 +43,8 @@ export function canConnect(
    * 融合节点的 `patch` 在右侧但语义是输入 —— 只看「左 = 入 / 右 = 出」会把
    * 它判反。方向一律由声明的 `kind` 说话。
    */
-  const sourceDecl = sourceSpec ? portDeclOf(sourceSpec.ports, sourcePort) : null
-  const targetDecl = targetSpec ? portDeclOf(targetSpec.ports, targetPort) : null
+  const sourceDecl = sourceSpec ? portDeclOf(portsOf(source), sourcePort) : null
+  const targetDecl = targetSpec ? portDeclOf(portsOf(target), targetPort) : null
   if (sourceSpec && !portAcceptsOutput(sourceDecl)) {
     return { ok: false, reason: `${source.type} 没有输出端点 ${sourcePort}` }
   }
@@ -86,6 +86,10 @@ export function canConnect(
 
   if (targetSpec && !targetSpec.accepts.upstream.includes(source.type)) {
     return { ok: false, reason: `${target.type} 不接受来自 ${source.type} 的输入` }
+  }
+
+  if (target.type === 'concurrent' && graph.edges.some((edge) => edge.target === target.id)) {
+    return { ok: false, reason: '并发节点只能连接一张表' }
   }
 
   if (isReachable(graph.edges, target.id, source.id)) {

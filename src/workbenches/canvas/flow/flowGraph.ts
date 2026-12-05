@@ -1,3 +1,4 @@
+import { portsOf } from '../../../domain/canvas/nodeSpecs/registry'
 import type { GraphSnapshot } from '../../../domain/canvas/model/graph'
 import type { NodeSnapshot, NodeType } from '../../../domain/canvas/model/node'
 
@@ -76,6 +77,6 @@ export function nodesIntersectingMarquee(
  */
 export function nodeMeasurementKey(graph: GraphSnapshot): string {
   return graph.nodes
-    .map((node) => `${node.id}:${node.w}x${node.h}:${node.parentId ?? ''}`)
+    .map((node) => `${node.id}:${node.w}x${node.h}:${node.parentId ?? ''}${node.type === 'table' ? ':' + portsOf(node).extras?.map(({ id }) => id).join(',') : ''}`)
     .join('|')
 }

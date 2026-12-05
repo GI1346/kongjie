@@ -15739,6 +15739,249 @@
         "src/workbenches/canvas/nodes/generation/GenerationNodeView.test.ts"
       ],
       "budget": 85
+    },
+    {
+      "module": "src/domain/canvas/nodeSpecs/table.ts",
+      "owner": "canvas-domain-graph",
+      "responsibility": "声明多维表格的动态输入端口、连接类型及默认尺寸。",
+      "owns": [
+        "表格端口与兼容性"
+      ],
+      "doesNotOwn": [
+        "表格画面和执行调度"
+      ],
+      "publicApi": [
+        "tableSpec"
+      ],
+      "test": [
+        "src/domain/canvas/table/tableModel.test.ts"
+      ],
+      "budget": 180
+    },
+    {
+      "module": "src/domain/canvas/nodeSpecs/concurrent.ts",
+      "owner": "canvas-domain-graph",
+      "responsibility": "声明并发生成节点的图连接约束与默认运行配置。",
+      "owns": [
+        "默认配置和连线规则"
+      ],
+      "doesNotOwn": [
+        "并发线程与账号队列"
+      ],
+      "publicApi": [
+        "concurrentSpec"
+      ],
+      "test": [
+        "src/features/canvas/execution/concurrentTableRun.test.ts"
+      ],
+      "budget": 180
+    },
+    {
+      "module": "src/domain/canvas/table/concurrentModel.ts",
+      "owner": "canvas-domain-graph",
+      "responsibility": "描述并发节点配置并按真实行号筛选执行范围。",
+      "owns": [
+        "勾选、区间和失败行筛选"
+      ],
+      "doesNotOwn": [
+        "渠道配置或网络调用"
+      ],
+      "publicApi": [
+        "concurrentRows",
+        "concurrencyLimit"
+      ],
+      "test": [
+        "src/features/canvas/execution/concurrentTableRun.test.ts"
+      ],
+      "budget": 180
+    },
+    {
+      "module": "src/domain/canvas/table/tableModel.ts",
+      "owner": "canvas-domain-graph",
+      "responsibility": "管理可编辑表格结构、输入配对、单元格引用和 TSV。",
+      "owns": [
+        "行列变更与资产引用"
+      ],
+      "doesNotOwn": [
+        "读取图片字节或画布样式"
+      ],
+      "publicApi": [
+        "emptyTable",
+        "rowsForTable",
+        "pasteTableTsv",
+        "readTableImport"
+      ],
+      "test": [
+        "src/domain/canvas/table/tableModel.test.ts"
+      ],
+      "budget": 240
+    },
+    {
+      "module": "src/domain/canvas/table/parseTableFromLlmOutput.ts",
+      "owner": "canvas-domain-graph",
+      "responsibility": "容错解析对话模型生成的 JSON 或 Markdown 表格。",
+      "owns": [
+        "仅文本结构解析"
+      ],
+      "doesNotOwn": [
+        "模型请求和画布命令"
+      ],
+      "publicApi": [
+        "parseTableFromLlmOutput"
+      ],
+      "test": [
+        "src/domain/canvas/table/parseTableFromLlmOutput.test.ts"
+      ],
+      "budget": 180
+    },
+    {
+      "module": "src/features/canvas/execution/concurrentRowPlan.ts",
+      "owner": "canvas-execution",
+      "responsibility": "将一条表格行快照交给现有画布生成规划器并指定结果位置。",
+      "owns": [
+        "单行规划和参考素材携带"
+      ],
+      "doesNotOwn": [
+        "模型网络适配器实现"
+      ],
+      "publicApi": [
+        "concurrentRowPlan"
+      ],
+      "test": [
+        "src/features/canvas/execution/concurrentTableRun.test.ts"
+      ],
+      "budget": 180
+    },
+    {
+      "module": "src/features/canvas/execution/concurrentTableRun.ts",
+      "owner": "canvas-execution",
+      "responsibility": "限制逐行工作并发并维护取消、进度及网格槽位。",
+      "owns": [
+        "工作槽及逐行状态"
+      ],
+      "doesNotOwn": [
+        "网页账号选择策略"
+      ],
+      "publicApi": [
+        "executeConcurrentRows",
+        "concurrentRunsOf",
+        "concurrentResultCell"
+      ],
+      "test": [
+        "src/features/canvas/execution/concurrentTableRun.test.ts"
+      ],
+      "budget": 180
+    },
+    {
+      "module": "src/features/canvas/execution/tableGraphCommands.ts",
+      "owner": "canvas-execution",
+      "responsibility": "把拆表更新和表格连接意图转换为画布创建及连线命令。",
+      "owns": [
+        "表格连线和端口删除命令"
+      ],
+      "doesNotOwn": [
+        "节点布局和浏览器事件"
+      ],
+      "publicApi": [
+        "tableUpdateCommands",
+        "promptTableCommands",
+        "connectConcurrentCommands"
+      ],
+      "test": [
+        "src/workbenches/canvas/execution/provider/tableExecution.test.ts"
+      ],
+      "budget": 180
+    },
+    {
+      "module": "src/workbenches/canvas/execution/provider/tableExecution.ts",
+      "owner": "canvas-execution",
+      "responsibility": "编排提示词拆表与逐行生成，复用文本与媒体执行入口。",
+      "owns": [
+        "拆表和按行结果提交"
+      ],
+      "doesNotOwn": [
+        "渠道协议和组件样式"
+      ],
+      "publicApi": [
+        "splitPromptIntoTable",
+        "runConcurrentTable"
+      ],
+      "test": [
+        "src/workbenches/canvas/execution/provider/tableExecution.test.ts"
+      ],
+      "budget": 180
+    },
+    {
+      "module": "src/workbenches/canvas/nodes/concurrent/ConcurrentNodeView.tsx",
+      "owner": "canvas-flow-ui",
+      "responsibility": "呈现并发配置、模型来源、逐行状态与停止操作。",
+      "owns": [
+        "并发节点交互视图"
+      ],
+      "doesNotOwn": [
+        "选择网页账号和发送请求"
+      ],
+      "publicApi": [
+        "ConcurrentNodeView"
+      ],
+      "test": [
+        "src/workbenches/canvas/panels/CreationPanel.test.ts"
+      ],
+      "budget": 180
+    },
+    {
+      "module": "src/workbenches/canvas/nodes/table/TableNodeView.tsx",
+      "owner": "canvas-flow-ui",
+      "responsibility": "呈现可编辑表格、可滚动网格与行列素材操作。",
+      "owns": [
+        "表格编辑与缩略图交互"
+      ],
+      "doesNotOwn": [
+        "导入校验及资产持久化"
+      ],
+      "publicApi": [
+        "TableNodeView"
+      ],
+      "test": [
+        "src/domain/canvas/table/tableModel.test.ts"
+      ],
+      "budget": 180
+    },
+    {
+      "module": "src/workbenches/canvas/nodes/table/TableNodeView.module.css",
+      "owner": "canvas-flow-ui",
+      "responsibility": "为表格和并发节点提供明暗令牌、滚动与控件尺寸。",
+      "owns": [
+        "节点组件样式范围"
+      ],
+      "doesNotOwn": [
+        "表格配对和运行状态业务"
+      ],
+      "publicApi": [
+        "CSS_MODULE: 表格与并发卡片、滚动区域和结果状态"
+      ],
+      "test": [
+        "src/domain/canvas/table/tableModel.test.ts"
+      ],
+      "budget": 180
+    },
+    {
+      "module": "src/workbenches/canvas/surface/useTableActions.ts",
+      "owner": "canvas-flow-ui",
+      "responsibility": "将输入事件交给共享素材导入、表格命令和 JSON 文件入口。",
+      "owns": [
+        "节点界面命令适配"
+      ],
+      "doesNotOwn": [
+        "TSV 解析与模型请求规则"
+      ],
+      "publicApi": [
+        "useTableActions"
+      ],
+      "test": [
+        "src/workbenches/canvas/execution/provider/tableExecution.test.ts"
+      ],
+      "budget": 180
     }
   ]
 }

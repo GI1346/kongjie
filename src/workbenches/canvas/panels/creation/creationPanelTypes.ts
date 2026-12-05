@@ -21,7 +21,7 @@ export interface CreationPanelProps {
   error: string | null
   onEvent: (event: PanelEvent) => void
   onClose: () => void
-  mode?: 'generation' | 'prompt'
+  mode?: 'generation' | 'prompt'; llmOutputMode?: 'text' | 'list'
   promptTools?: PanelPromptTools | null
   onOpenSkills?: () => void
   promptImageCount?: number
