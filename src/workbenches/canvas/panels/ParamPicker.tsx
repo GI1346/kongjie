@@ -502,14 +502,19 @@ export function ParamPicker(props: ParamPickerProps) {
     let previous = ''
     const measure = () => {
       const anchor = wrap.getBoundingClientRect()
-      const signature = [anchor.top, anchor.left, anchor.width, anchor.height, window.innerWidth, window.innerHeight].join(':')
+      const parent = portal ? pop.parentElement : null
+      const zoom = parent ? Number.parseFloat(getComputedStyle(parent).zoom) : 0
+      const scale = portal ? (Number.isFinite(zoom) && zoom > 0 ? zoom : 0.75)
+        : (wrap.offsetHeight > 0 ? anchor.height / wrap.offsetHeight || 1 : 1)
+      const signature = [anchor.top, anchor.left, anchor.width, anchor.height, window.innerWidth, window.innerHeight, scale].join(':')
       if (signature === previous) return
       previous = signature
-      if (portal && pop.parentElement) Object.assign(pop.parentElement.style, {
-        left: (anchor.left + anchor.width / 2) + 'px', top: anchor.top + 'px', height: anchor.height + 'px',
+      const center = anchor.left + anchor.width / 2
+      // The fixed portal uses layout pixels; its trigger's rect is already in screen pixels.
+      if (parent) Object.assign(parent.style, {
+        left: center / scale + 'px', top: anchor.top / scale + 'px', height: anchor.height / scale + 'px',
       })
-      const scale = !portal && wrap.offsetHeight > 0 ? anchor.height / wrap.offsetHeight : 1
-      const height = (pop.offsetHeight > 0 ? pop.offsetHeight * (scale || 1) : pop.getBoundingClientRect().height)
+      const height = pop.offsetHeight > 0 ? pop.offsetHeight * scale : pop.getBoundingClientRect().height
       const placement = resolvePopupPlacement({
         anchorTop: anchor.top,
         anchorBottom: anchor.bottom,
@@ -526,13 +531,17 @@ export function ParamPicker(props: ParamPickerProps) {
         : wrap.closest('[data-agent-panel]')?.getBoundingClientRect()
       if (bounds) {
         const rect = pop.getBoundingClientRect()
-        const applied = shiftXRef.current * (scale || 1)
+        const applied = shiftXRef.current * scale
+        // Portal alignment uses the stable layout width, not its animated transform.
+        const halfWidth = pop.offsetWidth * scale / 2
+        const unshifted = portal ? { left: center - halfWidth, right: center + halfWidth }
+          : { left: rect.left - applied, right: rect.right - applied }
         const shift = popupShiftIntoBounds(
-          { left: rect.left - applied, right: rect.right - applied },
+          unshifted,
           bounds,
           portal || props.fitViewport ? 0 : 8,
         )
-        const next = Math.round(shift / (scale || 1))
+        const next = Math.round(shift / scale)
         shiftXRef.current = next
         setShiftX(next)
       }

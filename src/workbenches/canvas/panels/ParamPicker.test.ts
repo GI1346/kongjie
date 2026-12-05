@@ -278,6 +278,17 @@ describe('resolvePopupPlacement（弹层上下方向与剩余高度，#1238）',
     expect(res.maxHeight).toBe(Math.round((800 * 0.5) / 0.75))
   })
 
+  it('0.75 缩放的长参数窗在 700px 矮屏下按屏幕余量翻转并还原布局高度', () => {
+    const placement = resolvePopupPlacement({ anchorTop: 490, anchorBottom: 526, viewportHeight: 700,
+      popupHeight: 420.5, scale: 0.75 })
+    expect(placement.below).toBe(false)
+    expect(placement.maxHeight * 0.75).toBeCloseTo(472, 0)
+    const clipped = resolvePopupPlacement({ anchorTop: 320, anchorBottom: 356, viewportHeight: 700,
+      popupHeight: 420.5, scale: 0.75 })
+    expect(clipped.below).toBe(true)
+    expect(clipped.maxHeight * 0.75).toBeCloseTo(326, 0)
+  })
+
   it('preferredPlacement=below 在首帧渲染即标记 data-param-placement="below"', () => {
     const html = render({ open: true, preferredPlacement: 'below' })
     expect(html).toContain('data-param-placement="below"')

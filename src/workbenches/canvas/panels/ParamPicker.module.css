@@ -971,5 +971,14 @@
   }
 }
 /* Node pickers live outside the transformed canvas and above its connection handles. */
-.viewportAnchor { position: fixed; z-index: 1200; pointer-events: none; width: 0; }
+.viewportAnchor {
+  position: fixed; z-index: 1200; pointer-events: none; width: 0;
+  /* Match the creation panel's popup geometry and typography, without zooming the trigger. */
+  zoom: var(--panel-zoom, 0.75);
+  --fs-label: 20px;
+  --fs-chip: 16px;
+  --picker-fs: 18px;
+  --picker-option-fs: 18px;
+  --picker-hint-fs: 16px;
+}
 .viewportAnchor .popup:not(.popupClosing) { pointer-events: auto; }
