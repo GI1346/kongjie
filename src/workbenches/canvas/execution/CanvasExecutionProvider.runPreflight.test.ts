@@ -299,6 +299,21 @@ async function settlesWithin(promise: Promise<unknown>, ms = 1_000): Promise<voi
 }
 
 describe('CanvasExecutionProvider run preflight behavior', () => {
+  it('cancels the single generation without replacing the old asset', async () => {
+    const { store, channels } = setup()
+    const id = createNode(store, 'generation', { mode: 'image', prompt: 'pending', model: 'image-model', channelId: 'ch-valid', assetHash: 'old-asset', assetOrigin: 'generated' })
+    const started = deferred<void>()
+    const pending = pendingAdapter(started)
+    generationMocks.resolve.mockResolvedValue(pending)
+    const api = (await mountProvider({ store, channels }))()
+    const controller = new AbortController()
+    const run = api.runNode(id, { signal: controller.signal }).catch(() => undefined)
+    await settlesWithin(started.promise)
+    controller.abort()
+    await settlesWithin(run)
+    expect(pending.signal()?.aborted).toBe(true)
+    expect(store.getSnapshot().nodes.find((node) => node.id === id)?.data).toMatchObject({ assetHash: 'old-asset' })
+  })
   it('prompt skill 分支使用调用方 signal，取消后停止 LLM', async () => {
     const { store, channels } = setup()
     const promptId = createNode(store, 'prompt', {
@@ -413,54 +428,6 @@ describe('CanvasExecutionProvider run preflight behavior', () => {
     })
     expect(llmSignal.aborted).toBe(true)
   })
-
-  it.each(['loop', 'batch'] as const)(
-    '%s 分支把调用方 signal 传到渠道请求，取消后停止付费调用',
-    async (kind) => {
-      const { store, channels } = setup()
-      const generationId = createNode(store, 'generation', {
-        mode: 'image',
-        prompt: '画一只猫',
-        channelId: 'ch-valid',
-        model: 'image-model',
-      })
-      const containerId = createNode(
-        store,
-        kind,
-        kind === 'loop'
-          ? {
-              count: 1,
-              loopStart: 1,
-              batch: 1,
-              mode: 'serial',
-              useImageInput: false,
-              usePrompt: false,
-              prompts: [],
-            }
-          : {},
-      )
-      store.dispatch({
-        kind: 'edge.connect',
-        source: containerId,
-        target: generationId,
-      })
-      const started = deferred<void>()
-      const pending = pendingAdapter(started)
-      generationMocks.resolve.mockResolvedValue({ adapter: pending.adapter })
-      const getApi = await mountProvider({ store, channels })
-      const api = getApi()
-      const abort = new AbortController()
-      const running = api.runNode(containerId, { signal: abort.signal })
-
-      await started.promise
-      abort.abort()
-
-      await act(async () => {
-        await settlesWithin(running)
-      })
-      expect(pending.signal()?.aborted).toBe(true)
-    },
-  )
 
   it('多任务路由失败时整批进入 failed，并返回结构化错误', async () => {
     const { store, channels } = setup()

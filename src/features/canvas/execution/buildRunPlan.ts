@@ -117,7 +117,7 @@ export interface CanvasRunTask extends SharedRunTask {
  *
  * 画板节点已于 2026-09-30 下线，仅保留分组 / 批量。
  */
-export type ContainerKind = 'group' | 'batch' | null
+export type ContainerKind = 'group' | null
 
 /**
  * 画布执行计划：共享外壳 + 画布任务。
@@ -207,6 +207,7 @@ export function buildRunPlan(
     reservedNodeIds?: ReadonlySet<string>
     /** Agent 本轮绑定的项目套件素材；仅用于这次请求，不改写手动创建的节点。 */
     contextAssets?: readonly GenerationContextAsset[]
+    legacyPlacement?: boolean
   } = {},
 ): RunPlan {
   const newDownstream = mode === 'single-alt'
@@ -336,23 +337,27 @@ export function buildRunPlan(
       const dynamicMultiOutput = webPlan?.kind === 'dynamic'
       const batchId = batchedWebOutput && count > 1 ? createId('batch') : null
       for (let c = 0; c < count; c += 1) {
-        /**
-         * 容器运行（分组 / 批量的「运行整个容器」）的产物**一律铺新节点**。
-         *
-         * 此前它们靠结果组装产物；结果组下线后若退回 `reuse` 自己，产物就会被
-         * 写回容器内那个节点——而容器运行是新的一次生成，旧产物属于上一版，
-         * 覆盖掉等于「重跑把历史抹了」。与节点生成同一条规则：
-         * **新的一次生成 = 一个新的承载节点**，挂在自己的右侧。
-         */
+        // Do not change group placement or the explicit replacement path of other workbenches.
         const inContainer = (containerKindOf(node, index) ?? subContainer) !== null
-        const inPlaceSelf = opts.reuseOriginNode === true && node.id === originNodeId && plannedCalls === 1
-        const slot: SlotPlan = inPlaceSelf
-          ? { kind: 'reuse', nodeId: node.id }
-          : slots.length > 0
-            ? slots[Math.min(slotCursor, slots.length - 1)]!
-            : inContainer
-              ? { kind: 'new', title: `${node.title}的输出`, connectFrom: node.id }
-              : { kind: 'reuse', nodeId: node.id }
+        const draft = node.data as GenerationData
+        const direct = node.type === 'generation' && node.id === originNodeId && scope === 'node' && !opts.legacyPlacement && !inContainer && singleRun
+        // Older files have no origin marker: protect a standalone asset unless there is evidence it was generated.
+        const uploadOrigin = draft.assetOrigin === 'upload' ||
+          (!draft.assetOrigin && !draft.lastRunPrompt && !draft.generationHistory?.length)
+        const uploadSource = direct && uploadOrigin && Boolean(draft.assetHash) &&
+          !working.edges.some((edge) => edge.target === node.id)
+        const multi = plannedCalls > 1 || (draft.count ?? 1) > 1
+        const inPlaceSelf = !uploadSource && (opts.reuseOriginNode === true && node.id === originNodeId && plannedCalls === 1 ||
+          direct && !newDownstream && (!multi || dynamicMultiOutput))
+        const slot: SlotPlan = uploadSource || direct && multi && !dynamicMultiOutput && !inPlaceSelf
+          ? { kind: 'new', title: `${node.title}的输出`, connectFrom: node.id }
+          : inPlaceSelf
+            ? { kind: 'reuse', nodeId: node.id }
+            : slots.length > 0
+              ? slots[Math.min(slotCursor, slots.length - 1)]!
+              : inContainer
+                ? { kind: 'new', title: `${node.title}的输出`, connectFrom: node.id }
+                : { kind: 'reuse', nodeId: node.id }
         /**
          * 容器运行 → 承载节点挂进**源节点所在的那个容器**（与源节点做兄弟）。
          *
@@ -363,23 +368,7 @@ export function buildRunPlan(
          */
         const hostId = inContainer && node.parentId ? node.parentId : null
 
-        /**
-         * 图生图：把源节点的图作为**图像输入**带进这次请求。
-         *
-         * 顺序问题（用户 2026-09-16 指出「新建节点 → 连线 → 结果落新节点」）：
-         * `inputs` 在**本函数**（buildRunPlan）里按图上已有连线收集，而承载节点与
-         * 那条「源节点 → 承载节点」的连线要等后续 `begin` 的命令才建出来。
-         * 于是收集时看不到这条线 → 请求里没有源节点的图 → 走的是文生图路径。
-         *
-         * 实测证据（mock 的「有图=品红 / 无图=灰度」标记）：
-         *   不补 → 灰度；补上 → 品红。故这一步是必需的，不是防御性代码。
-         *
-         * **落点不是源节点自己就带**（用户 2026-09-17）：此前只给 `slot.kind === 'new'`
-         * 带，复用下游空节点时不带——用户复用已有空输出节点跑图生图，
-         * 那一张就退化成了文生图（「有一张没参考」的另一半根因）。
-         *
-         * 基于 `expansion.inputs`（已按集合项展开），避免把整个批量集合项塞进去。
-         */
+        // Only a standalone upload supplies its own image; dedicated workbenches and group runs retain their behavior.
         const sourceData = node.data as GenerationData
         const sourceAsset = sourceData.assetHash
         /**
@@ -394,14 +383,15 @@ export function buildRunPlan(
         const withSourceImage = [...expansion.inputs]
         const hasAsset = withSourceImage.some(i => i.kind === 'asset')
         // 混排只用于用户发起生成的素材节点，不把下游重跑节点的旧产物变成参考图。
-        if (!targetIsSelf && !selfHidden && sourceAsset && (!hasAsset || (node.type === 'generation' && node.id === originNodeId))) {
+        const preserveExistingFlow = opts.legacyPlacement || inContainer
+        if (!targetIsSelf && !selfHidden && sourceAsset && (uploadSource || preserveExistingFlow && (!hasAsset || node.id === originNodeId))) {
           const order = (sourceData as { inputOrder?: string[] }).inputOrder ?? []
           const rank = new Map(order.map((id, i) => [id, i]))
           const selfRank = rank.get(node.id) ?? Infinity
           // 同为未排序项时，本节点在上游之前；套件参考图保留原有优先级。
           const at = withSourceImage.findIndex(i => i.kind === 'asset' && !i.nodeId.startsWith('context-kit:') && (rank.get(i.nodeId) ?? Infinity) >= selfRank)
           withSourceImage.splice(at < 0 ? withSourceImage.length : at, 0, {
-            kind: 'asset', nodeId: node.id, assetHash: sourceAsset, mime: GENERATION_ASSET_MIME,
+            kind: 'asset', nodeId: node.id, assetHash: sourceAsset, mime: sourceData.assetMime ?? GENERATION_ASSET_MIME,
             ...(sourceData.naturalSize ? { naturalSize: sourceData.naturalSize } : {}),
           })
         }
@@ -561,7 +551,7 @@ export function buildRunPlan(
 function containerKindOf(node: NodeSnapshot, index: ReturnType<typeof indexNodes>): ContainerKind {
   const parent = node.parentId ? index.get(node.parentId) : undefined
   if (!parent) return null
-  return parent.type === 'group' || parent.type === 'batch' ? parent.type : null
+  return parent.type === 'group' ? parent.type : null
 }
 
 /** 某个节点会发起多少次调用（= 其输入里集合的展开尺寸） */

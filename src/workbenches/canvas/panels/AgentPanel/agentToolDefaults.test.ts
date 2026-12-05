@@ -39,13 +39,13 @@ describe('buildAgentToolDefaults', () => {
       },
     }
 
-    await buildAgentToolDefaults(['generation', 'batch'], ports)
+    await buildAgentToolDefaults(['generation', 'group'], ports)
 
     expect(order).toEqual([
       'start:generation',
       'end:generation',
-      'start:batch',
-      'end:batch',
+      'start:group',
+      'end:group',
     ])
   })
 
@@ -89,7 +89,7 @@ describe('buildAgentToolDefaults', () => {
     }
 
     await expect(
-      buildAgentToolDefaults(['generation', 'prompt', 'batch'], ports),
+      buildAgentToolDefaults(['generation', 'prompt', 'group'], ports),
     ).rejects.toBe(boom)
     expect(asked).toEqual(['generation', 'prompt'])
   })

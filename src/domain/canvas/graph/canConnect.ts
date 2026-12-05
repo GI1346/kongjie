@@ -76,7 +76,7 @@ export function canConnect(
   const containerIdOf = (n: NodeSnapshot): string | null => {
     if (!n.parentId) return null
     const parent = indexNodes(graph.nodes).get(n.parentId)
-    return parent && (parent.type === 'group' || parent.type === 'batch') ? parent.id : null
+    return parent && parent.type === 'group' ? parent.id : null
   }
   const sourceContainer = containerIdOf(source)
   const targetContainer = containerIdOf(target)

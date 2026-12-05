@@ -67,7 +67,7 @@ export interface FlowFileV1 {
 }
 
 /** 仅这些节点类型持有 model 字段，导入时用于「模型缺失」检测 */
-const MODEL_BEARING = new Set(['prompt', 'generation', 'group', 'batch'])
+const MODEL_BEARING = new Set(['prompt', 'generation', 'group'])
 
 export function serializeProject(
   project: Project,
@@ -243,7 +243,7 @@ export function deserializeProject(
   const missingModels: string[] = []
   const seenModel = new Set<string>()
 
-  const mappedNodes = flow.graph.nodes.map((n) => {
+  const mappedNodes = flow.graph.nodes.filter((n) => n.type !== 'loop').map((n) => {
     const data = deepRemapRefs(n.data as Record<string, unknown>, idMap)
     const model = (data as { model?: unknown }).model
     if (typeof model === 'string' && model && knownModels && !knownModels.has(model)) {
@@ -254,6 +254,7 @@ export function deserializeProject(
     }
     return {
       ...n,
+      ...(n.type === 'batch' ? { type: 'group' } : {}),
       id: remap(String(n.id)),
       projectId: newProjectId,
       /*

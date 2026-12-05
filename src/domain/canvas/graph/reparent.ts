@@ -2,8 +2,6 @@ import type { NodeLike, GraphSnapshot, EdgeLike } from '../model/graph'
 import { indexNodes, isDescendantOf } from '../model/graph'
 import { convertOnReparent } from '../geometry/coords'
 import { getSpec } from '../nodeSpecs/registry'
-import { canAcceptIntoBatch } from '../nodeSpecs/batch'
-import type { BatchLike } from '../nodeSpecs/batch'
 
 export type ReparentCheck = { ok: true } | { ok: false; reason: string }
 
@@ -36,17 +34,6 @@ export function canReparent(
   const nodeSpec = getSpec(node.type)
   if (nodeSpec?.accepts.parent && !nodeSpec.accepts.parent.includes(toParent.type)) {
     return { ok: false, reason: `${node.type} 不能进入 ${toParent.type}` }
-  }
-
-  // 批量节点的「二选一」互斥（§6.12）：已收纳素材时不能再放提示词，反之亦然。
-  // 与拖拽层共用同一函数，避免「能拖进去但落库失败」的割裂。
-  if (toParent.type === 'batch' && (node.type === 'prompt' || node.type === 'generation')) {
-    const reason = canAcceptIntoBatch(
-      toParent as NodeLike & BatchLike,
-      node.type === 'prompt' ? 'prompt' : 'generation',
-      graph,
-    )
-    if (reason) return { ok: false, reason }
   }
 
   return { ok: true }

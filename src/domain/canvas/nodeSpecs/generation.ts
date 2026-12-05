@@ -1,11 +1,10 @@
-import type { BatchData, GenerationData, PromptData, NodeSnapshot } from '../model/node'
+import type { GenerationData, PromptData } from '../model/node'
 import { GENERATION_ASSET_MIME } from '../model/node'
 import type { NodeInput } from '../model/runRecord'
 import type { InputContext, NodeSpec, RunContext, RunRequest } from './types'
 import { NODE_MINIMUMS } from '../layout/constants'
 import { directUpstream } from '../graph/upstreamOf'
 import { indexNodes } from '../model/graph'
-import { batchItemsOf } from './batch'
 import { generationParams } from './params'
 import { presetPromptSuffix } from '../layout/presets'
 import { nodeContentUsable } from '../execution/disabledNode'
@@ -33,13 +32,7 @@ export const generationSpec: NodeSpec<GenerationData> = {
   ports: { input: true, output: true },
   // M1 模板「图生视频」需要 图片生成 → 视频生成 的连线；故 generation 也接受 generation 上游。
   // 仅扩展 accepts，不引入新节点类型；执行期多模态输入（图→视频）的收集属 M2 范围。
-  // M3-3：接受 batch 上游（§6.12「作为上游：集合卡」）——下游遍历集合内每项各生成一次。
-  /**
-   * `loop` 必须在内（§6.22）：循环节点正是通过"被下游连接"来把本轮输入交出去的，
-   * 少了它，「循环 → 生成」这条主链路直接连不上（实测报「不接受来自 loop 的输入」）。
-   */
-  /** `fusion` 一并接受（§6.23）：融合产物是一张普通图片，能当参考图喂给下游模型 */
-  accepts: { upstream: ['prompt', 'generation', 'batch', 'loop', 'fusion'] },
+  accepts: { upstream: ['prompt', 'generation', 'fusion'] },
   createDefaultData(): GenerationData {
     return {
       mode: 'image',
@@ -83,59 +76,10 @@ export const generationSpec: NodeSpec<GenerationData> = {
       if (!upstream) continue
       /** 禁用节点的内容不参与（对账 #515 修订）：连它的图也不喂给下游 */
       if (!nodeContentUsable(upstream)) continue
-      // 批量节点作为上游 → 集合卡（§6.12）：下游遍历集合内每项各生成一次，
-      // 因此这里包成一个 collection 项，展开发生在执行计划阶段（domain/execution）。
-      if (upstream.type === 'batch') {
-        const items = batchItemsOf(upstream as NodeSnapshot<BatchData>, graph)
-        /**
-         * 有预设时**只切图片**，批量里夹着的提示词照旧参与（与上游提示词节点同口径）。
-         * 此时集合卡（逐项展开）没有意义——素材都被切掉了，只剩文字，
-         * 于是直接当普通文字输入推上去，避免退化成「一张只含文字的集合卡」。
-         */
-        if (presetOn) {
-          for (const item of items) {
-            if (item.kind === 'text') inputs.push(item)
-          }
-          continue
-        }
-        if (items.length > 0) inputs.push({ kind: 'collection', nodeId: upstream.id, items })
-        continue
-      }
       if (upstream.type === 'prompt') {
         inputs.push({ kind: 'text', nodeId: upstream.id, text: (upstream.data as PromptData).text })
         continue
       }
-      /**
-       * 循环节点作为上游 → 取**本轮**的提示词与素材（用户 2026-09-23）。
-       *
-       * 循环节点不产图，它把「第 N 轮该用哪条提示词、哪几张图」交给下游。
-       * 此前这里不认 `loop`（`accepts.upstream` 早就含它，但只连了线、没收输入），
-       * 于是「循环 → 生成」这条主链路**连上了却不生效**——
-       * 下游拿不到提示词，`toRunRequest` 因 `!prompt` 返回 null，
-       * 循环节点的一键运行直接报「无法构建请求」。
-       *
-       * 两个字段都由执行侧在每轮开始时**临时写入**循环节点的 data：
-       *  - `__roundPrompt`：本轮提示词（已做过变量替换）
-       *  - `__roundAssets`：本轮的素材 hash 列表
-       * 双下划线前缀表示「运行期瞬时态」，不参与持久化的字段约定。
-       */
-      if (upstream.type === 'loop') {
-        const round = upstream.data as { __roundPrompt?: string; __roundAssets?: string[] }
-        if (round.__roundPrompt) {
-          inputs.push({ kind: 'text', nodeId: upstream.id, text: round.__roundPrompt })
-        }
-        if (presetOn) continue
-        for (const hash of round.__roundAssets ?? []) {
-          if (seenAssetHashes.has(hash)) continue
-          seenAssetHashes.add(hash)
-          inputs.push({ kind: 'asset', nodeId: upstream.id, assetHash: hash, mime: GENERATION_ASSET_MIME })
-        }
-        continue
-      }
-      // 生成节点作为上游 → 它的产物就是本次的**图像输入**（M6-12：图生图 / 图生视频）。
-      // `accepts.upstream` 早就含 'generation'，但此前只连了线、没收进 inputs，
-      // 于是渠道拿到的永远只有提示词——图生图在数据模型里「接好了」却从未生效。
-      // 这里补上后，上游重生成会改变 assetHash → 下游指纹随之变化 → 自动判定陈旧。
       const upData = upstream.data as GenerationData
       const hash = upData.assetHash
       if (hash && !presetOn) {
@@ -163,39 +107,7 @@ export const generationSpec: NodeSpec<GenerationData> = {
         })
       }
     }
-    /**
-     * 循环节点可能同时把上游提示词和本轮变量带进 `__roundPrompt`，而同一个
-     * 上游提示词节点又可能直连生图节点。这里按**最终文本**去掉重复：
-     * - 循环文本已包含某条直连提示词时，直连那条不再重复发送；
-     * - 完全相同的文本只保留一次。
-     *
-     * 不能只按 nodeId 去重：循环节点的 nodeId 与提示词节点不同，但它们产出的
-     * 是同一段上下文。
-     */
-    const loopTexts = inputs
-      .filter((input): input is Extract<NodeInput, { kind: 'text' }> => input.kind === 'text')
-      .filter((input) => index.get(input.nodeId)?.type === 'loop')
-      .map((input) => input.text.trim())
-      .filter(Boolean)
-    const seenTexts = new Set<string>()
-    const orderedTexts: string[] = []
-    const textInputs = inputs.filter(
-      (input): input is Extract<NodeInput, { kind: 'text' }> => input.kind === 'text',
-    )
-    for (const input of textInputs) {
-      if (index.get(input.nodeId)?.type === 'loop') continue
-      const text = input.text.trim()
-      if (!text || seenTexts.has(text) || loopTexts.some((loopText) => loopText.includes(text))) {
-        continue
-      }
-      seenTexts.add(text)
-      orderedTexts.push(text)
-    }
-    for (const text of loopTexts) {
-      if (seenTexts.has(text)) continue
-      seenTexts.add(text)
-      orderedTexts.push(text)
-    }
+    const orderedTexts = inputs.flatMap((input) => input.kind === 'text' ? [input.text.trim()] : [])
     const emittedTexts = new Set<string>()
     inputs = inputs.filter((input) => {
       if (input.kind !== 'text') return true

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { resolveDropReparent } from './dropReparent'
 import { registerAllSpecs, resetSpecs } from '../../domain/canvas/nodeSpecs'
-import { packContainerChildren, packedCellAt } from '../../domain/canvas/layout/packContainer'
+import { packContainerChildren } from '../../domain/canvas/layout/packContainer'
 import type { GraphSnapshot } from '../../domain/canvas/model/graph'
 import type { NodeSnapshot } from '../../domain/canvas/model/node'
 
@@ -106,42 +106,6 @@ describe('拖拽落点归属 · 分组（§6.11 拖入 / 拖出）', () => {
  * 批量**不适用**"完整包含"：它的单元是固定的 200×160 网格位，
  * 指针落进去就吸到空位（素材比容器大也得能进）。
  */
-describe('拖拽落点归属 · 批量（网格位吸附）', () => {
-  const batch = () =>
-    node({ id: 'bat', type: 'batch', x: 100, y: 100, w: 240, h: 192, data: { childIds: [] } as never })
-  const gen = (over: Partial<NodeSnapshot> = {}) =>
-    node({ id: 'gen', type: 'generation', x: 800, y: 100, w: 200, h: 160, ...over })
-
-  it('落点在批量内 → 归属它，并吸附到第 0 个单元', () => {
-    const g = graph([batch(), gen()])
-    const drop = resolveDropReparent('gen', { x: 150, y: 150 }, g)
-    expect(drop?.toParent).toBe('bat')
-    const cell = packedCellAt(0)
-    expect(drop?.at).toEqual({ x: 100 + cell.x, y: 100 + cell.y })
-  })
-
-  it('批量已有 2 个孩子时吸附到第 2 个单元（3×3 列优先）', () => {
-    const kids = [
-      node({ id: 'k1', type: 'generation', parentId: 'bat' }),
-      node({ id: 'k2', type: 'generation', parentId: 'bat' }),
-    ]
-    const g = graph([batch(), ...kids, gen({ x: 150, y: 150 })])
-    const drop = resolveDropReparent('gen', { x: 250, y: 230 }, g)
-    expect(drop?.at).toEqual({ x: 100 + packedCellAt(2).x, y: 100 + packedCellAt(2).y })
-  })
-
-  it('落点在空白 → 已在批量内的节点脱离回根层', () => {
-    const g = graph([batch(), gen({ parentId: 'bat' })])
-    const drop = resolveDropReparent('gen', { x: 900, y: 600 }, g)
-    /** 带走的是它的**世界**位置（local 800,100 + 批量原点 100,100），一个像素都不动 */
-    expect(drop).toEqual({ toParent: null, at: { x: 900, y: 200 } })
-  })
-
-  it('落点在空白且本来就在根层 → 不产生 reparent', () => {
-    const g = graph([batch(), gen()])
-    expect(resolveDropReparent('gen', { x: 900, y: 600 }, g)).toBeNull()
-  })
-})
 
 describe('容器动态最小尺寸与打包结果一致', () => {
   it('分组 4 个孩子的最小尺寸 = 内容 + 四边等距（不再归一 5:4）', () => {

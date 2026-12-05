@@ -352,47 +352,9 @@ describe('CanvasExecutionProvider characterization', () => {
     expect(generationMocks.resolve).toHaveBeenCalledTimes(1)
   })
 
-  it('批次按集合顺序展开，融合路径保留本地 RunRecord 且不触网', async () => {
+  it('融合路径保留本地 RunRecord 且不触网', async () => {
     const { store } = setup()
-    const first = createNode(store, 'generation', {
-      ...generationData('first'),
-      assetHash: 'source-1',
-      naturalSize: { width: 8, height: 8 },
-    })
-    const second = createNode(store, 'generation', {
-      ...generationData('second'),
-      assetHash: 'source-2',
-      naturalSize: { width: 8, height: 8 },
-    })
-    const batchId = createNode(store, 'batch', {
-      mode: 'image',
-      prompt: 'batch-brief',
-      channelId: 'ch-valid',
-      model: 'image-model',
-    })
-    for (const id of [first, second]) {
-      store.dispatch({ kind: 'node.reparent', id, toParent: batchId })
-    }
-    const prompts: string[] = []
-    generationMocks.resolve.mockResolvedValue({
-      adapter: {
-        generateImage: vi.fn(async ({ prompt }: { prompt: string }) => {
-          prompts.push(prompt)
-          return [asset(`batch:${prompt}`)]
-        }),
-      },
-    })
     const api = (await mountProvider(store))()
-    await act(async () => {
-      await api.runNode(batchId)
-    })
-
-    expect(prompts).toHaveLength(2)
-    expect(prompts[0]).toContain('first')
-    expect(prompts[1]).toContain('second')
-    expect(prompts[0]).toContain('batch-brief')
-    expect(prompts[1]).toContain('batch-brief')
-
     const fusionId = createNode(store, 'fusion', {})
     const fusionRecords: unknown[] = []
     const originalDispatch = store.dispatch.bind(store)

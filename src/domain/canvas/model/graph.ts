@@ -79,3 +79,18 @@ export function isDescendantOf(
   }
   return false
 }
+
+/** Legacy loops are ignored; former batch containers keep their children as ordinary groups. */
+export function retireCanvasDispatchers(graph: GraphSnapshot): GraphSnapshot {
+  const removed = new Set(graph.nodes.filter((node) => node.type === 'loop').map((node) => node.id))
+  if (!removed.size && !graph.nodes.some((node) => node.type === 'batch')) return graph
+  return {
+    ...graph,
+    nodes: graph.nodes.filter((node) => !removed.has(node.id)).map((node) => {
+      const type = node.type === 'batch' ? 'group' : node.type
+      const parentId = node.parentId && removed.has(node.parentId) ? null : node.parentId
+      return type === node.type && parentId === node.parentId ? node : { ...node, type, parentId }
+    }),
+    edges: graph.edges.filter((edge) => !removed.has(edge.source) && !removed.has(edge.target)),
+  }
+}

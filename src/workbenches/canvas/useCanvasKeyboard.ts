@@ -82,7 +82,6 @@ function applyBoxKeys(store: CanvasStore, dir: NavDir, step: number, resize: boo
   const rect = resizedByKey({ x: node.x, y: node.y, w: node.w, h: node.h }, dir, step, {
     minSize,
     resizeLock: resizeLockOf(node),
-    lockAspect: node.type === 'batch' ? minSize : undefined,
     heightFromContent: heightFromContentOf(node),
     liveHeight: node.h,
   })

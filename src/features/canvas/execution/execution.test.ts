@@ -139,6 +139,35 @@ beforeEach(() => {
 })
 
 describe('buildRunPlan（单点生成）', () => {
+  it.each([1, 2, 4, 9])('ordinary generated node count %s never uses its own old result', (count) => {
+    const { store, genId } = setup()
+    withMaterialUpstream(store, genId, 'up-image', 'good-reference')
+    store.dispatch({ kind: 'node.updateData', id: genId, patch: {
+      assetHash: 'rejected-result', assetOrigin: 'generated', count, ratio: '16:9',
+    } })
+    const plan = buildRunPlan('node', { originNodeId: genId }, store.getSnapshot(), 'single')
+    expect(plan.tasks).toHaveLength(count)
+    for (const task of plan.tasks) {
+      expect(task.slot).toMatchObject(count === 1 ? { kind: 'reuse', nodeId: genId } : { kind: 'new', connectFrom: genId })
+      expect(task.request.inputs.filter((input) => input.kind === 'asset').map((input) => input.assetHash)).toEqual(['good-reference'])
+      expect(task.request.prompt).toBe(PROMPT_TEXT)
+      expect(task.request.model).toBe('mock-image-1')
+      expect(task.request.params.ratio).toBe('16:9')
+    }
+  })
+
+  it.each(['upload', undefined] as const)('standalone upload (%s) is a reference and never the destination', (assetOrigin) => {
+    const { store, genId } = setup()
+    const snapshot = store.getSnapshot()
+    const graph = { ...snapshot, edges: [], nodes: snapshot.nodes.map((node) => node.id === genId ? {
+      ...node, data: { ...(node.data as GenerationData), prompt: 'edit the upload', assetOrigin: assetOrigin === 'upload' ? 'upload' as const : undefined, assetHash: 'upload-hash', assetMime: 'image/webp',
+        naturalSize: { width: 1600, height: 900 }, ratio: RATIO_FOLLOW_SOURCE },
+    } : node) }
+    const plan = buildRunPlan('node', { originNodeId: genId }, graph, 'single', { reuseOriginNode: true })
+    expect(plan.tasks[0]?.slot).toMatchObject({ kind: 'new', connectFrom: genId })
+    expect(plan.tasks[0]?.request.inputs).toEqual([expect.objectContaining({ kind: 'asset', assetHash: 'upload-hash', mime: 'image/webp', naturalSize: { width: 1600, height: 900 } })])
+    expect(plan.tasks[0]?.request.params.ratio).toBe('1600:900')
+  })
   it('提示词节点发起：任务落在下游生成节点，提示词取上游文本', () => {
     const { store, promptId, genId } = setup()
     const plan = buildRunPlan('node', { originNodeId: promptId }, store.getSnapshot(), 'single')
@@ -279,19 +308,8 @@ describe('buildRunPlan（单点生成）', () => {
    * 本节点自己的素材不走 `collectInputs`，而是这里「自注入」进请求的（见 `withSourceImage`），
    * 所以隐藏必须在**这一层**也生效 —— 否则面板上的眼睛闭上了，发出去的请求里那张图还在。
    */
-  it('★★ 本节点素材被隐藏时不再自注入请求', () => {
-    const { store, genId } = setup()
-    store.dispatch({ kind: 'node.updateData', id: genId, patch: { assetHash: 'h-self' } })
 
-    const shown = buildRunPlan('node', { originNodeId: genId }, store.getSnapshot(), 'single')
-    expect(shown.tasks[0]!.request.inputs.filter((i) => i.kind === 'asset')).toHaveLength(1)
-
-    store.dispatch({ kind: 'node.updateData', id: genId, patch: { hiddenIds: [genId] } })
-    const hiddenPlan = buildRunPlan('node', { originNodeId: genId }, store.getSnapshot(), 'single')
-    expect(hiddenPlan.tasks[0]!.request.inputs.filter((i) => i.kind === 'asset')).toHaveLength(0)
-  })
-
-  it('#1155 本节点与上游图片按可见缩略图顺序进入最终请求，不动连线或节点位置', () => {
+  it('#1155 上游图片按可见缩略图顺序进入最终请求，不动连线或节点位置', () => {
     const { store, genId } = setup()
     withMaterialUpstream(store, genId, 'a', 'cat')
     withMaterialUpstream(store, genId, 'b', 'dog')
@@ -302,20 +320,20 @@ describe('buildRunPlan（单点生成）', () => {
     const positions = geometry()
     const patch = (data: Record<string, unknown>) => store.dispatch({ kind: 'node.updateData', id: genId, patch: data })
     patch({ assetHash: 'self' })
-    expect(hashes()).toEqual(['self', 'cat', 'dog'])
+    expect(hashes()).toEqual(['cat', 'dog'])
     patch({ inputOrder: ['b', genId, 'a'] })
-    expect(hashes()).toEqual(['dog', 'self', 'cat'])
+    expect(hashes()).toEqual(['dog', 'cat'])
     patch({ hiddenIds: [genId] })
     expect(hashes()).toEqual(['dog', 'cat'])
     patch({ hiddenIds: [], upstreamHidden: ['b'] })
-    expect(hashes()).toEqual(['self', 'cat'])
+    expect(hashes()).toEqual(['cat'])
     patch({ upstreamHidden: [] })
-    expect(hashes()).toEqual(['dog', 'self', 'cat'])
+    expect(hashes()).toEqual(['dog', 'cat'])
     expect(JSON.stringify(store.getSnapshot().edges)).toBe(edges)
     expect(geometry()).toBe(positions)
   })
 
-  it('#1155 四个独立上游：重排、混入本图及隐藏恢复不丢编号', () => {
+  it('#1155 四个独立上游：重排、忽略自有旧图及隐藏恢复不丢编号', () => {
     const { store, genId } = setup()
     for (const id of ['cat', 'dog', 'chair', 'sofa']) withMaterialUpstream(store, genId, id, `img-${id}`)
     const patch = (data: Record<string, unknown>) => store.dispatch({ kind: 'node.updateData', id: genId, patch: data })
@@ -325,11 +343,11 @@ describe('buildRunPlan（单点生成）', () => {
     patch({ inputOrder: ['sofa', 'chair', 'dog', 'cat'] })
     expect(images()).toEqual(['img-sofa', 'img-chair', 'img-dog', 'img-cat'])
     patch({ assetHash: 'self', inputOrder: ['sofa', 'chair', genId, 'dog', 'cat'] })
-    expect(images()).toEqual(['img-sofa', 'img-chair', 'self', 'img-dog', 'img-cat'])
+    expect(images()).toEqual(['img-sofa', 'img-chair', 'img-dog', 'img-cat'])
     patch({ upstreamHidden: ['chair', 'cat'] })
-    expect(images()).toEqual(['img-sofa', 'self', 'img-dog'])
+    expect(images()).toEqual(['img-sofa', 'img-dog'])
     patch({ upstreamHidden: [] })
-    expect(images()).toEqual(['img-sofa', 'img-chair', 'self', 'img-dog', 'img-cat'])
+    expect(images()).toEqual(['img-sofa', 'img-chair', 'img-dog', 'img-cat'])
   })
 
   it('渠道或模型未配置的节点不入计划', () => {
@@ -446,18 +464,6 @@ describe('buildRunPlan（单点生成）', () => {
    * `slots` 恒为空，落位写死 `{ kind: 'reuse', nodeId: node.id }`。修好后，
    * 生成节点自跑同样走空槽位判据——它已有内容就不再是空槽，应另起承载节点。
    */
-  it('★ 生成节点自身已有素材时自跑 → 落位是新建，不覆盖自己', () => {
-    const { store, genId } = setup()
-    store.dispatch({ kind: 'node.updateData', id: genId, patch: { assetHash: 'h-self' } })
-
-    const plan = buildRunPlan('node', { originNodeId: genId }, store.getSnapshot(), 'single')
-
-    expect(plan.tasks).toHaveLength(1)
-    expect(plan.tasks[0]!.slot.kind).toBe('new')
-    if (plan.tasks[0]!.slot.kind === 'new') {
-      expect(plan.tasks[0]!.slot.connectFrom).toBe(genId)
-    }
-  })
 
   it('生成节点自身为空时自跑 → 落位是复用自己（首次生成落在本节点）', () => {
     const { store, genId } = setup()
@@ -506,22 +512,6 @@ describe('buildRunPlan（单点生成）', () => {
    * 连线要等 `begin` 的命令才存在 —— 收集时看不到，请求里就没图。
    * 实测：不补 → 灰度（无图输入）；补上 → 品红（有图输入）。
    */
-  it('★ 图生图：新建承载节点时，请求 inputs 里带上了源节点的图', () => {
-    const { store, genId } = setup()
-    store.dispatch({
-      kind: 'node.updateData',
-      id: genId,
-      patch: { assetHash: 'h-source', prompt: '改成水彩' },
-    })
-
-    const plan = buildRunPlan('node', { originNodeId: genId }, store.getSnapshot(), 'single')
-
-    expect(plan.tasks).toHaveLength(1)
-    expect(plan.tasks[0]!.slot.kind).toBe('new')
-    const assets = plan.tasks[0]!.request.inputs.filter((i) => i.kind === 'asset')
-    expect(assets).toHaveLength(1)
-    expect(assets[0]).toMatchObject({ kind: 'asset', assetHash: 'h-source' })
-  })
 
   /**
    * ★★★ 注入的自身素材**必须带 `naturalSize`**（用户 2026-10-17 报「两个局部提取出来的
@@ -537,28 +527,6 @@ describe('buildRunPlan（单点生成）', () => {
    * 少了尺寸 ⇒ 产物比例与选区对不上 ⇒ 融合的 `ratioMatches` 直接拒绝，
    * 而提示只说"比例不一致"（#555 之前连数字都没有）。
    */
-  it('★★★ 图生图注入的自身素材带 naturalSize，且「跟随素材」能解析出真实像素比', () => {
-    const { store, genId } = setup()
-    store.dispatch({
-      kind: 'node.updateData',
-      id: genId,
-      patch: {
-        assetHash: 'h-source',
-        naturalSize: { width: 240, height: 135 },
-        prompt: '改成水彩',
-        ratio: RATIO_FOLLOW_SOURCE,
-      },
-    })
-
-    const plan = buildRunPlan('node', { originNodeId: genId }, store.getSnapshot(), 'single')
-
-    const assets = plan.tasks[0]!.request.inputs.filter((i) => i.kind === 'asset')
-    expect(assets).toHaveLength(1)
-    /** ① 尺寸必须跟着图一起走 */
-    expect(assets[0]!.naturalSize).toEqual({ width: 240, height: 135 })
-    /** ② 于是「跟随素材」真的解析成了这张图的比例，而不是退化成"不指定" */
-    expect(plan.tasks[0]!.request.params.ratio).toBe('240:135')
-  })
 
 })
 
@@ -911,8 +879,10 @@ describe('runEngine · mock 渠道出图', () => {  it('完整跑通一次：结
 
     const snap = store.getSnapshot()
     const created = snap.nodes.filter((n) => n.id !== genId && (n.data as Record<string, unknown>).__carrierOf === genId)
-    expect(created).toHaveLength(3)
-    expect(created.map((n) => (n.data as Record<string, unknown>).assetHash)).toEqual(returnedAssets.map((a) => a.hash))
+    expect(created).toHaveLength(2)
+    expect(dataOf(store, genId)).toMatchObject({ assetHash: returnedAssets[0]!.hash,
+      generationHistory: [{ assetHash: 'src-hash' }, { assetHash: returnedAssets[0]!.hash }] })
+    expect(created.map((n) => (n.data as Record<string, unknown>).assetHash)).toEqual(returnedAssets.slice(1).map((a) => a.hash))
     expect(created.every((n) => ((n.data as Record<string, unknown>).thumbOrder as string[]).length === 1)).toBe(true)
     for (let i = 0; i < created.length; i += 1) {
       for (let j = i + 1; j < created.length; j += 1) {
@@ -976,7 +946,7 @@ describe('runEngine · mock 渠道出图', () => {  it('完整跑通一次：结
    * 此前「一次调用 n=2 + 只给 new 槽带参考图」造成：下游 1 个节点 + 结果组，
    * 其中复用空槽的那张没带参考图。
    */
-  it('★ 图生图 2张 → 2 个下游节点，每张都带源图作参考', async () => {
+  it('★ 图生图 2张 → 2 个下游节点，已有生成图不会带进参考', async () => {
     const { store, genId } = setup()
     store.dispatch({
       kind: 'node.updateData',
@@ -988,7 +958,7 @@ describe('runEngine · mock 渠道出图', () => {  it('完整跑通一次：结
     // 2 次调用，且每次请求都带源图作图像输入
     expect(plan.tasks).toHaveLength(2)
     for (const t of plan.tasks) {
-      expect(t.request.inputs.some((i) => i.kind === 'asset')).toBe(true)
+      expect(t.request.inputs.some((i) => i.kind === 'asset')).toBe(false)
       expect(t.request.params.count).toBe(1)
     }
 
@@ -1147,236 +1117,6 @@ describe('runEngine · mock 渠道出图', () => {  it('完整跑通一次：结
  * 四种典型场景里「批量套图」（集合内 N 张）与「批量 + 外部上游」都在这里锁死：
  * 每个集合项一次调用，全部结果进**同一个**结果组。
  */
-describe('buildRunPlan + runEngine · 批量节点集合展开（§6.12）', () => {
-  /** 批量节点（装 N 个生成子节点）→ 生成节点 */
-  function batchSetup(assetHashes: string[]) {
-    const platform = createMemoryPlatform()
-    const store = createCanvasStore({ platform, projectId: 'p1', debounceMs: 0 })
-    const childIds: string[] = []
-    assetHashes.forEach((hash, i) => {
-      const id = `bp-c${i + 1}`
-      childIds.push(id)
-      store.dispatch({
-        kind: 'node.create',
-        projectId: 'p1',
-        type: 'generation',
-        at: { x: 0, y: 0 },
-        id,
-        parentId: 'bp',
-        data: genDefaults({ assetHash: hash }),
-      })
-    })
-    store.dispatch({
-      kind: 'node.create',
-      projectId: 'p1',
-      type: 'batch',
-      at: { x: 0, y: 0 },
-      id: 'bp',
-      data: { ...genDefaults(), contentType: 'media', childIds, hiddenIds: [] },
-    })
-    store.dispatch({
-      kind: 'node.create',
-      projectId: 'p1',
-      type: 'generation',
-      at: { x: 500, y: 0 },
-      id: 'gen',
-      data: genDefaults({ channelId: 'ch-mock', model: 'mock-image-1', prompt: '批量套图' }),
-    })
-    store.dispatch({ kind: 'edge.connect', source: 'bp', target: 'gen' })
-    return { platform, store }
-  }
-
-  it('批量 2 张 → 展开 2 个 task，结果落 2 个并列承载节点', async () => {
-    const { store } = batchSetup(['ha', 'hb'])
-    /**
-     * 集合成员 bp-c1 / bp-c2 本身就是**带图的 generation 节点**（它们是这一批的
-     * 输入素材），所以「数带图的 generation 节点」会连它们一起算进来（实测 4 ≠ 2）。
-     * 要数的是**本次新建的承载节点**，故先记下基线的 id 集合再取差集。
-     */
-    const beforeIds = new Set(
-      store.getSnapshot().nodes.filter((n) => n.type === 'generation').map((n) => n.id),
-    )
-    const plan = buildRunPlan('node', { originNodeId: 'gen' }, store.getSnapshot(), 'single')
-
-    // 一个下游节点因集合展开成 2 次调用
-    expect(plan.tasks).toHaveLength(2)
-    expect(plan.tasks.map((t) => t.nodeId)).toEqual(['gen', 'gen'])
-    expect(plan.tasks.map((t) => t.seq)).toEqual([0, 1])
-    // 每次调用只带自己的那一个集合项（不再整包）
-    expect(plan.tasks.map((t) => t.request.inputs)).toEqual([
-      [{ kind: 'asset', nodeId: 'bp-c1', assetHash: 'ha', mime: 'image/png', collectionItemId: 'bp-c1' }],
-      [{ kind: 'asset', nodeId: 'bp-c2', assetHash: 'hb', mime: 'image/png', collectionItemId: 'bp-c2' }],
-    ])
-    // 溯源：每次调用对应哪个集合项
-    expect(plan.tasks.map((t) => t.collectionItemId)).toEqual(['bp-c1', 'bp-c2'])
-    // 指纹含完整集合，逐项共用（集合内容变了才算输入变了）
-    expect(plan.tasks[0]!.fingerprint).toBe(plan.tasks[1]!.fingerprint)
-
-    const summary = await runEngine(plan, deps(store, createMockChannel()))
-    store.endPlan()
-
-    expect(summary.succeeded).toBe(2)
-    // 批量 2 张 → 2 个**并列承载节点**（不建结果组），各带自己的集合项
-    const carriers = store
-      .getSnapshot()
-      .nodes.filter(
-        (n) =>
-          n.type === 'generation' &&
-          !beforeIds.has(n.id) &&
-          (n.data as unknown as Record<string, unknown>).assetHash,
-      )
-    expect(carriers).toHaveLength(2)
-    const hashes = carriers.map((c) => (c.data as unknown as Record<string, unknown>).assetHash)
-    expect(new Set(hashes).size).toBe(2)
-  })
-
-  it('批量节点**自己**点生成也展开成 N 次调用（§6.12「批量文生图」入口）', async () => {
-    // 批量集合内有 2 条提示词：批量节点自己发起生成时，应出 2 份结果（不是 1 份）。
-    // 这条与「批量作为上游」是两条独立通路，都必须展开。
-    const platform = createMemoryPlatform()
-    const store = createCanvasStore({ platform, projectId: 'p1', debounceMs: 0 })
-    const childIds: string[] = []
-    for (const [i, text] of ['清晨的咖啡馆', '雨夜的霓虹街道'].entries()) {
-      const id = `bp-p${i + 1}`
-      childIds.push(id)
-      store.dispatch({
-        kind: 'node.create',
-        projectId: 'p1',
-        type: 'prompt',
-        at: { x: 0, y: 0 },
-        id,
-        parentId: 'bp',
-        data: { text, upstreamPromptLinked: false },
-      })
-    }
-    store.dispatch({
-      kind: 'node.create',
-      projectId: 'p1',
-      type: 'batch',
-      at: { x: 0, y: 0 },
-      id: 'bp',
-      data: {
-        ...genDefaults({ channelId: 'ch-mock', model: 'mock-image-1' }),
-        contentType: 'prompt',
-        childIds,
-        hiddenIds: [],
-      },
-    })
-
-    const plan = buildRunPlan('node', { originNodeId: 'bp' }, store.getSnapshot(), 'single')
-    expect(plan.tasks).toHaveLength(2)
-    // 每次调用携带自己那条提示词
-    expect(plan.tasks.map((t) => t.request.prompt)).toEqual(['清晨的咖啡馆', '雨夜的霓虹街道'])
-
-    const summary = await runEngine(plan, deps(store, createMockChannel()))
-    store.endPlan()
-
-    expect(summary.succeeded).toBe(2)
-    // 批量节点自跑：2 条提示词 → 2 个并列承载节点
-    const results = store
-      .getSnapshot()
-      .nodes.filter(
-        (n) => n.type === 'generation' && (n.data as unknown as Record<string, unknown>).assetHash,
-      )
-    expect(results).toHaveLength(2)
-    // 两条提示词不同 → 素材必然不同（内容寻址下 hash 也不同）
-    const hashes = results.map((r) => (r.data as unknown as Record<string, unknown>).assetHash)
-    expect(new Set(hashes).size).toBe(2)
-    /**
-     * ★★ 承载节点必须带 `__carrierOf` 标记（用户 2026-09-24）。
-     *
-     * 没有它，「一键运行」的下游判据会把批量自己刚产出的承载节点
-     * 当成「用户接的下游生成节点」，按钮被劫持到那个空提示词的承载节点上
-     * （实测：点前后节点数与图数都不变）。这条断言就是那个修复的**数据依据**：
-     * 标记丢了，劫持立刻复现。
-     */
-    expect(
-      results.map((r) => (r.data as unknown as Record<string, unknown>).__carrierOf),
-    ).toEqual(['bp', 'bp'])
-  })
-
-  it('批量结论：集合为空时不产生任何调用', () => {
-    const platform = createMemoryPlatform()
-    const store = createCanvasStore({ platform, projectId: 'p1', debounceMs: 0 })
-    store.dispatch({
-      kind: 'node.create',
-      projectId: 'p1',
-      type: 'batch',
-      at: { x: 0, y: 0 },
-      id: 'bp',
-      data: {
-        ...genDefaults({ channelId: 'ch-mock', model: 'mock-image-1', prompt: '' }),
-        contentType: 'media',
-        childIds: [],
-        hiddenIds: [],
-      },
-    })
-    const plan = buildRunPlan('node', { originNodeId: 'bp' }, store.getSnapshot(), 'single')
-    expect(plan.tasks).toHaveLength(0)
-  })
-
-  it('批量内容变化会让指纹变化（重新生成判定为过期）', () => {
-    const { store } = batchSetup(['ha', 'hb'])
-    const before = buildRunPlan('node', { originNodeId: 'gen' }, store.getSnapshot(), 'single')
-    store.dispatch({
-      kind: 'node.updateData',
-      id: 'bp-c2',
-      patch: { assetHash: 'hc' },
-    })
-    const after = buildRunPlan('node', { originNodeId: 'gen' }, store.getSnapshot(), 'single')
-    expect(after.tasks[0]!.fingerprint).not.toBe(before.tasks[0]!.fingerprint)
-  })
-
-  it('隐藏的集合项不参与展开（§6.12「隐藏的素材不计入」）', () => {
-    const { store } = batchSetup(['ha', 'hb'])
-    store.dispatch({ kind: 'node.updateData', id: 'bp', patch: { hiddenIds: ['bp-c1'] } })
-    const plan = buildRunPlan('node', { originNodeId: 'gen' }, store.getSnapshot(), 'single')
-    expect(plan.tasks).toHaveLength(1)
-    expect(plan.tasks[0]!.request.inputs).toEqual([
-      { kind: 'asset', nodeId: 'bp-c2', assetHash: 'hb', mime: 'image/png', collectionItemId: 'bp-c2' },
-    ])
-  })
-
-  /**
-   * 「跟随素材」比例 = **参考图 1 的原始比例**（2026-09-24 放全局并定稿）。
-   *
-   * 批量场景：集合展开出的 N 次调用各自只带一项素材，「参考图 1」天然就是
-   * 那一次的那张 ⇒ 多张不同比例各自自适应。集合展开出的 N 次调用共用同一份
-   * params，所以这一档必须在展开后逐次覆盖 —— 这正是「统一比例」与「各随各的」
-   * 唯一的实现差别。
-   */
-  it('★ 「跟随素材」：每次调用用自己那项素材的原始比例', () => {
-    const { store } = batchSetup(['ha', 'hb'])
-    // 给两张素材不同的原始比例
-    store.dispatch({ kind: 'node.updateData', id: 'bp-c1', patch: { naturalSize: { width: 800, height: 600 } } })
-    store.dispatch({ kind: 'node.updateData', id: 'bp-c2', patch: { naturalSize: { width: 600, height: 900 } } })
-    store.dispatch({ kind: 'node.updateData', id: 'gen', patch: { ratio: RATIO_FOLLOW_SOURCE } })
-
-    const plan = buildRunPlan('node', { originNodeId: 'gen' }, store.getSnapshot(), 'single')
-    expect(plan.tasks).toHaveLength(2)
-    expect(plan.tasks[0]!.request.params.ratio).toBe('800:600')
-    expect(plan.tasks[1]!.request.params.ratio).toBe('600:900')
-  })
-
-  it('选固定比例时这一批统一用那个比例（与「跟随素材」互斥）', () => {
-    const { store } = batchSetup(['ha', 'hb'])
-    store.dispatch({ kind: 'node.updateData', id: 'bp-c1', patch: { naturalSize: { width: 800, height: 600 } } })
-    store.dispatch({ kind: 'node.updateData', id: 'bp-c2', patch: { naturalSize: { width: 600, height: 900 } } })
-    store.dispatch({ kind: 'node.updateData', id: 'gen', patch: { ratio: '16:9' } })
-
-    const plan = buildRunPlan('node', { originNodeId: 'gen' }, store.getSnapshot(), 'single')
-    expect(plan.tasks).toHaveLength(2)
-    expect(plan.tasks[0]!.request.params.ratio).toBe('16:9')
-    expect(plan.tasks[1]!.request.params.ratio).toBe('16:9')
-  })
-
-  it('素材没有尺寸信息时「跟随素材」退化为不指定（不猜比例）', () => {
-    const { store } = batchSetup(['ha', 'hb'])
-    store.dispatch({ kind: 'node.updateData', id: 'gen', patch: { ratio: RATIO_FOLLOW_SOURCE } })
-    const plan = buildRunPlan('node', { originNodeId: 'gen' }, store.getSnapshot(), 'single')
-    for (const t of plan.tasks) expect(t.request.params.ratio).toBeNull()
-  })
-})
 
 /**
  * 「跟随素材」= **参考图 1**（用户 2026-09-24 放全局）。

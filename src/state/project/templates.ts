@@ -39,7 +39,7 @@ export const TEMPLATES: readonly TemplateMeta[] = [
   { id: 'img2img', name: '图生图', hint: '图片 → 图片生成（带上参考图）' },
   { id: 'img2video', name: '图生视频', hint: '图片 → 视频生成' },
   { id: 'batch-img', name: '批量出图', hint: '提示词 → 图片生成 ×4 → 对比' },
-  { id: 'batch-style', name: '批量套图', hint: '批量容器 + 素材 → 生成' },
+  { id: 'batch-style', name: '参考图套图', hint: '上传素材 → 生成' },
 ]
 
 /** 接收模板预置的最小目标接口：结构化满足 CanvasStore，避免 state→workbenches 反向依赖 */
@@ -119,7 +119,7 @@ const BLUEPRINTS: Record<TemplateId, TemplateBlueprint> = {
   // 容器作为上游连到生成节点，跑起来是「每个素材各出一份结果」（§6.12）。
   'batch-style': {
     nodes: [
-      { type: 'batch', x: 0, y: 0, title: '素材' },
+      { type: 'generation', x: 0, y: 0, title: '素材' },
       { type: 'generation', x: 320, y: 0, title: '生成（套图）', data: { mode: 'image' } },
     ],
     edges: [{ from: 0, to: 1 }],

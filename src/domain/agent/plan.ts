@@ -14,8 +14,6 @@ export const AGENT_NODE_TYPES = [
   'generation',
   'fusion',
   'compare',
-  'batch',
-  'loop',
   'group',
 ] as const
 
@@ -622,9 +620,9 @@ export function validateAgentPlan(
      * 说得头头是道（「已按你的要求建好批量节点」）。拦下来之后把**该怎么做**一并回填，
      * 循环会把 problems 交回给模型，它下一轮就能改成正确形状。
      */
-    if (node.type === 'batch' || node.type === 'group') {
+    if (node.type === 'group') {
       errors.push(
-        `${where} 是${node.type === 'batch' ? '批量' : '分组'}节点：**agent 建不出容器内容** —— ` +
+        `${where} 是分组节点：**agent 建不出容器内容** —— ` +
           '计划格式里没有「把节点放进容器」的写法，落地时所有新节点的父级都是空，' +
           '容器一定是空的、什么都不会迭代（2026-10-16 真机事故：说要建 5 张不一样的图，' +
           '结果只建出一个空批量节点）。' +

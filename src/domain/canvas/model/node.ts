@@ -4,12 +4,13 @@ export type NodeType =
   | 'generation'
   | 'compare'
   | 'group'
+  // Legacy discriminators for loading saved files only; neither has a registered spec or view.
   | 'batch'
   | 'loop'
   | 'fusion'
 
 /** 容器类节点：子节点用 parentId 归属（结果组不在 NodeType 内，见 model/resultGroup.ts） */
-export const CONTAINER_TYPES: ReadonlySet<NodeType> = new Set<NodeType>(['group', 'batch'])
+export const CONTAINER_TYPES: ReadonlySet<NodeType> = new Set<NodeType>(['group'])
 
 export interface NodeBase {
   id: string
@@ -99,7 +100,20 @@ export type GenerationContextAssetUsage =
   | 'textGuide'
   | 'avoid'
 
+export interface GenerationHistoryItem {
+  id: string
+  assetHash: string
+  assetMime?: string
+  naturalSize?: { width: number; height: number }
+  prompt?: string
+  model?: string
+  createdAt: number
+}
+
 export interface GenerationData extends WebChatParams {
+  assetOrigin?: 'upload' | 'generated'
+  generationHistory?: GenerationHistoryItem[]
+  activeHistoryIndex?: number
   mode: 'image' | 'video'
   /** 项目品牌 / 产品套件素材；按 Logo 优先、再 Reference 的顺序进入图片输入。 */
   contextAssets?: GenerationContextAsset[]
@@ -442,5 +456,5 @@ export function isContainerType(type: NodeType): boolean {
 
 /** 生成类节点：可发起模型调用（对比节点不可生成） */
 export function isGeneratableType(type: NodeType): boolean {
-  return type === 'prompt' || type === 'generation' || type === 'group' || type === 'batch'
+  return type === 'prompt' || type === 'generation' || type === 'group'
 }

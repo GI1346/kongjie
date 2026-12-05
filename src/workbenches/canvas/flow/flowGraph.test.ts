@@ -15,9 +15,9 @@ const node = (id: string, parentId: string | null = null, type = 'generation') =
 const graphOf = (nodes: NodeSnapshot[]) => ({ nodes, edges: [], resultGroups: [] }) as unknown as GraphSnapshot
 
 describe('画布图层面的图索引', () => {
-  it('分组 / 批量是容器类型；其它不是', () => {
+  it('仅分组是容器，旧批量类型不再是运行时容器', () => {
     expect(isContainerType('group')).toBe(true)
-    expect(isContainerType('batch')).toBe(true)
+    expect(isContainerType('batch')).toBe(false)
     expect(isContainerType('generation')).toBe(false)
     expect(isContainerType('loop')).toBe(false)
   })

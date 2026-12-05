@@ -5,7 +5,6 @@ import { registerSpec, resetSpecs } from '../../domain/canvas/nodeSpecs/registry
 import { promptSpec } from '../../domain/canvas/nodeSpecs/prompt'
 import { generationSpec } from '../../domain/canvas/nodeSpecs/generation'
 import { groupSpec } from '../../domain/canvas/nodeSpecs/group'
-import { batchSpec } from '../../domain/canvas/nodeSpecs/batch'
 import { clipboardFromSelection, pasteEdges, pasteNodes } from '../../domain/canvas/clipboard'
 
 function emptyGraph(projectId = 'p1'): GraphSnapshot {
@@ -17,7 +16,6 @@ beforeEach(() => {
   registerSpec(promptSpec)
   registerSpec(generationSpec)
   registerSpec(groupSpec)
-  registerSpec(batchSpec)
 })
 
 describe('reduce / node.create', () => {
@@ -152,18 +150,6 @@ describe('reduce / 连线与归属', () => {
     /** 连线留着 */
     expect(next.edges).toHaveLength(1)
     expect((group.data as { childIds: string[] }).childIds).toEqual([gId])
-  })
-
-  it('进**批量**仍然清连线（集合语义，旧口径）', () => {
-    let g = twoNodes()
-    const pId = g.nodes.find((n) => n.type === 'prompt')!.id
-    const gId = g.nodes.find((n) => n.type === 'generation')!.id
-    g = reduce({ kind: 'edge.connect', source: pId, target: gId }, g).next
-    g = reduce({ kind: 'node.create', projectId: 'p1', type: 'batch', at: { x: 100, y: 100 } }, g).next
-    const batchId = g.nodes.find((n) => n.type === 'batch')!.id
-    const { next } = reduce({ kind: 'node.reparent', id: gId, toParent: batchId }, g)
-    expect(next.nodes.find((n) => n.id === gId)!.parentId).toBe(batchId)
-    expect(next.edges).toHaveLength(0)
   })
 
   it('node.reparent 拖入分组写入 childIds、拖出移除（§6.11）', () => {

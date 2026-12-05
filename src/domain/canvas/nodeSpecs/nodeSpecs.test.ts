@@ -28,7 +28,8 @@ describe('节点规格注册表', () => {
     expect(getSpec('generation')?.label).toBe('生成')
     expect(getSpec('compare')?.label).toBe('对比')
     expect(getSpec('group')?.label).toBe('分组')
-    expect(getSpec('batch')?.label).toBe('批量')
+    expect(getSpec('batch')).toBeNull()
+    expect(getSpec('loop')).toBeNull()
     expect(getSpec('fusion')?.label).toBe('融合节点')
   })
 
@@ -41,15 +42,13 @@ describe('节点规格注册表', () => {
     registerAllSpecs()
     registerAllSpecs()
     expect(registeredTypes().sort()).toEqual([
-      'batch',
       'compare',
       'fusion',
       'generation',
       'group',
-      'loop',
       'prompt',
     ])
-    expect(allSpecs()).toHaveLength(7)
+    expect(allSpecs()).toHaveLength(5)
   })
 
   it('提示词节点默认数据可用，输入收集返回自身文本', () => {

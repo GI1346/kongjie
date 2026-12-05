@@ -2,7 +2,6 @@ import { describe, expect, it, beforeEach } from 'vitest'
 import { reduce } from './reducer'
 import type { GraphSnapshot } from '../../domain/canvas/model/graph'
 import { registerAllSpecs, resetSpecs } from '../../domain/canvas/nodeSpecs'
-import { containerMinSize } from '../../domain/canvas/layout/packContainer'
 
 /**
  * 容器"贴住内容"（#319 + 第 14 批第 1 / 2 条）——**两套布局，两条口径**：
@@ -21,66 +20,10 @@ beforeEach(() => {
 
 const emptyGraph = (): GraphSnapshot => ({ projectId: 'p1', nodes: [], edges: [] })
 
-function withContainer(kind: 'group' | 'batch', size?: { w: number; h: number }) {
-  let g = emptyGraph()
-  g = reduce({ kind: 'node.create', projectId: 'p1', type: kind, at: { x: 0, y: 0 }, ...(size ? { size } : {}) }, g).next
-  for (let i = 0; i < 3; i += 1) {
-    g = reduce({ kind: 'node.create', projectId: 'p1', type: 'prompt', at: { x: 600 + i * 260, y: 0 } }, g).next
-  }
-  const containerId = g.nodes.find((n) => n.type === kind)!.id
-  const kidIds = g.nodes.filter((n) => n.type === 'prompt').map((n) => n.id)
-  return { g, containerId, kidIds }
-}
 const sizeOf = (g: GraphSnapshot, id: string) => {
   const n = g.nodes.find((x) => x.id === id)!
   return { x: n.x, y: n.y, w: n.w, h: n.h }
 }
-
-describe('批量：贴住网格内容（#319 / 第 14 批第 2 条）', () => {
-  it('第一个子节点进来：高度贴到内容（192 → 200），不是 5:4 的 300', () => {
-    const { g, containerId, kidIds } = withContainer('batch')
-    expect(sizeOf(g, containerId)).toEqual({ x: 0, y: 0, w: 240, h: 192 })
-    const next = reduce({ kind: 'node.reparent', id: kidIds[0]!, toParent: containerId }, g).next
-    expect(sizeOf(next, containerId)).toMatchObject(containerMinSize('batch', 1))
-    expect(sizeOf(next, containerId)).toEqual({ x: 0, y: 0, w: 240, h: 222 })
-  })
-
-  it('★★ 两个子节点：456×200（不是旧口径的 456×365，下方空 183px）', () => {
-    let g = withContainer('batch').g
-    const containerId = g.nodes.find((n) => n.type === 'batch')!.id
-    const kidIds = g.nodes.filter((n) => n.type === 'prompt').map((n) => n.id)
-    for (const id of kidIds.slice(0, 2)) g = reduce({ kind: 'node.reparent', id, toParent: containerId }, g).next
-    expect(sizeOf(g, containerId).w).toBe(456)
-    expect(sizeOf(g, containerId).h).toBe(222)
-  })
-
-  /**
-   * ★★ 口径在用户第 15 批 #335-① 改过：
-   * 「放大批量节点的话，里面的子节点和素材**同步放大**，这样才能保持留白规则」
-   * ⇒ 手工拖大的框是**缩放倍率**的表达，自动路径**不许**把它按回网格
-   *（批 14 那条"下次增删就收回"的断言因此反过来了）。缩回去只有手动 `refitContainer(tight)`。
-   */
-  it('★★ 手工拖大的框（= 放大倍率）在下次子节点增删时**保持不动**', () => {
-    const { g, containerId, kidIds } = withContainer('batch', { w: 800, h: 600 })
-    const next = reduce({ kind: 'node.reparent', id: kidIds[0]!, toParent: containerId }, g).next
-    expect(sizeOf(next, containerId)).toEqual({ x: 0, y: 0, w: 800, h: 600 })
-    /** 手动「整理节点」才回到网格尺寸 */
-    const tight = reduce({ kind: 'node.refitContainer', id: containerId, mode: 'tight' }, next).next
-    expect(sizeOf(tight, containerId)).toEqual({ x: 0, y: 0, w: 240, h: 222 })
-  })
-
-  it('子节点拖出后框收回；删掉子节点也一样（并清掉 childIds 死引用）', () => {
-    let g = withContainer('batch').g
-    const containerId = g.nodes.find((n) => n.type === 'batch')!.id
-    const kidIds = g.nodes.filter((n) => n.type === 'prompt').map((n) => n.id)
-    for (const id of kidIds.slice(0, 2)) g = reduce({ kind: 'node.reparent', id, toParent: containerId }, g).next
-    const out = reduce({ kind: 'node.reparent', id: kidIds[0]!, toParent: null }, g).next
-    expect(sizeOf(out, containerId)).toMatchObject(containerMinSize('batch', 1))
-
-    const del = reduce({ kind: 'node.delete', ids: [kidIds[1]!] }, g).next
-    expect((del.nodes.find((n) => n.id === containerId)!.data as { childIds: string[] }).childIds).toEqual([kidIds[0]!])
-  })
-})
 
 describe('分组：自由布局的贴合（第 14 批第 1 条）', () => {
   /**

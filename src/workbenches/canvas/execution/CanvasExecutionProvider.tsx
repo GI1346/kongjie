@@ -10,12 +10,8 @@ import { createGenerationClient } from '../../../platform/generation'
 import { buildRunPlan, type CanvasRunTask } from '../../../features/canvas/execution/buildRunPlan'
 import { createId } from '../../../shared/id'
 import { emptyPlanReason } from '../../../features/canvas/execution/emptyPlanReason'
-import {
-  candidateDownstream,
-  hasRunnableDownstream,
-} from '../../../features/canvas/execution/loopRun'
 import type {
-  LoopData,
+  GenerationData,
   GenerationContextAsset,
   NodeSnapshot,
 } from '../../../domain/canvas/model/node'
@@ -69,7 +65,6 @@ import {
   applyComposeFromDraft,
   applySelectedSkill,
 } from './provider/promptPreparation'
-import { runCanvasLoop } from './provider/loopRunPlan'
 
 export {
   CanvasRunPreflightError,
@@ -337,7 +332,8 @@ export function CanvasExecutionProvider({
         platformNotify: platform.notify,
         recordScopeOverride,
         resolveCanvasRecordScope,
-        createPlacement: createCanvasPlacement,
+        createPlacement: (project) => createCanvasPlacement(project, (id) =>
+          store.getSnapshot().nodes.find((node) => node.id === id)?.data as GenerationData | undefined),
         adapterKey,
         updateRunStates: updateCanvasRunStates,
         getNotifyPrefs,
@@ -663,24 +659,6 @@ export function CanvasExecutionProvider({
     [promptPreparation],
   )
 
-  const runLoop = useCallback(
-    (
-      loopNode: Parameters<typeof runCanvasLoop>[0],
-      graph: ReturnType<typeof store.getSnapshot>,
-      contextAssets?: readonly GenerationContextAsset[],
-      signal?: AbortSignal,
-    ) => runCanvasLoop(loopNode, contextAssets, signal, {
-      graph,
-      getSnapshot: () => store.getSnapshot(),
-      dispatch: (command) => store.dispatch(command),
-      notify: store.notify,
-      flush: () => store.flush(),
-      activeRunNodeIds,
-      launch,
-    }),
-    [activeRunNodeIds, launch, store],
-  )
-
   const runNode = useCallback(
     (
       nodeId: string,
@@ -697,30 +675,6 @@ export function CanvasExecutionProvider({
         let graph = store.getSnapshot()
       const node = graph.nodes.find((n) => n.id === nodeId)
       if (signal.aborted) return
-
-      /**
-       * 循环节点走**另一条路**：它自己不产图，而是把下游链路跑 N 轮。
-       *
-       * 这里不做成「把 N 轮塞进同一个 RunPlan」：那需要改 `buildRunPlan` 的核心
-       * （为每轮复制一份下游 task、各自带该轮输入），而 `buildRunPlan` 是
-       * 画布与后续工作台共用的形状，为单个节点类型改它的主流程风险太大。
-       *
-       * 改成**逐轮构建并执行**：每轮拿到该轮的图片切片与替换过变量的提示词，
-       * 当成一次普通的「从循环节点出发的单点运行」。好处是：
-       *  - 下游零改造（它看到的输入就是循环节点给的那份，与设计一致）；
-       *  - 落位、写回、撤销、日志全部复用既有链路，不新增机制；
-       *  - 串行天然成立（一轮 await 完再下一轮）。
-       */
-      if (node?.type === 'loop') {
-        const result = await runLoop(
-          node as NodeSnapshot<LoopData>,
-          graph,
-          opts?.contextAssets,
-          signal,
-        )
-        throwPreflightForCaller(result, signal)
-        return result
-      }
 
       /**
        * 融合节点走**第三条路**（产品文档 §6.23）：它不调渠道，产物来自本地像素合成。
@@ -818,52 +772,6 @@ export function CanvasExecutionProvider({
         }
       }
 
-      /**
-       * 批量节点接到下游生成节点时也走**分发器**语义（用户 2026-09-24）：
-       *
-       * > 「批量节点的下游需要链接生图节点，所用的参数就是生图节点的参数，
-       * >  点击一键生成的时候参考普通节点生成的逻辑」
-       *
-       * 与循环节点同一条思路，但**不需要展开轮次**：批量的集合展开是既有能力 ——
-       * 下游生成节点的 `collectInputs` 本来就会把「上游是批量节点」包成
-       * 一个 `collection` 项（§6.12「作为上游：集合卡」），执行计划阶段按项展开成
-       * N 次调用，各铺一个承载节点。
-       *
-       * 所以这里只需把**起点换成下游生成节点**，其余（参数、提示词、比例跟随、
-       * 落位、连线、日志、撤销）全部走「生成节点自己跑一趟」那条既有链路。
-       *
-       * 为什么只在**有可运行下游**时才改道：批量节点没有下游时，
-       * 「在批量节点面板填提示词 + 参数，点生成 → 右侧出 N 个结果」是
-       * §6.12 场景 1 / 3 的既定行为，不能丢。两条路按「下游有没有配好的生成节点」二选一。
-       */
-      if (node?.type === 'batch' && hasRunnableDownstream(node, graph)) {
-        /**
-         * 用 `candidateDownstream` 而不是「直接下游里第一个生成节点」：
-         * 后者会把**批量自己产出的承载节点**也算进来（见该函数注释里
-         * 2026-09-24 那个「按钮被劫持到空提示词承载节点」的实测）。
-         */
-        const target = candidateDownstream(node, graph)[0]
-        if (target) {
-          const plan = buildRunPlan(
-            'node',
-            { originNodeId: target.id },
-            graph,
-            'single',
-            {
-              reservedNodeIds: activeRunNodeIds(),
-              ...(opts?.contextAssets?.length ? { contextAssets: opts.contextAssets } : {}),
-            },
-          )
-          if (plan.tasks.length === 0) {
-            explainEmptyPlan(target.id)
-            return
-          }
-          const result = await launch(plan, target.id, signal)
-          throwPreflightForCaller(result, signal)
-          return result
-        }
-      }
-
       const plan = buildRunPlan(
         'node',
         { originNodeId: nodeId },
@@ -871,6 +779,7 @@ export function CanvasExecutionProvider({
         opts?.alt ? 'single-alt' : 'single',
         {
           reuseOriginNode: opts?.inPlace === true,
+          legacyPlacement: workbench !== 'canvas',
           reservedNodeIds: activeRunNodeIds(),
           ...(opts?.contextAssets?.length ? { contextAssets: opts.contextAssets } : {}),
         },
@@ -888,10 +797,10 @@ export function CanvasExecutionProvider({
       store,
       launch,
       explainEmptyPlan,
-      runLoop,
       applySkillIfSelected,
       applyComposeIfNeeded,
       appendFusionRecord,
+      workbench,
       platform,
       activeRunNodeIds,
       runtime,

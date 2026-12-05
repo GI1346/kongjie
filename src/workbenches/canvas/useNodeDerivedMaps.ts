@@ -17,7 +17,6 @@ import {
   resolveCropContext,
   type CropResolution,
 } from '../../domain/canvas/fusion/cropContext'
-import { hasRunnableDownstream } from '../../features/canvas/execution/loopRun'
 import { imageAssetInputsOf } from '../../domain/shared/execution/inputs'
 import type { NodeInput } from '../../domain/shared/execution/types'
 import type { InputPortAsset } from './nodes/registry'
@@ -100,14 +99,7 @@ export function useNodeDerivedMaps(graph: GraphSnapshot): NodeDerivedMaps {
     return out
   })
 
-  const runnableDownstream = useStableGraphMemo(graph, (g) => {
-    const out = new Map<string, boolean>()
-    for (const n of g.nodes) {
-      if (n.type !== 'loop' && n.type !== 'batch') continue
-      out.set(n.id, hasRunnableDownstream(n, g))
-    }
-    return out
-  })
+  const runnableDownstream = new Map<string, boolean>()
 
   const upstreamImageInputs = useStableGraphMemo(graph, (g) => {
     if (!g.nodes.some((n) => n.type === 'prompt')) return new Map<string, NodeInput[]>()

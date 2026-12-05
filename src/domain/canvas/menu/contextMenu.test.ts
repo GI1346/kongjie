@@ -14,10 +14,6 @@ describe('nodeMenuItems / 节点右键菜单（§4.1）', () => {
     expect(items[0].separatorAfter).toBe(true)
   })
 
-  it('批量节点也有「生成」（§6.12 生成入口：面板按钮 / 右键生成）', () => {
-    expect(ids(nodeMenuItems('batch'))).toContain('run')
-  })
-
   it('提示词 / 对比 / 分组节点没有「生成」', () => {
     for (const t of ['prompt', 'compare', 'group'] as NodeType[]) {
       expect(ids(nodeMenuItems(t))).not.toContain('run')
@@ -114,7 +110,7 @@ describe('nodeMenuItems / 节点右键菜单（§4.1）', () => {
   })
 
   it('菜单项 action 携带可执行意图，不依赖 UI', () => {
-    const items = nodeMenuItems('batch')
+    const items = nodeMenuItems('generation')
     expect(items.find((i) => i.id === 'run')!.action).toEqual({ kind: 'run' })
     expect(items.find((i) => i.id === 'delete')!.action).toEqual({ kind: 'delete' })
   })
@@ -160,7 +156,7 @@ describe('nodeMenuItems / 已下线的执行入口', () => {
 
   it('保留的仍是「生成」一条：可生成节点走生成', () => {
     expect(ids(nodeMenuItems('generation'))).toContain('run')
-    expect(ids(nodeMenuItems('batch'))).toContain('run')
+    expect(ids(nodeMenuItems('generation'))).toContain('run')
     // 提示词 / 对比 / 分组不是执行主体，不列运行项
     expect(ids(nodeMenuItems('prompt'))).not.toContain('run')
   })
@@ -186,8 +182,8 @@ describe('canvasMenuItems / 画布空白右键菜单（§4.1 / §6.5）', () => 
 
   it('新建项 action 带具体节点类型', () => {
     const items = canvasMenuItems()
-    const batch = items.find((i) => i.id === 'create:batch')!
-    expect(batch.action).toEqual({ kind: 'create', type: 'batch' })
+    expect(ids(items)).not.toContain('create:batch')
+    expect(ids(items)).not.toContain('create:loop')
   })
 
   it('空剪贴板时不列「粘贴」（避免点了没反应的死项）', () => {
@@ -200,7 +196,7 @@ describe('canvasMenuItems / 画布空白右键菜单（§4.1 / §6.5）', () => 
     expect(ids(items)).toContain('paste')
     const paste = items.find((i) => i.id === 'paste')!
     expect(paste.action).toEqual({ kind: 'paste' })
-    expect(ids(items).indexOf('paste')).toBeGreaterThan(ids(items).indexOf('create:batch'))
+    expect(ids(items).indexOf('paste')).toBeGreaterThan(ids(items).indexOf('create:group'))
     expect(items[items.length - 1].id).toBe('resetView')
   })
 })

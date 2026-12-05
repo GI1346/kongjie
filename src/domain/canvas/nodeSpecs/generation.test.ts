@@ -81,25 +81,6 @@ describe('生成节点规格 / 输入收集（M6-12）', () => {
    * 同上口径的一个边界：上游是**批量节点**时，它的子项也分图 / 文字。
    * 有预设只切图，批量里夹着的提示词照旧参与（否则「只切图片」就会变成「整块都不参与」）。
    */
-  it('有预设时批量上游只丢图，里面的提示词照旧参与', () => {
-    const build = (preset: string) =>
-      graph(
-        [
-          node({ id: 'down', type: 'generation', data: { mode: 'image', preset } as never }),
-          node({ id: 'bt', type: 'batch', data: { childIds: ['b-img', 'b-txt'] } as never }),
-          node({ id: 'b-img', parentId: 'bt', type: 'generation', data: { mode: 'image', assetHash: 'h-b' } as never }),
-          node({ id: 'b-txt', parentId: 'bt', type: 'prompt', data: { text: '图一穿红色衣服' } as never }),
-        ],
-        [{ id: 'e1', projectId: 'p1', source: 'bt', target: 'down' }],
-      )
-
-    const withPreset = getSpec('generation')!.collectInputs({ node: build('storyboard').nodes[0]!, graph: build('storyboard') })
-    expect(withPreset).toEqual([{ kind: 'text', nodeId: 'b-txt', text: '图一穿红色衣服' }])
-
-    const withoutPreset = getSpec('generation')!.collectInputs({ node: build('').nodes[0]!, graph: build('') })
-    expect(withoutPreset).toHaveLength(1)
-    expect(withoutPreset[0]!.kind).toBe('collection')
-  })
 
   /**
    * 用户 2026-11-19：拖动缩略图改顺序 = 改「喂给模型的图片顺序」（图一/图二跟着换），
@@ -268,45 +249,6 @@ describe('生成节点规格 / 输入收集（M6-12）', () => {
     )
     const inputs = getSpec('generation')!.collectInputs({ node: g.nodes[0]!, graph: g })
     expect(inputs.map((i) => i.kind)).toEqual(['text', 'asset'])
-  })
-
-  it('★★ 循环本轮文本已包含直连提示词时，只发送一次完整上下文', () => {
-    const g = graph(
-      [
-        node({
-          id: 'down',
-          type: 'generation',
-          data: { mode: 'image', channelId: 'c', model: 'm', prompt: '' } as never,
-        }),
-        node({ id: 'txt', type: 'prompt', data: { text: '五张主图详情规范' } as never }),
-        node({
-          id: 'loop',
-          type: 'loop',
-          data: {
-            __roundPrompt: '五张主图详情规范\n现在生成第1张主图',
-            __roundAssets: [],
-          } as never,
-        }),
-      ],
-      [
-        { id: 'e1', projectId: 'p1', source: 'txt', target: 'down' },
-        { id: 'e2', projectId: 'p1', source: 'loop', target: 'down' },
-      ],
-    )
-    const inputs = getSpec('generation')!.collectInputs({ node: g.nodes[0]!, graph: g })
-    expect(inputs).toEqual([{
-      kind: 'text',
-      nodeId: 'loop',
-      text: '五张主图详情规范\n现在生成第1张主图',
-    }])
-    const req = getSpec('generation')!.toRunRequest!({
-      node: g.nodes[0]!,
-      inputs,
-      params: g.nodes[0]!.data,
-      graph: g,
-    })
-    expect(req?.prompt).toBe('五张主图详情规范\n现在生成第1张主图')
-    expect(req?.prompt.match(/五张主图详情规范/g)).toHaveLength(1)
   })
 
   it('被「隐藏上游」勾选的图不参与输入（§6.8 小眼睛语义一致）', () => {
@@ -511,30 +453,7 @@ describe('生成节点规格 / 请求参数按功能类别分支（§6.8）', ()
   })
 
   /** 组不再是生成节点（2026-10-06 第 13 批第 5 条）⇒ 这里改验**批量**：它同样走 `generationParams` */
-  it('批量复用同一份参数构造（多处各抄一份是本洞的成因）', () => {
-    const req = reqOf('batch', {
-      mode: 'video',
-      channelId: 'c',
-      model: 'm',
-      prompt: 'p',
-      size: '480p',
-      durationSec: 5,
-      refMode: 'first-last-frame',
-      childIds: [],
-    })
-    expect(req!.params).toEqual({
-      ratio: null,
-      size: '480p',
-      resolution: null,
-      durationSec: 5,
-      duration: 5,
-      fps: null,
-      refMode: 'first-last-frame',
-      count: null,
-      videoMode: null,
-      generateAudio: null,
-    })
-  })
+
 })
 
 /**
@@ -621,22 +540,4 @@ describe('预设 / 情绪拼进提示词（用户 2026-10-05 第 14 条）', () 
     expect(req!.prompt).toContain('360° 全景')
   })
 
-  it('★ 批量 / 分组节点同样拼（三种节点类型共用一份实现）', () => {
-    const batch = reqOf('batch', {
-      mode: 'image',
-      channelId: 'c',
-      model: 'm',
-      prompt: '套图',
-      childIds: [],
-      preset: 'product-sheet',
-    })
-    expect(batch!.prompt.split('\n')).toEqual(['套图', expect.stringContaining('产品设定图')])
-
-    /**
-     * ⚠️ 分组**不在这条线上了**（用户 2026-10-06 第 13 批第 5 条：组不做生成）——
-     * 它的 spec 连 `toRunRequest` 都没有。这里顺手把"分组不参与生成"钉住：
-     * 谁哪天又给组补上一个生成入口，这一条会红。
-     */
-    expect(getSpec('group')!.toRunRequest).toBeUndefined()
-  })
 })

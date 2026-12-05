@@ -1,6 +1,7 @@
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
-import { describe, it, expect, beforeEach } from 'vitest'
+import TestRenderer, { act } from 'react-test-renderer'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { createMemoryPlatform } from '../../../../platform/memory'
 import { createCanvasStore } from '../../../../state/workbenches/canvas/store'
 import { CanvasStoreProvider } from '../../storeContext'
@@ -74,6 +75,43 @@ function baseProps(overrides: Partial<NodeViewProps> = {}): NodeViewProps {
 
 beforeEach(() => {
   registerAllSpecs()
+})
+
+describe('node media history and generation state', () => {
+  const versions = [
+    { id: 'one', assetHash: 'first-video', assetMime: 'video/mp4', createdAt: 1 },
+    { id: 'two', assetHash: 'second-image', assetMime: 'image/png', createdAt: 2 },
+  ]
+  const historyNode = (length = 2) => genNode({ data: { ...generationSpec.createDefaultData(),
+    assetHash: 'second-image', activeHistoryIndex: 1, generationHistory: versions.slice(0, length) } })
+
+  it('shows history only for multiple versions and blurs an existing image or video while running', () => {
+    expect(render(baseProps({ node: historyNode(1) }))).not.toContain('data-generation-history-toggle')
+    const running = render(baseProps({ node: historyNode(), running: true }))
+    expect(running).toContain('data-generation-blurred="true"')
+    expect(running).toContain('data-generation-history-toggle')
+    expect(running).toMatch(/disabled=""[^>]*aria-label="生成历史"|aria-label="生成历史"[^>]*disabled=""/)
+    const failed = render(baseProps({ node: historyNode(), error: 'failed' }))
+    expect(failed).not.toContain('data-generation-blurred')
+    expect(failed).toContain('data-node-asset-loading')
+  })
+
+  it('lists most recent first and sends the selected index without touching other data', () => {
+    const emit = vi.fn()
+    const store = createCanvasStore({ platform: createMemoryPlatform(), projectId: 'p1', debounceMs: 0 })
+    let renderer!: TestRenderer.ReactTestRenderer
+    act(() => { renderer = TestRenderer.create(createElement(PlatformProvider, { runtime: 'memory' },
+      createElement(CanvasStoreProvider, { store, children: createElement(GenerationNodeView, baseProps({ node: historyNode(), emit })) }))) })
+    try {
+      act(() => renderer.root.findByProps({ 'data-generation-history-toggle': true }).props.onClick())
+      const rows = renderer.root.findAll((node) => typeof node.props['data-generation-history-version'] === 'number')
+      expect(rows.map((node) => node.props['data-generation-history-version'])).toEqual([1, 0])
+      expect(rows[0]?.props['aria-pressed']).toBe(true)
+      act(() => rows[1]!.props.onClick())
+      expect(emit).toHaveBeenCalledWith({ type: 'selectGenerationVersion', index: 0 })
+      expect(renderer.root.findAllByProps({ 'data-generation-history-menu': true })).toHaveLength(0)
+    } finally { act(() => renderer.unmount()) }
+  })
 })
 
 describe('GenerationNodeView · 状态 A（空态）', () => {

@@ -1,13 +1,12 @@
 import { webChatParamsOf } from '../../../domain/shared/webChannelChatParams'
 import { useMemo, useRef, useSyncExternalStore } from 'react'
-import type { NodeSnapshot, GenerationData, GroupData, BatchData, PromptData } from '../../../domain/canvas/model/node'
+import type { NodeSnapshot, GenerationData, GroupData, PromptData } from '../../../domain/canvas/model/node'
 import { directUpstream } from '../../../domain/canvas/graph/upstreamOf'
 import { indexNodes } from '../../../domain/canvas/model/graph'
 import { excludedNodeIds } from '../../../domain/canvas/graph/excludedNodes'
 import { visualWorldRectInGraph } from '../../../domain/canvas/layout/packContainer'
 import { requestAgentSkillLibrary } from '../../../features/canvas/agentSkillHandoff'
 import { childIdsOf } from '../../../domain/canvas/nodeSpecs/group'
-import { batchItemsOf, externalInputsOf } from '../../../domain/canvas/nodeSpecs/batch'
 import { promptSpec } from '../../../domain/canvas/nodeSpecs/prompt'
 import { switchSourcePatch } from '../../../domain/canvas/model/generationSource'
 import { imageAssetInputsOf } from '../../../domain/shared/execution/inputs'
@@ -26,7 +25,6 @@ import { usePlatform } from '../../../app/providers/PlatformProvider'
 import { usePresetTextOptional } from '../../../app/providers/PresetTextProvider'
 import { isRecipeEdit } from '../../../domain/project/generationPreset'
 import { defaultPresetOptions, emotionById, presetById } from '../../../domain/canvas/layout/presets'
-import { hasRunnableDownstream } from '../../../features/canvas/execution/loopRun'
 import { resolveFaceBox } from '../../../features/canvas/emotionEdit'
 import { lightboxSourceRectForNode } from '../../../features/canvas/lightboxSourceRect'
 import { useOverlayExit } from '../overlay/useOverlayExit'
@@ -59,7 +57,7 @@ const PANEL_GAP = 12
  */
 const PANEL_ZOOM = 0.75
 /** 出现创作参数面板的节点类型（§6.1「单选提示词 / 生成 / 分组 / 批量节点时出现」） */
-const PANEL_TYPES = new Set<NodeSnapshot['type']>(['prompt', 'generation', 'batch'])
+const PANEL_TYPES = new Set<NodeSnapshot['type']>(['prompt', 'generation'])
 /**
  * 创作参数面板层（架构 §4.7）。
  *
@@ -275,7 +273,6 @@ const workflowSources = useWorkflowPanelSources()
          * 面板上的「生成」按钮实际跑的是**下游节点**（用它的参数）——
          * 与循环节点、提示词节点同一条语义，文案要说清是「生成下游节点」。
          */
-        runsDownstream={visibleNode.type === 'batch' && hasRunnableDownstream(visibleNode, graph)}
         promptTools={promptTools}
         onOpenSkills={() => {
           const onSelect = (skillId: string) =>
@@ -327,35 +324,6 @@ function buildPanelModel(node: NodeSnapshot, graph: ReturnType<typeof useGraph>)
    * 老工程里组的 data 字段（channelId / model / hiddenIds…）原样留着不动：
    * 认识旧数据，但不给它们任何入口。
    */
-  if (node.type === 'batch') {
-    const b = node.data as BatchData
-    const hidden = new Set(b.hiddenIds ?? [])
-    const thumbs: PanelThumb[] = []
-    for (const id of childIdsOf(node as NodeSnapshot<BatchData>, graph)) {
-      const child = index.get(id)
-      if (!child) continue
-      if (child.type === 'prompt') {
-        thumbs.push({
-          owner: 'self',
-          id: child.id,
-          text: (child.data as { text: string }).text,
-          visible: !hidden.has(child.id),
-        })
-        continue
-      }
-      const hash = (child.data as Partial<GenerationData>).assetHash
-      if (hash) thumbs.push({ owner: 'self', id: child.id, assetHash: hash, visible: !hidden.has(child.id) })
-    }
-    return {
-      thumbs,
-      collections: [],
-      emptyHint: b.contentType === 'prompt' ? '拖入提示词节点，批量文生图' : '拖入图片 / 视频素材，批量套图',
-      prompt: data.prompt,
-      promptToggle: null,
-      mentionCandidates: upstreamMentionCandidates(node, graph),
-      ...presetFieldsOf(data),
-    }
-  }
   // 生成 / 提示词节点：上游素材。批量上游折叠为集合卡（§6.12「作为上游：集合卡」）
   const upstreamHidden = new Set(data.upstreamHidden ?? [])
   const thumbs: PanelThumb[] = []
@@ -372,27 +340,6 @@ function buildPanelModel(node: NodeSnapshot, graph: ReturnType<typeof useGraph>)
           visible: !upstreamHidden.has(up.id),
         }),
       )
-      continue
-    }
-    if (up.type === 'batch') {
-      const b = up.data as BatchData
-      collections.push({
-        id: up.id,
-        /**
-         * 集合数量 = 内部素材 **+ 外部连线的素材**。
-         *
-         * 与执行侧 `batchSpec.collectInputs` 同一口径：外部素材也会逐张展开。
-         * 此前只数内部，于是「批量节点是空的、两张素材从外面连进来」时卡上显示 0
-         * ——面板看起来「没有素材输入」，而实际会跑 2 次。卡片数字与实际行为对不上，
-         * 比没有卡片更误导。
-         */
-        count:
-          batchItemsOf(up as NodeSnapshot<BatchData>, graph).length +
-          externalInputsOf(up as NodeSnapshot<BatchData>, graph).filter((i) => i.kind === 'asset')
-            .length,
-        kind: b.contentType ?? 'media',
-        visible: !upstreamHidden.has(up.id),
-      })
       continue
     }
     const hash = (up.data as Partial<GenerationData>).assetHash
@@ -929,7 +876,7 @@ function toggleThumb(
   node: NodeSnapshot,
   store: ReturnType<typeof useCanvasStore>,
 ): void {
-  const data = node.data as Partial<GroupData & BatchData & GenerationData>
+  const data = node.data as Partial<GroupData & GenerationData>
   const key = owner === 'upstream' ? 'upstreamHidden' : node.type === 'group' ? 'hiddenIds' : 'hiddenIds'
   const current = new Set((data[key as keyof typeof data] as string[] | undefined) ?? [])
   if (current.has(id)) current.delete(id)
@@ -967,7 +914,7 @@ function reorderThumbs(
   node: NodeSnapshot,
   store: ReturnType<typeof useCanvasStore>,
 ): void {
-  if (node.type === 'group' || node.type === 'batch') {
+  if (node.type === 'group') {
     if (owner !== 'self') return
     // order 只含被展示的缩略图；容器 childIds 里可能还有未出现在面板的项，追加在尾部
     const current = childIdsOf(node as NodeSnapshot<GroupData>, store.getSnapshot())

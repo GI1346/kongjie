@@ -12,7 +12,7 @@ import { createMemoryPlatform } from '../../platform/memory/index'
  */
 import { ProjectCard, HomeEmptyState } from '../../pages/ProjectsPage/ProjectsPage'
 import { useGraph } from '../../workbenches/canvas/storeContext'
-import { makeNode, makeProject, genData, groupData, batchData } from './fixtures'
+import { makeNode, makeProject, genData, groupData } from './fixtures'
 import { PREVIEW_ASSET_HASHES } from './assets'
 import type { NodeSnapshot } from '../../domain/canvas/model/node'
 import type { ProjectListItem } from '../../domain/project/project'
@@ -453,52 +453,6 @@ export function PreviewPage() {
         />
       </div>
 
-      <h2 className={styles.h2}>批量节点 · 状态矩阵（产品文档 §6.12 / M3-3）</h2>
-      <div className={styles.grid}>
-        <Card label="空态（拖入素材或提示词）" node={makeNode('batch', { title: '批量' })} />
-        <Card
-          label="2 个素材（一行两单元）"
-          node={makeNode('batch', {
-            title: '批量',
-            w: 448,
-            h: 358,
-            data: batchData({ childIds: ['bp-2-c1', 'bp-2-c2'], contentType: 'media' }),
-            id: 'bp-2',
-          })}
-        />
-        <Card
-          label="4 个素材（2×2 网格）"
-          node={makeNode('batch', {
-            title: '批量',
-            w: 448,
-            h: 358,
-            data: batchData({ childIds: ['bp-4-c1', 'bp-4-c2', 'bp-4-c3', 'bp-4-c4'], contentType: 'media' }),
-            id: 'bp-4',
-          })}
-        />
-        <Card
-          label="3 条提示词（提示词集合）"
-          node={makeNode('batch', {
-            title: '批量',
-            w: 448,
-            h: 358,
-            data: batchData({ childIds: ['bp-p-c1', 'bp-p-c2', 'bp-p-c3'], contentType: 'prompt' }),
-            id: 'bp-p',
-          })}
-        />
-        <Card
-          label="选中（虚线边框可见）"
-          node={makeNode('batch', {
-            title: '批量',
-            w: 448,
-            h: 358,
-            data: batchData({ childIds: ['bp-2-c1', 'bp-2-c2'], contentType: 'media' }),
-            id: 'bp-2',
-          })}
-          selected
-        />
-      </div>
-
       <h2 className={styles.h2}>工具栏 · 状态矩阵（产品文档 §6.5 / M3-4）</h2>
       <div className={styles.grid}>
         <ToolbarCard label="未选中（对齐 / 整理禁用）" />
@@ -509,7 +463,7 @@ export function PreviewPage() {
       <h2 className={styles.h2}>右键菜单 · 状态矩阵（产品文档 §4.1 / M3-5）</h2>
       <div className={styles.grid}>
         <ContextMenuCard
-          label="节点菜单（生成 / 批量节点含「生成」）"
+          label="节点菜单（生成节点含「生成」）"
           items={[
             { label: '生成', separatorAfter: true },
             { label: '复制' },
@@ -524,7 +478,6 @@ export function PreviewPage() {
             { label: '生成' },
             { label: '对比' },
             { label: '分组' },
-            { label: '批量' },
             { label: '重置视图' },
           ]}
         />

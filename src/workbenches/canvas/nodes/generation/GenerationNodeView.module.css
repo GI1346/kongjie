@@ -113,32 +113,6 @@
   user-select: none;
 }
 
-.batchResult {
-  position: absolute;
-  top: 5px;
-  left: 5px;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 6px 3px 3px;
-  border: 1px solid var(--node-border-inner);
-  border-radius: 7px;
-  background: var(--overlay-scrim);
-  color: var(--overlay-text);
-  font-size: 9px;
-  line-height: 1;
-  pointer-events: none;
-}
-
-.batchResult img {
-  width: 28px;
-  height: 28px;
-  display: block;
-  object-fit: cover;
-  border-radius: 5px;
-}
-
 /* 已有内容但素材尚未读回：中立骨架，绝不退回「`+` 上传」（否则会被误读成内容丢了） */
 .assetLoading {
   width: 100%;
@@ -456,3 +430,47 @@
 .assetMenuTrigger:focus-visible .tooltip {
   opacity: 1;
 }
+
+
+.asset { transition: filter var(--dur-menu) var(--ease-out), transform var(--dur-menu) var(--ease-out); }
+.media[data-generation-blurred] .asset {
+  filter: blur(12px);
+  transform: scale(1.04);
+  pointer-events: none;
+}
+.media[data-generation-blurred] .playBtn { visibility: hidden; }
+.historyControl { position: absolute; inset: 4px auto 4px 4px; z-index: 3; pointer-events: none; }
+.historyTrigger,
+.historyOption {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  font: inherit;
+  font-size: var(--fs-chip);
+  background: var(--bg-surface);
+  color: var(--text-1);
+  border: var(--border);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  padding: var(--space-1) var(--space-2);
+}
+.historyTrigger:disabled { opacity: 0.6; cursor: default; }
+.historyMenu {
+  pointer-events: auto;
+  width: min(185px, 75vw);
+  max-height: calc(100% - 30px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  background: var(--bg-surface);
+  border: var(--border);
+  border-radius: var(--radius-control);
+}
+.historyOption:hover, .historyOption[aria-pressed='true'] { background: var(--bg-selected); }
+.historyThumb { width: 31px; height: 25px; object-fit: cover; background: var(--bg-subtle); flex: none; }
+.historyCurrent { margin-inline-start: auto; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .asset { transition: none; } }

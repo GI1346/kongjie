@@ -11,14 +11,12 @@ import { toggleKnifePinned } from '../../../features/canvas/knifeMode'
 import { useKnifeOn } from '../../../features/canvas/useKnifeMode'
 import styles from './CanvasToolbar.module.css'
 import {
-  IconBatch,
   IconColumnArrange,
   IconCompare,
   IconGeneration,
   IconFusion,
   IconGridArrange,
   IconImport,
-  IconLoop,
   IconPlus,
   IconPrompt,
   IconRedo,
@@ -72,8 +70,6 @@ const NODE_MENU: readonly { type: NodeType; label: string; icon: ReactNode }[] =
    */
   { type: 'generation', label: '生成节点', icon: <IconGeneration size={ICON_SIZE} /> },
   { type: 'compare', label: '对比节点', icon: <IconCompare size={ICON_SIZE} /> },
-  { type: 'batch', label: '批量节点', icon: <IconBatch size={ICON_SIZE} /> },
-  { type: 'loop', label: '循环节点', icon: <IconLoop size={ICON_SIZE} /> },
   { type: 'fusion', label: '融合节点', icon: <IconFusion size={ICON_SIZE} /> },
 ]
 

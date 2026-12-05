@@ -4,6 +4,8 @@ import type { CanvasStore } from '../../state/workbenches/canvas/store'
 import type { NodeViewEvent } from '../../workbenches/canvas/nodes/registry'
 import { importAssetFile } from './importAsset'
 import { assetNodeSize } from '../../domain/canvas/layout/assetNodeSize'
+import { selectGenerationVersion } from '../../domain/canvas/model/generationHistory'
+import type { GenerationData } from '../../domain/canvas/model/node'
 import { openNodeLightbox } from './lightboxOpen'
 
 
@@ -33,7 +35,7 @@ export function useCanvasPageEvents(store: CanvasStore, onOpenSettings?: () => v
       store.dispatch({
         kind: 'node.updateData',
         id: nodeId,
-        patch: { assetHash: asset.hash, assetMime: asset.mime, naturalSize: natural },
+        patch: { assetHash: asset.hash, assetMime: asset.mime, naturalSize: natural, assetOrigin: 'upload', activeHistoryIndex: undefined, thumbOrder: [asset.hash], lastRunPrompt: undefined },
         // 有内容即锁原始比例（§6.16）：不换框的话，一张 2:1 的图会缩在
         // 240×192 的默认框中间，长图会留出白边。
         ...(natural ? { size: assetNodeSize(natural) } : {}),
@@ -65,13 +67,20 @@ export function useCanvasPageEvents(store: CanvasStore, onOpenSettings?: () => v
         case 'requestUpload':
           void handleUpload(nodeId, event.file)
           break
+        case 'selectGenerationVersion': {
+          const node = store.getSnapshot().nodes.find((item) => item.id === nodeId)
+          if (node?.type !== 'generation') break
+          const selected = selectGenerationVersion(node.data as GenerationData, event.index)
+          if (selected) store.dispatch({ kind: 'node.updateData', id: nodeId, ...selected, transient: false })
+          break
+        }
         case 'removeOwnAsset':
           // 删掉节点自身内容（§6.6「节点自身内容 → 删除」）。
           // 置 undefined 而非删键：全站判断都走真值，且落库时 JSON 会自然丢弃。
           store.dispatch({
             kind: 'node.updateData',
             id: nodeId,
-            patch: { assetHash: undefined, assetMime: undefined },
+            patch: { assetHash: undefined, assetMime: undefined, activeHistoryIndex: undefined, assetOrigin: undefined },
             transient: false,
           })
           break

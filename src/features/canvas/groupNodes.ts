@@ -2,7 +2,6 @@ import { createId } from '../../shared/id'
 import type { CanvasStore } from '../../state/workbenches/canvas/store'
 import { isContainerType } from '../../domain/canvas/model/node'
 import { CONTAINER_PADDING } from '../../domain/canvas/layout/constants'
-import { containerMinSize } from '../../domain/canvas/layout/packContainer'
 
 /**
  * 容器包装框在选中内容四周留的边距。
@@ -34,7 +33,7 @@ export type WrapOutcome = { ok: true; containerId: string } | { ok: false; reaso
 export function wrapSelection(
   store: CanvasStore,
   ids: readonly string[],
-  type: 'group' | 'batch',
+  type: 'group',
   label: string,
 ): WrapOutcome {
   const graph = store.getSnapshot()
@@ -45,33 +44,15 @@ export function wrapSelection(
   if (tops.length === 0) {
     return {
       ok: false,
-      reason: type === 'batch' ? '选中的都是容器，容器不能收进批量节点' : '没有可打组的节点',
+      reason: '没有可打组的节点',
     }
   }
-  if (type === 'batch') {
-    const prompts = tops.filter((n) => n.type === 'prompt').length
-    if (prompts !== 0 && prompts !== tops.length) {
-      return { ok: false, reason: '批量节点只能收纳同类内容：提示词或素材，不能混装' }
-    }
-  }
-
   const minX = Math.min(...tops.map((n) => n.x)) - PAD
   const minY = Math.min(...tops.map((n) => n.y)) - PAD_TOP
   const maxX = Math.max(...tops.map((n) => n.x + n.w)) + PAD
   const maxY = Math.max(...tops.map((n) => n.y + n.h)) + PAD
 
-  /**
-   * 包装框的尺寸**按类型分流**（第 15 批 #335-① 的关键一环）：
-   * - **分组**：子节点保持画布位置 ⇒ 框 = 内容包围盒（`maxX/minX`）；
-   * - **批量**：位置语义是 3×3 格位 ⇒ 框就该**等于网格尺寸**（`containerMinSize`）。
-   *   以前批量也用包围盒建框（比网格大得多），于是"进批量下方空一片"（对账 #325），
-   *   而"自动尺寸才跟着子节点数变"那条判据（`batchFitPatches`）也就永远不成立
-   *   —— 手工放大过的框会被下一次增删按回网格。两处一起改才闭环。
-   */
-  const size =
-    type === 'batch'
-      ? containerMinSize('batch', tops.length)
-      : { w: maxX - minX, h: maxY - minY }
+  const size = { w: maxX - minX, h: maxY - minY }
 
   const containerId = createId('node')
   store.beginPlan(containerId, label)
@@ -101,15 +82,4 @@ export function wrapSelection(
 export function groupNodes(store: CanvasStore, ids: readonly string[]): string | null {
   const r = wrapSelection(store, ids, 'group', '打组')
   return r.ok ? r.containerId : null
-}
-
-/**
- * 收进**批量节点**（用户 2026-10-06 第 13 批第 5 条：多选工具栏新增「批量」，
- * 「点了把这些变成批量节点」）。
- *
- * 与打组的差别只在语义与那条二选一：批量是"每个素材各来一次"的迭代容器，
- * 故提示词与素材不能混装（`canAcceptIntoBatch` 同一条口径）。
- */
-export function batchNodes(store: CanvasStore, ids: readonly string[]): WrapOutcome {
-  return wrapSelection(store, ids, 'batch', '收进批量节点')
 }

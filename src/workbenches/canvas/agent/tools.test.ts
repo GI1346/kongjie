@@ -813,25 +813,6 @@ describe('读类工具', () => {
    * 的承载节点上（见 `canvasPlacement`）。只读源节点自己的 `assetHash` 会得到 `empty` ——
    * 画布上明明挂着图，agent 却以为没出图、再提交一次。
    */
-  it('★★ readResult 跟着承载节点看：分发器自己空、产物在承载节点上也算 ok', () => {
-    const { store } = setup()
-    const batch = addNode(store, 'batch', { mode: 'image' })
-    const carrier = addNode(store, 'generation', {
-      mode: 'image',
-      assetHash: 'h-carrier',
-      __carrierOf: batch,
-    })
-    const out = readResults(store, [batch])
-    expect(out[0]).toMatchObject({
-      nodeId: batch,
-      status: 'ok',
-      outputs: [{ hash: 'h-carrier', mime: 'image/png' }],
-      carrierNodeIds: [carrier],
-    })
-    /** 摘要那一侧也要认这件事，否则 agent 看到的仍是「这个节点没出图」 */
-    const summary = readGraphSummary(store, 'all')
-    expect(summary.nodes.find((n) => n.id === batch)?.hasOutput).toBe(true)
-  })
 
   it('★★ readResult 遇到最近一次失败时，旧产物不能被伪报成本次成功', () => {
     const { store } = setup()
@@ -1534,17 +1515,6 @@ describe('写 / 花钱的工具（只由确认后调用）', () => {
     store.dispatch({ kind: 'edge.connect', source: middle, target: end })
 
     expect(runFromNodeIds(store, [start])).toEqual({ ok: true, ids: [start, middle, end] })
-  })
-
-  it('★★ runFrom 遇到批量 / 循环时分发器不展开，明确让模型改用 runNode', () => {
-    const { store } = setup()
-    const batch = addNode(store, 'batch', { prompt: '批量' })
-    const downstream = addNode(store, 'generation', { mode: 'image', prompt: '下游' })
-    store.dispatch({ kind: 'edge.connect', source: batch, target: downstream })
-
-    const r = runFromNodeIds(store, [batch])
-    expect(r.ok).toBe(false)
-    if (!r.ok) expect(r.problems[0]).toContain('runNode')
   })
 
   it('★★ runFrom 执行时把解析出的整条下游交给注入的执行层', async () => {

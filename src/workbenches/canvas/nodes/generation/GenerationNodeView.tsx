@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { GenerationData } from '../../../../domain/canvas/model/node'
 import { assetBoxCorrection } from '../../../../domain/canvas/layout/assetBoxCorrection'
 import type { NodeViewProps } from '../registry'
 import { useAssetThumb } from '../../../../features/shared/assets/index'
+import { GenerationHistoryMenu } from './GenerationHistoryMenu'
 import { AssetMenu } from '../../panels/AssetMenu'
 import { IconPause, IconPlay } from '../../toolbar/icons'
 import styles from './GenerationNodeView.module.css'
@@ -45,7 +46,6 @@ export function GenerationNodeView(props: NodeViewProps) {
    * 灯箱要原图，它自己用 `useAssetMeta`，与此无关。
    */
   const { url, mime, missing, expectedPath } = useAssetThumb(data.assetHash)
-  const batchResult = useAssetThumb(data.batchResultHash)
   const [dropping, setDropping] = useState(false)
   /**
    * 素材操作菜单（清除 / 替换）挂在**本体那张图的右上角**（用户 2026-09-18 明确位置）。
@@ -125,6 +125,7 @@ export function GenerationNodeView(props: NodeViewProps) {
     <div
       className={`${styles.media} ${dropping ? styles.dropping : ''}`}
       data-generation-media
+      data-generation-blurred={running && Boolean(data.assetHash) || undefined}
       data-natural-width={data.naturalSize?.width}
       data-natural-height={data.naturalSize?.height}
       onDragOver={(e) => {
@@ -148,6 +149,7 @@ export function GenerationNodeView(props: NodeViewProps) {
           isVideo ? (
             <VideoBody
               url={url}
+              running={running}
               onOpen={() => props.emit({ type: 'openLightbox', assetHash: data.assetHash! })}
               onNatural={reportNatural}
             />
@@ -159,7 +161,7 @@ export function GenerationNodeView(props: NodeViewProps) {
               draggable={false}
               data-node-asset
               onLoad={(e) => reportNatural(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)}
-              onDoubleClick={() => props.emit({ type: 'openLightbox', assetHash: data.assetHash! })}
+              onDoubleClick={running ? undefined : () => props.emit({ type: 'openLightbox', assetHash: data.assetHash! })}
             />
           )
         ) : (
@@ -259,13 +261,6 @@ export function GenerationNodeView(props: NodeViewProps) {
         </div>
       )}
 
-      {batchResult.url ? (
-        <div className={styles.batchResult} data-generation-batch-result>
-          <img src={batchResult.url} alt="" draggable={false} />
-          <span>输出</span>
-        </div>
-      ) : null}
-
       {/*
         素材操作（清除 / 替换）：**本体那张图的右上角**（用户 2026-09-18 指定位置）。
 
@@ -273,7 +268,11 @@ export function GenerationNodeView(props: NodeViewProps) {
         「替换」是重复的。常显而不做 hover 才浮现：这是换图 / 清图的唯一入口，
         藏起来等于没有（上一版在创作面板缩略图上就是这么消失的）。
       */}
-      {data.assetHash && url && (
+      {Array.isArray(data.generationHistory) && <GenerationHistoryMenu
+        history={data.generationHistory} active={data.assetHash && data.assetOrigin !== 'upload' ? data.activeHistoryIndex : -1} running={running}
+        onSelect={(index) => props.emit({ type: 'selectGenerationVersion', index })}
+      />}
+      {data.assetHash && url && !running && (
         <div className={styles.assetActions} data-node-asset-actions>
           <button
             type="button"
@@ -324,14 +323,22 @@ export function GenerationNodeView(props: NodeViewProps) {
 /** 视频本体：hover 显示播放 / 暂停（§6.8「视频 hover 显示播放 / 暂停控件」） */
 function VideoBody({
   url,
+  running,
   onOpen,
   onNatural,
 }: {
   url: string
+  running: boolean
   onOpen: () => void
   onNatural: (width: number, height: number) => void
 }) {
   const [playing, setPlaying] = useState(false)
+  const videoRef = useRef<HTMLVideoElement>(null)
+  useEffect(() => {
+    if (!running) return
+    videoRef.current?.pause()
+    setPlaying(false)
+  }, [running])
   return (
     <div className={styles.videoWrap}>
       {/*
@@ -339,25 +346,27 @@ function VideoBody({
         用户看到的现象就是「只有双击进灯箱才能看」。
       */}
       <video
+        ref={videoRef}
         className={styles.asset}
         src={url}
         muted
         loop
         playsInline
         preload="metadata"
-        autoPlay={playing}
+        autoPlay={playing && !running}
         data-node-asset
         /*
          * 视频的尺寸**只能在解码到元数据之后才知道**（导入那一刻读不出来），
          * 所以节点框的纠正必须由这里喂 —— 这就是"视频不按原视频比例"那条的落点。
          */
         onLoadedMetadata={(e) => onNatural(e.currentTarget.videoWidth, e.currentTarget.videoHeight)}
-        onDoubleClick={onOpen}
+        onDoubleClick={running ? undefined : onOpen}
       />
       <button
         type="button"
         className={styles.playBtn}
         data-video-toggle
+        disabled={running}
         title={playing ? '暂停' : '播放'}
         aria-label={playing ? '暂停' : '播放'}
         onPointerDown={(e) => e.stopPropagation()}

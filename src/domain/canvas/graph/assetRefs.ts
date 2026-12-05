@@ -28,6 +28,7 @@ export function assetHashesOfNode(node: NodeSnapshot): string[] {
 
   const data = node.data as Partial<GenerationData> & Partial<CompareData>
   add(data.assetHash)
+  if (Array.isArray(data.generationHistory)) for (const version of data.generationHistory) add(version?.assetHash)
   add(data.compareWith)
   add(data.leftAssetHash)
   add(data.rightAssetHash)

@@ -392,12 +392,13 @@ describe('flowIo 导出 / 导入', () => {
           h: 1,
           title: 'G',
           disabled: false,
-          data: { model: 'gpt-image', mode: 'image', assetHash: 'hash_used' },
+          data: { model: 'gpt-image', mode: 'image', assetHash: 'hash_used', generationHistory: [{ id: 'old', assetHash: 'hash_history', assetMime: 'video/mp4', createdAt: 1 }] },
         } as unknown as Row,
       ],
       edges: [],
       assets: [
         { id: 'hash_used', projectId: 'proj1', mime: 'image/png', bytes: new Uint8Array([1, 2]) } as unknown as Row,
+        { id: 'hash_history', projectId: 'proj1', mime: 'video/mp4', bytes: new Uint8Array([5, 6]) } as unknown as Row,
         { id: 'hash_orphan', projectId: 'proj1', mime: 'image/png', bytes: new Uint8Array([3, 4]) } as unknown as Row,
       ],
     }
@@ -405,6 +406,6 @@ describe('flowIo 导出 / 导入', () => {
     await exportProject(platform, 'proj1', { embedAssets: true })
 
     const flow = JSON.parse(await (getSaved() as Blob).text()) as FlowFileV1
-    expect(flow.graph.assets?.map((a) => a.id)).toEqual(['hash_used'])
+    expect(flow.graph.assets?.map((a) => a.id)).toEqual(['hash_used', 'hash_history'])
   })
 })

@@ -3,7 +3,7 @@ import { expandContainers, portAnchorWorld, nodeHasPort, nodeAtPoint, wireAll } 
 import { registerAllSpecs, resetSpecs } from '../../domain/canvas/nodeSpecs'
 import { createMemoryPlatform } from '../../platform/memory'
 import { createCanvasStore, type CanvasStore } from '../../state/workbenches/canvas/store'
-import { batchNodes, groupNodes } from './groupNodes'
+import { groupNodes } from './groupNodes'
 import type { GraphSnapshot } from '../../domain/canvas/model/graph'
 import type { NodeSnapshot, NodeType } from '../../domain/canvas/model/node'
 import { PORT_HIT_RADIUS } from '../../domain/canvas/geometry/portReveal'
@@ -29,7 +29,6 @@ describe('端点拖线（§6.14）', () => {
       resetSpecs()
       registerAllSpecs()
     })
-
 
     it('提示词 / 生成 / 对比 都有输入与输出端点', () => {
       for (const t of ['prompt', 'generation', 'compare'] as const) {
@@ -164,15 +163,6 @@ describe('容器端点拉线：展开成成员（#317 ⑤）', () => {
    * `批量 → 下游生成节点` 这条边是**批量语义本身**。若把批量也"展开成成员各连一条"，
    * 下游面板就不再是"生成下游节点"、承载节点也铺错位置（G71 两条断言当场红）。
    */
-  it('★ 批量节点不展开（它自己就是集合）', () => {
-    const s = store()
-    const p1 = add(s, 'prompt', 0)
-    const p2 = add(s, 'prompt', 300)
-    const r = batchNodes(s, [p1, p2])
-    expect(r.ok).toBe(true)
-    if (!r.ok) return
-    expect(expandContainers(s.getSnapshot(), [r.containerId])).toEqual([r.containerId])
-  })
 
   it('★★ wireAll 从组端点拉线：连的是**成员**，容器自己一条都不出', () => {
     const s = store()

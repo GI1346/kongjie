@@ -75,7 +75,7 @@ describe('validateAgentPlan · 非法计划要整份拒绝', () => {
    * 只说「不许」它下一轮还会换个说法再试一次）。
    */
   it('★★ 批量 / 分组节点一律拦下，且错误信息要告诉它「改建成 N 个生成节点」', () => {
-    for (const type of ['batch', 'group'] as const) {
+    for (const type of ['group'] as const) {
       const r = bad({ nodes: [{ ...good.nodes[0]!, type }] })
       expect(r.ok).toBe(false)
       if (!r.ok) {

@@ -26,7 +26,7 @@ export function expectedModelCategoryOfNode(
   node: { type: string; data: unknown },
 ): 'image' | 'video' | 'chat' | undefined {
   if (node.type === 'prompt') return 'chat'
-  if (node.type !== 'generation' && node.type !== 'batch') return undefined
+  if (node.type !== 'generation') return undefined
   return asRecord(node.data).mode === 'video' ? 'video' : 'image'
 }
 

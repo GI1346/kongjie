@@ -11,7 +11,7 @@ import type { NodeSnapshot, NodeType } from '../../../domain/canvas/model/node'
 
 /** 容器类型：分组 / 批量的子节点由本体的网格布局决定位置，画布不为它们单独摆位 */
 export function isContainerType(type: NodeType): boolean {
-  return type === 'group' || type === 'batch'
+  return type === 'group'
 }
 
 /**

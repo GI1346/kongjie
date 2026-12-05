@@ -60,7 +60,7 @@ export const fusionSpec: NodeSpec<FusionData> = {
    * 上游可以是任何会产出图片的节点。**含 fusion 自己**（融合结果可以再作为
    * 另一张原图 / 局部图参与二次融合），环路由连接层的环检测兜住。
    */
-  accepts: { upstream: ['generation', 'group', 'batch', 'loop', 'fusion'] },
+  accepts: { upstream: ['generation', 'group', 'fusion'] },
   createDefaultData(): FusionData {
     // 只剩一份设置：颜色匹配默认开（与参考实现的复选框一致）
     return { colorMatch: true }

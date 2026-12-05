@@ -169,7 +169,7 @@ export function planProblems(
  * 自身也可能带着正文。判不出来的（attach 过来的既有节点）一律**当它能给**，
  * 宁可放过、也不要冤枉一份正常计划。
  */
-const TEXT_SOURCE_TYPES = new Set<AgentNodeType>(['prompt', 'loop', 'group', 'batch', 'generation'])
+const TEXT_SOURCE_TYPES = new Set<AgentNodeType>(['prompt', 'group', 'generation'])
 
 /**
  * 找「**永远跑不起来**的生成节点」：自己没有正文，上游也没有一个能给文字的节点。

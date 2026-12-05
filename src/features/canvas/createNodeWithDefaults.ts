@@ -55,7 +55,6 @@ export async function createNodeWithDefaults(opts: {
  */
 const TYPES_WITH_RECIPE: ReadonlySet<NodeType> = new Set<NodeType>([
   'generation',
-  'batch',
   'prompt',
 ])
 
@@ -90,7 +89,7 @@ export async function resolveDefaults(opts: {
   const category =
     type === 'prompt'
       ? 'chat'
-      : type === 'generation' || type === 'batch'
+      : type === 'generation'
         ? extraData?.mode === 'video'
           ? 'video'
           : 'image'
@@ -98,7 +97,7 @@ export async function resolveDefaults(opts: {
   const recipe = await channels.defaultForNewNode({}, category)
   if (!recipe) return data
 
-  if (type === 'generation' || type === 'batch') {
+  if (type === 'generation') {
     data = { ...newGeneratingNodeData(type, recipe), ...data }
   } else {
     data = { channelId: recipe.channelId, model: recipe.model, ...data }
@@ -142,7 +141,7 @@ export function applyDefaults(opts: {
   const ch = data.channelId
   const model = data.model
   if (typeof ch === 'string' && typeof model === 'string' && ch && model) {
-    if (type === 'generation' || type === 'batch') {
+    if (type === 'generation') {
       const d = data as unknown as GenerationData
       void channels.rememberRecipe(ch, model, { mode: d.mode, ...generationParams(d) })
     } else {

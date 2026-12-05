@@ -20,7 +20,7 @@ import { visualWorldRectInGraph } from '../../../domain/canvas/layout/packContai
 import { useCanvasExecution } from '../execution/CanvasExecutionProvider'
 import { GROUP_BG_TONES } from '../../../domain/canvas/model/node'
 import type { GroupBgTone, GroupData, NodeSnapshot, NodeType } from '../../../domain/canvas/model/node'
-import { childIdsOf, childIdsOfNode, groupBgOf } from '../../../domain/canvas/nodeSpecs/group'
+import { childIdsOf, groupBgOf } from '../../../domain/canvas/nodeSpecs/group'
 import { ARRANGE_MODES } from '../../../domain/canvas/layout/arrangeModes'
 import { arrangeGroupMembers, refitGroupBox, ungroupNodes } from '../../../features/canvas/ungroupNodes'
 import { useArrangeTools } from '../../../features/canvas/useArrangeTools'
@@ -64,7 +64,7 @@ import { createId } from '../../../shared/id'
  *
  * 与创作面板同一批（§6.1）。
  */
-const FOLLOW_TYPES = new Set<NodeType>(['prompt', 'generation', 'group', 'batch', 'compare', 'fusion'])
+const FOLLOW_TYPES = new Set<NodeType>(['prompt', 'generation', 'group', 'compare', 'fusion'])
 
 /** 六档的中文名（给人看；档位名本身是给数据与样式用的） */
 const GROUP_BG_LABEL: Record<GroupBgTone, string> = {
@@ -171,7 +171,6 @@ export function NodeFollowBar({ onClose, onOpenSettings, onDownload }: NodeFollo
   const rect = visualWorldRectInGraph(node, graph)
   // 锚点几何（含「上方装不下就翻到下方」）由纯函数给出，组件只负责用它
   const anchor = followBarAnchor(rect, viewport)
-  const batchChildCount = node.type === 'batch' ? childIdsOfNode(node, graph).length : 0
 
   const close = onClose ?? (() => store.setSelection([]))
 
@@ -189,7 +188,6 @@ export function NodeFollowBar({ onClose, onOpenSettings, onDownload }: NodeFollo
 
       <NodeActions
         node={node}
-        batchChildCount={batchChildCount}
         running={exec.isRunning}
         onClose={close}
         onOpenSettings={onOpenSettings}
@@ -208,14 +206,12 @@ export function NodeFollowBar({ onClose, onOpenSettings, onDownload }: NodeFollo
  */
 function NodeActions({
   node,
-  batchChildCount,
   running,
   onClose,
   onOpenSettings,
   onDownload,
 }: {
   node: NodeSnapshot
-  batchChildCount: number
   running: boolean
   onClose: () => void
   onOpenSettings?: () => void
@@ -270,7 +266,6 @@ function NodeActions({
    */
   const canRun =
     node.type === 'generation' ||
-    node.type === 'batch' ||
     node.type === 'fusion'
   /**
    * 「有可下载的素材」= 节点**自身**持有 `assetHash`。
@@ -327,17 +322,7 @@ function NodeActions({
           onClick={onRun}
         />
       )}
-      {node.type === 'batch' && batchChildCount > 0 && (
-        <FollowButton
-          action="unbatch"
-          icon={<IconUngroup />}
-          label="解除批量"
-          onClick={() => {
-            const count = ungroupNodes(store, node.id)
-            if (count > 0) store.showUndoBar(`已解除批量（${count} 个节点已释放）`)
-          }}
-        />
-      )}
+
       {!assetMode && (
         <FollowButton
           action="rename"

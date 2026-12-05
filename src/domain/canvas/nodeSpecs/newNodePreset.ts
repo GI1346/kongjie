@@ -15,7 +15,7 @@ import { getSpec } from './registry'
 import { NON_API_MODEL } from '../model/generationSource'
 
 /** 会用到「渠道 + 模型」的节点类型 */
-const GENERATING: ReadonlySet<NodeType> = new Set<NodeType>(['generation', 'batch'])
+const GENERATING: ReadonlySet<NodeType> = new Set<NodeType>(['generation'])
 
 /**
  * 配方里只允许这几项进入新节点的 data。

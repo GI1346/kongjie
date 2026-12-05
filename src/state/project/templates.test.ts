@@ -82,11 +82,11 @@ describe('模板库', () => {
     expect(g.edges[1]!.target).toBe(g.nodes[2]!.id)
   })
 
-  it('batch-style：批量容器 → 生成节点（§5.4「批量节点 + 外部素材 → 生成节点」）', () => {
+  it('batch-style：现有模板只创建素材和生成节点', () => {
     const store = createCanvasStore({ platform, projectId: 'p4' })
     seedTemplate(store, 'batch-style')
     const g = store.getSnapshot()
-    expect(g.nodes.map((n) => n.type)).toEqual(['batch', 'generation'])
+    expect(g.nodes.map((n) => n.type)).toEqual(['generation', 'generation'])
     expect(g.edges).toHaveLength(1)
     expect(g.edges[0]!.source).toBe(g.nodes[0]!.id)
     expect(g.edges[0]!.target).toBe(g.nodes[1]!.id)

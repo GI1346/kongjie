@@ -47,7 +47,7 @@ export interface SeedContainer {
   /** 容器节点 id，视图按它取子节点 */
   containerId: string
   /** 容器类型（分组 / 批量共用同一套容器本体） */
-  type?: 'group' | 'batch'
+  type?: 'group'
   children: NodeSnapshot[]
 }
 
@@ -112,12 +112,12 @@ function defaultSeeds(): SeedContainer[] {
     // 批量节点（§6.12）：素材集合与提示词集合各取一态，验证空态文案按 contentType 分流
     {
       containerId: 'bp-2',
-      type: 'batch',
+      type: 'group',
       children: [previewChild(c('bp-2', 1), 'generation', a), previewChild(c('bp-2', 2), 'generation', b)],
     },
     {
       containerId: 'bp-4',
-      type: 'batch',
+      type: 'group',
       children: [
         previewChild(c('bp-4', 1), 'generation', a),
         previewChild(c('bp-4', 2), 'generation', b),
@@ -127,7 +127,7 @@ function defaultSeeds(): SeedContainer[] {
     },
     {
       containerId: 'bp-p',
-      type: 'batch',
+      type: 'group',
       children: [
         previewChild(c('bp-p', 1), 'prompt', undefined, '清晨的咖啡馆，暖色调'),
         previewChild(c('bp-p', 2), 'prompt', undefined, '雨夜的霓虹街道，赛博朋克'),

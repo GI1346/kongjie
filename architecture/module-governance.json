@@ -560,7 +560,17 @@
     "src/pages/SettingsPage/settingsPage/useChannelMappingDraft.ts",
     "src/pages/SettingsPage/settingsPage/useMappingTabAnchor.ts",
     "src/platform/channels/s65535.ts",
-    "src/platform/channels/s65535Combined.ts"
+    "src/platform/channels/s65535Combined.ts",
+    "src/domain/canvas/loop/loopImageStatus.ts",
+    "src/domain/canvas/loop/loopPlan.ts",
+    "src/domain/canvas/loop/loopSummary.ts",
+    "src/domain/canvas/nodeSpecs/batch.ts",
+    "src/domain/canvas/nodeSpecs/loop.ts",
+    "src/features/canvas/execution/loopRun.ts",
+    "src/workbenches/canvas/execution/provider/loopRunPlan.ts",
+    "src/workbenches/canvas/nodes/batch/BatchNodeView.tsx",
+    "src/workbenches/canvas/nodes/loop/LoopNodeView.module.css",
+    "src/workbenches/canvas/nodes/loop/LoopNodeView.tsx"
   ],
   "moduleMoves": [],
   "modules": [
@@ -5995,30 +6005,6 @@
         "src/state/channel/channelStore/recipeCache.test.ts"
       ],
       "budget": 120
-    },
-    {
-      "module": "src/workbenches/canvas/execution/provider/loopRunPlan.ts",
-      "owner": "canvas-execution-provider",
-      "responsibility": "编排画布循环任务的上游解析、批次排列与逐项运行。",
-      "owns": [
-        "循环任务排列",
-        "循环运行端口协调"
-      ],
-      "doesNotOwn": [
-        "Provider 状态注入",
-        "RunRecord 与 placement 事务",
-        "付费请求适配器"
-      ],
-      "publicApi": [
-        "CanvasLoopRunPorts",
-        "sourceOfLoopTask",
-        "arrangeLoopTasks",
-        "runCanvasLoop"
-      ],
-      "test": [
-        "src/workbenches/canvas/execution/provider/loopRunPlan.test.ts"
-      ],
-      "budget": 187
     },
     {
       "module": "src/workbenches/canvas/execution/provider/promptPreparation.ts",
@@ -15715,6 +15701,44 @@
         "src/pages/SettingsPage/settingsPage/SettingsModelsView.test.ts"
       ],
       "budget": 100
+    },
+    {
+      "module": "src/domain/canvas/model/generationHistory.ts",
+      "owner": "canvas-domain",
+      "responsibility": "Record and select node media versions without mutating draft parameters.",
+      "owns": [
+        "Bounded generation media history"
+      ],
+      "doesNotOwn": [
+        "Rendering, routing and assets storage"
+      ],
+      "publicApi": [
+        "MAX_GENERATION_HISTORY",
+        "recordGenerationVersion",
+        "selectGenerationVersion"
+      ],
+      "test": [
+        "src/domain/canvas/model/generationHistory.test.ts"
+      ],
+      "budget": 72
+    },
+    {
+      "module": "src/workbenches/canvas/nodes/generation/GenerationHistoryMenu.tsx",
+      "owner": "canvas-node-views",
+      "responsibility": "Render and select image and video versions in a node-local popover.",
+      "owns": [
+        "History switcher, thumbnail display and event isolation"
+      ],
+      "doesNotOwn": [
+        "Persistence and request parameters"
+      ],
+      "publicApi": [
+        "GenerationHistoryMenu"
+      ],
+      "test": [
+        "src/workbenches/canvas/nodes/generation/GenerationNodeView.test.ts"
+      ],
+      "budget": 85
     }
   ]
 }

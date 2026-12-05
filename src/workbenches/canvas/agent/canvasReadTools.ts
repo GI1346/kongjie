@@ -221,7 +221,7 @@ function assetMimeOf(node: NodeLike): string {
   const data = asRecord(node.data)
   const mime = data.assetMime
   if (typeof mime === 'string' && mime.trim()) return mime
-  if (node.type === 'generation' || node.type === 'batch') {
+  if (node.type === 'generation') {
     return data.mode === 'video' ? 'video/mp4' : 'image/png'
   }
   return 'unknown'

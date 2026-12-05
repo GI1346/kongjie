@@ -14,7 +14,7 @@ type MiniStore<T> = {
 type StoreFactory = <T>(init: () => T) => MiniStore<T>
 const createVanillaStore = createVanilla as unknown as StoreFactory
 import type { Command } from '../../commands'
-import { graphRevisionOf, type GraphSnapshot } from '../../../domain/canvas/model/graph'
+import { graphRevisionOf, retireCanvasDispatchers, type GraphSnapshot } from '../../../domain/canvas/model/graph'
 import type { Patch, PersistPlan, TableName } from '../../../domain/patch/types'
 import type { Viewport } from '../../../domain/canvas/geometry/coords'
 import type { SnapGap, SnapGuide } from '../../../domain/canvas/layout/snap'
@@ -721,6 +721,7 @@ export function createCanvasStore(opts: CanvasStoreOptions): CanvasStore {
     getSurfaceSize: () => surfaceSize,
     flush: () => persister.flush(),
     hydrate: (snapshot) => {
+      snapshot = retireCanvasDispatchers(snapshot)
       store.setState({ graph: snapshot })
     },
     notify: (text, tone = 'info') => {

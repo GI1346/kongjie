@@ -52,14 +52,13 @@ describe('canvas execution provider architecture', () => {
     }
   })
 
-  it('取消链接仍贯通准备阶段、循环、批次、文本与分组', () => {
+  it('取消链接仍贯通准备阶段、文本与分组', () => {
     expect(provider).toContain('linkRunSignal(runtime.engine, request.signal)')
     expect(provider).toContain('linkRunSignal(runtime.engine, opts?.signal)')
     expect(provider).toContain('linkRunSignal(runtime.engine)')
-    expect(provider).toContain('runCanvasLoop(loopNode, contextAssets, signal,')
+    expect(provider).toContain('launch(plan, nodeId, signal)')
     expect(provider).toContain('applySelectedSkill(node, signal')
     expect(provider).toContain('applyComposeFromDraft(node, signal')
-    expect(provider).toContain('launch(plan, target.id, signal)')
   })
 
   it('业务控制器住在 provider/ 且源码不引入 React 或 JSX', () => {
@@ -72,7 +71,6 @@ describe('canvas execution provider architecture', () => {
       .filter(([name]) => !name.endsWith('.test.ts'))
     const names = production.map(([name]) => name).sort()
     expect(names).toEqual([
-      './loopRunPlan.ts',
       './promptPreparation.ts',
       './runCallbacks.ts',
       './textExecution.ts',

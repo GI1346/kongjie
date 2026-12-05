@@ -9,14 +9,13 @@ beforeEach(() => {
 })
 
 describe('新建节点的默认数据（用户 2026-09-17）', () => {
-  it('★ 生成 / 批量节点带上上次用过的渠道与模型', () => {
+  it('★ 生成节点带上上次用过的渠道与模型', () => {
     const preset = { channelId: 'ch1', model: 'm1' }
     // 用 matchObject：结果还含 spec 的默认字段（见下一条用例的理由）
     expect(newGeneratingNodeData('generation', preset)).toMatchObject({
       channelId: 'ch1',
       model: 'm1',
     })
-    expect(newGeneratingNodeData('batch', preset)).toMatchObject({ channelId: 'ch1', model: 'm1' })
   })
 
   it('没有可用预设 → 不写（节点回到 spec 默认，用户自己选）', () => {

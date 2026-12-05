@@ -81,7 +81,7 @@ export function ecommercePlanProblems(
   const byId = new Map(plan.nodes.map((node) => [node.localId, node]))
   const common = [...lineages[0]!].filter((id) => {
     const node = byId.get(id)
-    const visualCapable = node && node.type !== 'prompt' && node.type !== 'loop'
+    const visualCapable = node && node.type !== 'prompt'
     return Boolean(visualCapable) && lineages.slice(1).every((lineage) => lineage.has(id))
   })
   if (common.length === 0) {

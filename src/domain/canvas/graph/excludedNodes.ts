@@ -29,7 +29,7 @@ export function excludedNodeIds(graph: GraphSnapshot): Set<string> {
     for (const id of data.upstreamHidden ?? []) {
       if (upstreams?.has(id)) out.add(id)
     }
-    if (node.type === 'group' || node.type === 'batch') {
+    if (node.type === 'group') {
       for (const id of data.hiddenIds ?? []) {
         if (parentOf.get(id) === node.id) out.add(id)
       }

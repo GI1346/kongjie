@@ -14,6 +14,7 @@
 import type { RunRecord as CanvasRunRecord } from '../../../domain/canvas/model/runRecord'
 import type { Command } from '../../../state/commands'
 import { assetNodeSize, ratioNodeSize } from '../../../domain/canvas/layout/assetNodeSize'
+import { recordGenerationVersion } from '../../../domain/canvas/model/generationHistory'
 import type { GenerationData } from '../../../domain/canvas/model/node'
 import { generatedNodeTitle, isGenericGenerationTitle } from '../../../domain/canvas/naming/autoTitle'
 import { createId } from '../../../shared/id'
@@ -41,7 +42,7 @@ function shouldCollect(_task: CanvasRunTask, _assets: readonly unknown[]): boole
   return false
 }
 
-export function createCanvasPlacement(getProjectId: () => string): ExecutionPlacement<CanvasRunTask, Command> {
+export function createCanvasPlacement(getProjectId: () => string, dataOf?: (id: string) => GenerationData | undefined): ExecutionPlacement<CanvasRunTask, Command> {
   return {
     begin(task, ctx) {
       const { isRepeat } = ctx
@@ -100,6 +101,9 @@ export function createCanvasPlacement(getProjectId: () => string): ExecutionPlac
        *    新节点应回到「等待生成」的空态，而不是一开始就顶着旧图。
        */
       const data = structuredClone(task.sourceData) as unknown as Record<string, unknown>
+      delete data.generationHistory
+      delete data.activeHistoryIndex
+      delete data.assetOrigin
       data.prompt = actualPromptOf(task, task.request)
       delete data.assetHash
       delete data.naturalSize
@@ -163,6 +167,7 @@ export function createCanvasPlacement(getProjectId: () => string): ExecutionPlac
      */
     commit(task, targetId, assets) {
       const first = assets[0]
+      if (!first) return []
       /**
        * 生成产物和刚上传的素材一样，字节已经在当前线程里。先放进 fresh-assets
        * 直通车，节点首帧就不必等 asset.put 落库后再按 hash 回查。
@@ -183,8 +188,13 @@ export function createCanvasPlacement(getProjectId: () => string): ExecutionPlac
         assetMime: first?.mime ?? null,
         thumbOrder: splitMulti && first ? [first.hash] : assets.map((a) => a.hash),
         naturalSize: natural,
-        prompt: promptText,
+        ...(task.slot.kind === 'reuse' && task.nodeId === targetId ? {} : { prompt: promptText }),
         lastRunPrompt: promptText,
+        assetOrigin: 'generated',
+        ...(first && task.slot.kind === 'reuse' && task.nodeId === targetId ? recordGenerationVersion(
+          dataOf?.(targetId) ?? task.sourceData as GenerationData,
+          { id: createId('version'), assetHash: first.hash, assetMime: first.mime, naturalSize: natural, prompt: promptText, model: task.request.model, createdAt: Date.now() },
+        ) : {}),
       }
       /**
        * **一律按产物真实比例定尺寸**（用户 2026-09-17 报「白框」）。
@@ -239,30 +249,6 @@ export function createCanvasPlacement(getProjectId: () => string): ExecutionPlac
       const extraCommands = splitMulti
         ? expandDynamicMultiNodes(getProjectId(), task, targetId, assets, size, promptText)
         : []
-      const resultHashes = assets.map((asset) => asset.hash)
-      const childPreview =
-        task.collectionItemType === 'generation' &&
-        task.collectionItemId &&
-        task.collectionItemId !== targetId
-          ? {
-              kind: 'node.updateData' as const,
-              id: task.collectionItemId,
-              patch: {
-                batchResultHash: first?.hash ?? null,
-                lastRunPrompt: patch.lastRunPrompt,
-              },
-              transient: true,
-            }
-          : null
-      const batchPreview =
-        task.sourceType === 'batch' && task.nodeId !== targetId
-          ? {
-              kind: 'node.updateData' as const,
-              id: task.nodeId,
-              patch: { batchResultHashes: resultHashes },
-              transient: true,
-            }
-          : null
       return [
         ...stored,
         ...rename,
@@ -277,8 +263,6 @@ export function createCanvasPlacement(getProjectId: () => string): ExecutionPlac
           transient: true,
         },
         ...extraCommands,
-        ...(childPreview ? [childPreview] : []),
-        ...(batchPreview ? [batchPreview] : []),
       ]
     },
 
@@ -453,6 +437,9 @@ function expandDynamicMultiNodes(
     const data = structuredClone(task.sourceData) as unknown as Record<string, unknown>
     data.prompt = promptText
     data.lastRunPrompt = promptText
+    delete data.generationHistory
+    delete data.activeHistoryIndex
+    data.assetOrigin = 'generated'
     data.assetHash = asset.hash
     data.assetMime = asset.mime
     if (asset.width && asset.height) {

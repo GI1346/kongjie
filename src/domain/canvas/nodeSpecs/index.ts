@@ -3,8 +3,6 @@ import { promptSpec } from './prompt'
 import { generationSpec } from './generation'
 import { compareSpec } from './compare'
 import { groupSpec } from './group'
-import { batchSpec } from './batch'
-import { loopSpec } from './loop'
 import { fusionSpec } from './fusion'
 
 /**
@@ -17,8 +15,6 @@ export function registerAllSpecs(): void {
   registerSpec(generationSpec)
   registerSpec(compareSpec)
   registerSpec(groupSpec)
-  registerSpec(batchSpec)
-  registerSpec(loopSpec)
   registerSpec(fusionSpec)
 }
 

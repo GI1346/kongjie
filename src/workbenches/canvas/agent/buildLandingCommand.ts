@@ -157,7 +157,7 @@ function recipeFromAttached(input: {
     attach
       .filter((item) => {
         const node = input.graph.nodes.find((candidate) => candidate.id === item.existingNodeId)
-        return node?.type === 'generation' || node?.type === 'batch'
+        return node?.type === 'generation'
       })
       .map((item) => item.localId),
   )
@@ -369,7 +369,7 @@ export function buildLandingCommand(input: BuildLandingInput): LandingPayload {
         ...apiOnly(recipeFromAttached({ plan, graph, node })),
         ...apiOnly(nonEmptyPlannedData(node.data)),
         ...apiOnly(input.explicitFor?.(node.type, node)),
-        ...(node.type === 'generation' || node.type === 'batch' ? { source: 'api' } : {}),
+        ...(node.type === 'generation' ? { source: 'api' } : {}),
         ...(node.type === 'generation'
           ? (() => {
               const contextAssets = input.contextAssetsFor?.(node.type, node)

@@ -21,6 +21,13 @@ function node(id: string, type: NodeType, data: Record<string, unknown>): NodeSn
 const HASH = 'a'.repeat(64)
 
 describe('assetHashesOfNode', () => {
+  it('keeps every generation version referenced, including video versions', () => {
+    const n = node('history', 'generation', { mode: 'image', assetHash: 'NEW', generationHistory: [
+      { id: '1', assetHash: 'PREVIOUS-VIDEO', assetMime: 'video/mp4', createdAt: 1 },
+      { id: '2', assetHash: 'NEW', createdAt: 2 },
+    ] })
+    expect(assetHashesOfNode(n)).toEqual(['NEW', 'PREVIOUS-VIDEO'])
+  })
   it('生成节点：产物图就是 data.assetHash', () => {
     expect(assetHashesOfNode(node('g', 'generation', { mode: 'image', assetHash: HASH }))).toEqual([HASH])
   })

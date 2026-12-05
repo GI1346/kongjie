@@ -111,7 +111,7 @@ export function ungroupNodes(store: CanvasStore, groupId: string): number {
   const tx = {
     mode: 'multi-step' as const,
     planId: `ungroup:${groupId}`,
-    label: group.type === 'batch' ? '解除批量' : '解组',
+    label: '解组',
   }
   for (const id of ordered) store.dispatch({ kind: 'node.reparent', id, toParent: null }, tx)
   /**

@@ -253,16 +253,6 @@ export function runFromNodeIds(
   }
 
   const nodes = graph.nodes.filter((n) => reachable.has(n.id))
-  const dispatchers = nodes.filter((n) => n.type === 'batch' || n.type === 'loop')
-  if (dispatchers.length > 0) {
-    return {
-      ok: false,
-      problems: [
-        `下游链里有分发器节点（${dispatchers.map((n) => n.title || n.id).join('、')}），请直接对分发器运行 runNode`,
-      ],
-    }
-  }
-
   const disabled = nodes.filter((n) => n.disabled && canBuildRequest(n))
   if (disabled.length > 0) {
     return {
@@ -470,7 +460,10 @@ export async function executeConfirmedTool(
     case 'applyPlan': {
       const blocked = referenceAnalysisBlockedProblems('applyPlan', ctx)
       if (blocked.length > 0) return { ok: false, problems: blocked }
-      const existing = ctx.store.getSnapshot().nodes.map((n) => ({ id: n.id, type: n.type }))
+      const existing = ctx.store.getSnapshot().nodes.flatMap((n) => {
+        if (n.type === 'batch' || n.type === 'loop') return []
+        return [{ id: n.id, type: n.type }]
+      })
       const { problems, plan: validatedPlan } = planProblems(a, existing, ctx.resolveNodeIds)
       if (!validatedPlan) return { ok: false, problems }
       const guarded = guardGenerationPlan(validatedPlan, ctx)

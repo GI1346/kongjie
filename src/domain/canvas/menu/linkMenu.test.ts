@@ -52,7 +52,7 @@ describe('linkMenuSections / 空白松手菜单（§6.14）', () => {
     // loop 于 2026-09-22 并入（§6.22）：循环节点也能被新建并连接
     // ⚠️ 2026-10-06（第 13 批 #317）：分组已从「可新建」撤掉（菜单 / 拖线两侧同源），
     //    打组只从多选工具栏 / Ctrl+G 来，故这里不再列 group。
-    expect(idsOf('output', 'a', g, 'create')).toEqual(['prompt', 'generation', 'batch', 'loop'])
+    expect(idsOf('output', 'a', g, 'create')).toEqual(['prompt', 'generation'])
   })
 
   it('输出侧：对比节点不接受提示词上游，故不出现在新建列表（不是建好却连不上的死项）', () => {
@@ -99,8 +99,6 @@ describe('linkMenuSections / 空白松手菜单（§6.14）', () => {
     expect(idsOf('input', 'g', g, 'create')).toEqual([
       'prompt',
       'generation',
-      'batch',
-      'loop',
       'fusion',
     ])
     expect(idsOf('input', 'g', g, 'connect')).toEqual([])
