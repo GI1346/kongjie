@@ -19,7 +19,7 @@ describe('WebParameterControls / buildWebImageSections', () => {
       { onSelectRatio: noop, onSelectResolution: noop, onSelectQuality: noop, onSelectCount: noop, onSelectBackground: noop },
     )
     expect(label).toBe('16:9 · 2K · 2 张 · 高思考')
-    expect(sections.map((s) => s.name)).toEqual(['ratio', 'resolution', 'count', 'thinkingLevel'])
+    expect(sections.map((s) => s.name)).toEqual(['ratio', 'resolution', 'count', 'custom-count', 'thinkingLevel'])
     const thinking = sections.find((s) => s.name === 'thinkingLevel')!
     expect(thinking.options.map((o) => o.label)).toEqual(['低', '中', '高'])
   })
@@ -33,7 +33,7 @@ describe('WebParameterControls / buildWebImageSections', () => {
         { onSelectRatio: noop, onSelectResolution: noop, onSelectQuality: noop, onSelectCount: noop, onSelectBackground: noop },
       )
       expect(label).toBe('1:1 · 2K · 1 张')
-      expect(sections.map((s) => s.name)).toEqual(['ratio', 'resolution', 'count'])
+      expect(sections.map((s) => s.name)).toEqual(['ratio', 'resolution', 'count', 'custom-count'])
       expect(sections.find((s) => s.name === 'resolution')?.options.map((o) => o.value)).toEqual(['1K', '2K', '4K'])
     }
   })
@@ -46,7 +46,7 @@ describe('WebParameterControls / buildWebImageSections', () => {
       { onSelectRatio: noop, onSelectResolution: noop, onSelectQuality: noop, onSelectCount: noop, onSelectBackground: noop },
     )
     expect(label).toBe('9:16 · 默认 · 3 张 · 保留背景')
-    expect(sections.map((s) => s.name)).toEqual(['ratio', 'resolution', 'count', 'background'])
+    expect(sections.map((s) => s.name)).toEqual(['ratio', 'resolution', 'count', 'custom-count', 'background'])
     expect(sections[0]!.options.map((o) => o.value)).toEqual(['自动', '9:16', '2:3', '3:4', '1:1', '4:3', '3:2', '16:9'])
     expect(sections[2]!.options.map((o) => o.value)).toEqual(['1', '2', '3', '4'])
   })

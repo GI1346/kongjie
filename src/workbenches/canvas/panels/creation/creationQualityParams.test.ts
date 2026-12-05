@@ -27,15 +27,15 @@ describe('CreationPanel 质量参数', () => {
     expect(result.shownRatio).toBe(RATIO_FOLLOW_SOURCE)
   })
 
-  it('模型未声明张数上限时固定四项全部可选', () => {
+  it('API 每个节点可独立运行至多 20 张，常用五档并保留真实自定义数量', () => {
     const result = deriveCreationQualityParams({
-      data: base({ count: 9 }),
+      data: base({ count: 12 }),
       hasSourceImage: false,
       customModeOn: false,
     })
-    expect(result.maxCount).toBe(9)
-    expect(result.count).toBe(9)
-    expect(result.countChoices).toEqual([1, 2, 4, 9])
+    expect(result.maxCount).toBe(20)
+    expect(result.count).toBe(12)
+    expect(result.countChoices).toEqual([1, 2, 4, 6, 9])
   })
 
   it('视频规格按声明区间夹时长、跳过不可选的默认模式', () => {
@@ -60,15 +60,15 @@ describe('CreationPanel 质量参数', () => {
     expect(result.sizeValue).toBe('720p')
   })
 
-  it('自定义像素只在 openai-images 方言下成立，并给出错误提示', () => {
+  it('API 图像模型均允许自定义尺寸并保持像素校验提示', () => {
     const plain = deriveCreationQualityParams({
       data: base({ resolution: '1024x1536' }),
       imageSpec: { dialect: 'gemini', sizes: ['1k'], counts: [1], qualities: [], backgrounds: [], ratios: ['1:1'] } as never,
       hasSourceImage: false,
       customModeOn: false,
     })
-    expect(plain.canCustomSize).toBe(false)
-    expect(plain.customResolutionOn).toBe(false)
+    expect(plain.canCustomSize).toBe(true)
+    expect(plain.customResolutionOn).toBe(true)
 
     const custom = deriveCreationQualityParams({
       data: base({ resolution: '1024x1536' }),

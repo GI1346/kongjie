@@ -319,7 +319,7 @@ describe('creationPromptCoordinator · MJ 与参数区', () => {
     expect(recipeFor).toHaveBeenCalledWith({ mjChaos: 42 })
   })
 
-  it('自定义画质先切模式再写合法种子，MJ 高级区保持原参数名', () => {
+  it('自定义画质先打开编辑器，由应用动作提交，MJ 高级区保持原参数名', () => {
     const calls: string[] = []
     const sections = creationParamSections({
       data: generationSpec.createDefaultData(),
@@ -339,7 +339,7 @@ describe('creationPromptCoordinator · MJ 与参数区', () => {
       onRatio: vi.fn(),
     })
     sections[0]?.onSelect('自定义')
-    expect(calls).toEqual(['mode:true', 'resolution:1024x1024'])
+    expect(calls).toEqual(['mode:true'])
 
     const mj = mjParamSections({
       enabled: true,

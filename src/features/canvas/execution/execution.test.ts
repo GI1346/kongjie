@@ -1187,3 +1187,16 @@ describe('buildRunPlan · 「跟随素材」固定跟随参考图 1（2026-09-24
     expect(plan.tasks[0]!.request.params.ratio).toBeNull()
   })
 })
+
+it('custom 5-image plan forwards explicit pixels, keeps the original, and assigns five new output carriers',()=>{
+  registerAllSpecs()
+  const {store,genId}=setup()
+  store.dispatch({kind:'node.updateData',id:genId,patch:{count:5,ratio:'1:1',resolution:'1280x1920',assetHash:'old-generated',assetOrigin:'generated'}})
+  const plan=buildRunPlan('node',{originNodeId:genId},store.getSnapshot(),'single')
+  expect(plan.tasks).toHaveLength(5)
+  for(const task of plan.tasks){expect(task.slot).toMatchObject({kind:'new',connectFrom:genId});expect(task.request.params).toMatchObject({size:'1280x1920',ratio:'2:3',count:1});expect(task.request.inputs).not.toContainEqual(expect.objectContaining({assetHash:'old-generated'}))}
+  store.dispatch({kind:'node.updateData',id:genId,patch:{count:1,ratio:'5:7',resolution:'2k'}})
+  const one=buildRunPlan('node',{originNodeId:genId},store.getSnapshot(),'single')
+  expect(one.tasks[0]?.slot).toEqual({kind:'reuse',nodeId:genId})
+  expect(one.tasks[0]?.request.params.ratio).toBe('5:7')
+})

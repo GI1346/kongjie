@@ -16151,6 +16151,79 @@
         "src/state/project/projectCleanup.test.ts"
       ],
       "budget": 180
+    },
+    {
+      "module": "src/workbenches/canvas/flow/CollectionPort.module.css",
+      "owner": "canvas-flow-ui",
+      "responsibility": "多选和分组共享的集合端口尺寸、反色双环及悬停标签。",
+      "owns": [
+        "集合端口视觉规格"
+      ],
+      "doesNotOwn": [
+        "建边和选区几何规则"
+      ],
+      "publicApi": [
+        "CSS_MODULE: 集合端口圆点与悬停提示"
+      ],
+      "test": [
+        "src/workbenches/canvas/flow/portHits.test.ts"
+      ],
+      "budget": 180
+    },
+    {
+      "module": "src/workbenches/canvas/flow/flowSelectionGapDrag.ts",
+      "owner": "canvas-flow-ui",
+      "responsibility": "以现有画布拖动事务接管多选框空隙中的指针手势。",
+      "owns": [
+        "空隙命中及拖动结束编排"
+      ],
+      "doesNotOwn": [
+        "吸附和节点移动算法"
+      ],
+      "publicApi": [
+        "insideSelectionFrame",
+        "beginSelectionGapDrag"
+      ],
+      "test": [
+        "src/workbenches/canvas/flow/flowSurfaceInteractionCoordinator.test.ts"
+      ],
+      "budget": 180
+    },
+    {
+      "module": "src/workbenches/canvas/panels/PickerCustomControl.tsx",
+      "owner": "canvas-creation-ui",
+      "responsibility": "渲染共用自定义像素比例输入、校验提示及张数步进器。",
+      "owns": [
+        "参数输入与应用交互"
+      ],
+      "doesNotOwn": [
+        "模型请求协议及落位方式"
+      ],
+      "publicApi": [
+        "PickerCustomControl"
+      ],
+      "test": [
+        "src/domain/canvas/layout/customSize.test.ts"
+      ],
+      "budget": 180
+    },
+    {
+      "module": "src/workbenches/canvas/panels/PickerCustomControl.module.css",
+      "owner": "canvas-creation-ui",
+      "responsibility": "自定义尺寸及数量控件在统一浮层内的令牌样式。",
+      "owns": [
+        "数字输入及分段控制样式"
+      ],
+      "doesNotOwn": [
+        "尺寸校验业务"
+      ],
+      "publicApi": [
+        "CSS_MODULE: 自定义尺寸及张数组合控件"
+      ],
+      "test": [
+        "src/domain/canvas/layout/customSize.test.ts"
+      ],
+      "budget": 180
     }
   ]
 }

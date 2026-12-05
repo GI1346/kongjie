@@ -26,11 +26,13 @@ export function AgentPanel({
   onClose,
   onOpenSettings,
   onDisposeReady,
+  onRunningChange,
 }: {
   projectId: string
   /** 常驻宿主仍可处于后台；只有当前可见画布才接收一次性 handoff。 */
   active?: boolean
   onClose: () => void
+  onRunningChange?: (running: boolean) => void
   onOpenSettings: () => void
   onDisposeReady?: (
     beginShutdown: () => TaskShutdownControl,
@@ -38,7 +40,7 @@ export function AgentPanel({
 }) {
   const store = useCanvasStore()
   const refs = useAgentPanelRefs()
-  const session = useAgentPanelSessionModel({ projectId, active, refs })
+  const session = useAgentPanelSessionModel({ projectId, active, refs, onRunningChange })
   const tool = useAgentPanelToolModel({ session, refs })
   const turn = useAgentPanelTurnModel({
     session,

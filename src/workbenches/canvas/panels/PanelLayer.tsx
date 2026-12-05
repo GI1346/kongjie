@@ -602,6 +602,10 @@ function handlePanelEvent(
       })
       remember(event.type, event.recipe)
       break
+    case 'setDimensions':
+      patch({ratio:event.ratio,resolution:event.resolution})
+      remember('setResolution',event.recipe)
+      break
     case 'setRatio':
       patch({ ratio: event.ratio })
       remember(event.type, event.recipe)

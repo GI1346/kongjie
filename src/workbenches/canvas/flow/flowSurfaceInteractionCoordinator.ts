@@ -94,6 +94,7 @@ export function planSurfacePointerDown(input: {
    * 节点外框会被当成拖动平移出去（左上角不再固定）。
    */
   noDrag?: boolean
+  selectionFrame?: boolean
   selection: readonly string[]
   graph: GraphSnapshot
   viewport: { x: number; y: number; zoom: number }
@@ -103,10 +104,15 @@ export function planSurfacePointerDown(input: {
   clientY: number
 }): SurfacePointerDownPlan {
   if (input.button === 0 && input.spaceHeld) return { kind: 'pan' }
-  if (input.button !== 0 || !input.nodeId) return { kind: 'none', dismissPanel: false }
-
+  if (input.button !== 0 || (!input.nodeId && !input.selectionFrame)) return { kind: 'none', dismissPanel: false }
   const topLevelIds = new Set(topLevelNodes(input.graph).map((node) => node.id))
-  if (!topLevelIds.has(input.nodeId)) {
+  if (!input.nodeId && input.selectionFrame) {
+    const ids = input.selection.filter(id => topLevelIds.has(id))
+    if (ids.length < 2) return { kind: 'none', dismissPanel: false }
+    return { kind: 'anchor', dismissPanel: false, anchor: { clientX: input.clientX, clientY: input.clientY,
+      zoom: input.viewport.zoom || 1, nodes: dragAnchorOf(ids,input.nodeRects(),input.surface,input.viewport) } }
+  }
+  if (!input.nodeId || !topLevelIds.has(input.nodeId)) {
     return { kind: 'none', dismissPanel: true }
   }
   if (input.noDrag) {
@@ -119,7 +125,6 @@ export function planSurfacePointerDown(input: {
   if (input.altKey) {
     return { kind: 'duplicate', nodeId: input.nodeId, dismissPanel: true }
   }
-
   const selected = input.selection.filter((id) => topLevelIds.has(id))
   const ids =
     selected.length > 1 && selected.includes(input.nodeId)

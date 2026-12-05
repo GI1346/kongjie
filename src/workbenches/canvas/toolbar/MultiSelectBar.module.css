@@ -102,25 +102,8 @@
  * 「共有端点」：左右各一只，落在选区外沿的纵向中点。
  * 形状照着节点端点那套（小圆 + 描边），hover 时实色 —— 用户一眼看出「可以拖出线」。
  */
-.endpoint {
-  position: absolute;
-  top: 50%;
-  width: 14px;
-  height: 14px;
-  margin-top: -7px;
-  padding: 0;
-  box-sizing: border-box;
-  border: 1px solid var(--stroke);
-  border-radius: 50%;
-  background: var(--bg-surface);
-  cursor: crosshair;
-  pointer-events: auto;
-}
-
-.endpoint:hover {
-  background: var(--text-3);
-  border-color: var(--text-3);
-}
+.frame { position: absolute; border: 1px dashed var(--accent); border-radius: var(--radius-node); pointer-events: none; }
+.endpoint { position: absolute; top: 50%; margin-top: -19px; pointer-events: auto; }
 
 /*
  * 左右端点的水平位置由 `MULTI_BOX_INSET` 算出来（居中到选区外沿）——

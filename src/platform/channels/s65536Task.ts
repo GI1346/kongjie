@@ -1,3 +1,5 @@
+import { customImageSize, parseCustomSize, ratioOfPixels, pixelResolutionTier } from '../../domain/canvas/layout/customSize'
+import { imageParamsFor } from '../../domain/canvas/layout/imageParams'
 import { imageInputsOf } from '../../domain/shared/execution/inputs'
 import { fingerprintBytes } from '../../domain/shared/hash'
 import { imageSizeFromHeader } from '../../domain/shared/imageSize'
@@ -56,8 +58,12 @@ async function imageInput(deps: ChannelDeps, request: ImageRunRequest, signal: A
   const upscale = id === 'seedvr2-7b'
   const economy = /^gpt-image-.*-eco2?$/.test(id)
   const params = request.params
-  const size = setting(params.size || params.ratio)
-  const resolution = setting(params.resolution).toLowerCase()
+  const pixel = customImageSize(params.size) ?? customImageSize(params.resolution)
+  if (parseCustomSize(params.size ?? params.resolution) && !pixel) throw new ChannelError({kind:'validation',field:'自定义像素',reason:'尺寸不符合范围、比例或 16 倍数要求'})
+  const spec = imageParamsFor(request.model)
+  const tier = nano || spec?.dialect==='gemini' || spec?.dialect==='tier'
+  const size = pixel ? tier ? ratioOfPixels(pixel) : pixel : setting(params.size || params.ratio)
+  const resolution = pixel ? tier ? pixelResolutionTier(pixel,nano?['1k','2k']:spec?.sizes) : '' : setting(params.resolution).toLowerCase()
   const quality = setting(params.quality)
   const n = positiveInteger(params.count)
   const refs = await references(deps, request, upscale ? 1 : 16, signal)

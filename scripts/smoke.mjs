@@ -21129,8 +21129,8 @@ async function g102(browser) {
   })
   rec(
     g,
-    '★★ 张数那枚 chip 里仍是 1 / 2 / 4 三档',
-    JSON.stringify(countOpts) === JSON.stringify(['1', '2', '4']),
+    '★★ 张数 chip 保留常用 1 / 2 / 4 / 6 / 9 档',
+    JSON.stringify(countOpts) === JSON.stringify(['1', '2', '4', '6', '9']),
     JSON.stringify(countOpts),
   )
   await page.keyboard.press('Escape')
@@ -24034,7 +24034,7 @@ async function g98(browser) {
       !gptRatios.includes('自定义') &&
       gptRatios.includes('21:9') &&
       gptRatios.includes('9:21') &&
-      JSON.stringify(gptCounts) === JSON.stringify(['1', '2', '4']),
+      JSON.stringify(gptCounts) === JSON.stringify(['1', '2', '4', '6', '9']),
     `段=${JSON.stringify(gptSections)} 质量=${JSON.stringify(gptQuality)} 清晰度=${JSON.stringify(gptRes)} 背景=${JSON.stringify(gptBackground)} 比例=${gptRatios.length} 张数=${JSON.stringify(gptCounts)}`,
   )
 
@@ -24351,10 +24351,10 @@ async function g98(browser) {
     g,
     '★★ Agnes Image 2.5 Flash：8 档画幅 + 1K–4K + 1·2·4 张，且**没有质量 / 背景**两段',
     agnesRatios.length === 8 &&
-      JSON.stringify(agnesRes) === JSON.stringify(['1k', '2k', '3k', '4k']) &&
+      JSON.stringify(agnesRes) === JSON.stringify(['1k', '2k', '3k', '4k','自定义']) &&
       agnesQuality.length === 0 &&
       agnesBackground.length === 0 &&
-      JSON.stringify(agnesCounts) === JSON.stringify(['1', '2', '4']),
+      JSON.stringify(agnesCounts) === JSON.stringify(['1', '2', '4', '6', '9']),
     `比例=${agnesRatios.length} 尺寸=${JSON.stringify(agnesRes)} 质量段=${agnesQuality.length} 背景段=${agnesBackground.length} 张数=${JSON.stringify(agnesCounts)}`,
   )
   await page.keyboard.press('Escape')
@@ -24445,55 +24445,18 @@ async function g98(browser) {
     (await customOpt.count()) === 1,
     JSON.stringify(resOptionsNow),
   )
-  const customBox = popup().locator('[data-param-text="resolutionCustom"]')
-  if ((await customOpt.count()) === 1) {
-    await customOpt.click()
-    await sleep(400)
-  }
-  rec(
-    g,
-    '★ 选「自定义」后长出像素输入框，且先落的是合法种子值（不是把「自定义」三个字写进节点）',
-    (await customBox.count()) === 1 && (await customBox.inputValue()) === '1024x1024',
-    `值=${await customBox.inputValue().catch(() => '?')}`,
-  )
-  /**
-   * ★★ **清空后输入框不能整格消失**（对账 #545，收口 #542 的残留）。
-   *
-   * 这一条专门走「按住 Backspace 删干净再重打」那条路：旧实现只从**存着的值**
-   * 反推是否处于自定义档，值为空 ⇒ `customResolutionOn=false` ⇒ 输入框连同焦点一起消失，
-   * 用户只能重新点一次「自定义」。判据除了"还在"，还要求它**仍持有焦点** ——
-   * 否则用户下一键会打空，功能看起来仍然没修好。
-   */
-  await customBox.click()
-  await customBox.fill('')
-  await sleep(300)
-  const clearedCustomBox = popup().locator('[data-param-text="resolutionCustom"]')
-  rec(
-    g,
-    '★★ 清空自定义像素后输入框仍在且仍可继续输入',
-    (await clearedCustomBox.count()) === 1 &&
-      (await clearedCustomBox.inputValue()) === '' &&
-      (await clearedCustomBox.evaluate((el) => document.activeElement === el)),
-    `count=${await clearedCustomBox.count()} 值=${await clearedCustomBox.inputValue().catch(() => '?')} 聚焦=${await clearedCustomBox.evaluate((el) => document.activeElement === el).catch(() => false)}`,
-  )
-  await customBox.fill('1024x1000')
-  await sleep(400)
-  const badHint = popup().locator('[data-param-hint="resolutionCustom"]').first()
-  rec(
-    g,
-    '★★ 填非法像素（不是 16 的倍数）→ 当场说清原因，且标为 error',
-    (await badHint.count()) === 1 &&
-      (await badHint.getAttribute('data-param-hint-tone')) === 'error' &&
-      (await badHint.innerText()).includes('16 的倍数'),
-    `${await badHint.getAttribute('data-param-hint-tone').catch(() => '?')} / ${await badHint.innerText().catch(() => '')}`,
-  )
-  await customBox.fill('1024x1536')
-  await sleep(400)
-  rec(
-    g,
-    '★★ 改成合法像素 → 提示消失（不是一直挂着一句话）',
-    (await popup().locator('[data-param-hint="resolutionCustom"]').count()) === 0,
-  )
+  if ((await customOpt.count()) === 1) { await customOpt.click(); await sleep(400) }
+  const dimensions=popup().locator('[data-custom-dimensions]')
+  const pixelWidth=dimensions.getByRole('spinbutton',{name:'像素宽度'}), pixelHeight=dimensions.getByRole('spinbutton',{name:'像素高度'})
+  await dimensions.getByRole('button',{name:'像素 W×H'}).click()
+  await pixelWidth.fill(''); await pixelHeight.fill('1000'); await pixelWidth.fill('1024')
+  rec(g,'非法自定义像素显示原因且不允许应用',(await dimensions.innerText()).includes('16 的倍数') && await dimensions.getByRole('button',{name:'应用'}).isDisabled())
+  await pixelWidth.fill('1280'); await pixelHeight.fill('1920')
+  rec(g,'合法像素可应用',await dimensions.getByRole('button',{name:'应用'}).isEnabled())
+  await dimensions.getByRole('button',{name:'应用'}).click()
+  await dimensions.getByRole('button',{name:'比例 W:H'}).click()
+  await dimensions.getByRole('spinbutton',{name:'比例宽比'}).fill('5'); await dimensions.getByRole('spinbutton',{name:'比例高比'}).fill('7')
+  rec(g,'自定义比例显示约分并可应用',(await dimensions.innerText()).includes('5:7') && await dimensions.getByRole('button',{name:'应用'}).isEnabled())
 
   rec(g, '无未捕获异常', pageErrors.length === 0, pageErrors.join(' | '))
   await ctx.close()
@@ -24825,14 +24788,14 @@ async function g103(browser) {
   rec(g, 'Shift+点击加选成两个', selCount >= 2, `selected=${selCount}`)
   rec(
     g,
-    '★★ 多选出现功能栏 + 左右端点（不再显示虚线框）',
+    '★★ 多选出现虚线框、功能栏 + 同款左右端点',
     (await overlay.count()) === 1 &&
-      (await page.locator('[data-multi-select-box]').count()) === 0 &&
+      (await page.locator('[data-multi-frame]').count()) === 1 &&
       (await bar.count()) === 1 &&
       (await page.locator('[data-multi-endpoint="input"]').count()) === 1 &&
       (await page.locator('[data-multi-endpoint="output"]').count()) === 1 &&
       (await page.locator('[data-node-follow-bar]').count()) === 0,
-    `overlay=${await overlay.count()} box=${await page.locator('[data-multi-select-box]').count()} bar=${await bar.count()}`,
+    `overlay=${await overlay.count()} box=${await page.locator('[data-multi-frame]').count()} bar=${await bar.count()}`,
   )
 
   const actions = await page
@@ -24840,9 +24803,9 @@ async function g103(browser) {
     .evaluateAll((els) => els.map((e) => e.getAttribute('data-multi-action')))
   rec(
     g,
-    '★★ 功能栏七枚动作齐全（排列整理 / 保存到资产 / 创建副本 / 打组 / 批量 / 下载 / 添加到 agent）',
+    '★★ 功能栏七枚动作齐全（排列整理 / 保存到资产 / 创建副本 / 打组 / 灯箱 / 下载 / 添加到 agent）',
     JSON.stringify(actions) ===
-      JSON.stringify(['arrange', 'library', 'duplicate', 'group', 'batch', 'download', 'agent']),
+      JSON.stringify(['arrange', 'library', 'duplicate', 'group', 'gallery', 'download', 'agent']),
     actions.join(','),
   )
 
@@ -41745,14 +41708,9 @@ async function g735(browser) {
   )
   await page.keyboard.press('Escape')
 
-  const orb = page.locator('[data-agent-orb]')
+  const orb = page.locator('[data-canvas-agent]')
   await orb.waitFor({ state: 'visible', timeout: 5000 })
-  const orbBefore = await orb.boundingBox()
-  await page.mouse.move(orbBefore.x + orbBefore.width / 2, orbBefore.y + orbBefore.height / 2)
-  await page.mouse.down()
-  await page.mouse.move(orbBefore.x + 180, orbBefore.y - 130, { steps: 5 })
-  await page.mouse.up()
-  const orbDragged = await orb.boundingBox()
+  rec(g,'固定 Agent 入口无浮球',await page.locator('[data-agent-orb]').count()===0 && await page.locator('[data-agent-dock-handle]').isVisible())
   const workspaceBeforeOpen = await page.locator('[data-canvas-surface]').boundingBox()
   await page.evaluate(() => {
     const slot = document.querySelector('[data-agent-shell-slot]')
@@ -42106,15 +42064,7 @@ async function g735(browser) {
     composerLayout.contentBottom <= composerLayout.composerTop - 20,
     JSON.stringify(composerLayout),
   )
-  const orbWhenOpen = await orb.boundingBox()
-  rec(
-    g,
-    'Agent 壳层展开不改变浮球坐标',
-    (await orb.isVisible()) &&
-      Math.abs(orbWhenOpen.x - orbDragged.x) <= 1 &&
-      Math.abs(orbWhenOpen.y - orbDragged.y) <= 1,
-    `展开后=${Math.round(orbWhenOpen.x)},${Math.round(orbWhenOpen.y)}`,
-  )
+  rec(g,'展开后保留右上 Agent 开关，收起右侧把手',await orb.isVisible() && (await orb.getAttribute('aria-expanded'))==='true' && await page.locator('[data-agent-dock-handle]').count()===0)
   await page.screenshot({ path: `${OUT}/735-agent-1280.png` })
 
   await page.locator('[data-agent-settings]').click()
@@ -42215,7 +42165,7 @@ async function g735(browser) {
   )
   await page.reload({ waitUntil: 'domcontentloaded' })
   await page.locator('[data-canvas-hydrated="true"]').waitFor({ state: 'visible', timeout: 20000 })
-  await page.locator('[data-agent-orb]').click()
+  await page.locator('[data-canvas-agent]').click()
   await page.locator('[data-agent-floating-panel]').waitFor({ state: 'visible', timeout: 5000 })
   await sleep(300)
   const composerAfterReload = await page.locator('[data-agent-composer]').boundingBox()
@@ -42253,9 +42203,9 @@ async function g735(browser) {
     })
   }
   await page.locator('[data-agent-close]').click()
-  await page.locator('[data-agent-orb]').waitFor({ state: 'visible', timeout: 5000 })
+  await page.locator('[data-canvas-agent]').waitFor({ state: 'visible', timeout: 5000 })
   await sleep(350)
-  await page.locator('[data-agent-orb]').click()
+  await page.locator('[data-canvas-agent]').click()
   await page.locator('[data-agent-floating-panel]').waitFor({ state: 'visible', timeout: 5000 })
   let reopenedAgentSessionId = null
   for (let attempt = 0; attempt < 20; attempt += 1) {
@@ -42466,9 +42416,8 @@ async function g735(browser) {
   )
   await page.screenshot({ path: `${OUT}/735-agent-reading-growth.png` })
   await page.locator('[data-agent-close]').click()
-  await page.locator('[data-agent-orb]').waitFor({ state: 'visible', timeout: 5000 })
+  await page.locator('[data-canvas-agent]').waitFor({ state: 'visible', timeout: 5000 })
   await sleep(300)
-  const orbAfter = await orb.boundingBox()
   const workspaceAfterClose = await page.locator('[data-canvas-surface]').boundingBox()
   const graphAfterAgent = await page.evaluate(() => {
     const debug = window.__canvasDebug
@@ -42495,13 +42444,7 @@ async function g735(browser) {
       Math.abs(before.h - node.h) > 1
     )
   }).length
-  rec(
-    g,
-    '关闭 Agent 面板后球的位置保持不变',
-    Math.abs(orbAfter.x - orbDragged.x) <= 1 &&
-      Math.abs(orbAfter.y - orbDragged.y) <= 1,
-    `关闭前=${Math.round(orbDragged.x)},${Math.round(orbDragged.y)} 关闭后=${Math.round(orbAfter.x)},${Math.round(orbAfter.y)}`,
-  )
+  rec(g,'关闭 Agent 面板恢复固定右缘把手',(await orb.getAttribute('aria-expanded'))==='false' && await page.locator('[data-agent-dock-handle]').isVisible())
   rec(
     g,
     '关闭 Agent 后画布工作区恢复原来的宽度',
@@ -42520,7 +42463,7 @@ async function g735(browser) {
   rec(
     g,
     'Agent 只在画布项目出现，电商页没有浮球或面板',
-    (await page.locator('[data-agent-orb]').count()) === 0 &&
+    (await page.locator('[data-canvas-agent]').count()) === 0 &&
       (await page.locator('[data-agent-shell-panel]').count()) === 0,
   )
   await page.locator('[data-ecommerce-create]').click()
@@ -44737,7 +44680,7 @@ async function g865(browser) {
       state: 'visible',
       timeout: 30_000,
     })
-    await page.locator('[data-agent-orb]').click()
+    await page.locator('[data-canvas-agent]').click()
     await page
       .locator('[data-agent-session-count="1"]')
       .waitFor({ state: 'attached', timeout: 20_000 })
@@ -44904,7 +44847,7 @@ async function g865(browser) {
         .querySelector('[data-canvas-surface]')
         ?.getBoundingClientRect()
       const orb = document
-        .querySelector('[data-agent-orb]')
+        .querySelector('[data-canvas-agent]')
         ?.getBoundingClientRect()
       const panel = document
         .querySelector('[data-agent-shell-panel][data-agent-host-active="true"]')
@@ -44924,7 +44867,7 @@ async function g865(browser) {
     })
     rec(
       g,
-      '★★ 1440 离开画布、1024 返回后 orb 与面板重新 clamp 到当前 surface',
+      '★★ 1440 离开画布、1024 返回后固定开关及面板仍在当前视口',
       Boolean(reactivated.surface) &&
         Boolean(reactivated.orb) &&
         Boolean(reactivated.panel) &&
@@ -44991,7 +44934,7 @@ async function g865(browser) {
       state: 'visible',
       timeout: 20_000,
     })
-    await page.locator('[data-agent-orb]').click()
+    await page.locator('[data-canvas-agent]').click()
     const projectCPanel = page.locator(
       '[data-agent-shell-panel][data-agent-host-active="true"]',
     )
@@ -45148,7 +45091,7 @@ async function g865(browser) {
         path: window.location.pathname,
         hostExists: Boolean(host),
         hostActive: host?.getAttribute('data-agent-host-active') ?? null,
-        orb: Boolean(document.querySelector('[data-agent-orb]')),
+        orb: Boolean(document.querySelector('[data-canvas-agent]')),
         instanceProbe: Boolean(
           document.querySelector('[data-instance-probe="g865-c"]'),
         ),
@@ -46884,7 +46827,7 @@ async function g1196(browser) {
     await page.locator('[data-template="text2img"]').click()
     await page.waitForURL(/\/canvas\//)
     await page.locator('[data-canvas-hydrated="true"]').waitFor({ state: 'visible', timeout: 20_000 })
-    await page.locator('[data-agent-orb]').click()
+    await page.locator('[data-canvas-agent]').click()
     const panel = page.locator('[data-agent-floating-panel]')
     await panel.waitFor({ state: 'visible', timeout: 5000 })
     await sleep(300)

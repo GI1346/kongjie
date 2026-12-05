@@ -17,12 +17,14 @@ import { useSelectionKeyHeld } from '../../../features/canvas/useSelectionKeyHel
 import { IconPlus } from '../toolbar/icons'
 import {
   portHitAcceptsPointer,
+  collectionPortHidden, COLLECTION_PORT_SIZE,
   portHitsInView,
   portHitsOfNode,
   portInverseScale,
   type PortHit,
 } from './portHits'
 import styles from './FlowPortLayer.module.css'
+import collectionStyle from './CollectionPort.module.css'
 import { coalescePointerMove } from '../../../shared/rafThrottle'
 
 type PortDown = (e: ReactPointerEvent, nodeId: string, portId: string) => void
@@ -59,6 +61,7 @@ export function FlowPortLayer({
   const graph = freezeForDirectDrag ? frozenGraphRef.current : sourceGraph
   /** 容器子节点的端点只在选中时出现（理由见 `portHitsOf` 的 `selection` 参数） */
   const selection = useSelection()
+  const multi = store.getSelectionMode() === 'multi' && selection.length >= 2
   /** 端点在世界坐标里是常量（节点不动就不动）⇒ 只跟图走，**不跟视口走** */
   const hitCache = useRef<Map<string, PortHitCacheEntry>>(new Map())
   const hits = useMemo<PortHit[]>(() => {
@@ -66,6 +69,7 @@ export function FlowPortLayer({
     const nextCache = new Map<string, PortHitCacheEntry>()
     const all: PortHit[] = []
     for (const node of graph.nodes) {
+      if (collectionPortHidden(node, selection, multi, graph)) continue
       const selected = selection.includes(node.id)
       const parent = node.parentId ? (byId.get(node.parentId) ?? null) : null
       const previous = hitCache.current.get(node.id)
@@ -80,7 +84,7 @@ export function FlowPortLayer({
     }
     hitCache.current = nextCache
     return all
-  }, [graph, selection])
+  }, [graph, selection, multi])
   return <PortHitViewport hits={hits} onPortDown={onPortDown} />
 }
 
@@ -311,8 +315,8 @@ const PortDots = memo(function PortDots({
     const reset = () => {
       for (const el of refs.current.values()) {
         if (!el) continue
-        el.dataset.portOpen = '0'
-        el.dataset.portPointer = '0'
+        el.dataset.portOpen = el.dataset.portPersistent === 'true' ? '1' : '0'
+        el.dataset.portPointer = el.dataset.portOpen
         delete el.dataset.portHot
         el.style.removeProperty('--port-pop')
         el.style.removeProperty('--port-progress')
@@ -376,6 +380,7 @@ const PortDots = memo(function PortDots({
       for (const hit of hitsByNodeRef.current.get(active) ?? []) {
         const el = map.get(hit.key)
         if (!el) continue
+        if (hit.persistent) { el.dataset.portOpen='1'; el.dataset.portPointer='1'; continue }
         const reveal =
           hit.nodeId === active
             ? portReveal({
@@ -455,8 +460,10 @@ const PortDots = memo(function PortDots({
             data-port-side={hit.side}
             data-port-exterior={hit.exteriorOnly ? '1' : undefined}
             data-port-kind={hit.kind}
-            data-port-open="0"
-            data-port-pointer="0"
+            data-port-collection={hit.collection || undefined}
+            data-port-persistent={hit.persistent || undefined}
+            data-port-open={hit.persistent ? '1' : '0'}
+            data-port-pointer={hit.persistent ? '1' : '0'}
             /** 锚点（节点边缘上、线的起点）相对命中块左上角的偏移（屏幕像素，命中手势按它算远近） */
             data-port-anchor-x={hit.edgeX - hitLeft}
             data-port-anchor-y={hit.y - hitTop}
@@ -478,23 +485,23 @@ const PortDots = memo(function PortDots({
             onPointerDown={(e) => {
               e.stopPropagation()
               /** 叠在一起时按"离指针最近"的那只算（见 `nearestPortAt` 的说明） */
-              const target = nearestPortAt(e.clientX, e.clientY) ?? hit
+              const target = hit.collection ? hit : nearestPortAt(e.clientX, e.clientY) ?? hit
               onPortDown(e, target.nodeId, target.portId)
             }}
           >
             {/* 看得见的那颗圆点（含中间的加号）：尺寸与 `portReveal.PORT_SIZE` 同一份口径 */}
             <span
-              className={styles.dot}
+              className={styles.dot + (hit.collection ? ' ' + collectionStyle.dot : '')}
               data-port-dot={hit.portId}
               /**
                * 圆点**不居中**在命中块里（命中块为了罩住"从边缘起拖"往节点那边多探了一段）：
                * 位置按圆心算 —— 它才是用户看到的那颗点，命中块只是手势范围。
                */
               style={{
-                width: PORT_SIZE,
-                height: PORT_SIZE,
-                left: hit.x - hitLeft - PORT_SIZE / 2,
-                top: hit.y - hitTop - PORT_SIZE / 2,
+                width: hit.collection ? COLLECTION_PORT_SIZE : PORT_SIZE,
+                height: hit.collection ? COLLECTION_PORT_SIZE : PORT_SIZE,
+                left: hit.x - hitLeft - (hit.collection ? COLLECTION_PORT_SIZE : PORT_SIZE) / 2,
+                top: hit.y - hitTop - (hit.collection ? COLLECTION_PORT_SIZE : PORT_SIZE) / 2,
               }}
               aria-hidden="true"
             >
@@ -502,7 +509,8 @@ const PortDots = memo(function PortDots({
                 加号是**真矢量**，与画布左工具栏那个「新建节点」按钮**同一个 `IconPlus`**
                 —— 用户第 15 批：「你直接参考我画布工作区左侧功能栏的第一个按钮的静态显示」。
               */}
-              <IconPlus size={PORT_PLUS_SIZE} />
+              <IconPlus size={hit.collection ? 24 : PORT_PLUS_SIZE} />
+              {hit.collection && <span className={collectionStyle.label}>{hit.label}</span>}
             </span>
           </span>
         )

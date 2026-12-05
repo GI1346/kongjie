@@ -600,6 +600,7 @@ export function CreationPanel(props: CreationPanelProps) {
     ratios,
     shownRatio,
     onCustomMode: (on) => setCustomMode({ nodeId, on }),
+    onDimensions: (value) => onEvent({ type: 'setDimensions', ...value, recipe: recipeSnapshot(value) }),
     onResolution: (value) =>
       onEvent({
         type: 'setResolution',

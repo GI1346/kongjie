@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { getBezierPath, Position } from '@xyflow/react'
 import {
   clearFlowDragFollowers,
+  captureFlowDragFollowers,
   rebuildFlowEdgePath,
   writeFlowDragEdgePaths,
   writeFlowDragFollowers,
@@ -83,4 +84,14 @@ describe('flow drag DOM follower', () => {
     clearFlowDragFollowers(followers, [], false)
     expect(style.translate).toBe('')
   })
+})
+
+it('captures a group background board and the entire selected HUD in their respective coordinate spaces',()=>{
+  const style=()=>({translate:'',removeProperty(){this.translate=''}})
+  const board={style:style()},hud={style:style(),dataset:{multiIds:'g b'}}
+  const host={querySelectorAll:(sel:string)=>sel.includes('data-group-board="g"')?[board]:[],querySelector:()=>hud} as unknown as ParentNode
+  const f=captureFlowDragFollowers(host,new Set(['g','b']),.5)
+  writeFlowDragFollowers(f,new Set(['g','b']),100,60,50,30)
+  expect(board.style.translate).toBe('100px 60px');expect(hud.style.translate).toBe('50px 30px')
+  clearFlowDragFollowers(f,[],false);expect(board.style.translate).toBe('');expect(hud.style.translate).toBe('')
 })

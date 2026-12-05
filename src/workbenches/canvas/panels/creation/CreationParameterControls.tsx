@@ -208,12 +208,11 @@ export function CreationParameterControls({
                   name="count"
                   ariaLabel="生成数量"
                   label={`${videoCount} 个`}
-                  options={videoCounts.map((value) => ({
-                    value: String(value),
-                    label: `${value} 个`,
-                  }))}
-                  value={String(videoCount)}
-                  variant="pill"
+                  sections={[
+                    { name:'count-presets',label:'常用数量',variant:'pill',options:videoCounts.map(value=>({value:String(value),label:value+' 个'})),value:String(videoCount),onSelect:onSelectCount },
+                    { name:'custom-count',label:'自定义数量',variant:'text',options:[],value:String(videoCount),onSelect:onSelectCount,
+                      control:{kind:'count',value:videoCount,max:20,onApply:value=>onSelectCount(String(value))} },
+                  ]}
                   open={openPicker === 'count'}
                   onToggle={() => onTogglePicker('count')}
                   onClose={onClosePicker}
@@ -237,14 +236,11 @@ export function CreationParameterControls({
               name="count"
               ariaLabel="生成数量"
               label={`${count} 张`}
-              options={countChoices.map((value) => ({
-                value: String(value),
-                label: `${value} 张`,
-                disabled: value > maxCount,
-                title: value > maxCount ? `当前模型最多 ${maxCount} 张` : `${value} 张`,
-              }))}
-              value={String(count)}
-              variant="pill"
+              sections={[
+                { name: 'count-presets', label: '常用张数', variant: 'pill', options: countChoices.map(value => ({value:String(value),label:value+' 张',disabled:value>maxCount})),value:String(count),onSelect:onSelectCount },
+                { name: 'custom-count', label: '自定义张数', variant:'text', options:[], value:String(count),onSelect:onSelectCount,
+                  control:{kind:'count',value:count,max:maxCount,onApply:value=>onSelectCount(String(value))} },
+              ]}
               open={openPicker === 'count'}
               onToggle={() => onTogglePicker('count')}
               onClose={onClosePicker}

@@ -1,3 +1,4 @@
+import { customDimensionsPatch, declaredRatio, normalizeCustomRatio, imageTaskCount, pixelResolutionTier } from './customSize'
 import { describe, it, expect } from 'vitest'
 import {
   customImageSize,
@@ -74,4 +75,15 @@ describe('自定义像素尺寸（domain/canvas/layout/customSize）', () => {
       expect(customImageSize(v) === null).toBe(customSizeIssue(v) !== null)
     }
   })
+})
+
+it('validates and normalizes both custom modes without losing the intended ratio or pixel tier',()=>{
+  expect(customDimensionsPatch('pixels','1280','1920')).toEqual({ratio:'2:3',resolution:'1280x1920'})
+  expect(customDimensionsPatch('pixels','1281','1920')).toBeNull()
+  expect(customDimensionsPatch('ratio','10','14','1280x1920')).toEqual({ratio:'5:7',resolution:'2k'})
+  expect(normalizeCustomRatio('21:9')).toBe('7:3')
+  expect(declaredRatio('7:3',['21:9'])).toBe('21:9')
+  expect(normalizeCustomRatio('5:1')).toBeNull()
+  expect(pixelResolutionTier('1280x1920',['1K'])).toBe('1k')
+  expect(imageTaskCount(5)).toBe(5);expect(imageTaskCount(20)).toBe(20);expect(imageTaskCount(21)).toBe(20)
 })

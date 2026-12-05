@@ -86,3 +86,50 @@ export function customImageSize(value: unknown): string | null {
   const r = check(value)
   return r.ok ? r.text : null
 }
+
+/** Ratio mode is independent of the pixel protocol's stricter 3:1 aspect limit. */
+export function normalizeCustomRatio(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const m = /^(\d+)\s*:\s*(\d+)$/.exec(value.trim())
+  if (!m) return null
+  const w=Number(m[1]), h=Number(m[2])
+  if (!Number.isSafeInteger(w) || !Number.isSafeInteger(h) || w<=0 || h<=0 || Math.max(w/h,h/w)>4) return null
+  let a=w,b=h
+  while(b) [a,b]=[b,a%b]
+  return (w/a)+':'+(h/a)
+}
+
+export function ratioOfPixels(value: unknown): string | null {
+  const size=parseCustomSize(value)
+  return size ? normalizeCustomRatio(size.w+':'+size.h) : null
+}
+export function pixelResolutionTier(value: unknown, supported?: readonly string[]): string {
+  const size=parseCustomSize(value)
+  const edge=size ? Math.max(size.w,size.h) : 1024
+  const tiers = [{name:'512',edge:512},{name:'1k',edge:1024},{name:'2k',edge:2048},{name:'4k',edge:4096}]
+  const allowed = tiers.filter(t => supported?.some(s=>s.toLowerCase()===t.name))
+  const candidates = allowed.length ? allowed : tiers.slice(1)
+  return (candidates.find(t=>t.edge>=edge) ?? candidates.at(-1)!).name
+}
+/** A valid selection is an integer number of independent image tasks, not the per-request API n. */
+export const MAX_IMAGE_TASK_COUNT = 20
+export function imageTaskCount(value: unknown): number {
+  return typeof value==='number' && Number.isFinite(value) ? Math.max(1,Math.min(MAX_IMAGE_TASK_COUNT,Math.floor(value))) : 1
+}
+
+export function customDimensionsPatch(mode: 'pixels' | 'ratio', w: string, h: string, resolution?: string): {ratio:string;resolution:string} | null {
+  if (mode === 'pixels') {
+    const size=customImageSize(w+'x'+h)
+    const ratio=ratioOfPixels(size)
+    return size && ratio ? {ratio,resolution:size} : null
+  }
+  const ratio=normalizeCustomRatio(w+':'+h)
+  return ratio ? {ratio,resolution:parseCustomSize(resolution)?pixelResolutionTier(resolution):resolution || '1k'} : null
+}
+
+/** Preserve a provider's canonical spelling when a reduced custom ratio matches a declared option. */
+export function declaredRatio(value: unknown, supported: readonly string[]): string | null {
+  if (typeof value === 'string' && supported.includes(value)) return value
+  const normalized = normalizeCustomRatio(value)
+  return normalized ? supported.find(option => normalizeCustomRatio(option) === normalized) ?? normalized : null
+}

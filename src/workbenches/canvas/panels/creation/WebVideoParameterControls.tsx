@@ -116,9 +116,11 @@ export function WebVideoParameterControls({
             name="count"
             ariaLabel="生成数量"
             label={`${countVal} 个`}
-            options={model.counts.map((n) => ({ value: String(n), label: `${n} 个` }))}
-            value={countVal}
-            variant="pill"
+            sections={[
+              {name:'count-presets',label:'网页渠道数量',variant:'pill',options:model.counts.map(n=>({value:String(n),label:n+' 个'})),value:countVal,onSelect:v=>onEvent({type:'setCount',count:Number(v)})},
+              {name:'custom-count',label:'自定义数量（网页渠道上限 '+Math.max(...model.counts)+'）',variant:'text',options:[],value:countVal,onSelect:v=>onEvent({type:'setCount',count:Number(v)}),
+                control:{kind:'count',value:Number(countVal),max:Math.max(...model.counts),allowed:model.counts.filter(n=>n>0),onApply:count=>onEvent({type:'setCount',count})}},
+            ]}
             open={openPicker === 'count'}
             onToggle={() => onTogglePicker('count')}
             onClose={onClosePicker}

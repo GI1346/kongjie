@@ -1,51 +1,5 @@
-export interface AgentWorkArea {
-  x: number
-  y: number
-  width: number
-  height: number
-}
+export interface AgentShellState { width: number }
 
-export function resizeAgentShellForAreaChange(
-  state: AgentShellState,
-  availableWidth: number,
-  area?: AgentWorkArea,
-): AgentShellState {
-  const width = agentShellWidth(state.width, availableWidth)
-  /**
-   * 不传 `area` = 面板开合 / 同视口重新激活这类「只重算宽度」的路径：
-   * orb 连对象身份都不换（#880：开合面板不许移动浮球）。
-   */
-  if (!area) return { ...state, width }
-  const orb = clampAgentOrbY(state.orb, area)
-  return {
-    ...state,
-    width,
-    orb: orb.x === state.orb.x && orb.y === state.orb.y ? state.orb : orb,
-  }
-}
-
-export function shouldClampAgentOrbToSurface(
-  previousViewportWidth: number | null,
-  currentViewportWidth: number,
-): boolean {
-  return (
-    previousViewportWidth === null ||
-    previousViewportWidth !== currentViewportWidth
-  )
-}
-
-export interface AgentOrbPoint {
-  x: number
-  y: number
-}
-
-export interface AgentShellState {
-  orb: AgentOrbPoint
-  width: number
-}
-
-export const AGENT_ORB_SIZE = 64
-/** 与 AppShell 的 `--shell-gap` 保持一致；面板是壳层 slot 的绝对定位子项。 */
 export const AGENT_SHELL_GAP = 15
 export const AGENT_SHELL_WIDTH_DEFAULT = 420
 export const AGENT_SHELL_WIDTH_MIN = 360
@@ -61,42 +15,6 @@ function clamp(value: number, min: number, max: number): number {
 
 function finite(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value)
-}
-
-export function clampAgentOrb(
-  point: AgentOrbPoint,
-  area: AgentWorkArea,
-  size = AGENT_ORB_SIZE,
-): AgentOrbPoint {
-  const maxX = Math.max(area.x + AGENT_SHELL_GAP, area.x + area.width - size - AGENT_SHELL_GAP)
-  const maxY = Math.max(area.y + AGENT_SHELL_GAP, area.y + area.height - size - AGENT_SHELL_GAP)
-  return {
-    x: Math.round(clamp(point.x, area.x + AGENT_SHELL_GAP, maxX)),
-    y: Math.round(clamp(point.y, area.y + AGENT_SHELL_GAP, maxY)),
-  }
-}
-
-/**
- * **只夹 Y**。
- *
- * 窗口只改高度（拖下边框、任务栏变化）时，浮球可能被顶到可视区外、用户点不到；
- * 这时只该把它收回 surface 的纵向范围。横向位置是用户亲手摆的，宽度没变却顺手
- * 重算一次，就会把摆好的位置平移——所以这里绝不碰 X。
- *
- * 退化处理：surface 比浮球还小时夹到上边界（不许出现负数 / NaN）。
- */
-export function clampAgentOrbY(
-  point: AgentOrbPoint,
-  area: AgentWorkArea,
-  size = AGENT_ORB_SIZE,
-): AgentOrbPoint {
-  if (!finite(area.y) || !finite(area.height)) {
-    return { x: point.x, y: finite(point.y) ? point.y : 0 }
-  }
-  const top = area.y + AGENT_SHELL_GAP
-  const bottom = Math.max(top, area.y + area.height - size - AGENT_SHELL_GAP)
-  const raw = finite(point.y) ? point.y : top
-  return { x: point.x, y: Math.round(clamp(raw, top, bottom)) }
 }
 
 export function agentShellMaxWidth(
@@ -168,51 +86,6 @@ export function dampAgentShellWidth(
   return Math.round(nearest.snap + delta * (1 - influence * 0.55))
 }
 
-export function defaultAgentShellState(area: AgentWorkArea): AgentShellState {
-  return {
-    orb: {
-      x: Math.round(area.x + area.width - AGENT_ORB_SIZE - 24),
-      y: Math.round(area.y + area.height - AGENT_ORB_SIZE - 24),
-    },
-    width: agentShellWidth(AGENT_SHELL_WIDTH_DEFAULT),
-  }
-}
-
-export function clampAgentShellState(
-  state: AgentShellState,
-  area: AgentWorkArea,
-  availableWidth = typeof window === 'undefined' ? 1440 : window.innerWidth,
-): AgentShellState {
-  return {
-    orb: clampAgentOrb(state.orb, area),
-    width: agentShellWidth(state.width, availableWidth),
-  }
-}
-
-/**
- * 每次画布 host 重新激活都从当前 surface 重新量一次。
- *
- * `current` 是同一常驻面板上一次的布局；即使它已经存在，也不能跳过 clamp，
- * 否则 1440 拖到右下角的浮球会在 1024 返回时仍停在旧视口外。
- */
-export function agentShellStateForActivation(
-  current: AgentShellState | null,
-  stored: AgentShellState | null,
-  area: AgentWorkArea,
-  availableWidth: number,
-): AgentShellState {
-  if (current) {
-    return clampAgentShellState(current, area, availableWidth)
-  }
-  if (stored) {
-    return clampAgentShellState(stored, area, availableWidth)
-  }
-  return {
-    ...defaultAgentShellState(area),
-    width: agentShellWidth(AGENT_SHELL_WIDTH_DEFAULT, availableWidth),
-  }
-}
-
 export function resizedAgentShellWidth(
   originWidth: number,
   startX: number,
@@ -223,40 +96,16 @@ export function resizedAgentShellWidth(
 }
 
 export function parseAgentShellState(raw: string | null): AgentShellState | null {
-  if (!raw) return null
   try {
-    const value = JSON.parse(raw) as Partial<AgentShellState> | null
-    const orb = value?.orb
-    if (!orb || !finite(orb.x) || !finite(orb.y) || !finite(value.width) || value.width <= 0) {
-      return null
-    }
-    return {
-      orb: { x: orb.x, y: orb.y },
-      width: value.width,
-    }
-  } catch {
-    return null
-  }
+    const width = JSON.parse(raw ?? 'null')?.width
+    return finite(width) && width > 0 ? { width } : null
+  } catch { return null }
 }
 
-/**
- * 旧版把浮球和可移动面板存在同一条布局里。迁移时只保留用户拖过的球位，
- * 面板宽度取旧值但立即夹进新的 320–可用宽度范围，面板坐标不再恢复。
- */
+/** v1/v2 floating coordinates are retired; retain only the user's chosen panel width. */
 export function parseLegacyAgentShellState(raw: string | null): AgentShellState | null {
-  if (!raw) return null
   try {
-    const value = JSON.parse(raw) as {
-      orb?: Partial<AgentOrbPoint>
-      panel?: { width?: unknown }
-    } | null
-    const orb = value?.orb
-    if (!orb || !finite(orb.x) || !finite(orb.y)) return null
-    return {
-      orb: { x: orb.x, y: orb.y },
-      width: finite(value.panel?.width) ? value.panel.width : AGENT_SHELL_WIDTH_DEFAULT,
-    }
-  } catch {
-    return null
-  }
+    const width = JSON.parse(raw ?? 'null')?.panel?.width
+    return finite(width) && width > 0 ? { width } : null
+  } catch { return null }
 }

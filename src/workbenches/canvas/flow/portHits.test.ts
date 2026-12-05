@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
   PORT_HIT_SIZE,
+  collectionPortHidden, COLLECTION_PORT_SIZE, COLLECTION_PORT_OFFSET,
   PORT_PRECISE_HIT_RADIUS,
   portHitAcceptsPointer,
   portHitsInView,
@@ -66,6 +67,18 @@ describe('端点命中层几何', () => {
     expect(hits.every(hit => hit.exteriorOnly)).toBe(true)
     expect(portHitAcceptsPointer({ zoom: 1, pointer: { x: 120, y: 200 }, dotCenter: { x: 60, y: 200 }, exterior: { edgeX: 100, side: 'left' } })).toBe(false)
     expect(portHitAcceptsPointer({ zoom: 1, pointer: { x: 60, y: 200 }, dotCenter: { x: 60, y: 200 }, exterior: { edgeX: 100, side: 'left' } })).toBe(true)
+  })
+
+  it('collection ports use fixed selected group dimensions and suppress intersecting selected node controls',()=>{
+    const group=node('g',100,200,420,300,'group'), child=node('child',20,20,240,160,'generation','g'), other=node('other',600,200,240,160)
+    const graph=graphOf([group,child,other])
+    const hits=portHitsOfNode(group,graph,['g'])
+    expect(hits.every(h=>h.collection&&h.persistent&&h.size===COLLECTION_PORT_SIZE+6)).toBe(true)
+    expect(hits.map(h=>Math.abs(h.x-h.edgeX))).toEqual([COLLECTION_PORT_OFFSET,COLLECTION_PORT_OFFSET])
+    expect(collectionPortHidden(group,['g','other'],true,graph)).toBe(true)
+    expect(collectionPortHidden(child,['g'],false,graph)).toBe(true)
+    expect(collectionPortHidden(group,['child'],false,graph)).toBe(true)
+    expect(collectionPortHidden(child,['child'],false,graph)).toBe(false)
   })
 
   it('culls offscreen port DOM while keeping the warm-up margin', () => {

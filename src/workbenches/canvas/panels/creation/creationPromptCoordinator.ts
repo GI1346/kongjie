@@ -1,3 +1,5 @@
+import { pixelResolutionTier, parseCustomSize } from '../../../../domain/canvas/layout/customSize'
+import { imageParamsFor } from '../../../../domain/canvas/layout/imageParams'
 import type { GenerationData } from '../../../../domain/canvas/model/node'
 import {
   MJ_PERSONALIZE_MAX,
@@ -11,7 +13,6 @@ import { generationParams } from '../../../../domain/canvas/nodeSpecs/params'
 import type { ParamSection } from '../ParamPicker'
 import type { PanelEvent, RecipeSnapshot } from '../panelModel'
 import {
-  CUSTOM_SIZE_SEED,
   RESOLUTION_CUSTOM,
   backgroundLabelOf,
   qualityLabelOf,
@@ -165,7 +166,7 @@ export function buildRecipeSnapshot(input: RecipeSnapshotInput): RecipeSnapshot 
     channelId: input.channelId,
     model: input.overrides?.model || input.model, // A3：切模型时记新模型，不是旧显示值
     mode,
-    params: { mode, ...generationParams(merged) },
+    params: { mode, ...generationParams(merged), ...(mode==='image' && parseCustomSize(merged.resolution) ? {resolution:merged.resolution} : {}) },
   }
 }
 
@@ -264,7 +265,7 @@ export interface CreationParamSectionsInput {
   onResolution: (value: string) => void
   onQuality: (value: string) => void
   onBackground: (value: string) => void
-  onRatio: (value: string) => void
+  onRatio: (value: string) => void; onDimensions?: (value: {ratio:string;resolution:string}) => void
 }
 
 export function creationParamSections(input: CreationParamSectionsInput): ParamSection[] {
@@ -288,22 +289,20 @@ export function creationParamSections(input: CreationParamSectionsInput): ParamS
             onSelect: (value: string) => {
               const custom = value === RESOLUTION_CUSTOM
               input.onCustomMode(custom)
-              input.onResolution(custom ? CUSTOM_SIZE_SEED : value)
+              if (!custom) input.onResolution(value)
             },
           },
         ]
       : []),
-    ...(input.customResolutionOn
+    ...(input.canCustomSize && (input.customResolutionOn || !input.resolutions.length)
       ? [
           {
             name: 'resolutionCustom',
-            label: '',
-            variant: 'text' as const,
-            options: [],
+            label: '', variant: 'text' as const, options: [],
             value: input.storedResolution,
-            placeholder: '宽x高，如 1024x1536',
-            hint: input.customSizeHint?.text,
-            hintTone: input.customSizeHint?.tone,
+            control: { kind: 'dimensions' as const, ratio: input.data.ratio ?? '', resolution:input.storedResolution,
+              tier: ['gemini','tier'].includes(imageParamsFor(input.data.model)?.dialect ?? ''), tiers:imageParamsFor(input.data.model)?.sizes, openAiPixels:imageParamsFor(input.data.model)?.dialect==='openai-images', allowedRatios:input.ratios,
+              onApply: (value: {ratio:string;resolution:string}) => { if(input.onDimensions) input.onDimensions(value); else {input.onResolution(value.resolution);input.onRatio(value.ratio)} } },
             onSelect: input.onResolution,
           },
         ]
@@ -338,7 +337,7 @@ export function creationParamSections(input: CreationParamSectionsInput): ParamS
           },
         ]
       : []),
-    ...(input.ratios.length > 0 && !input.customResolutionOn
+    ...(input.ratios.length > 0
       ? [
           {
             name: 'ratio',
@@ -346,7 +345,10 @@ export function creationParamSections(input: CreationParamSectionsInput): ParamS
             variant: 'ratioGrid' as const,
             options: input.ratios.map((value) => ({ value, label: value })),
             value: input.shownRatio,
-            onSelect: input.onRatio,
+            onSelect: (ratio: string) => {
+              if (parseCustomSize(input.data.resolution) && input.onDimensions) input.onDimensions({ratio,resolution:pixelResolutionTier(input.data.resolution)})
+              else input.onRatio(ratio)
+            },
           },
         ]
       : []),

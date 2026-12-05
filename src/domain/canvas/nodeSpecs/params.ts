@@ -1,3 +1,4 @@
+import { customImageSize, ratioOfPixels, pixelResolutionTier } from '../layout/customSize'
 import type { GenerationData } from '../model/node'
 import { imageParamsFor } from '../layout/imageParams'
 import { mjSettingsOf } from '../layout/mjParams'
@@ -62,13 +63,16 @@ export function generationParams(data: GenerationData): Record<string, unknown> 
       generateAudio: data.generateAudio ?? null,
     }
   }
+  const pixel = source !== 'web' ? customImageSize(data.resolution) : null
+  const imageSpec = imageParamsFor(data.model ?? '')
   return {
     ...workflow,
     ...instanceType,
     count: data.count ?? 1,
-    ratio: data.ratio ?? null,
+    ...(pixel ? { size: pixel } : {}),
+    ratio: pixel ? ratioOfPixels(pixel) : data.ratio ?? null,
     // `'auto'` 是「不指定」，不是「1K」——原样下发会让渠道收到一个它不认的档位值。
-    resolution: data.resolution && data.resolution !== 'auto' ? data.resolution : null,
+    resolution: pixel ? pixelResolutionTier(pixel,imageSpec?.sizes) : data.resolution && data.resolution !== 'auto' ? data.resolution : null,
     quality: data.quality ?? null,
     /** 只有超分类任务才有倍率；普通生图不能多一个 `scale: null`。 */
     ...(data.scale ? { scale: data.scale } : {}),

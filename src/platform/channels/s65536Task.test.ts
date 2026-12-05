@@ -63,6 +63,18 @@ describe('65536 async task adapter', () => {
     expect(read).toHaveBeenCalledTimes(model === 'seedvr2-7b' ? 1 : 0)
   })
 
+  it('sends explicit custom pixels ahead of the ratio and tier; custom ratio is forwarded unchanged', async()=>{
+    const {req,adapter}=harness()
+    req.mockResolvedValueOnce(submitted()).mockResolvedValueOnce(readyImage()).mockResolvedValueOnce(submitted()).mockResolvedValueOnce(readyImage())
+    const first=adapter.generateImage({...image,params:{size:'1280x1920',ratio:'16:9',resolution:'2k',count:1}},signal())
+    await vi.advanceTimersByTimeAsync(2000);await first
+    expect(req.mock.calls[0]?.[0].body).toMatchObject({input:{size:'1280x1920'}})
+    expect((req.mock.calls[0]?.[0].body as {input:Record<string,unknown>}).input).not.toHaveProperty('resolution')
+    const second=adapter.generateImage({...image,params:{ratio:'5:7',resolution:'2k',count:1}},signal())
+    await vi.advanceTimersByTimeAsync(2000);await second
+    expect(req.mock.calls[2]?.[0].body).toMatchObject({input:{size:'5:7',resolution:'2k'}})
+  })
+
   it('prefers hosted reference URLs, caps images at 16, and detects GIF by magic bytes', async () => {
     const upload = vi.fn().mockResolvedValue({ url: 'https://media.example/reference' })
     const { req, adapter, read } = harness({ hosting: { upload, test: async () => ({ ok: true, message: '' }) } })

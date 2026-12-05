@@ -1,3 +1,4 @@
+import { imageTaskCount } from '../../../domain/canvas/layout/customSize'
 import type { GraphSnapshot } from '../../../domain/canvas/model/graph'
 import type {
   GenerationContextAsset,
@@ -612,7 +613,5 @@ function callsPerRunOf(node: NodeSnapshot): number {
   const webPlan = webRunModeOf(node)
   if (webPlan) return webPlan.calls
   const data = node.data as Partial<GenerationData>
-  if (data.mode === 'video') return 1
-  const n = Math.floor(data.count ?? 1)
-  return Number.isFinite(n) && n > 1 ? n : 1
+  return imageTaskCount(data.count)
 }

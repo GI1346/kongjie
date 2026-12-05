@@ -267,3 +267,10 @@ describe('FlowSurface interaction coordinator', () => {
     )
   })
 })
+
+it('empty selection frame creates a drag anchor for every selected top-level node',()=>{
+  const graph = {projectId:'p',nodes:['a','b'].map((id,i)=>({id,projectId:'p',type:'generation',parentId:null,x:i*200,y:0,w:100,h:100,title:id,disabled:false,data:{}})),edges:[]} as unknown as import('../../../domain/canvas/model/graph').GraphSnapshot
+  const common={button:0,spaceHeld:false,altKey:false,nodeId:null,selection:['a','b'],graph,viewport:{x:0,y:0,zoom:1},surface:{left:0,top:0,width:800,height:600},nodeRects:()=>new Map([['a',{x:0,y:0}],['b',{x:200,y:0}]]),clientX:150,clientY:50}
+  expect(planSurfacePointerDown({...common,selectionFrame:true})).toMatchObject({kind:'anchor',anchor:{nodes:new Map([['a',{x:0,y:0}],['b',{x:200,y:0}]])}})
+  expect(planSurfacePointerDown({...common,selectionFrame:false}).kind).toBe('none')
+})

@@ -27,6 +27,8 @@ import { visibleWorldRect } from '../../../domain/canvas/layout/culling'
  * 命中块的**中心**跟着它自己的跨度走（见 `PortHit.hitX` 的注释），不是圆点圆心。
  */
 /** 命中块从节点边缘往**外**铺多远（世界单位）：一直铺到圆点的外沿 */
+export const COLLECTION_PORT_SIZE = 38
+export const COLLECTION_PORT_OFFSET = 26
 export const PORT_HIT_REACH = PORT_CENTER_OFFSET + PORT_SIZE / 2
 /** 命中块边长 = max(圆点容错圈, 边缘**内侧** 18.5px → 圆点外沿) */
 export const PORT_HIT_SIZE = Math.max(PORT_HIT_RADIUS * 2, PORT_HIT_INNER_PAD + PORT_HIT_REACH)
@@ -101,6 +103,8 @@ export interface PortHit {
   size: number
   /** Nodes with controls near their edges cannot share the interior hit area. */
   exteriorOnly?: boolean
+  collection?: boolean
+  persistent?: boolean
 }
 
 /**
@@ -138,6 +142,13 @@ export function portHitsOf(
   return out
 }
 
+export function collectionPortHidden(node: GraphSnapshot['nodes'][number], selection: readonly string[], multi: boolean, graph: GraphSnapshot): boolean {
+  const selected = new Set(selection)
+  if (multi && selected.has(node.id)) return true
+  if (node.parentId && selected.has(node.parentId)) return true
+  return node.type === 'group' && graph.nodes.some(child => child.parentId === node.id && selected.has(child.id))
+}
+
 export function portHitsOfNode(
   node: GraphSnapshot['nodes'][number],
   graph: GraphSnapshot,
@@ -155,7 +166,8 @@ export function portHitsOfNode(
   return portDeclsOf(portsOf(node)).map((decl) => {
     const edgeX = decl.side === 'left' ? rect.x : rect.x + rect.w
     const outward = decl.side === 'left' ? -1 : 1
-    const cx = edgeX + outward * PORT_CENTER_OFFSET
+    const collection = node.type === 'group'
+    const cx = edgeX + outward * (collection ? COLLECTION_PORT_OFFSET : PORT_CENTER_OFFSET)
     const cy = rect.y + rect.h * decl.y
     const inner = -outward * PORT_HIT_INNER_PAD
     const hitX = edgeX + (inner + outward * PORT_HIT_REACH) / 2
@@ -163,19 +175,20 @@ export function portHitsOfNode(
       key: `${node.id}:${decl.id}`,
       nodeId: node.id,
       portId: decl.id,
-      label: decl.label ?? '拖出连线',
+      label: collection ? (decl.side === 'left' ? '整组连上游' : '整组连下游') : decl.label ?? '拖出连线',
       side: decl.side,
       kind: decl.kind,
       x: cx,
       y: cy,
-      hitX,
+      hitX: collection ? cx : hitX,
       hitY: cy,
       edgeX,
       nodeLeft: rect.x,
       nodeRight: rect.x + rect.w,
       nodeTop: rect.y,
       nodeBottom: rect.y + rect.h,
-      size: PORT_HIT_SIZE,
+      size: collection ? COLLECTION_PORT_SIZE + 6 : PORT_HIT_SIZE,
+      collection, persistent: collection && selection.includes(node.id),
       exteriorOnly: node.type === 'table' || node.type === 'concurrent',
     }
   })

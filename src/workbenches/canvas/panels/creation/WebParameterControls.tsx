@@ -89,6 +89,9 @@ export function buildWebImageSections(
       value: String(count),
       onSelect: handlers.onSelectCount,
     })
+    const allowed = model.counts.filter(n=>n>0).sort((a,b)=>a-b)
+    if (allowed.length>1) sections.push({name:'custom-count', label:'自定义张数（网页渠道上限 '+Math.max(...allowed)+'）', variant:'text',options:[],value:String(count),onSelect:handlers.onSelectCount,
+      control:{kind:'count',value:count||allowed[0]!,max:Math.max(...allowed),allowed,onApply:value=>handlers.onSelectCount(String(value))}})
   }
   const quality = model.qualities?.find(o => o.value === data.quality) ?? model.qualities?.[0]
   if (quality && model.qualities) {

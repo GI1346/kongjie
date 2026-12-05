@@ -82,12 +82,13 @@ export interface AgentPanelSessionModelInput {
   /** 常驻宿主仍可处于后台；只有当前可见画布才接收一次性 handoff。 */
   active: boolean
   refs: AgentPanelRefs
+  onRunningChange?: (running:boolean)=>void
 }
 
 export function useAgentPanelSessionModel({
   projectId,
   active,
-  refs,
+  refs, onRunningChange,
 }: AgentPanelSessionModelInput) {
   const { sessionRuntimeRef } = refs
   const platform = usePlatform()
@@ -214,6 +215,8 @@ export function useAgentPanelSessionModel({
   const status: Status = current
     ? runPresentation.statusFor(current.id)
     : IDLE_STATUS
+  const dockRunning = list.some(session => ['thinking','toolRunning','executing'].includes(runPresentation.statusFor(session.id).kind))
+  useEffect(() => { onRunningChange?.(dockRunning) }, [dockRunning, onRunningChange])
   const runTasks = current
     ? runPresentation.runTasksFor(current.id)
     : undefined

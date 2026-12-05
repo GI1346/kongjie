@@ -77,7 +77,7 @@ export function createCanvasPlacement(getProjectId: () => string, dataOf?: (id: 
         ?.followSourceSize
       const requestedRatio = follow
         ? `${Math.round(follow.width)}:${Math.round(follow.height)}`
-        : ((task.sourceData as GenerationData | undefined)?.ratio ?? undefined)
+        : (typeof task.request.params.ratio === 'string' ? task.request.params.ratio : (task.sourceData as GenerationData | undefined)?.ratio)
       const cell = connectFrom
         ? carrierCellAt(source, ctx.slotIndex, ctx.slotCount, requestedRatio)
         : null
@@ -379,7 +379,7 @@ function expandDynamicMultiNodes(
     ?.followSourceSize
   const requestedRatio = follow
     ? `${Math.round(follow.width)}:${Math.round(follow.height)}`
-    : ((task.sourceData as GenerationData | undefined)?.ratio ?? undefined)
+    : (typeof task.request.params.ratio === 'string' ? task.request.params.ratio : (task.sourceData as GenerationData | undefined)?.ratio)
   const fallbackCell = ratioNodeSize(requestedRatio)
   const connectFrom = task.slot.kind === 'new' ? task.slot.connectFrom : task.nodeId
   const reuseSelf = task.slot.kind === 'reuse' && targetId === task.nodeId

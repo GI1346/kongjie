@@ -8,7 +8,7 @@ export const FLOATING_SELECTORS = [
   '[data-creation-panel]',
   '[data-emotion-panel]',
   '[data-node-follow-bar]',
-  '[data-multi-select-bar]',
+  '[data-multi-select-bar]', '[data-multi-endpoint]', '[data-agent-dock-handle]',
   '[data-context-menu]',
   '[data-link-menu]',
   '[data-canvas-notice]',

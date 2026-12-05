@@ -2,7 +2,7 @@ import { imageInputsOf } from '../../../domain/shared/execution/inputs'
 import type { ImageParamSpec } from '../../../domain/canvas/layout/imageParams'
 import { imageParamsFor } from '../../../domain/canvas/layout/imageParams'
 import { mjFlags } from '../../../domain/canvas/layout/mjParams'
-import { customImageSize } from '../../../domain/canvas/layout/customSize'
+import { customImageSize, normalizeCustomRatio, declaredRatio, ratioOfPixels, pixelResolutionTier, parseCustomSize } from '../../../domain/canvas/layout/customSize'
 import { bytesToBase64 } from '../base64'
 import { prepareModelImageInput } from '../chatImageInput'
 import {
@@ -10,7 +10,7 @@ import {
   fileExtensionOf,
   IMAGE_GENERATE_TIMEOUT_MS,
 } from '../openaiCommon'
-import type { ImageRunRequest } from '../types'
+import { ChannelError, type ImageRunRequest } from '../types'
 import type {
   ImageFile,
   InlineImage,
@@ -140,8 +140,8 @@ export function postSpecGenerations(
   images: readonly string[],
   signal: AbortSignal,
 ) {
-  const wantedRatio = typeof request.params.ratio === 'string' ? request.params.ratio : ''
-  const ratio = spec.ratios.includes(wantedRatio) ? wantedRatio : spec.ratios[0]
+  const wantedRatio = ratioOfPixels(request.params.size ?? request.params.resolution) ?? (typeof request.params.ratio === 'string' ? request.params.ratio : '')
+  const ratio = declaredRatio(wantedRatio,spec.ratios) ?? spec.ratios[0]
   return core.deps.network.request(
     {
       url: core.imagesUrl,
@@ -208,10 +208,10 @@ export function geminiNativeRequestShape(
   spec: ImageParamSpec,
   inlineImages: readonly InlineImage[],
 ): GeminiNativeRequestShape {
-  const wantedRatio = typeof request.params.ratio === 'string' ? request.params.ratio : ''
-  const ratio = spec.ratios.includes(wantedRatio) ? wantedRatio : GEMINI_DEFAULT_RATIO
+  const wantedRatio = ratioOfPixels(request.params.size ?? request.params.resolution) ?? (typeof request.params.ratio === 'string' ? request.params.ratio : '')
+  const ratio = declaredRatio(wantedRatio,spec.ratios) ?? GEMINI_DEFAULT_RATIO
   const sendRatio = ratio === GEMINI_DEFAULT_RATIO ? null : ratio
-  const wantedSize = String(request.params.resolution ?? '').toUpperCase()
+  const wantedSize = String(parseCustomSize(request.params.size ?? request.params.resolution) ? pixelResolutionTier(request.params.size ?? request.params.resolution,spec.sizes) : request.params.resolution ?? '').toUpperCase()
   const imageSize =
     spec.sizes.find((candidate) => candidate.toUpperCase() === wantedSize) ??
     spec.sizes[0]
@@ -248,7 +248,7 @@ export function geminiNativeRequestShape(
 }
 
 export function geminiImageSize(spec: ImageParamSpec, request: ImageRunRequest): string {
-  const wantedSize = String(request.params.resolution ?? '').toUpperCase()
+  const wantedSize = String(parseCustomSize(request.params.size ?? request.params.resolution) ? pixelResolutionTier(request.params.size ?? request.params.resolution,spec.sizes) : request.params.resolution ?? '').toUpperCase()
   return spec.sizes.find((candidate) => candidate.toUpperCase() === wantedSize) ?? spec.sizes[0]
 }
 
@@ -262,8 +262,8 @@ export function geminiRequestOptions(
   quality: string | null
   background: string | null
 } {
-  const wantedRatio = typeof request.params.ratio === 'string' ? request.params.ratio : ''
-  const ratio = spec.ratios.includes(wantedRatio) ? wantedRatio : GEMINI_DEFAULT_RATIO
+  const wantedRatio = ratioOfPixels(request.params.size ?? request.params.resolution) ?? (typeof request.params.ratio === 'string' ? request.params.ratio : '')
+  const ratio = declaredRatio(wantedRatio,spec.ratios) ?? GEMINI_DEFAULT_RATIO
   const sendRatio = ratio === GEMINI_DEFAULT_RATIO ? null : ratio
   const rawBackground =
     typeof request.params.background === 'string' ? request.params.background : ''
@@ -295,11 +295,13 @@ export async function prepareImageRequest(
     maxCount,
     Math.max(1, typeof request.params.count === 'number' ? request.params.count : 1),
   )
-  const specSize =
-    spec && spec.dialect !== 'openai-images'
-      ? specImageSize(request.params.resolution, spec)
-      : (customImageSize(request.params.resolution) ??
-        openAiImageSize(request.params.ratio, request.params.resolution))
+  const pixel = customImageSize(request.params.size) ?? customImageSize(request.params.resolution)
+  const effectiveResolution = pixel ? pixelResolutionTier(pixel,spec?.sizes) : request.params.resolution
+  const specSize = spec && spec.dialect !== 'openai-images'
+    ? spec.dialect === 'pixel' ? pixel ?? (normalizeCustomRatio(request.params.ratio) ? openAiImageSize(request.params.ratio,effectiveResolution,4) : null) ?? specImageSize(effectiveResolution,spec)
+      : specImageSize(effectiveResolution,spec)
+    : pixel ?? openAiImageSize(request.params.ratio,effectiveResolution)
+  if (!specSize && normalizeCustomRatio(request.params.ratio) && openAiStyle) throw new ChannelError({kind:'validation',field:'比例',reason:'OpenAI 像素尺寸仅支持长短边比 3:1 以内'})
   const size = specSize === 'auto' ? null : specSize
   const rawBackground =
     typeof request.params.background === 'string' ? request.params.background : ''

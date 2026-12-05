@@ -21,6 +21,10 @@ import {
   IconStar,
 } from './icons'
 import styles from './MultiSelectBar.module.css'
+import collectionStyle from '../flow/CollectionPort.module.css'
+import { COLLECTION_PORT_SIZE, COLLECTION_PORT_OFFSET } from '../flow/portHits'
+import { IconPlus } from './icons'
+import { visualWorldRectInGraph } from '../../../domain/canvas/layout/packContainer'
 
 /**
  * 多选 HUD 与节点内容之间的留白（屏幕 px）。
@@ -30,7 +34,7 @@ import styles from './MultiSelectBar.module.css'
  */
 export const MULTI_BOX_INSET = { top: 30, side: 22, bottom: 22 } as const
 /** 端点直径（与 `.endpoint` 的 width/height 一致）：居中到框沿要用它的一半 */
-const ENDPOINT_SIZE = 14
+const ENDPOINT_SIZE = COLLECTION_PORT_SIZE
 /**
  * 端点的纵向位置：**虚线框的纵向中点**，不是选区的中点。
  *
@@ -159,13 +163,14 @@ export function MultiSelectBar({
     })
   }, [nodes, store])
 
-  if (selectionMode !== 'multi' || nodes.length < 1) return null
+  if (selectionMode !== 'multi' || nodes.length < 2) return null
 
   /** 选区在**屏幕坐标**下的外框（与跟随栏同一套换算：屏幕 =（世界 − 视口）× zoom） */
-  const minX = Math.min(...nodes.map((n) => n.x))
-  const minY = Math.min(...nodes.map((n) => n.y))
-  const maxX = Math.max(...nodes.map((n) => n.x + n.w))
-  const maxY = Math.max(...nodes.map((n) => n.y + n.h))
+  const rects = nodes.map(node => visualWorldRectInGraph(node, graph))
+  const minX = Math.min(...rects.map((n) => n.x))
+  const minY = Math.min(...rects.map((n) => n.y))
+  const maxX = Math.max(...rects.map((n) => n.x + n.w))
+  const maxY = Math.max(...rects.map((n) => n.y + n.h))
   const left = (minX - viewport.x) * viewport.zoom
   const top = (minY - viewport.y) * viewport.zoom
   const width = (maxX - minX) * viewport.zoom
@@ -178,11 +183,13 @@ export function MultiSelectBar({
     <div
       className={styles.wrap}
       data-multi-select
+      data-multi-ids={selection.join(' ')}
       style={{ left, top, width, height }}
       /** 浮层本体不吃画布手势（端点 / 功能栏各自显式接管） */
       onPointerDown={(e) => e.stopPropagation()}
       onWheel={(e) => e.stopPropagation()}
     >
+      <div className={styles.frame} data-multi-frame style={{ left: -MULTI_BOX_INSET.side, right: -MULTI_BOX_INSET.side, top: -MULTI_BOX_INSET.top, bottom: -MULTI_BOX_INSET.bottom }} />
       <div
         className={styles.bar}
         data-multi-select-bar
@@ -267,28 +274,28 @@ export function MultiSelectBar({
       */}
       <button
         type="button"
-        className={`${styles.endpoint} ${styles.endpointLeft}`}
+        className={styles.endpoint + ' ' + collectionStyle.dot}
         style={{
-          left: -(MULTI_BOX_INSET.side + ENDPOINT_SIZE / 2),
+          left: -(MULTI_BOX_INSET.side + COLLECTION_PORT_OFFSET + ENDPOINT_SIZE / 2),
           top: `calc(50% + ${ENDPOINT_TOP_OFFSET}px)`,
         }}
         data-multi-endpoint="input"
         title="连上游（把每个选中节点都接到它）"
         aria-label="连上游"
         onPointerDown={(e) => onStartLink(e, first.id, 'input', others)}
-      />
+      ><IconPlus size={24} /><span className={collectionStyle.label}>连上游 ×{nodes.length}</span></button>
       <button
         type="button"
-        className={`${styles.endpoint} ${styles.endpointRight}`}
+        className={styles.endpoint + ' ' + collectionStyle.dot}
         style={{
-          right: -(MULTI_BOX_INSET.side + ENDPOINT_SIZE / 2),
+          right: -(MULTI_BOX_INSET.side + COLLECTION_PORT_OFFSET + ENDPOINT_SIZE / 2),
           top: `calc(50% + ${ENDPOINT_TOP_OFFSET}px)`,
         }}
         data-multi-endpoint="output"
         title="连下游（每个选中节点都连到它）"
         aria-label="连下游"
         onPointerDown={(e) => onStartLink(e, first.id, 'output', others)}
-      />
+      ><IconPlus size={24} /><span className={collectionStyle.label}>连下游 ×{nodes.length}</span></button>
     </div>
   )
 }

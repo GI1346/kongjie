@@ -37,7 +37,7 @@ export function ConcurrentApiParameters({ data, activeModel, hasSourceImage, vid
     hasSourceImage, customModeOn })
   const sections = video ? concurrentVideoSections(quality, set) : [
     ...creationParamSections({ ...quality, data, storedResolution: data.resolution ?? '', onCustomMode: setCustomMode,
-      onResolution: (resolution) => set({ resolution }), onQuality: (value) => set({ quality: value as GenerationData['quality'] }),
+      onDimensions: set, onResolution: (resolution) => set({ resolution }), onQuality: (value) => set({ quality: value as GenerationData['quality'] }),
       onBackground: (background) => set({ background: background as GenerationData['background'] }), onRatio: (ratio) => set({ ratio }) }),
     ...mjParamSections({ enabled: imageSpec?.dialect === 'midjourney', settings: mjSettingsOf({
       stylize: data.mjStylize, weird: data.mjWeird, chaos: data.mjChaos, personalize: data.mjPersonalize,

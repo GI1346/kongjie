@@ -1289,10 +1289,10 @@ describe('openaiImages adapter / 生图参数（size 像素化、quality 透传�
     expect((calls[0]!.body as Record<string, unknown>).size).not.toBe('1x1')
   })
 
-  it('超 3:1 的比例 → 不发 size（文档明确拒绝长短边比超过 3:1）', async () => {
+  it('超 3:1 的比例 → 明确校验失败，不静默改成默认尺寸', async () => {
     const calls: { url: string; body: unknown }[] = []
-    await adapter(calls).generateImage(legacy([], 1, { ratio: '22:7' }), signal)
-    expect(calls[0]!.body).not.toHaveProperty('size')
+    await expect(adapter(calls).generateImage(legacy([], 1, { ratio: '22:7' }), signal)).rejects.toMatchObject({appError:{kind:'validation',field:'比例'}})
+    expect(calls).toEqual([])
   })
 
   it('画质档位（resolution）刻意不发 —— 本协议没有对应参数', async () => {
@@ -1438,19 +1438,11 @@ describe('openaiImages adapter / 生图参数（size 像素化、quality 透传�
     expect(calls[0]!.body).toMatchObject({ size: '1024x1536' })
   })
 
-  /** 非法自定义像素（不是 16 的倍数）不下发 —— 交给服务端默认，而不是换一个 400 */
-  it('★ GPT Image：非法自定义像素不发 size', async () => {
+  /** Invalid pixel choices are rejected without a paid request. */
+  it('★ GPT Image：非法自定义像素明确报错，不付费发送默认尺寸', async () => {
     const calls: { url: string; body: unknown }[] = []
-    await adapter(calls).generateImage(
-      {
-        ...request([], 1),
-        model: 'gpt-image-2',
-        params: { count: 1, ratio: '1:1', resolution: '1024x1000' },
-      },
-      signal,
-    )
-    /** `1024x1000` 过不了校验 ⇒ 回落到比例 × 档位那条老路（1:1 + 未设档位 = 1K） */
-    expect(calls[0]!.body).toMatchObject({ size: '1024x1024' })
+    await expect(adapter(calls).generateImage({ ...request([],1), model:'gpt-image-2', params:{count:1,ratio:'1:1',resolution:'1024x1000'} },signal)).rejects.toMatchObject({appError:{kind:'validation',field:'自定义像素'}})
+    expect(calls).toEqual([])
   })
 
   it('★ 选「自动」尺寸时不发 size（交给服务端默认），不是发一个字符串 auto', async () => {
@@ -2058,7 +2050,7 @@ describe('openaiImages adapter / 生图参数（size 像素化、quality 透传�
     expect(assets[0]!.width).not.toBe(assets[0]!.requestedWidth)
   })
 
-  it('超 3:1 的比例 → 不发 size，请求像素也就不填（不拿实际像素顶替）', async () => {
+  it('超 3:1 的比例 → 不发请求，也不产生假落位像素', async () => {
     const calls: { url: string; body: unknown }[] = []
     const tiny = solidPng(7, 7, [0x00, 0x00, 0x00])
     const net = createMemoryNetwork({
@@ -2068,9 +2060,8 @@ describe('openaiImages adapter / 生图参数（size 像素化、quality 透传�
       },
     })
     const a = createOpenAiImagesAdapter(cfg, { network: net, assets: platformWithAssets([]).assets })
-    const assets = await a.generateImage(request([], 1, { ratio: '22:7' }), signal)
-    expect(assets[0]!.requestedWidth).toBeUndefined()
-    expect(assets[0]!.width).toBe(7)
+    await expect(a.generateImage(request([], 1, { ratio: '22:7' }), signal)).rejects.toMatchObject({appError:{kind:'validation'}})
+    expect(calls).toEqual([])
   })
 
   it('非图片字节（解不出尺寸）→ 实际像素留空，不猜', async () => {

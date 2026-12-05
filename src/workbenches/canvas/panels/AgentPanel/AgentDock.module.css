@@ -1,144 +1,10 @@
-.orb {
-  position: fixed;
-  right: 24px;
-  bottom: 24px;
-  z-index: 48;
-  width: 64px;
-  height: 64px;
-  padding: 0;
-  border: 1px solid var(--agent-orb-edge);
-  border-radius: 50%;
-  background:
-    radial-gradient(circle at 35% 28%, var(--agent-orb-glint) 0 4%, transparent 25%),
-    conic-gradient(
-      from 210deg,
-      var(--agent-orb-cyan),
-      var(--agent-orb-mint),
-      var(--agent-orb-gold),
-      var(--agent-orb-rose),
-      var(--agent-orb-violet),
-      var(--agent-orb-cyan)
-    );
-  box-shadow:
-    0 14px 30px var(--agent-orb-shadow),
-    inset -8px -10px 18px var(--agent-orb-shade),
-    inset 5px 7px 12px var(--agent-orb-glint);
-  cursor: grab;
-  touch-action: none;
-}
-
-.orb::before {
-  position: absolute;
-  inset: 5px;
-  border-radius: inherit;
-  background:
-    radial-gradient(circle at 66% 70%, transparent 0 16%, var(--agent-orb-shade) 64%),
-    conic-gradient(
-      from 30deg,
-      transparent,
-      var(--agent-orb-glint),
-      transparent 28%,
-      var(--agent-orb-violet),
-      transparent 62%,
-      var(--agent-orb-gold),
-      transparent
-    );
-  content: '';
-  filter: blur(4px);
-  opacity: 0.9;
-  animation: agent-orb-swirl 14s linear infinite;
-}
-
-.orb::after {
-  position: absolute;
-  inset: 8px;
-  border-radius: inherit;
-  background: radial-gradient(
-    ellipse at 33% 23%,
-    var(--agent-orb-glint) 0 2%,
-    var(--agent-orb-glint-soft) 8%,
-    transparent 31%
-  );
-  content: '';
-  pointer-events: none;
-}
-
-.orb:hover {
-  cursor: pointer;
-  box-shadow:
-    0 17px 34px var(--agent-orb-shadow),
-    inset -8px -10px 18px var(--agent-orb-shade),
-    inset 5px 7px 12px var(--agent-orb-glint);
-}
-
-.orb:active {
-  cursor: grabbing;
-}
-
-.orb:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 4px;
-}
-
-.orb[data-agent-expanded='true'] {
-  /* 面板打开后，浮球仍停在原位但退到壳层栏后面，避免挡住输入与发送按钮。 */
-  z-index: 46;
-}
-
-.orbSwirl,
-.orbGlint {
-  position: absolute;
-  border-radius: inherit;
-  pointer-events: none;
-}
-
-.orbSwirl {
-  inset: 18px;
-  background: var(--agent-orb-core);
-  filter: blur(9px);
-  opacity: 0.72;
-  animation: agent-orb-breathe 5s ease-in-out infinite alternate;
-}
-
-.orbGlint {
-  top: 12px;
-  left: 15px;
-  width: 19px;
-  height: 11px;
-  border-radius: 50%;
-  background: var(--agent-orb-glint-soft);
-  transform: rotate(-32deg);
-  filter: blur(2px);
-}
-
-.orbLabel {
-  position: absolute;
-  right: 0;
-  bottom: calc(100% + 10px);
-  padding: 5px 9px;
-  border: 1px solid var(--stroke);
-  border-radius: 7px;
-  background: var(--bg-surface);
-  box-shadow: var(--shadow-float);
-  color: var(--text-1);
-  font-family: var(--font-sans);
-  font-size: var(--fs-chip);
-  font-weight: 600;
-  line-height: 1.2;
-  opacity: 0;
-  pointer-events: none;
-  transform: translateY(4px);
-  transition:
-    opacity 140ms ease-out,
-    transform 140ms ease-out;
-  white-space: nowrap;
-}
-
-.orb:hover .orbLabel,
-.orb:focus-visible .orbLabel {
-  opacity: 1;
-  transform: translateY(0);
-}
+.toggle { height: 32px; padding: 0 var(--space-3); border: 1px solid var(--stroke); border-radius: var(--radius-control); background: var(--bg-surface); color: var(--text-1); font: inherit; font-size: var(--fs-label); font-weight: 600; cursor: pointer; }
+.toggle:hover, .toggle[aria-expanded='true'] { background: var(--bg-selected); }
+.handle { position: absolute; right: 0; top: 50%; transform: translateY(-50%); z-index: 48; display: flex; flex-direction: column; align-items: center; gap: var(--space-2); padding: var(--space-2); border: 1px solid var(--stroke); border-right: 0; border-radius: var(--radius-control) 0 0 var(--radius-control); color: var(--text-1); background: var(--bg-surface); font: inherit; font-size: var(--fs-label); cursor: pointer; }
+.handle:hover { background: var(--bg-hover); }
+.handle span { writing-mode: vertical-rl; text-orientation: mixed; }
+.handle i { width: 6px; height: 6px; border-radius: var(--radius-pill); background: var(--text-3); }
+.handle i[data-agent-dock-running='true'] { background: var(--success); }
 
 .panelFrame {
   position: relative;
@@ -162,7 +28,7 @@
   opacity: 0;
   transform: translateX(14px) scale(0.995);
   transition:
-    opacity 160ms var(--ease-out),
+    opacity var(--dur-panel) var(--ease-out),
     transform var(--dur-shell) var(--ease-panel);
   will-change: opacity, transform;
 }
@@ -229,38 +95,4 @@
 .resizeHandle:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
-}
-
-@keyframes agent-orb-swirl {
-  to {
-    transform: rotate(360deg) scale(1.06);
-  }
-}
-
-@keyframes agent-orb-breathe {
-  from {
-    opacity: 0.54;
-    transform: rotate(-8deg) scale(0.92);
-  }
-  to {
-    opacity: 0.8;
-    transform: rotate(12deg) scale(1.08);
-  }
-}
-
-@media (hover: none) {
-  .orbLabel {
-    display: none;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .orb::before,
-  .orbSwirl {
-    animation: none;
-  }
-
-  .orbLabel {
-    transition: none;
-  }
 }

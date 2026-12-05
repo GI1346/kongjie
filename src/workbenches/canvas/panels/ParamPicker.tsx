@@ -3,6 +3,7 @@ import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState
 import { createPortal } from 'react-dom'
 
 import styles from './ParamPicker.module.css'
+import { PickerCustomControl, type PickerControl } from './PickerCustomControl'
 import { RATIO_FOLLOW_SOURCE } from '../../../domain/canvas/layout/constants'
 import { FollowSource, Icon } from '../../../ui/icon'
 
@@ -76,13 +77,12 @@ export interface ParamSection {
   /**
    * `text` 形态的**实时提示**（`text` 专用）。
    *
-   * 用户 2026-10-15 第 9 轮「自定义要加上」那一格的收尾：填错了**不能静默回落** ——
-   * 传输层过不了校验时会不发 `size`（走"比例 × 档位"），界面若不说话，用户只会觉得
-   * "我填了没用"。提示语由调用方给（它知道这条规则的人话怎么说），这里只负责画。
+   * Invalid values must remain visible; callers provide the validation message.
    */
   hint?: string
   /** 提示的语气：`error` = 这个值不会被采用（默认 `muted` = 只是说明格式） */
   hintTone?: 'muted' | 'error'
+  control?: PickerControl
   /**
    * `list` 形态「一屏最多几行」：多出来的在这一段内部**滚动**。
    *
@@ -714,7 +714,7 @@ export function ParamPicker(props: ParamPickerProps) {
                           {s.value}
                         </span>
                       </span>
-                    ) : s.variant === 'text' ? (
+                    ) : s.control ? <PickerCustomControl control={s.control} /> : s.variant === 'text' ? (
                       <>
                         <input
                           type="text"

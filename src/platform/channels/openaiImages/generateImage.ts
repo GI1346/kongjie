@@ -1,3 +1,4 @@
+import { customImageSize, parseCustomSize } from '../../../domain/canvas/layout/customSize'
 import { imageParamsFor } from '../../../domain/canvas/layout/imageParams'
 import { classifyError, upstreamAuthFailureOf } from '../openaiCommon'
 import { ChannelError, type GeneratedAsset, type ImageRunRequest } from '../types'
@@ -29,6 +30,8 @@ export async function generateImage(
   request: ImageRunRequest,
   signal: AbortSignal,
 ): Promise<GeneratedAsset[]> {
+  const pixel = request.params.size ?? request.params.resolution
+  if (parseCustomSize(pixel) && !customImageSize(pixel)) throw new ChannelError({kind:'validation',field:'自定义像素',reason:'尺寸不符合范围、比例或 16 倍数要求'})
   const spec = imageParamsFor(request.model)
   if (spec?.dialect === 'gemini') {
     const options = geminiRequestOptions(spec, request)

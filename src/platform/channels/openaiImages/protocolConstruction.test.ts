@@ -147,6 +147,18 @@ describe('openaiImages / request construction module', () => {
     expect(unsupportedGeminiNativePath('busy', 500)).toBe(false)
   })
 
+  it('Gemini custom pixels become the declared tier and custom ratios are sent faithfully',()=>{
+    const spec=imageParamsFor('gemini-3-pro-image')!
+    for(const [params,aspectRatio,imageSize] of [
+      [{size:'1280x1920',ratio:'1:1',resolution:'1k'},'2:3','2K'],
+      [{ratio:'5:7',resolution:'2k'},'5:7','2K'],
+      [{ratio:'7:3',resolution:'2k'},'21:9','2K'],
+    ] as const){
+      const shape=geminiNativeRequestShape({base:'https://x/v1',config:cfg},request([],{model:'gemini-3-pro-image',params:{...params}}),spec,[])
+      expect(shape.body).toMatchObject({generationConfig:{imageConfig:{aspectRatio,imageSize}}})
+    }
+  })
+
   it('chooses spec requests and sends the count-capped size through the adapter module', async () => {
     const calls: { url: string; body: unknown }[] = []
     const core = createOpenAiImagesCore(cfg, {

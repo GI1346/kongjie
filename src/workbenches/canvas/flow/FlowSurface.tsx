@@ -54,6 +54,7 @@ import { FlowNodeHeaderLayer } from './FlowNodeHeaderLayer'
 import { FlowDraftLayer } from './FlowDraftLayer'
 import { FlowSnapLayer } from './FlowSnapLayer'
 import { EmptyCanvasGuide } from '../surface/EmptyCanvasGuide'
+import { beginSelectionGapDrag, insideSelectionFrame } from './flowSelectionGapDrag'
 import { MultiSelectBar } from '../toolbar/MultiSelectBar'
 import {
   flowViewportToStore,
@@ -238,10 +239,10 @@ function FlowSurfaceInner({
   const [importHover, setImportHover] = useState(false)
   const dragMovedRef = useRef(false)
   /** 锚点必须在 pointerdown 记录；RF 的 dragStart 已晚一步，会导致终点对齐偏移。 */
-  const dragAnchorRef = useRef<FlowDragAnchor | null>(null)
+  const dragAnchorRef = useRef<FlowDragAnchor | null>(null); const gapDragRef = useRef(false)
   const dragSelectionRef = useRef<string[]>([])
   const {
-    begin: beginNodeDragDom, move: moveNodeDragDom, settle: settleNodeDragDom, isActive: isNodeDragDomActive,
+    begin: beginNodeDragDom, move: moveNodeDragDom, release: releaseNodeDragDom, settle: settleNodeDragDom, isActive: isNodeDragDomActive,
     moved: didNodeDragDomMove, lastPointer: lastNodeDragDomPointer,
   } = useFlowNodeDragDomFollow({ store, surfaceRef })
   useLayoutEffect(() => settleNodeDragDom(), [graph, settleNodeDragDom])
@@ -379,7 +380,7 @@ function FlowSurfaceInner({
         release: { x: e.clientX, y: e.clientY },
         nodeId,
         parentId: node?.parentId ?? null,
-        floatingTarget: !!target.closest(FLOATING_SELECTORS),
+        floatingTarget: !!target.closest(FLOATING_SELECTORS) || (!nodeId && !!surfaceRef.current && insideSelectionFrame(target,surfaceRef.current,e.clientX,e.clientY)),
         selection: store.getSelection(),
         shiftKey: e.shiftKey,
       })
@@ -421,8 +422,9 @@ function FlowSurfaceInner({
       if (!surfaceEl) return
       const surface = surfaceEl.getBoundingClientRect()
       const selection = store.getSelection()
+      const gap = !nodeId && !e.ctrlKey && !e.metaKey && store.getSelectionMode() === 'multi' && selection.length >= 2 && insideSelectionFrame(targetEl, surfaceEl, e.clientX, e.clientY)
       const plan = planSurfacePointerDown({
-        button: e.button,
+        selectionFrame: gap, button: e.button,
         /* 空格已改作美工刀（#1159），这里不再有"按住空格平移"；平移走中键 */
         spaceHeld: false,
         altKey: e.altKey,
@@ -473,9 +475,10 @@ function FlowSurfaceInner({
               ? [nodeId]
               : []
         beginNodeDragDom(plan.anchor, e.clientX, e.clientY)
+        if (gap) { e.preventDefault(); e.stopPropagation(); gapDragRef.current=true; beginSelectionGapDrag(plan.anchor, actionPorts, releaseNodeDragDom, didNodeDragDomMove, surfaceEl,()=>{gapDragRef.current=false}) }
       }
     },
-    [store, knifeOn, beginSlice, beginPan, beginNodeDragDom],
+    [store, knifeOn, beginSlice, beginPan, beginNodeDragDom, actionPorts, releaseNodeDragDom, didNodeDragDomMove],
   )
 
   useEffect(() => {
@@ -728,7 +731,7 @@ function FlowSurfaceInner({
 
   const onNodesChange = useCallback(
     (changes: NodeChange<RFNode<FlowNodeData>>[]) => {
-      const immediate = changes.filter((change) => change.type !== 'position')
+      const immediate = changes.filter((change) => change.type !== 'position' && !(gapDragRef.current && change.type === 'select'))
       if (immediate.length > 0) {
         applyFlowNodeChanges(
           {
@@ -753,9 +756,11 @@ function FlowSurfaceInner({
 
   const onNodeDragStart = useCallback(
     (_e: MouseEvent | TouchEvent, _n: RFNode, dragged: RFNode[]) => {
-      if (!isNodeDragDomActive() && dragAnchorRef.current) {
-        const anchor = dragAnchorRef.current
-        beginNodeDragDom(anchor, anchor.clientX, anchor.clientY, true)
+      if (!isNodeDragDomActive()) {
+        const point = 'clientX' in _e ? _e : _e.touches[0]
+        const anchor = dragAnchorRef.current ?? (point ? {clientX:point.clientX,clientY:point.clientY,zoom:store.getViewport().zoom,
+          nodes:new Map(store.getSnapshot().nodes.filter(n=>(dragged.length?dragged:[_n]).some(d=>d.id===n.id)).map(n=>[n.id,{x:n.x,y:n.y}]))} : null)
+        if (anchor) {dragAnchorRef.current=anchor;beginNodeDragDom(anchor,anchor.clientX,anchor.clientY,true)}
       }
       surfaceRef.current?.setAttribute('data-node-dragging', 'true')
       draggingRef.current = _n.id
@@ -764,7 +769,7 @@ function FlowSurfaceInner({
         actionPorts,
       )
     },
-    [actionPorts, isNodeDragDomActive, beginNodeDragDom],
+    [actionPorts, isNodeDragDomActive, beginNodeDragDom, store],
   )
 
   const onNodeDragStop = useCallback(
@@ -777,6 +782,7 @@ function FlowSurfaceInner({
           : 'clientX' in e
             ? { clientX: e.clientX, clientY: e.clientY }
             : null
+      if (stopPointer) releaseNodeDragDom(stopPointer.clientX, stopPointer.clientY)
       surfaceRef.current?.removeAttribute('data-node-dragging')
       positionBatcher.flush()
       finishFlowNodeDrag(
@@ -805,7 +811,7 @@ function FlowSurfaceInner({
       }
       draggingRef.current = null
     },
-    [store, actionPorts, positionBatcher, didNodeDragDomMove, lastNodeDragDomPointer],
+    [store, actionPorts, positionBatcher, didNodeDragDomMove, lastNodeDragDomPointer, releaseNodeDragDom],
   )
 
   /** 不用 RF 的连接手势；命中、语义、草稿统一走 FlowPortLayer + useEdgeDrag。 */
@@ -1068,6 +1074,7 @@ function FlowSurfaceInner({
         onViewportChange={handleViewportChange}
         onNodesChange={onNodesChange}
         onNodeDragStart={onNodeDragStart}
+        onNodeDrag={event=>{const point='clientX' in event ? event : event.touches[0]; if(point) moveNodeDragDom(point.clientX,point.clientY)}}
         onNodeDragStop={onNodeDragStop}
         /*
          * 不自己接 `onPaneClick` 清选中：React Flow **默认就会**在点空白时清（且能区分"拖过不算点"）。

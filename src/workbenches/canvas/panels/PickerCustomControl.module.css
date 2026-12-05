@@ -1,0 +1,13 @@
+.control { display: flex; flex-direction: column; gap: var(--space-2); }
+.tabs, .row { display: flex; align-items: center; gap: var(--space-1); }
+.tabs { padding: 2px; border-radius: var(--radius-control); background: var(--bg-subtle); }
+.control button, .control input { border: 1px solid var(--stroke); border-radius: var(--radius-control); background: var(--bg-surface); color: var(--text-1); padding: var(--space-2); min-width: 0; font: inherit; font-size: var(--picker-option-fs,var(--fs-label)); }
+.control button { cursor: pointer; white-space: nowrap; }
+.tabs button { flex: 1; border: 0; background: none; }
+.tabs button[aria-pressed='true'] { background: var(--bg-selected); }
+.row input { flex: 1; width: 0; appearance: textfield; text-align: center; }
+.row input::-webkit-inner-spin-button, .row input::-webkit-outer-spin-button { appearance: none; }
+.control .apply { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+.control button:disabled { opacity: .5; cursor: default; }
+.hint,.error { font-size: var(--picker-hint-fs,var(--fs-chip)); color: var(--text-3); }
+.error { color: var(--danger); }

@@ -545,6 +545,7 @@ function CanvasProject({ projectId }: { projectId: string }) {
             </button>
           </div>
           <div className={styles.topRightActions}>
+            <span data-canvas-agent-toggle-slot />
             <button
               type="button"
               className={styles.topBtn}

@@ -19,7 +19,7 @@ import {
   withFollowRatio,
 } from './creationCatalog'
 import { RATIO_FOLLOW_SOURCE } from '../../../../domain/canvas/layout/constants'
-import { customSizeIssue } from '../../../../domain/canvas/layout/customSize'
+import { customSizeIssue, parseCustomSize, normalizeCustomRatio, imageTaskCount, MAX_IMAGE_TASK_COUNT } from '../../../../domain/canvas/layout/customSize'
 
 export interface CreationQualityParams {
   ratios: string[]
@@ -93,14 +93,11 @@ export function deriveCreationQualityParams(input: CreationQualityInput): Creati
   const storedRatio = String(data.ratio ?? '')
   const shownRatio = storedRatio === RATIO_FOLLOW_SOURCE && !hasSourceImage ? '' : storedRatio
   const resolutions: readonly string[] = imageSpec?.sizes ?? RESOLUTION_OPTIONS.map(option => option.value)
+  const apiImage = data.mode !== 'video' && data.source !== 'web'
   const declaredMax = activeModel?.maxCount
-  const maxCount = imageSpec
-    ? Math.max(...imageSpec.counts)
-    : typeof declaredMax === 'number' && declaredMax > 0
-      ? Math.max(1, declaredMax)
-      : COUNT_OPTIONS[COUNT_OPTIONS.length - 1]
-  const count = Math.max(1, Math.min(data.count ?? 1, maxCount))
-  const countChoices: readonly number[] = imageSpec ? imageSpec.counts : COUNT_OPTIONS
+  const maxCount = apiImage ? MAX_IMAGE_TASK_COUNT : imageSpec ? Math.max(...imageSpec.counts) : declaredMax || COUNT_OPTIONS[COUNT_OPTIONS.length - 1]
+  const count = apiImage ? imageTaskCount(data.count) : Math.max(1, Math.min(data.count ?? 1, maxCount))
+  const countChoices: readonly number[] = apiImage ? [1,2,4,6,9] : imageSpec ? imageSpec.counts : COUNT_OPTIONS
   const qualityChoices = imageSpec ? imageSpec.qualities : QUALITY_OPTIONS.map((option) => option.value)
   const backgroundChoices: readonly string[] = imageSpec ? imageSpec.backgrounds : []
   const paramsLabel = [
@@ -112,14 +109,11 @@ export function deriveCreationQualityParams(input: CreationQualityInput): Creati
     .filter(Boolean)
     .join(' · ')
 
-  const canCustomSize = imageSpec?.dialect === 'openai-images'
+  const canCustomSize = apiImage
   const ladderResolutions = resolutions.map(resolutionValue)
   const storedResolution = String(data.resolution ?? '')
-  const storedIsCustomSize =
-    storedResolution !== '' && !ladderResolutions.includes(storedResolution.toLowerCase())
-  const customResolutionOn =
-    canCustomSize &&
-    (storedIsCustomSize || (customModeOn && !ladderResolutions.includes(storedResolution.toLowerCase())))
+  const storedIsCustomSize = !!parseCustomSize(storedResolution) && !ladderResolutions.includes(storedResolution.toLowerCase())
+  const customResolutionOn = canCustomSize && (storedIsCustomSize || customModeOn || (!!normalizeCustomRatio(storedRatio) && !ratios.includes(storedRatio)))
   const resolutionPillValue = customResolutionOn
     ? RESOLUTION_CUSTOM
     : ladderResolutions.includes(storedResolution.toLowerCase())
@@ -171,9 +165,8 @@ export function deriveCreationQualityParams(input: CreationQualityInput): Creati
         : {}),
     }
   })
-  const videoCounts: readonly number[] = videoSpec ? videoSpec.counts : [1]
-  const videoMaxCount = Math.max(...videoCounts)
-  const videoCount = Math.max(1, Math.min(Math.round(data.count ?? 1), videoMaxCount))
+  const videoCounts: readonly number[] = data.source !== 'web' ? [1,2,4,6,9] : videoSpec ? videoSpec.counts : [1]
+  const videoCount = data.source !== 'web' ? imageTaskCount(data.count) : Math.max(1,Math.min(Math.round(data.count??1),Math.max(...videoCounts)))
 
   return {
     ratios,

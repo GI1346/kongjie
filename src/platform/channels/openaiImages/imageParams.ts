@@ -26,12 +26,12 @@ export const GEMINI_DEFAULT_RATIO = 'auto'
 
 const OPENAI_QUALITIES = new Set(['auto', 'low', 'medium', 'high'])
 
-export function openAiImageSize(ratio: unknown, resolution?: unknown): string | null {
+export function openAiImageSize(ratio: unknown, resolution?: unknown, maxAspect = 3): string | null {
   if (typeof ratio !== 'string') return null
   const [rawW, rawH] = ratio.replace(/\s+/g, '').split(':').map((s) => Number.parseFloat(s))
   if (!Number.isFinite(rawW) || !Number.isFinite(rawH) || rawW <= 0 || rawH <= 0) return null
   const aspect = rawW / rawH
-  if (Math.max(aspect, 1 / aspect) > 3) return null
+  if (Math.max(aspect, 1 / aspect) > maxAspect) return null
   const wanted = typeof resolution === 'string' ? resolution.trim().toLowerCase() : ''
   const tier = wanted === '2k' ? '2k' : wanted === '4k' ? '4k' : '1k'
   const budget = RES_PIXEL_BUDGET[tier]

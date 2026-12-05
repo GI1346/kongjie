@@ -21,7 +21,7 @@ describe('FlowSurface 指针与框选几何', () => {
     ]) {
       expect(FLOATING_SELECTORS).toContain(selector)
     }
-    expect(FLOATING_SELECTORS.split(', ')).toHaveLength(17)
+    expect(FLOATING_SELECTORS.split(', ')).toHaveLength(19)
   })
 
   it('屏幕坐标按 surface 与 store 视口换算为世界坐标', () => {

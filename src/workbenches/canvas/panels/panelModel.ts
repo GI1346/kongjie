@@ -153,6 +153,7 @@ export type PanelEvent =
       recipe?: RecipeSnapshot
     }
   | { type: 'setRatio'; ratio: string; recipe?: RecipeSnapshot }
+  | { type: 'setDimensions'; ratio: string; resolution: string; recipe?: RecipeSnapshot }
   | { type: 'setResolution'; resolution: string; recipe?: RecipeSnapshot }
   | { type: 'setQuality'; quality: string; recipe?: RecipeSnapshot }
   /** 图片「背景」（2026-10-15 起两档）：`auto`（默认）/ `transparent`（透明底） */

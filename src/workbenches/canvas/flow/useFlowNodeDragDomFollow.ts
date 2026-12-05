@@ -74,8 +74,7 @@ export function useFlowNodeDragDomFollow({
         settled: false,
         lastClientX: clientX,
         lastClientY: clientY,
-        moved,
-        frame: null,
+        moved, frame: null,
       }
       surfaceRef.current?.setAttribute('data-direct-drag', 'true')
     },
@@ -84,7 +83,7 @@ export function useFlowNodeDragDomFollow({
 
   const move = useCallback((clientX: number, clientY: number) => {
     const state = stateRef.current
-    if (!state) return
+    if (!state || (state.moved && state.lastClientX===clientX && state.lastClientY===clientY)) return
     const screenDx = clientX - state.anchor.clientX
     const screenDy = clientY - state.anchor.clientY
     state.lastClientX = clientX
@@ -134,6 +133,11 @@ export function useFlowNodeDragDomFollow({
     state.settled = true
   }, [])
 
+  const release = useCallback((clientX: number, clientY: number) => {
+    move(clientX,clientY)
+    if (stateRef.current) stateRef.current.released = true
+  }, [move])
+
   const isActive = useCallback(() => stateRef.current !== null, [])
   const moved = useCallback(() => stateRef.current?.moved === true, [])
   const lastPointer = useCallback(() => {
@@ -167,8 +171,7 @@ export function useFlowNodeDragDomFollow({
       move(event.clientX, event.clientY)
     }
     const onUp = (event: PointerEvent) => {
-      move(event.clientX, event.clientY)
-      if (stateRef.current) stateRef.current.released = true
+      release(event.clientX,event.clientY)
       clearAfterDragEnd()
     }
     window.addEventListener('pointermove', onMove)
@@ -183,9 +186,9 @@ export function useFlowNodeDragDomFollow({
       window.removeEventListener('pointercancel', clearAfterDragEnd)
       window.removeEventListener('blur', clear)
     }
-  }, [move, surfaceRef])
+  }, [move, release, surfaceRef])
 
-  return { begin, move, settle, isActive, moved, lastPointer }
+  return { begin, move, release, settle, isActive, moved, lastPointer }
 }
 
 function withDescendants(

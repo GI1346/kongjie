@@ -173,8 +173,9 @@ export function AgentPanelHeader({
             onClick={onClose}
             title="收起 Agent 面板"
             data-agent-close
+            aria-label="收起 Agent 面板"
           >
-            <IconClose size={16} />
+            <span aria-hidden="true">»</span>
           </button>
         </>
       )}

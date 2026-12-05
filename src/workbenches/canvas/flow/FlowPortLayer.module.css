@@ -122,3 +122,8 @@
     transition: none;
   }
 }
+
+.hit[data-port-collection='true'][data-port-persistent='true'] { pointer-events: auto; }
+.hit[data-port-collection='true'] .dot { transform: none; }
+.hit[data-port-persistent='true'] .dot { opacity: 1; }
+.clip[data-port-selecting='1'] .hit[data-port-persistent='true'] { pointer-events: none; }
