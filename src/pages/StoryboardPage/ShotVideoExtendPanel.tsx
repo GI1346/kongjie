@@ -1,3 +1,5 @@
+import { useModelDisplayName } from '../../app/providers/ChannelStoreProvider'
+import { modelDisplayOption } from '../../features/shared/choicePicker/optionSearch'
 import { normalizeVideoExtendSettings } from '../../domain/storyboard/videoExtend'
 import { ChoicePicker } from '../../features/shared/choicePicker/ChoicePicker'
 import type { ShotCardActions, ShotCardModel } from './ShotCard.types'
@@ -13,6 +15,7 @@ export function ShotVideoExtendPanel({
   actions: ShotCardActions
   tools: ShotVideoToolsController
 }) {
+  const displayNameOf = useModelDisplayName()
   const { shot, videoExtendTargets } = model
   const {
     videoExtendOpen,
@@ -54,9 +57,11 @@ export function ShotVideoExtendPanel({
           className={styles.select}
           value={String(videoExtendTargetIndex)}
           ariaLabel="视频续写模型"
+          searchable
           options={videoExtendTargets.map((target, targetIndex) => ({
-            value: String(targetIndex),
-            label: target.label,
+            ...modelDisplayOption(target.model, displayNameOf),
+            selectionKey: String(targetIndex),
+            label: `${displayNameOf(target.model)} · ${target.channelName}`,
           }))}
           onChange={(value) => {
             const nextIndex = Number(value)

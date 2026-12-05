@@ -1,3 +1,5 @@
+import { useModelDisplayName } from '../../app/providers/ChannelStoreProvider'
+import { modelDisplayOption } from '../../features/shared/choicePicker/optionSearch'
 import { normalizeVideoUpscaleSettings } from '../../domain/storyboard/videoUpscale'
 import { ChoicePicker } from '../../features/shared/choicePicker/ChoicePicker'
 import type { ShotCardActions, ShotCardModel } from './ShotCard.types'
@@ -13,6 +15,7 @@ export function ShotUpscalePanel({
   actions: ShotCardActions
   tools: ShotVideoToolsController
 }) {
+  const displayNameOf = useModelDisplayName()
   const { shot, videoUpscaleTargets } = model
   const {
     upscaleOpen,
@@ -38,9 +41,11 @@ export function ShotUpscalePanel({
           className={styles.select}
           value={String(upscaleTargetIndex)}
           ariaLabel="超清模型"
+          searchable
           options={videoUpscaleTargets.map((target, targetIndex) => ({
-            value: String(targetIndex),
-            label: target.label,
+            ...modelDisplayOption(target.model, displayNameOf),
+            selectionKey: String(targetIndex),
+            label: `${displayNameOf(target.model)} · ${target.channelName}`,
           }))}
           onChange={(next) => {
             const nextIndex = Number(next)

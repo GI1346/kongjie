@@ -1,3 +1,5 @@
+import { useModelDisplayName } from '../../app/providers/ChannelStoreProvider'
+import { modelDisplayOption } from '../../features/shared/choicePicker/optionSearch'
 import { ChoicePicker } from '../../features/shared/choicePicker/ChoicePicker'
 import type { ShotCardActions, ShotCardModel } from './ShotCard.types'
 import type { ShotVideoToolsController } from './ShotVideoTools'
@@ -12,6 +14,7 @@ export function ShotVideoErasePanel({
   actions: ShotCardActions
   tools: ShotVideoToolsController
 }) {
+  const displayNameOf = useModelDisplayName()
   const { shot, videoEraseTargets } = model
   const {
     videoEraseOpen,
@@ -36,9 +39,11 @@ export function ShotVideoErasePanel({
           className={styles.select}
           value={String(videoEraseTargetIndex)}
           ariaLabel="字幕擦除模型"
+          searchable
           options={videoEraseTargets.map((target, targetIndex) => ({
-            value: String(targetIndex),
-            label: target.label,
+            ...modelDisplayOption(target.model, displayNameOf),
+            selectionKey: String(targetIndex),
+            label: `${displayNameOf(target.model)} · ${target.channelName}`,
           }))}
           onChange={(value) => setVideoEraseTargetIndex(Number(value))}
         />

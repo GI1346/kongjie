@@ -6,6 +6,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { defaultCliTools } from '../../../../domain/shared/cliTools'
 import { defaultWebChannels } from '../../../../domain/shared/webChannels'
 import { SourceModelMenu, type SourceModelMenuProps } from './SourceModelMenu'
+import { ChannelStoreContext } from '../../../../app/providers/ChannelStoreProvider'
+import { createMemoryPlatform } from '../../../../platform/memory'
+import { createChannelStore } from '../../../../state/channel/channelStore'
 import { buildSourceMenu } from './sourceMenuModel'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -46,7 +49,9 @@ function tabs(desktop = true, empty = false) {
   })
 }
 
-function mount(over: Partial<SourceModelMenuProps> = {}) {
+function mount(over: Partial<SourceModelMenuProps> = {}, names: Record<string, string> = {}) {
+  const store = createChannelStore(createMemoryPlatform(), { seedBuiltins: false })
+  store.setState({ modelDisplayNames: names })
   const onPick = vi.fn()
   const onSettings = vi.fn()
   const onClose = vi.fn()
@@ -65,7 +70,7 @@ function mount(over: Partial<SourceModelMenuProps> = {}) {
   }
   let renderer!: TestRenderer.ReactTestRenderer
   act(() => {
-    renderer = TestRenderer.create(createElement(SourceModelMenu, props), { createNodeMock: fakeNode })
+    renderer = TestRenderer.create(createElement(ChannelStoreContext.Provider, { value: store }, createElement(SourceModelMenu, props)), { createNodeMock: fakeNode })
   })
   const find = (attr: string, value?: string) =>
     renderer.root.findAll((node) => typeof node.type === 'string' && node.props[attr] !== undefined && (value === undefined || node.props[attr] === value))
@@ -73,6 +78,20 @@ function mount(over: Partial<SourceModelMenuProps> = {}) {
 }
 
 describe('模型菜单（内嵌来源切换）', () => {
+  it('shows aliases and full hover text, searches either name, and selects the real ID', () => {
+    const id = 'GPT Image 2'
+    const { find, onPick } = mount({ modelId: id }, { [id]: '插画主力' })
+    const text = find('data-source-option', 'api::GPT Image 2')[0]!
+    expect(text.props.title).toBe('插画主力（GPT Image 2）')
+    expect(text.findAll((node) => node.props.children === '插画主力').length).toBeGreaterThan(0)
+    expect(find('data-param-chip', 'model')[0]!.props.title).toBe('插画主力（GPT Image 2）')
+    for (const q of ['插画', 'image 2', 'gpt 主力']) {
+      act(() => find('data-source-search')[0]!.props.onChange({ target: { value: q } }))
+      expect(find('data-source-option', 'api::GPT Image 2')).toHaveLength(1)
+    }
+    act(() => find('data-source-option', 'api::GPT Image 2')[0]!.props.onClick())
+    expect(onPick.mock.calls[0]![0].pick.model).toBe(id)
+  })
   it('打开时停在节点当前来源；标签带计数', () => {
     const { find } = mount({ source: 'cli', selected: { cli: 'cli::jimeng' } })
     expect(find('data-source-menu')[0]!.props['data-source-menu']).toBe('cli')

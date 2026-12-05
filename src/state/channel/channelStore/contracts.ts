@@ -65,6 +65,7 @@ export type {
 export function initialChannelStoreState(): ChannelStoreState {
   return {
     channels: [],
+    modelDisplayNames: {},
     routeStrategy: 'priority',
     routingPolicy: normalizeRoutePolicy(undefined),
     recipeMemory: true,

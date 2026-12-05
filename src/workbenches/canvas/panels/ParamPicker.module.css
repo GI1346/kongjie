@@ -426,6 +426,10 @@
   animation: menuInkInCentered var(--dur-menu) var(--ease-panel);
 }
 
+.popup[data-param-fit-viewport] {
+  max-width: calc(100vw - 24px);
+}
+
 .above {
   bottom: calc(100% + 6px);
   transform-origin: bottom center;

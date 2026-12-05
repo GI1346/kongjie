@@ -3,8 +3,8 @@
   display: grid;
   grid-template-columns: 124px minmax(0, 1fr);
   gap: 12px;
-  width: 430px;
-  max-width: 100%;
+  width: 500px;
+  max-width: min(500px, calc(100vw - 54px));
   height: 360px;
   align-items: stretch;
   overflow: hidden;
@@ -12,7 +12,8 @@
 .menuCompact {
   grid-template-columns: 96px minmax(0, 1fr);
   gap: 8px;
-  width: 326px;
+  width: 410px;
+  max-width: min(410px, calc(100vw - 54px));
   height: 320px;
 }
 .menuCompact .tab {
@@ -215,4 +216,17 @@
   line-height: 1.5;
   white-space: normal;
   word-break: break-all;
+}
+
+.groups [data-source-option] {
+  height: auto;
+  min-height: 46px;
+  padding-block: 8px;
+}
+
+.groups [data-source-option] .modelLabel {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
 }

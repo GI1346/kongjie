@@ -2,6 +2,9 @@ import { CATEGORY_FILTERS, type CategoryFilter } from '../../../domain/project/m
 import type { ChannelCredentialGroup } from '../../../domain/project/channel'
 import type { ModelCapability } from '../../../domain/shared/capability'
 import { ChoicePicker } from '../../../features/shared/choicePicker/ChoicePicker'
+import { useModelDisplayName } from '../../../app/providers/ChannelStoreProvider'
+import { modelDisplayOption } from '../../../features/shared/choicePicker/optionSearch'
+import { SettingsModelDisplayName } from './SettingsModelDisplayName'
 import { settingsPageStyles as styles } from './settingsPageStyles'
 
 type SelectedModelGroup = {
@@ -27,6 +30,7 @@ export type SettingsModelsViewProps = {
   onModelCategoryChange: (modelId: string, category: ModelCapability['category']) => void
   onDropSelectedModel: (modelId: string) => void
   onApplyDraft: () => void
+  onSaveModelDisplayName?: (id: string, label: string) => Promise<void>
 }
 
 export function SettingsModelsView({
@@ -46,7 +50,9 @@ export function SettingsModelsView({
   onModelCategoryChange,
   onDropSelectedModel,
   onApplyDraft,
+  onSaveModelDisplayName,
 }: SettingsModelsViewProps) {
+  const displayNameOf = useModelDisplayName()
   return (
     <section className={styles.editorSection} data-settings-models>
       <div className={styles.modelsHead}>
@@ -70,7 +76,7 @@ export function SettingsModelsView({
         </button>
       </div>
 
-      {activeModelCache.length === 0 ? (
+      {activeModelCache.length === 0 && selectedGroups.length === 0 ? (
         <p className={styles.modelsEmpty} data-models-empty>
           还没有拉取过模型。点「拉取模型」从上游取回全部可用模型，再点「选择模型」勾选要用的。
         </p>
@@ -95,8 +101,9 @@ export function SettingsModelsView({
                     className={styles.chip}
                     data-model-chip
                     data-model-id={model.id}
+                    title={model.id}
                   >
-                    {model.id}
+                    <SettingsModelDisplayName id={model.id} label={displayNameOf(model.id)} onSave={onSaveModelDisplayName} />
                     <button
                       className={styles.chipX}
                       aria-label={`移除模型 ${model.id}`}
@@ -153,7 +160,7 @@ export function SettingsModelsView({
                     checked={draftChecked.has(model.id)}
                     onChange={(event) => onToggleDraft(model.id, event.target.checked)}
                   />
-                  <span className={styles.optionName}>{model.id}</span>
+                  <span className={styles.optionName} title={modelDisplayOption(model.id, displayNameOf).title}>{displayNameOf(model.id)}</span>
                   <ChoicePicker
                     name={`model-category-${model.id}`}
                     value={model.category}

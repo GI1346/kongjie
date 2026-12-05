@@ -1,6 +1,7 @@
 import { useState, useSyncExternalStore } from 'react'
+import { modelDisplayOption } from '../../../features/shared/choicePicker/optionSearch'
 import { selectedModelCatalog, toLogicalName } from '../../../domain/project/modelCatalog'
-import { useChannels } from '../../../app/providers/ChannelStoreProvider'
+import { useChannels, useModelDisplayName } from '../../../app/providers/ChannelStoreProvider'
 import { ChannelIcon } from '../../../features/shared/channelIcon/ChannelIcon'
 import { ModelIcon } from '../../../features/shared/modelIcon/ModelIcon'
 import { COUNT_OPTIONS, RATIO_OPTIONS } from './CreationPanel'
@@ -47,6 +48,7 @@ export function EmotionPanel({
   onClose: () => void
 }) {
   const channels = useChannels()
+  const displayNameOf = useModelDisplayName()
   /** 与创作面板同一条订阅方式：设置页改完渠道，这里立刻反映 */
   const allChannels = useSyncExternalStore(
     channels.subscribe,
@@ -61,8 +63,7 @@ export function EmotionPanel({
   const modelOptions = selectedModelCatalog(allChannels, 'image').map(
     ({ id: name, vendor, protocol, channelIcon }) => {
       return {
-        value: name,
-        label: name,
+        ...modelDisplayOption(name, displayNameOf),
         icon: vendor ? <ModelIcon vendor={vendor} /> : <ChannelIcon protocol={protocol ?? ''} icon={channelIcon} />,
       }
     },
@@ -110,7 +111,9 @@ export function EmotionPanel({
             <ParamPicker
               name="emotionModel"
               ariaLabel="生图模型"
-              label={shownLogicalModel || '生图模型'}
+              label={shownLogicalModel ? displayNameOf(shownLogicalModel) : '生图模型'}
+              triggerTitle={shownLogicalModel ? modelDisplayOption(shownLogicalModel, displayNameOf).title : undefined}
+              searchable
               options={modelOptions}
               value={shownLogicalModel}
               variant="list"

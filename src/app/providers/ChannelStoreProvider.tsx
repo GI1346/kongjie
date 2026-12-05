@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react'
 import { usePlatform } from './PlatformProvider'
 import { createChannelStore, type ChannelStore } from '../../state/channel/channelStore'
 
@@ -24,4 +24,15 @@ export function useChannels(): ChannelStore {
   const s = useContext(ChannelStoreContext)
   if (!s) throw new Error('ChannelStoreProvider 未挂载')
   return s
+}
+
+const emptyModelDisplayNames: Readonly<Record<string, string>> = {}
+const noSubscription = () => () => {}
+
+/** Subscribe only to presentation preferences. Standalone previews keep the raw ID. */
+export function useModelDisplayName(): (id: string) => string {
+  const store = useContext(ChannelStoreContext)
+  const snapshot = () => store?.getState().modelDisplayNames ?? emptyModelDisplayNames
+  const names = useSyncExternalStore(store?.subscribe ?? noSubscription, snapshot, snapshot)
+  return useMemo(() => (id: string) => Object.hasOwn(names, id) ? store?.modelDisplayName(id) ?? id : id, [names, store])
 }

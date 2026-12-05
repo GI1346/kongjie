@@ -139,7 +139,7 @@ export function useCreationSourceMenu(input: CreationSourceMenuInput) {
       ariaLabel={input.categoryLabel}
       source={state.source === 'web' ? 'web' : apiOnly ? 'api' : state.source}
       activeTabId={state.source === 'web' ? (state.webTabId ?? undefined) : undefined}
-      selected={state.selected}
+      selected={state.selected} modelId={state.source === 'api' ? input.apiLabel : undefined}
       label={state.source === 'web' ? label : apiOnly ? input.apiLabel : label}
       icon={state.source === 'web' ? icon : apiOnly ? input.iconForModel(input.apiLabel) : icon}
       iconFor={(item) =>

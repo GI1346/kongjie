@@ -11,7 +11,7 @@ import type { ModelCapability } from '../../../domain/shared/capability'
 import type { GenerationData } from '../../../domain/canvas/model/node'
 import type { RecipeSnapshot } from './panelModel'
 import { moveInOrder } from './panelModel'
-import { useChannels } from '../../../app/providers/ChannelStoreProvider'
+import { useChannels, useModelDisplayName } from '../../../app/providers/ChannelStoreProvider'
 import { useSkills } from '../../../app/providers/SkillStoreContext'
 import {
   mentionToken,
@@ -113,6 +113,7 @@ export function CreationPanel(props: CreationPanelProps) {
   const { data, model, onEvent } = props
   const nodeId = props.nodeId ?? ''
   const channels = useChannels()
+  const displayNameOf = useModelDisplayName()
   // 订阅「全量渠道」：设置页改完（新增 / 启用）立刻反映到面板——渠道是应用级单例，
   // 不需要重挂页面。`enabled` 只在渠道数组变化时重算，避免每次渲染都生成新数组，
   // 触发来源菜单和默认渠道 effect 的重复目录投影。
@@ -480,9 +481,9 @@ export function CreationPanel(props: CreationPanelProps) {
           const preset = channels.globalModelOf(name)
           return preset?.vendor ? <ModelIcon vendor={preset.vendor} /> : <ChannelIcon protocol={preset?.protocol ?? ''} icon={preset?.channelIcon} />
         },
-        labelFor: (name) => name,
-      }),
-    [channels, globalModelIds],
+        labelFor: displayNameOf,
+      }).map((option) => ({ ...option, title: option.label === option.value ? option.value : `${option.label}（${option.value}）` })),
+    [channels, displayNameOf, globalModelIds],
   )
 /** 节点上存的模型名 → 逻辑名（老数据迁移）：见 `logicalModelNames` 处的说明 */
   const shownLogicalModel = toLogicalName(allChannels, shownModel)
@@ -917,7 +918,7 @@ export function CreationPanel(props: CreationPanelProps) {
         ) : (
         <CreationParameterControls
           noPlatform={noPlatform} platformGap={platformGap} categoryLabel={categoryLabel}
-          modelPicker={sourceMenu.picker} modelLabel={shownLogicalModel || defaultModelLabel} modelOptions={modelOptions} modelValue={shownLogicalModel}
+          modelPicker={sourceMenu.picker} modelLabel={displayNameOf(shownLogicalModel || defaultModelLabel)} modelOptions={modelOptions} modelValue={shownLogicalModel}
           modelOpen={openPicker === 'model'} videoModeLabel={VIDEO_MODE_LABELS[quality.videoModeValue].label}
           promptMode={promptMode} videoMode={videoMode} quality={quality} paramSections={paramSections}
           isMj={isMj} mjSections={mjSections} openPicker={openPicker}

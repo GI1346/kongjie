@@ -1,3 +1,5 @@
+import { useModelDisplayName } from '../../../app/providers/ChannelStoreProvider'
+import { modelDisplayOption } from '../../../features/shared/choicePicker/optionSearch'
 import { ECOMMERCE_NOTE_MAX } from '../../../domain/ecommerce/prompt'
 import { EcommerceSelect } from '../EcommerceSelect'
 import { styles } from './studioStyles'
@@ -10,7 +12,6 @@ interface EditPreset {
   label: string
   instruction: string
 }
-
 export function EcommerceStudioEditDialogs({
   batchEditOpen,
   selectedImageEditCount,
@@ -78,6 +79,7 @@ export function EcommerceStudioEditDialogs({
   onEditCancel: () => void
   onEditSubmit: () => Promise<void>
 }) {
+  const displayNameOf = useModelDisplayName()
   return (
     <>
       {batchEditOpen ? (
@@ -148,15 +150,14 @@ export function EcommerceStudioEditDialogs({
                 <span>编辑模型</span>
                 <EcommerceSelect
                   ariaLabel="批量编辑模型"
-                  name="batch-edit-model"
+                  name="batch-edit-model" searchable
                   value={batchEditModel}
                   onChange={onBatchModelChange}
-                  menuMinWidth={250}
+                  menuMinWidth={410}
                   options={[
                     { value: '', label: '跟随原任务模型' },
                     ...editModels.map((item) => ({
-                      value: item,
-                      label: item,
+                      ...modelDisplayOption(item, displayNameOf),
                       icon: modelIconFor(item),
                     })),
                   ]}
@@ -271,15 +272,14 @@ export function EcommerceStudioEditDialogs({
                 <span>编辑模型</span>
                 <EcommerceSelect
                   ariaLabel="单张编辑模型"
-                  name="edit-model"
+                  name="edit-model" searchable
                   value={editModel}
                   onChange={onEditModelChange}
-                  menuMinWidth={250}
+                  menuMinWidth={410}
                   options={[
                     { value: '', label: '跟随原任务模型' },
                     ...editModels.map((item) => ({
-                      value: item,
-                      label: item,
+                      ...modelDisplayOption(item, displayNameOf),
                       icon: modelIconFor(item),
                     })),
                   ]}

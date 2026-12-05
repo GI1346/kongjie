@@ -104,6 +104,8 @@ export function CreationParameterControls({
         label={modelLabel}
         options={modelOptions}
         value={modelValue}
+        searchable
+        triggerTitle={modelOptions?.find((option) => option.value === modelValue)?.title}
         variant="list"
         open={modelOpen}
         onToggle={() => onTogglePicker('model')}

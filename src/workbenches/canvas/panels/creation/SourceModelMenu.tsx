@@ -1,4 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useModelDisplayName } from '../../../../app/providers/ChannelStoreProvider'
+import { matchesChoiceQuery, modelDisplayOption } from '../../../../features/shared/choicePicker/optionSearch'
 import type { GenerationSource } from '../../../../domain/canvas/model/generationSource'
 import type { PresetVendor } from '../../../../domain/project/modelVendor'
 import { ChannelIcon } from '../../../../features/shared/channelIcon/ChannelIcon'
@@ -35,6 +37,7 @@ export interface SourceModelMenuProps {
   selected: Partial<Record<GenerationSource, string>>
   selectedValues?: ReadonlySet<string>
   label: string
+  modelId?: string
   icon?: ReactNode
   iconFor: (icon: SourceMenuIcon) => ReactNode
   open: boolean
@@ -49,6 +52,8 @@ const tabKeyOf = (tab: SourceMenuTab): string => tab.id ?? tab.source
 
 export function SourceModelMenu(props: SourceModelMenuProps) {
   const { tabs, source, open } = props
+  const displayNameOf = useModelDisplayName()
+  const current = props.modelId ? modelDisplayOption(props.modelId, displayNameOf) : undefined
   const preferredKey = props.activeTabId ?? source
   const [active, setActive] = useState<string>(preferredKey)
   const [query, setQuery] = useState('')
@@ -75,11 +80,11 @@ export function SourceModelMenu(props: SourceModelMenuProps) {
       .map((group) => ({
         ...group,
         rows: group.rows.filter(
-          (row) => row.label.toLowerCase().includes(trimmed) || row.hint.toLowerCase().includes(trimmed),
+          (row) => matchesChoiceQuery(trimmed, row.label, row.hint, row.pick.model, displayNameOf(row.pick.model)),
         ),
       }))
       .filter((group) => group.rows.length > 0)
-  }, [tab.groups, trimmed])
+  }, [displayNameOf, tab.groups, trimmed])
 
   const selectTab = (next: string) => { setActive(next); setQuery('') }
   const pick = (row: SourceMenuRow) => { props.onPick(row); props.onClose() }
@@ -174,7 +179,10 @@ export function SourceModelMenu(props: SourceModelMenuProps) {
                 <div key={group.label || 'all'} className={styles.group} data-source-group={group.label}>
                   {group.label ? <span className={picker.sectionTitle}>{group.label}</span> : null}
                   {group.rows.map((row) => {
-                    const on = props.selectedValues ? props.selectedValues.has(row.label) : props.selected[tab.source] === row.value
+                    const { label, title } = row.pick.source === 'api'
+                      ? modelDisplayOption(row.pick.model, displayNameOf)
+                      : { label: row.label, title: row.title ?? row.pick.model }
+                    const on = props.selectedValues ? props.selectedValues.has(row.pick.model) : props.selected[tab.source] === row.value
                     return (
                       <button
                         key={row.value}
@@ -184,16 +192,16 @@ export function SourceModelMenu(props: SourceModelMenuProps) {
                         className={[picker.row, on ? picker.rowOn : '', row.status === 'missing' ? styles.rowMissing : ''].filter(Boolean).join(' ')}
                         data-source-option={row.value}
                         disabled={row.disabled}
-                        title={row.title}
+                        title={title}
                         onClick={() => pick(row)}
                       >
                         <span className={picker.rowIcon}>{props.iconFor(row.icon)}</span>
                         {row.hint ? (
                           <span className={picker.rowBody}>
-                            <span className={picker.rowText}>{row.label}</span>
+                            <span className={`${picker.rowText} ${styles.modelLabel}`}>{label}</span>
                             <span className={picker.rowHint}>{row.hint}</span>
                           </span>
-                        ) : <span className={picker.rowText}>{row.label}</span>}
+                        ) : <span className={`${picker.rowText} ${styles.modelLabel}`}>{label}</span>}
                         {row.status ? (
                           <span className={styles.status} data-cli-status={row.status}>
                             <span className={styles.dot} aria-hidden="true" />
@@ -215,7 +223,8 @@ export function SourceModelMenu(props: SourceModelMenuProps) {
   return (
     <ParamPicker
       name={props.name ?? 'model'} size={props.size}
-      ariaLabel={props.ariaLabel ?? '模型与来源'} label={props.label}
+      ariaLabel={props.ariaLabel ?? '模型与来源'} label={current?.label ?? props.label}
+      triggerTitle={current?.title} fitViewport
       triggerIcon={props.icon} body={body} open={open}
       onToggle={props.onToggle} onClose={props.onClose} disabled={props.disabled === true}
     />

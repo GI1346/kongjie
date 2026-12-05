@@ -58,6 +58,28 @@
   color: var(--text-1);
 }
 
+.chip { max-width: 100%; }
+
+.modelDisplayText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.modelDisplayInput {
+  min-width: 0;
+  width: min(190px, 42vw);
+  font: inherit;
+  color: var(--text-1);
+  background: var(--bg-surface);
+  border: var(--border);
+  border-radius: var(--radius-control);
+  padding-inline: var(--space-1);
+}
+
+.modelDisplayError { color: var(--danger); }
+
 .chipX {
   border: none;
   background: none;

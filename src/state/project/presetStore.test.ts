@@ -190,3 +190,17 @@ describe('记住上次参数 · 开关（ui:recipeMemory）', () => {
     expect([...(await s.loadAll()).keys()]).toEqual(['c1'])
   })
 })
+
+
+describe('model display name preferences', () => {
+  it('uses the single bootstrap row and ignores malformed or empty names', async () => {
+    const platform = createMemoryPlatform()
+    const presets = createPresetStore(platform.storage)
+    expect((await presets.loadChannelBootstrap()).modelDisplayNames).toEqual({})
+    await platform.storage.put('presets', { id: 'ui:modelDisplayNames', names: { 'gpt-image-2.6-native': '  插画主力  ', bad: 6, blank: '  ', '': 'no ID', same: 'same' } })
+    expect((await presets.loadChannelBootstrap()).modelDisplayNames).toEqual({ 'gpt-image-2.6-native': '插画主力' })
+    await presets.saveModelDisplayNames({ 'gpt-image-2.6-native': '', 'gemini-4-example': '  分镜助手  ' })
+    expect((await createPresetStore(platform.storage).loadChannelBootstrap()).modelDisplayNames).toEqual({ 'gemini-4-example': '分镜助手' })
+    expect(await presets.loadAll()).toEqual(new Map())
+  })
+})

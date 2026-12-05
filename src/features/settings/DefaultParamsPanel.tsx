@@ -1,3 +1,5 @@
+import { useModelDisplayName } from '../../app/providers/ChannelStoreProvider'
+import { modelDisplayOption } from '../shared/choicePicker/optionSearch'
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useChannels } from '../../app/providers/ChannelStoreProvider'
 import { capabilityOfLogical } from '../../domain/project/modelCatalog'
@@ -34,6 +36,7 @@ const DEFAULT_CATEGORY_LABELS: Record<DefaultCategory, string> = {
 }
 
 export function DefaultParamsPanel() {
+  const displayNameOf = useModelDisplayName()
   const channels = useChannels()
   /**
    * 开关必须**订阅**store：只读 `channels.getState()` 的话，点一下虽然写了库，
@@ -173,14 +176,14 @@ export function DefaultParamsPanel() {
             <span className={styles.fieldLabel}>默认模型</span>
             <ChoicePicker
               name="defaults-model"
+              searchable
               className={styles.select}
               value={model}
               disabled={busy || options.length === 0}
               ariaLabel="默认模型"
               placeholder="（这个类别还没有模型）"
               options={options.map((item) => ({
-                value: item.id,
-                label: item.id,
+                ...modelDisplayOption(item.id, displayNameOf),
               }))}
               onChange={(next) => {
                 setModel(next)

@@ -1,3 +1,4 @@
+import { matchesChoiceQuery } from '../../../features/shared/choicePicker/optionSearch'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
 import styles from './ParamPicker.module.css'
@@ -182,6 +183,9 @@ export interface ParamPickerProps {
    * 定位 / 翻转 / 限高 / 点外关闭照旧。`bodyKey` 变化时重新量高度（例如切了标签）。
    */
   body?: ReactNode
+  triggerTitle?: string
+  fitViewport?: boolean
+  searchable?: boolean
   bodyKey?: string
   /** 首选展开方向：默认 `'above'`（工具条上弹），面板顶栏锚点传 `'below'` 优先向下展开。 */
   preferredPlacement?: 'above' | 'below'
@@ -290,6 +294,7 @@ const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayout
  */
 export function ParamPicker(props: ParamPickerProps) {
   const { name, ariaLabel, label, open, onToggle, onClose, size = 'panel' } = props
+  const [query, setQuery] = useState('')
   /**
    * 单组与多组在这里**归一成同一种形状**：下面只认「若干段」。
    * 单组就是「一段、且不画分组标题」—— 两处共用同一份选项渲染，
@@ -300,7 +305,9 @@ export function ParamPicker(props: ParamPickerProps) {
       name,
       label: '',
       variant: props.variant ?? 'list',
-      options: props.options ?? [],
+      options: props.searchable
+        ? (props.options ?? []).filter((option) => matchesChoiceQuery(query, option.label, option.value))
+        : props.options ?? [],
       value: props.value ?? '',
       onSelect: props.onSelect ?? (() => {}),
       ...(props.emptyHint ? { emptyHint: props.emptyHint } : {}),
@@ -375,6 +382,7 @@ export function ParamPicker(props: ParamPickerProps) {
       return
     }
     setExpanded({})
+    if (props.searchable) setQuery('')
     if (!rendered) return
     const reduced =
       typeof window !== 'undefined' &&
@@ -391,7 +399,7 @@ export function ParamPicker(props: ParamPickerProps) {
       setClosing(false)
     }, 140)
     return () => window.clearTimeout(timer)
-  }, [open, rendered])
+  }, [open, props.searchable, rendered])
 
   /**
    * 量出每个分段控件里「当前选中那一块」的位置。
@@ -496,19 +504,22 @@ export function ParamPicker(props: ParamPickerProps) {
     })
     setBelow(placement.below)
     setMaxHeight(placement.maxHeight)
-    const bounds = wrap.closest('[data-agent-panel]')?.getBoundingClientRect()
+    const bounds = props.fitViewport
+      ? { left: 12, right: window.innerWidth - 12 }
+      : wrap.closest('[data-agent-panel]')?.getBoundingClientRect()
     if (bounds) {
       const rect = pop.getBoundingClientRect()
       const applied = shiftXRef.current * (scale || 1)
       const shift = popupShiftIntoBounds(
         { left: rect.left - applied, right: rect.right - applied },
         bounds,
+        props.fitViewport ? 0 : 8,
       )
       const next = Math.round(shift / (scale || 1))
       shiftXRef.current = next
       setShiftX(next)
     }
-  }, [open, showPopup, totalOptions, props.capHeight, props.bodyKey, props.preferredPlacement, preferredBelow])
+  }, [open, showPopup, totalOptions, props.capHeight, props.bodyKey, props.fitViewport, props.preferredPlacement, preferredBelow])
 
   /**
    * 点击浮层外关闭。
@@ -542,6 +553,7 @@ export function ParamPicker(props: ParamPickerProps) {
         ]
           .filter(Boolean)
           .join(' ')}
+        title={props.triggerTitle}
         data-param-chip={name}
         aria-label={ariaLabel}
         aria-haspopup="listbox"
@@ -565,6 +577,7 @@ export function ParamPicker(props: ParamPickerProps) {
           ]
             .filter(Boolean)
             .join(' ')}
+          data-param-fit-viewport={props.fitViewport || undefined}
           data-param-popup={name}
           data-param-closing={isClosing ? 'true' : undefined}
           data-param-variant={grouped ? 'grouped' : sections[0]!.variant}
@@ -587,11 +600,13 @@ export function ParamPicker(props: ParamPickerProps) {
           role="listbox"
           aria-label={ariaLabel}
         >
+          {props.searchable && <input className={styles.textInput} type="search" aria-label="搜索模型" value={query}
+            onChange={(event) => setQuery(event.target.value)} />}
           {props.body ? (
             props.body
           ) : totalOptions === 0 ? (
             <span className={styles.empty} data-param-empty={name}>
-              {sections[0]?.emptyHint ?? '没有可选项'}
+              {query ? '没有匹配的模型' : sections[0]?.emptyHint ?? '没有可选项'}
             </span>
           ) : grouped ? (
             <>

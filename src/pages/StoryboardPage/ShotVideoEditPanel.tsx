@@ -1,3 +1,5 @@
+import { useModelDisplayName } from '../../app/providers/ChannelStoreProvider'
+import { modelDisplayOption } from '../../features/shared/choicePicker/optionSearch'
 import { normalizeVideoEditResolution } from '../../domain/storyboard/videoEdit'
 import { ChoicePicker } from '../../features/shared/choicePicker/ChoicePicker'
 import type { ShotCardActions, ShotCardModel } from './ShotCard.types'
@@ -13,6 +15,7 @@ export function ShotVideoEditPanel({
   actions: ShotCardActions
   tools: ShotVideoToolsController
 }) {
+  const displayNameOf = useModelDisplayName()
   const { shot, laidOut, videoEditTargets } = model
   const {
     videoEditOpen,
@@ -55,9 +58,11 @@ export function ShotVideoEditPanel({
           className={styles.select}
           value={String(videoEditTargetIndex)}
           ariaLabel="视频编辑模型"
+          searchable
           options={videoEditTargets.map((target, targetIndex) => ({
-            value: String(targetIndex),
-            label: target.label,
+            ...modelDisplayOption(target.model, displayNameOf),
+            selectionKey: String(targetIndex),
+            label: `${displayNameOf(target.model)} · ${target.channelName}`,
           }))}
           onChange={(value) => {
             const nextIndex = Number(value)

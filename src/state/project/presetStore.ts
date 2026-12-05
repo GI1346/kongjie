@@ -37,6 +37,7 @@ import {
  * 「一行一个 UI 偏好」，再为它单开一张表只会多一处要同步的存储。
  * 前缀 `routing:` 与配方的 `recipe:` 分开，读回时各自只认自己那一类行。
  */
+const MODEL_DISPLAY_NAMES_ROW_ID = 'ui:modelDisplayNames'
 const ROUTE_STRATEGY_ROW_ID = 'routing:strategy'
 
 /**
@@ -84,6 +85,7 @@ export interface AgentDefaultModel {
 }
 
 export interface ChannelPresetBootstrap {
+  modelDisplayNames: Record<string, string>
   hiddenBuiltinProtocolIds: string[]
   routeStrategy: RouteStrategy
   recipeMemory: boolean
@@ -106,6 +108,14 @@ function hiddenBuiltinProtocolsFromRow(row: unknown): string[] {
   return [...new Set(ids.filter((id): id is string => typeof id === 'string' && !!id))]
 }
 
+function sanitizeModelDisplayNames(value: unknown): Record<string, string> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+  return Object.fromEntries(Object.entries(value).flatMap(([id, name]) => {
+    const trimmed = typeof name === 'string' ? name.trim() : ''
+    return id.trim() && trimmed && trimmed !== id ? [[id, trimmed]] : []
+  }))
+}
+
 export interface PresetStore {
   /** 读取该渠道的配方；没有 / 数据不可信时返回空配方 */
   load(channelId: string): Promise<GenerationRecipe>
@@ -118,6 +128,7 @@ export interface PresetStore {
   loadAll(): Promise<Map<string, GenerationRecipe>>
   /** 渠道 Store 启动所需的小配置一次读回，避免同表拆成多次请求。 */
   loadChannelBootstrap(): Promise<ChannelPresetBootstrap>
+  saveModelDisplayNames(names: Record<string, string>): Promise<void>
   /** 读取全局选路策略；没有 / 数据不可信时回落 `priority` */
   loadRoutingStrategy(): Promise<RouteStrategy>
   /** 写入全局选路策略 */
@@ -215,6 +226,7 @@ export function createPresetStore(storage: StoragePort): PresetStore {
     },
     async loadChannelBootstrap() {
       const fallback: ChannelPresetBootstrap = {
+        modelDisplayNames: {},
         hiddenBuiltinProtocolIds: [],
         routeStrategy: 'priority',
         recipeMemory: true,
@@ -229,11 +241,15 @@ export function createPresetStore(storage: StoragePort): PresetStore {
             byId.get(HIDDEN_BUILTIN_PROTOCOLS_ROW_ID),
           ),
           routeStrategy: routeStrategyFromRow(byId.get(ROUTE_STRATEGY_ROW_ID)),
+          modelDisplayNames: sanitizeModelDisplayNames(byId.get(MODEL_DISPLAY_NAMES_ROW_ID)?.names),
           recipeMemory: recipeMemoryFromRow(byId.get(RECIPE_MEMORY_ROW_ID)),
         }
       } catch {
         return fallback
       }
+    },
+    async saveModelDisplayNames(names) {
+      await storage.put('presets', { id: MODEL_DISPLAY_NAMES_ROW_ID, names: sanitizeModelDisplayNames(names) })
     },
     async loadRoutingStrategy() {
       try {

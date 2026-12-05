@@ -15678,6 +15678,43 @@
         "src/platform/channels/s65536Task.test.ts"
       ],
       "budget": 330
+    },
+    {
+      "module": "src/features/shared/choicePicker/optionSearch.ts",
+      "owner": "shared-choice-picker",
+      "responsibility": "Build model picker labels and search visible names and real IDs.",
+      "owns": [
+        "Presentation-only model labels and searchable terms"
+      ],
+      "doesNotOwn": [
+        "Routing or persistence"
+      ],
+      "publicApi": [
+        "modelDisplayOption",
+        "matchesChoiceQuery"
+      ],
+      "test": [
+        "src/workbenches/canvas/panels/creation/SourceModelMenu.test.ts"
+      ],
+      "budget": 40
+    },
+    {
+      "module": "src/pages/SettingsPage/settingsPage/SettingsModelDisplayName.tsx",
+      "owner": "pages-settings-models-view",
+      "responsibility": "Edit a checked model’s display name inside its chip.",
+      "owns": [
+        "Draft input and save/cancel gestures"
+      ],
+      "doesNotOwn": [
+        "Model selection or persistence implementation"
+      ],
+      "publicApi": [
+        "SettingsModelDisplayName"
+      ],
+      "test": [
+        "src/pages/SettingsPage/settingsPage/SettingsModelsView.test.ts"
+      ],
+      "budget": 100
     }
   ]
 }

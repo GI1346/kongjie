@@ -1,10 +1,11 @@
+import { useModelDisplayName } from '../../../app/providers/ChannelStoreProvider'
+import { modelDisplayOption } from '../../../features/shared/choicePicker/optionSearch'
 import type { EcommerceModeOptions } from '../../../domain/ecommerce/types'
 import { EcommerceSelect } from '../EcommerceSelect'
 import { styles } from './studioStyles'
 import { modelIconFor } from './studioSharedViews'
 import { ModeSpecificParameters } from './EcommerceStudioModeParameters'
 import type { StudioMode } from './studioContracts'
-
 export function EcommerceStudioModelFields({
   mode,
   modeOptions,
@@ -34,6 +35,7 @@ export function EcommerceStudioModelFields({
   setModeOption: (key: string, value: string | string[] | Record<string, number>) => void
   toggleModeOption: (key: string, id: string) => void
 }) {
+  const displayNameOf = useModelDisplayName()
   return (
     <>
       {mode.id !== 'product-white' ? (
@@ -53,7 +55,7 @@ export function EcommerceStudioModelFields({
           </span>
           <EcommerceSelect
             ariaLabel="对话模型"
-            name="intent-model"
+            name="intent-model" searchable
             value={
               (chatModels.includes(intentModel) ? intentModel : undefined) ??
               (chatTargetLabel && chatModels.includes(chatTargetLabel)
@@ -64,11 +66,10 @@ export function EcommerceStudioModelFields({
             }
             onChange={(value) => onIntentModelChange?.(value)}
             placeholder="未配置对话模型"
-            menuMinWidth={260}
+            menuMinWidth={410}
             disabled={chatModels.length === 0}
             options={chatModels.map((item) => ({
-              value: item,
-              label: item,
+              ...modelDisplayOption(item, displayNameOf),
               icon: modelIconFor(item),
             }))}
             dataAttributes={{ 'data-ecommerce-intent-model': true }}
@@ -82,16 +83,15 @@ export function EcommerceStudioModelFields({
         </span>
         <EcommerceSelect
           ariaLabel={mode.mediaKind === 'video' ? '视频模型' : '生成模型'}
-          name="generate-model"
+          name="generate-model" searchable
           value={model}
           onChange={onGenerateModelChange}
           placeholder="默认（按渠道解析）"
-          menuMinWidth={250}
+          menuMinWidth={410}
           options={[
             { value: '', label: '默认（按渠道解析）' },
             ...(mode.mediaKind === 'video' ? videoModels : models).map((item) => ({
-              value: item,
-              label: item,
+              ...modelDisplayOption(item, displayNameOf),
               icon: modelIconFor(item),
             })),
           ]}

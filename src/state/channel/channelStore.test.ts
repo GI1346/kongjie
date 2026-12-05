@@ -41,6 +41,37 @@ function storageWithPut(
 }
 
 describe('channelStore', () => {
+  it('persists display names without using them for model lookup, routing or outbound requests', async () => {
+    const p = createMemoryPlatform()
+    const req = vi.fn(async (_req: Parameters<typeof p.network.request>[0]) => jsonResponse(200, { choices: [{ message: { content: 'ok' } }] }))
+    p.network.request = req
+    const store = createChannelStore(p, { seedBuiltins: false })
+    const channel = await store.create({ name: 'Relay', protocol: 'openai-compatible', baseUrl: 'https://relay.example.test' })
+    const real = 'gemini-4-example'
+    const alias = '分镜助手'
+    await store.saveToken(channel.id, 'fixture-key')
+    await store.setModels(channel.id, [{ id: real, category: 'chat', inputTypes: ['text'] }])
+    await Promise.all([store.setModelDisplayName(real, '  分镜助手  '), store.setModelDisplayName('other', '第二个')])
+    const fresh = createChannelStore(p, { seedBuiltins: false })
+    await fresh.load()
+    expect(fresh.modelDisplayName(real)).toBe(alias)
+    expect(fresh.modelDisplayName('other')).toBe('第二个')
+    expect(fresh.globalModelsOf('chat').map((model) => model.id)).toEqual([real])
+    const route = await fresh.planGenerationRoute({ category: 'chat', logicalModel: real })
+    expect(route).toMatchObject({ ok: true, plan: { candidates: [{ upstreamModel: real }] } })
+    expect(await fresh.planGenerationRoute({ category: 'chat', logicalModel: alias })).toEqual({ ok: false, reason: 'model_missing' })
+    await fresh.completeWithTools({
+      channelId: channel.id, model: real, tools: [], messages: [{ role: 'user', content: 'hello' }],
+      signal: new AbortController().signal,
+      trace: directTextTrace({ projectId: 'alias-test', workbench: 'canvas', subjectId: 'session', scopeId: 'scope',
+        operationId: 'operation', purpose: 'agent', channelId: channel.id, model: real, prompt: 'hello' }),
+    })
+    expect(req.mock.calls[0]?.[0].body).toMatchObject({ model: real })
+    await fresh.setModelDisplayName(real, '  ')
+    expect(fresh.modelDisplayName(real)).toBe(real)
+    await fresh.setModelDisplayName('other', ' other ')
+    expect(fresh.getState().modelDisplayNames).toEqual({})
+  })
   it('fresh built-in RunningHub cannot become the default without saved credentials', async () => {
     const p = createMemoryPlatform()
     const store = createChannelStore(p)

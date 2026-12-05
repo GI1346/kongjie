@@ -1,3 +1,5 @@
+import { useModelDisplayName } from '../../app/providers/ChannelStoreProvider'
+import { modelDisplayOption } from '../shared/choicePicker/optionSearch'
 import { errorTextOf } from '../../shared/result'
 import { useEffect, useRef, useState } from 'react'
 import { protocolNeedsNoToken, type Channel, type ChannelCredentialGroup } from '../../domain/project/channel'
@@ -30,6 +32,7 @@ export function SettingsChannelQuickTest({
   channels: ChannelStore
   platform: PlatformKit
 }) {
+  const displayNameOf = useModelDisplayName()
   const group: ChannelCredentialGroup | undefined = groupId
     ? channel.credentialGroups.find((item) => item.id === groupId)
     : undefined
@@ -161,11 +164,11 @@ export function SettingsChannelQuickTest({
             <div className={styles.modelPicker} data-quick-test-model>
               <ChoicePicker
                 name="channel-quick-test-model"
+                searchable
                 value={model}
                 ariaLabel="快速测试模型"
                 options={models.map((item) => ({
-                  value: item.id,
-                  label: item.id,
+                  ...modelDisplayOption(item.id, displayNameOf),
                 }))}
                 onChange={setModel}
               />

@@ -9,12 +9,14 @@ import {
   type ReactNode,
 } from 'react'
 import { createPortal } from 'react-dom'
+import { matchesChoiceQuery } from '../../features/shared/choicePicker/optionSearch'
 import { Check, ChevronDown, Icon } from '../../ui/icon'
 import styles from './EcommerceSelect.module.css'
 
 export interface EcommerceSelectOption {
   value: string
   label: string
+  title?: string
   icon?: ReactNode
   disabled?: boolean
 }
@@ -28,6 +30,7 @@ interface EcommerceSelectProps {
   disabled?: boolean
   placeholder?: string
   menuMinWidth?: number
+  searchable?: boolean
   dataAttributes?: Record<string, string | number | boolean | undefined>
 }
 
@@ -52,9 +55,11 @@ export function EcommerceSelect({
   disabled = false,
   placeholder = '',
   menuMinWidth = 220,
+  searchable = false,
   dataAttributes,
 }: EcommerceSelectProps) {
   const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(-1)
   const [position, setPosition] = useState<MenuPosition | null>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -62,6 +67,7 @@ export function EcommerceSelect({
   const listboxId = useId()
   const current = options.find((option) => option.value === value)
 
+  const visible = searchable && query ? options.filter((option) => matchesChoiceQuery(query, option.label, option.value)) : options
   const selectedIndex = options.findIndex(
     (option) => option.value === value && !option.disabled,
   )
@@ -93,6 +99,7 @@ export function EcommerceSelect({
 
   const openMenu = useCallback(() => {
     if (disabled || options.length === 0) return
+    setQuery('')
     setActiveIndex(selectedIndex >= 0 ? selectedIndex : 0)
     setOpen(true)
   }, [disabled, options.length, selectedIndex])
@@ -108,12 +115,12 @@ export function EcommerceSelect({
 
   const choose = useCallback(
     (index: number) => {
-      const option = options[index]
+      const option = visible[index]
       if (!option || option.disabled) return
       onChange(option.value)
       closeMenu(true)
     },
-    [closeMenu, onChange, options],
+    [closeMenu, onChange, visible],
   )
 
   useLayoutEffect(() => {
@@ -144,18 +151,18 @@ export function EcommerceSelect({
   }, [closeMenu, disabled, open])
 
   const moveActive = (direction: 1 | -1) => {
-    if (options.length === 0) return
+    if (visible.length === 0) return
     let next = activeIndex
-    for (let step = 0; step < options.length; step += 1) {
-      next = (next + direction + options.length) % options.length
-      if (!options[next]?.disabled) {
+    for (let step = 0; step < visible.length; step += 1) {
+      next = (next + direction + visible.length) % visible.length
+      if (!visible[next]?.disabled) {
         setActiveIndex(next)
         return
       }
     }
   }
 
-  const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (!open) {
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Enter' || event.key === ' ') {
         event.preventDefault()
@@ -181,14 +188,14 @@ export function EcommerceSelect({
     }
     if (event.key === 'Home') {
       event.preventDefault()
-      const first = options.findIndex((option) => !option.disabled)
+      const first = visible.findIndex((option) => !option.disabled)
       if (first >= 0) setActiveIndex(first)
       return
     }
     if (event.key === 'End') {
       event.preventDefault()
-      for (let index = options.length - 1; index >= 0; index -= 1) {
-        if (!options[index]?.disabled) {
+      for (let index = visible.length - 1; index >= 0; index -= 1) {
+        if (!visible[index]?.disabled) {
           setActiveIndex(index)
           break
         }
@@ -218,7 +225,11 @@ export function EcommerceSelect({
           maxHeight: position.maxHeight,
         }}
       >
-        {options.map((option, index) => {
+        {searchable && <input type="search" className={styles.search} aria-label="搜索模型" value={query}
+          onChange={(event) => { setQuery(event.target.value); setActiveIndex(0) }}
+          onKeyDown={(event) => { if (['ArrowDown', 'ArrowUp', 'Enter', 'Escape'].includes(event.key)) onKeyDown(event) }} />}
+        {searchable && visible.length === 0 && <span className={styles.noMatches}>没有匹配的模型</span>}
+        {visible.map((option, index) => {
           const selected = option.value === value
           const active = index === activeIndex
           return (
@@ -237,6 +248,7 @@ export function EcommerceSelect({
                 .join(' ')}
               data-ecommerce-select-option={option.value}
               data-ecommerce-select-option-on={selected ? 'true' : undefined}
+              title={option.title}
               disabled={option.disabled}
               onPointerEnter={() => {
                 if (!option.disabled) setActiveIndex(index)
@@ -268,6 +280,7 @@ export function EcommerceSelect({
         aria-activedescendant={
           open && activeIndex >= 0 ? `${listboxId}-option-${activeIndex}` : undefined
         }
+        title={current?.title}
         data-value={value}
         disabled={disabled}
         onClick={() => {

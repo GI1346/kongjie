@@ -1,3 +1,5 @@
+import { useModelDisplayName } from '../../app/providers/ChannelStoreProvider'
+import { modelDisplayOption } from '../shared/choicePicker/optionSearch'
 import {
   useEffect,
   useMemo,
@@ -220,6 +222,7 @@ function DeliverySettings() {
 
 function ReviewModelSettings() {
   const platform = usePlatform()
+  const displayNameOf = useModelDisplayName()
   const channels = useChannels()
   const presets = useMemo(() => createPresetStore(platform.storage), [platform])
   const reviewModel = useSyncExternalStore(
@@ -282,6 +285,7 @@ function ReviewModelSettings() {
         <span className={styles.fieldLabel}>验收模型</span>
         <ChoicePicker
           name="agent-review-model"
+          searchable
           className={styles.select}
           value={reviewModel}
           ariaLabel="视觉验收模型"
@@ -289,8 +293,7 @@ function ReviewModelSettings() {
           options={[
             { value: '', label: '沿用 Agent 主模型' },
             ...options.map((model) => ({
-              value: model.id,
-              label: model.id,
+              ...modelDisplayOption(model.id, displayNameOf),
             })),
           ]}
           onChange={(next) => void choose(next)}

@@ -263,6 +263,7 @@ export function AgentComposerPane({
           source="api"
           selected={shownModel ? { api: `api::${shownModel}` } : {}}
           label={shownModel || '选择对话模型'}
+          modelId={shownModel || undefined}
           icon={<IconChat size={16} />}
           iconFor={iconForSource}
           open={openPicker === 'agent-chat-model'}
@@ -270,7 +271,7 @@ export function AgentComposerPane({
             setOpenPicker(openPicker === 'agent-chat-model' ? null : 'agent-chat-model')
           }
           onClose={() => setOpenPicker(null)}
-          onPick={(row) => void pickModel(row.label)}
+          onPick={(row) => void pickModel(row.pick.model)}
           onSettings={openMenuSettings}
         />
       </div>
@@ -481,8 +482,8 @@ export function AgentComposerPane({
               onClose={() => setOpenPicker(null)}
               onPick={(row) => {
                 const kind = row.pick.channelId === 'video' ? 'videoModel' : 'imageModel'
-                void setModelKind(kind, row.label)
-                if (row.label) insertMention('model', row.label, row.label)
+                void setModelKind(kind, row.pick.model)
+                if (row.pick.model) insertMention('model', row.pick.model, row.pick.model)
               }}
               onSettings={openMenuSettings}
             />
