@@ -308,7 +308,13 @@ check('平台判定 = desktop（壳里走 desktop 实现）', boot.platform === 
 check('首屏渲染出来（首页 + 侧栏占位）', homeOk && boot.home && boot.rail, JSON.stringify(boot))
 const updater = await page.evaluate(async () => window.__TAURI_INTERNALS__?.invoke('check_update'))
   .catch((error) => ({ error: String(error) }))
-check('客户端停用在线更新', updater?.state === 'not-configured', JSON.stringify(updater))
+check(
+  '客户端双轨在线更新命令已启用',
+  ['up-to-date', 'available', 'failed'].includes(updater?.state) &&
+    updater?.current === PKG_VERSION &&
+    'hotVersion' in (updater ?? {}),
+  JSON.stringify(updater),
+)
 
 // ② 新 profile 的第一屏是首次引导浮层（它会盖住侧栏 ⇒ 不先关掉就点不到设置按钮）
 const skip = page.locator('[data-onboarding-skip]')
