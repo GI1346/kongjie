@@ -246,9 +246,10 @@
   --studio-control-height: 36px;
   --studio-form-width: 350px;
   --studio-outline-width: 210px;
-  --studio-modal-width: 960px;
-  --studio-modal-height: 660px;
+  --studio-modal-width: 1480px;
+  --studio-modal-height: 920px;
   --studio-nav-width: 196px;
+  --studio-settings-nav-width: 224px;
   --studio-cover-thumb: 76px;
   --studio-launch-height: 152px;
   --radius-studio: 12px;

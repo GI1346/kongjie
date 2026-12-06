@@ -1,5 +1,6 @@
 import { lazy, Suspense, useDeferredValue, useEffect, useState, useSyncExternalStore, type ComponentType } from 'react'
 import { IconClose } from './AppSidebarIcons'
+import { CatLogo } from './CatLogo'
 import {
   IconAbout,
   IconAppearance,
@@ -272,26 +273,18 @@ export function GlobalSettingsOverlay() {
         className={closing ? `${styles.panel} ${styles.panelClosing}` : styles.panel}
         data-global-settings-panel
       >
-        <header className={styles.head}>
-          <span className={styles.title}>全局设置</span>
-          <button
-            type="button"
-            className={styles.close}
-            data-global-settings-close
-            aria-label="关闭全局设置"
-            title="关闭"
-            onClick={() => closeGlobalSettings()}
-          >
-            <IconClose size="md" />
-          </button>
-        </header>
         <div className={styles.body} data-global-settings-body>
           {/*
-            左：一列导航（用户要的形态）。
+            左：空界双栏设置导航（品牌头 + 搜索框 + 三组能力域导航）。
             `data-global-settings-tab` 这个锚点**没变** —— 它是"栏目切换"的既有接口，
             冒烟与页内跳转（画布里那处"去后台设置"）都按它找人，换布局不该换锚点。
           */}
           <nav className={styles.nav} aria-label="设置栏目">
+            <div className={styles.brandHead}>
+              <CatLogo size={22} className={styles.brandLogo} />
+              <span className={styles.title}>空界</span>
+              <span className={styles.brandBadge}>全局设置</span>
+            </div>
             {/*
               搜索框（对账 #385）。用户找设置时想的是"事情"不是栏目名，
               所以每个栏目都带了一组用户可能敲的词（见 `state/ui/globalSettings`）。
@@ -302,7 +295,7 @@ export function GlobalSettingsOverlay() {
                 data-global-settings-search
                 type="search"
                 value={query}
-                placeholder="搜索设置"
+                placeholder="搜索设置..."
                 aria-label="搜索设置"
                 onChange={(e) => setQuery(e.target.value)}
               />
@@ -319,67 +312,82 @@ export function GlobalSettingsOverlay() {
                 </button>
               ) : null}
             </div>
-            {/*
-              按**能力域**分段渲染（用户 2026-10-09，参考 Cherry 的组织逻辑）：
-              分组顺序与栏目归属都在 `state/ui/globalSettings` 里定义，
-              这里只负责画出来 —— 菜单顺序与搜索、路由共用同一份数据，不会漂移。
-            */}
-            {(['模型与渠道', '数据与存储', '外观与系统'] as const).map((group) => {
-              const items = visible.filter((item) => group === '模型与渠道' ? item.group === '连接' || item.group === '生成' : group === '数据与存储' ? item.group === '数据' : item.group === '外观' || item.group === '系统')
-              if (items.length === 0) return null
-              return (
-                <div key={group} className={styles.navGroup}>
-                  <div className={styles.navGroupTitle} data-global-settings-group={group}>
-                    {group}
+            <div className={styles.navList}>
+              {/*
+                按**能力域**分段渲染（用户 2026-10-09，参考 Cherry 的组织逻辑）：
+                分组顺序与栏目归属都在 `state/ui/globalSettings` 里定义，
+                这里只负责画出来 —— 菜单顺序与搜索、路由共用同一份数据，不会漂移。
+              */}
+              {(['模型与渠道', '数据与存储', '外观与系统'] as const).map((group) => {
+                const items = visible.filter((item) => group === '模型与渠道' ? item.group === '连接' || item.group === '生成' : group === '数据与存储' ? item.group === '数据' : item.group === '外观' || item.group === '系统')
+                if (items.length === 0) return null
+                return (
+                  <div key={group} className={styles.navGroup}>
+                    <div className={styles.navGroupTitle} data-global-settings-group={group}>
+                      {group}
+                    </div>
+                    {items.map((item) => {
+                      /* 栏目图标（用户 2026-10-10 #8）：与标签同一行、跟随选中态着色 —— 映射见文件顶部 */
+                      const Icon = SECTION_ICONS[item.id]
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          className={
+                            currentSection?.id === item.id
+                              ? `${styles.navItem} ${styles.navItemOn}`
+                              : styles.navItem
+                          }
+                          data-global-settings-tab={item.id}
+                          aria-pressed={currentSection?.id === item.id}
+                          onClick={() => openGlobalSettings(item.id)}
+                        >
+                          <span className={styles.navIcon} aria-hidden>
+                            <Icon size="md" />
+                          </span>
+                          {item.label}
+                        </button>
+                      )
+                    })}
                   </div>
-                  {items.map((item) => {
-                    /* 栏目图标（用户 2026-10-10 #8）：与标签同一行、跟随选中态着色 —— 映射见文件顶部 */
-                    const Icon = SECTION_ICONS[item.id]
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        className={
-                          currentSection?.id === item.id
-                            ? `${styles.navItem} ${styles.navItemOn}`
-                            : styles.navItem
-                        }
-                        data-global-settings-tab={item.id}
-                        aria-pressed={currentSection?.id === item.id}
-                        onClick={() => openGlobalSettings(item.id)}
-                      >
-                        <span className={styles.navIcon} aria-hidden>
-                          <Icon size="md" />
-                        </span>
-                        {item.label}
-                      </button>
-                    )
-                  })}
-                </div>
-              )
-            })}
-            {/* 搜不到时给一句话，而不是留一片空白菜单（用户会以为界面坏了） */}
-            {visible.length === 0 && (
-              <p className={styles.searchEmpty} data-global-settings-search-empty>
-                没有匹配的设置项
-              </p>
-            )}
+                )
+              })}
+              {/* 搜不到时给一句话，而不是留一片空白菜单（用户会以为界面坏了） */}
+              {visible.length === 0 && (
+                <p className={styles.searchEmpty} data-global-settings-search-empty>
+                  没有匹配的设置项
+                </p>
+              )}
+            </div>
           </nav>
           {/*
             右：具体内容。**这一层是滚动容器**（`overflow-y: auto`）—— 没有它，
             `HostingPage` 那段"靠外层滚"的内容就会被裁掉（用户报的无法下拉）。
-            三个栏目各自的实现：前两个直接复用页面组件（见文件头注释），
-            「存储」是新增的面板（对账 #261）—— 它没有对应页面，只活在设置里。
-            `key` 让切栏时重新挂载：两页各自的状态不该跨栏串味。
+            顶栏合并栏目主标题、简介与关闭操作，释放更多垂直工作空间。
           */}
           <div className={styles.content} data-global-settings-content>
             <header className={styles.sectionHead} data-settings-section-head>
-              <h2 className={styles.sectionTitle} data-settings-section-title>
-                {currentSection?.label ?? '全局设置'}
-              </h2>
-              <p className={styles.sectionIntro} data-settings-section-intro>
-                {SECTION_INTROS[currentSection?.id ?? section]}
-              </p>
+              <div className={styles.sectionHeadMain}>
+                <h2 className={styles.sectionTitle} data-settings-section-title>
+                  {currentSection?.label ?? '全局设置'}
+                </h2>
+                <p className={styles.sectionIntro} data-settings-section-intro>
+                  {SECTION_INTROS[currentSection?.id ?? section]}
+                </p>
+              </div>
+              <div className={styles.headActions}>
+                <kbd className={styles.escHint} aria-hidden="true">ESC</kbd>
+                <button
+                  type="button"
+                  className={styles.close}
+                  data-global-settings-close
+                  aria-label="关闭全局设置"
+                  title="关闭 (Esc)"
+                  onClick={() => closeGlobalSettings()}
+                >
+                  <IconClose size="md" />
+                </button>
+              </div>
             </header>
             <div className={styles.sectionBody} data-settings-section-body>
               <Suspense fallback={null}>

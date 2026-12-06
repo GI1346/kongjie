@@ -72,7 +72,7 @@
   flex-direction: column;
   align-items: stretch;
   justify-content: flex-start;
-  gap: var(--space-4);
+  gap: var(--space-3);
   padding: 0;
   box-sizing: border-box;
   background: transparent;
@@ -185,7 +185,7 @@
    * 左栏 264 → **240px**（用户 2026-10-08：「渠道选择菜单可能需要整体缩小一点了」）——
    * 列表项本身也跟着缩了一档（见 `.item` 的 `--channel-icon-box`）。
    */
-  grid-template-columns: 236px 1fr;
+  grid-template-columns: 260px 1fr;
   /**
    * ⚠️ 底色改回**页面底色**（用户 2026-10-10 #6）：
    * 「渠道选择和基本信息后面的框应该和背景色一样 —— 暗色下 #222222 应该和 #161616 一样，
@@ -221,12 +221,15 @@
    * 页面底色，左右两栏用 `--bg-subtle` 与它分开；选中项再抬到 `--bg-surface`。
    */
   background: var(--bg-subtle);
+  border: var(--border);
+  border-radius: var(--radius-studio);
+  box-sizing: border-box;
   /**
    * 内距 20/16 → **16/12**（同一条"整体缩小"）。右内距那 12px 是给滚动条留的落点：
    * 列表用负外边距把它自己推到左栏的最右沿（见 `.list`），所以滚动条贴着菜单右边、
    * 不留白，看上去像叠在菜单上。
    */
-  padding: var(--space-4) var(--space-3);
+  padding: var(--space-3) var(--space-3);
   display: flex;
   flex-direction: column;
   gap: var(--space-2);

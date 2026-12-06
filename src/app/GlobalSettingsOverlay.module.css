@@ -36,10 +36,11 @@
    * 「渠道 / 应用与工作流 / 条目设置」，1240×852 装不下两栏卡片与节点图。
    * 上限抬到 1480×940，小屏仍按视口留边。
    */
-  width: min(var(--studio-modal-width), calc(100vw - var(--space-6) * 2));
-  height: min(var(--studio-modal-height), calc(100vh - var(--space-6) * 2));
+  width: min(var(--studio-modal-width), calc(100vw - var(--space-5) * 2));
+  height: min(var(--studio-modal-height), calc(100vh - var(--space-5) * 2));
   background: var(--bg-canvas);
-  border-radius: var(--radius-node);
+  border: var(--border);
+  border-radius: var(--radius-studio);
   box-shadow: var(--shadow-float);
   overflow: hidden;
 }
@@ -48,31 +49,67 @@
   animation: menuInkOut 160ms var(--ease-out) forwards;
 }
 
-.head {
+.brandHead {
   flex: none;
+  height: 54px;
   display: flex;
   align-items: center;
-  gap: var(--space-5);
-  padding: 0 var(--space-4) 0 var(--space-5);
-  height: 56px;
+  gap: var(--space-2);
+  padding: 0 var(--space-4);
   border-bottom: var(--border);
+  box-sizing: border-box;
+}
+
+.brandLogo {
+  flex: none;
+  display: block;
 }
 
 .title {
-  font-size: var(--fs-nav);
+  font-size: var(--fs-panel-title);
   font-weight: 600;
+  letter-spacing: -0.01em;
   color: var(--text-1);
 }
 
-.close {
+.brandBadge {
   margin-left: auto;
+  padding: 2px var(--space-2);
+  border: var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--bg-surface);
+  color: var(--text-2);
+  font-size: var(--fs-chip);
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.headActions {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.escHint {
+  padding: 2px 6px;
+  border: var(--border);
+  border-radius: var(--radius-control);
+  background: var(--bg-subtle);
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: var(--fs-chip);
+  line-height: 1.3;
+}
+
+.close {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 32px;
   height: 32px;
-  border: none;
-  background: transparent;
+  border: var(--border);
+  background: var(--bg-subtle);
   border-radius: var(--radius-control);
   color: var(--text-2);
   cursor: pointer;
@@ -107,13 +144,22 @@
  */
 .nav {
   flex: none;
-  width: var(--studio-nav-width);
+  width: var(--studio-settings-nav-width);
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  padding: var(--space-2) var(--space-3);
+  background: var(--bg-app);
   border-right: var(--border);
+  overflow: hidden;
+}
+
+.navList {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 var(--space-3) var(--space-4);
   overflow-y: auto;
 }
 
@@ -121,13 +167,14 @@
  * 设置搜索（对账 #385）。
  *
  * 输入框用与设置页其它输入框同一套（`--bg-surface` 在浅灰导航上抬高一层 + 聚焦环），
- * 因为导航底色是 `--bg-subtle` —— 用透明底会让它看起来像一行文字而不是可输入的地方。
+ * 因为导航底色是 `--bg-app` —— 用透明底会让它看起来像一行文字而不是可输入的地方。
  */
 .search {
   position: relative;
+  flex: none;
   display: flex;
   align-items: center;
-  margin-bottom: var(--space-2);
+  padding: var(--space-3) var(--space-3) var(--space-2);
 }
 
 .searchInput {
@@ -158,7 +205,7 @@
 
 .searchClear {
   position: absolute;
-  right: var(--space-1);
+  right: calc(var(--space-3) + var(--space-1));
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -185,7 +232,8 @@
 }
 
 .navItem {
-  min-height: 30px;
+  position: relative;
+  min-height: 32px;
   box-sizing: border-box;
   border: none;
   background: transparent;
@@ -226,13 +274,14 @@
 }
 
 .navGroup + .navGroup {
-  margin-top: var(--space-2);
+  margin-top: var(--space-3);
 }
 
 .navGroupTitle {
-  padding: 0 var(--space-3) 2px;
+  padding: var(--space-1) var(--space-3) var(--space-1);
   font-size: var(--fs-chip);
   font-weight: var(--fw-chip);
+  letter-spacing: 0.03em;
   color: var(--text-3);
 }
 
@@ -241,11 +290,22 @@
   color: var(--text-1);
 }
 
-/* 选中态走 --bg-selected，避免暗色下 hover(--bg-hover) 与选中(--bg-subtle) 反转闪一下 */
+/* 选中态走 --bg-selected，配合左侧细指示条形成空界工作室锚点 */
 .navItemOn {
   background: var(--bg-selected);
   color: var(--text-1);
   font-weight: 600;
+}
+
+.navItemOn::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 7px;
+  bottom: 7px;
+  width: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
 }
 
 /*
@@ -260,7 +320,7 @@
  * 在这一层里高度仍是确定的。
  */
 .content {
-  --settings-title-size: 24px;
+  --settings-title-size: 18px;
   --settings-title-weight: 600;
   --settings-label-size: 14px;
   --settings-label-weight: 600;
@@ -269,7 +329,7 @@
   --settings-body-line: 1.6;
   --settings-label-line: 1.45;
   --settings-label-gap: 10px;
-  --settings-card-padding: 16px;
+  --settings-card-padding: var(--space-4);
   --settings-panel-gap: 12px;
   --settings-control-height: 32px;
 
@@ -278,13 +338,28 @@
   min-height: 0;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
+  background: var(--bg-canvas);
   overflow: hidden;
 }
 
 .sectionHead {
   flex: none;
-  padding: var(--space-4) var(--space-6) var(--space-3);
+  min-height: 54px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-6);
   border-bottom: var(--border);
+}
+
+.sectionHeadMain {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
 }
 
 .sectionTitle {
@@ -292,12 +367,13 @@
   color: var(--text-1);
   font-size: var(--settings-title-size);
   font-weight: var(--settings-title-weight);
-  line-height: 1.25;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
 }
 
 .sectionIntro {
   max-width: 72ch;
-  margin: var(--space-1) 0 0;
+  margin: 0;
   color: var(--text-3);
   font-size: var(--settings-body-size);
   font-weight: var(--settings-body-weight);
@@ -310,7 +386,7 @@
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
-  padding: var(--space-4) var(--space-6) var(--space-6);
+  padding: var(--space-4) var(--space-6) var(--space-5);
 }
 
 .sectionPane {
@@ -324,11 +400,12 @@
 }
 
 .sectionPane > * {
-  max-width: 980px;
+  width: 100%;
+  max-width: 1120px;
 }
 
 /*
- * 渠道配置页根（`data-settings-page`）与内层卡片都要豁免 980：根是 `.page`，只豁免内层不够（#1123）。
+ * 渠道配置页根（`data-settings-page`）与内层卡片都要豁免宽度上限：根是 `.page`，只豁免内层不够（#1123）。
  * 豁免根用 `data-settings-page`，**不再给根挂第二个 `data-settings-card`**——冒烟按它取唯一的渠道卡片，
  * 两个同名锚点会让 `locator('[data-settings-card]')` 严格模式直接报错（#1131 门禁时发现）。
  */
@@ -350,8 +427,8 @@
 .sectionBody [data-settings-panel] > section {
   box-sizing: border-box;
   padding: var(--settings-card-padding);
-  border: 0;
-  border-radius: 8px;
+  border: var(--border);
+  border-radius: var(--radius-studio);
   background: var(--bg-subtle);
 }
 
@@ -466,7 +543,11 @@
   }
 
   .nav {
-    width: 184px;
+    width: 192px;
+  }
+
+  .brandHead {
+    padding-inline: var(--space-3);
   }
 
   .sectionHead,
@@ -518,12 +599,3 @@
   .panelClosing,
   .sectionPane { animation: none; }
 }
-
-.panel { border: var(--border); border-radius: var(--radius-studio); }
-.sectionPane > * { width: 100%; max-width: none; }
-.content { --settings-card-padding: var(--space-4); }
-.navGroupTitle { padding-top: var(--space-2); }
-/* 渠道 / 网页渠道保留其复杂编辑器所需的工作空间。 */
-.panel:has([data-global-settings-tab='channels'][aria-pressed='true'], [data-global-settings-tab='webChannels'][aria-pressed='true']) { width: min(var(--studio-content-width), calc(100vw - var(--space-6) * 2)); }
-
-.nav > .search { position: sticky; top: 0; z-index: 1; background: var(--bg-canvas); padding-block: var(--space-1); }

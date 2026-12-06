@@ -25,13 +25,13 @@
 }
 
 .form {
-  /* 普通渠道页收在 960（一行读得完）；打开应用与工作流 / 条目设置时放开到整宽 */
-  max-width: 960px;
+  /* 普通渠道页收在 1080（大窗更舒展）；打开应用与工作流 / 条目设置时放开到整宽 */
+  max-width: 1080px;
   margin-inline: auto;
   --settings-control-height: 34px; --settings-icon-control-size: 28px; --settings-inline-icon-height: 26px; --settings-switch-height: 20px;
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
+  gap: var(--space-4);
 }
 
 .providerEditorHead {
@@ -98,10 +98,10 @@
 .settingsCard {
   display: flex;
   flex-direction: column;
-  gap: var(--space-5);
+  gap: var(--space-4);
   box-sizing: border-box;
   padding: var(--space-4);
-  border-radius: var(--radius-control);
+  border: var(--border); border-radius: var(--radius-studio);
   background: var(--bg-subtle);
 }
 
@@ -114,8 +114,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  /* 无描边容器：靠 `--bg-subtle` 实色底成为一张可辨的卡 */
-  border-radius: var(--radius-control);
+  border: var(--border); border-radius: var(--radius-studio);
   background: var(--bg-subtle);
   padding: var(--space-4);
 }
