@@ -2122,13 +2122,18 @@ dependencies = [
 
 [[package]]
 name = "kongjie"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "base64 0.22.1",
+ "flate2",
+ "hex",
+ "minisign-verify",
  "qinghua-shared-store",
  "reqwest",
  "serde",
  "serde_json",
+ "sha2",
+ "tar",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",

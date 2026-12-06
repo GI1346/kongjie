@@ -20,5 +20,11 @@ export function createTauriUpdater(): UpdatePort {
     async install(): Promise<void> {
       await invoke('install_update')
     },
+    async confirmHotUpdate(): Promise<void> {
+      await invoke('confirm_hot_update')
+    },
+    async rollbackHotUpdate(): Promise<void> {
+      await invoke('rollback_hot_update')
+    },
   }
 }

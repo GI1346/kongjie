@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "空界",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "identifier": "com.gi1346.kongjie",
   "build": {
     "devUrl": "http://127.0.0.1:1420",
@@ -65,7 +65,9 @@
       "windows": {
         "installMode": "quiet"
       },
-      "endpoints": [],
+      "endpoints": [
+        "https://github.com/GI1346/kongjie/releases/latest/download/latest.json"
+      ],
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEE5QkMyOEQxNjhBNDVFNUYKUldSZlhxUm8wU2k4cVI4T1g0Z25rQXNNMUc1ZzVjK21Qd1JJQ1ljMWtpeWM2YVZkbE8xNURRbXAK"
     }
   }

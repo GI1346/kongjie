@@ -24,17 +24,17 @@
       "npm run verify:storage:release",
       "npm run verify:cli:release"
     ],
-    "artifact": "release/0.1.0/kongjie_0.1.0_x64-setup.exe"
+    "artifact": "release/0.1.1/kongjie_0.1.1_x64-setup.exe"
   },
   "github": {
     "repository": "GI1346/kongjie",
-    "visibility": "private",
+    "visibility": "public",
     "release_tag": "v${version}",
     "asset_name": "kongjie_${version}_x64-setup.exe"
   },
   "local_mirrors": {
     "current": [
-      "release/0.1.0"
+      "release/0.1.1"
     ],
     "history": "release",
     "archive_superseded": false

@@ -1,6 +1,6 @@
 [package]
 name = "kongjie"
-version = "0.1.0"
+version = "0.1.1"
 description = "轻画 · 无限画布（桌面壳）"
 authors = ["轻画"]
 edition = "2021"
@@ -28,6 +28,12 @@ tauri-plugin-fs = "2"
 tauri-plugin-opener = "2"
 # 自动更新（方案 §5 / 对账 #223）：下载更新包 + **验签**（公钥在 tauri.conf.json）
 tauri-plugin-updater = "2"
+# 前端轻量热更新（双轨 OTA）：复用 Cargo.lock 已有 crate 做 tar.gz 解包、SHA-256 与 Minisign Ed25519 验签
+flate2 = "1"
+tar = "0.4"
+minisign-verify = "0.2"
+sha2 = "0.10"
+hex = "0.4"
 # 取远端字节（对账 #396）：给"从网站抓站点图标"用 —— 前端 fetch 受 CORS 限制，壳里走 reqwest
 # 版本 / 特性与 tauri-plugin-updater 依赖的那一份对齐（Cargo.lock 里已有 reqwest 0.13.5 + rustls）
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "http2", "stream"] }

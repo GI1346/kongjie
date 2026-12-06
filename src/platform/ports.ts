@@ -439,12 +439,18 @@ export type UpdateState = 'not-configured' | 'up-to-date' | 'available' | 'faile
 
 export interface UpdateStatus {
   state: UpdateState
-  /** 装在用户机器上的版本（**不是**清单上的） */
+  /** 双轨更新类型：`full`（整包安装器） / `hot`（前端轻量热更新） */
+  kind?: 'full' | 'hot' | null
+  /** 装在用户机器上的壳版本（**不是**清单上的） */
   current: string
+  /** 当前运行中的前端热更版本号（未启用热更包时为 null） */
+  hotVersion?: string | null
   /** 有新版时：清单上写的版本号 */
   version: string | null
   /** 有新版时：更新说明（可以没有） */
   notes: string | null
+  /** 热更包下载体积（字节） */
+  size?: number | null
   /** `failed` 时的原话，如实显示、不吞 */
   error: string | null
 }
@@ -468,6 +474,10 @@ export interface UpdatePort {
    * 所以这个 Promise 通常**不会**正常返回 —— 调用方别把"没等到返回"当失败。
    */
   install(): Promise<void>
+  /** 前端挂载完成后调用，确认当前热更包健康并清理过期热更目录 */
+  confirmHotUpdate?(): Promise<void>
+  /** 手动一键回退到安装包内置前端并重载主窗口 */
+  rollbackHotUpdate?(): Promise<void>
 }
 
 /**

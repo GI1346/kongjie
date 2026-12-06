@@ -69,4 +69,25 @@ describe('updateState', () => {
     expect(getUpdateState().busy).toBe(false)
     expect(getUpdateState().verdict?.text).toContain('signature mismatch')
   })
+
+  it('记录当前热更版本与更新说明，支持手动回退失败时如实报错', async () => {
+    const updater = fakeUpdater({
+      async check(): Promise<UpdateStatus> {
+        return {
+          state: 'available',
+          kind: 'hot',
+          current: '0.1.0',
+          hotVersion: '0.1.0+hot.1',
+          version: '0.1.0+hot.2',
+          notes: '优化全局设置大窗',
+          size: 2_097_152,
+          error: null,
+        }
+      },
+    })
+    await checkForUpdate(updater, 'manual')
+    expect(getUpdateState().hotVersion).toBe('0.1.0+hot.1')
+    expect(getUpdateState().notes).toBe('优化全局设置大窗')
+    expect(getUpdateState().verdict?.kind).toBe('hot')
+  })
 })

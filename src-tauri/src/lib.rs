@@ -36,6 +36,7 @@ mod network_fetch;
 mod storage_admin;
 pub(crate) use storage_admin::{current_data_dir, is_development_output, lower, SharedStoreRuntime};
 mod system_proxy;
+mod hot_update;
 mod updater;
 mod window_lifecycle;
 
@@ -161,6 +162,10 @@ pub fn run() {
         eprintln!("[shared-store] 启动端口配置无效，拒绝启动：{error}");
         std::process::exit(1);
     });
+    let hot_overlay: hot_update::OverlayHandle = std::sync::Arc::new(std::sync::RwLock::new(None));
+    let hot_overlay_for_setup = hot_overlay.clone();
+    let mut context = tauri::generate_context!();
+    hot_update::wrap_context_assets(&mut context, hot_overlay);
     let builder = tauri::Builder::default();
     /*
      * 正常运行必须保留单实例插件。release gate 使用独立的进程、端口和数据目录，
@@ -252,6 +257,8 @@ pub fn run() {
             save_file_dialog,
             updater::check_update,
             updater::install_update,
+            hot_update::confirm_hot_update,
+            hot_update::rollback_hot_update,
             storage_admin::data_dir_path,
             storage_admin::pick_data_dir,
             storage_admin::set_data_dir,
@@ -317,6 +324,17 @@ pub fn run() {
             agent_browser::agent_browser_run_async
         ])
         .setup(move |app| {
+            let shell_version = app.package_info().version.to_string();
+            let hot_root = hot_update::hot_root_dir(app.handle());
+            if let Some(root) = hot_root.as_deref() {
+                hot_update::bootstrap_hot_bundle(root, &shell_version, &hot_overlay_for_setup);
+            }
+            app.manage(hot_update::HotUpdateState::new(
+                hot_overlay_for_setup,
+                hot_root,
+                shell_version,
+                hot_update::read_updater_pubkey(app.handle()).unwrap_or_default(),
+            ));
             storage_admin::apply_data_dir_config(app.handle());
             /*
              * 权威数据从这里开始不再属于某个 WebView origin。
@@ -450,7 +468,7 @@ pub fn run() {
             window_lifecycle::apply_saved_window(app.handle(), &window, true);
             Ok(())
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while building tauri application")
         .run(|app_handle, event| {
             let _ = (app_handle, event);

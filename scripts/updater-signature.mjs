@@ -42,14 +42,21 @@ function readPublicKey(text) {
 
 const keyId = (bytes) => Buffer.from(bytes.subarray(2, 10)).reverse().toString('hex')
 
-export function assertOfflineUpdater(conf) {
+const ALLOWED_ENDPOINT = /^https:\/\/github\.com\/GI1346\/kongjie\/releases\/(?:latest\/download|download\/[^/]+)\/latest\.json$/
+
+export function assertKongjieUpdater(conf) {
   if (!/^com\.[a-z0-9][a-z0-9-]*\.kongjie$/.test(conf?.identifier ?? '')) {
     throw new Error('空界必须使用自己的 Tauri identifier，不能使用 com.qinghua.canvas')
   }
   const updater = conf.plugins?.updater
   if (UNSAFE_UPSTREAM.test(JSON.stringify(updater ?? {}))) throw new Error('禁止沿用上游更新地址')
-  if (!Array.isArray(updater?.endpoints) || updater.endpoints.length !== 0) {
-    throw new Error('个人版的 updater.endpoints 必须明确设为 []')
+  if (!Array.isArray(updater?.endpoints) || updater.endpoints.length === 0) {
+    throw new Error('在线更新的 updater.endpoints 不能为空')
+  }
+  for (const endpoint of updater.endpoints) {
+    if (typeof endpoint !== 'string' || !ALLOWED_ENDPOINT.test(endpoint)) {
+      throw new Error(`updater.endpoints 只允许指向 GI1346/kongjie Releases 的 latest.json：${endpoint}`)
+    }
   }
   if (updater.windows?.installMode !== 'quiet') throw new Error('更新安装模式必须为 quiet')
   if (conf.bundle?.createUpdaterArtifacts !== true) throw new Error('必须生成安装包签名')
@@ -57,6 +64,9 @@ export function assertOfflineUpdater(conf) {
   if (id === UPSTREAM_KEYID) throw new Error('禁止沿用上游的签名公钥')
   return id
 }
+
+/** 兼容旧引用别名 */
+export const assertOfflineUpdater = assertKongjieUpdater
 
 export function verifyUpdaterFile(pubkey, file, signature, version) {
   const pub = readPublicKey(pubkey)

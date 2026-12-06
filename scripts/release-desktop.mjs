@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /** 在本机打包和验签。产物供本人验收后手动上传，脚本不访问 GitHub。 */
 import { execSync, spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
-import { assertOfflineUpdater, findSigningKey, verifyUpdaterFile } from './updater-signature.mjs'
+import { assertKongjieUpdater, findSigningKey, verifyUpdaterFile } from './updater-signature.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
 const args = process.argv.slice(2)
@@ -81,8 +81,8 @@ function signAuthenticode(setupPath) {
 const versions = readVersions()
 const version = assertVersionsAligned(versions)
 const updater = versions.conf_json.plugins.updater
-assertOfflineUpdater(versions.conf_json)
-console.log(`[release] 空界 ${version}：离线更新，手动安装`)
+assertKongjieUpdater(versions.conf_json)
+console.log(`[release] 空界 ${version}：双轨在线更新（整包 + 前端热更）`)
 if (!has('--skip-build')) runBuild(findSigningKey(ROOT))
 else console.log('[release] --skip-build：复用已有构建产物')
 
@@ -151,7 +151,21 @@ if (signAuthenticode(path.join(outDir, asset))) {
   copyFileSync(sigPath, `${output}.sig`)
 }
 const keyid = verifyUpdaterFile(updater.pubkey, output, `${output}.sig`, version)
-console.log(`[release] 本地出品：release/${version}/${asset} 及 .sig（验签通过：${keyid}）`)
+const notesFlag = args.indexOf('--notes')
+const notes = notesFlag >= 0 && args[notesFlag + 1] ? args[notesFlag + 1] : `空界 v${version}`
+const latestManifest = {
+  version,
+  notes,
+  pub_date: new Date().toISOString(),
+  platforms: {
+    'windows-x86_64': {
+      signature: readFileSync(`${output}.sig`, 'utf8').trim(),
+      url: `https://github.com/GI1346/kongjie/releases/download/v${version}/${asset}`,
+    },
+  },
+}
+writeFileSync(path.join(outDir, 'latest.json'), `${JSON.stringify(latestManifest, null, 2)}\n`, 'utf8')
+console.log(`[release] 本地出品：release/${version}/${asset}、.sig 及 latest.json（验签通过：${keyid}）`)
 
 /**
  * 交付门禁（对账 #438）：**产物生成出来 ≠ 装上去能打开**。
@@ -182,4 +196,4 @@ if (!has('--no-shell-check')) {
   console.log('\n[release] ⚠️ 已跳过启动自检（--no-shell-check）：这一版没被真启动验证过。')
 }
 
-console.log('验收后可手动上传安装包与签名到自己的私有 Releases。')
+console.log(`验收后可将 release/${version}/${asset}、.sig 及 latest.json 上传至 GI1346/kongjie 的 v${version} Release。`)

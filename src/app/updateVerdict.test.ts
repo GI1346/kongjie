@@ -7,19 +7,34 @@ function status(over: Partial<UpdateStatus> = {}): UpdateStatus {
 }
 
 describe('describeUpdate', () => {
-  it('有新版：两个版本号都说清楚，并给「重启并更新」', () => {
-    const v = describeUpdate(status({ state: 'available', version: '0.2.0' }))
+  it('有整包新版：两个版本号都说清楚，并给「重启并更新」', () => {
+    const v = describeUpdate(status({ state: 'available', kind: 'full', version: '0.2.0' }))
     expect(v.tone).toBe('info')
     expect(v.text).toContain('0.2.0')
     expect(v.text).toContain('0.1.0')
     expect(v.action).toBe('install')
+    expect(v.kind).toBe('full')
   })
 
-  it('已是最新：安心话，不给按钮', () => {
+  it('有前端轻量热更新：标明免重装和体积，并标记 kind 为 hot', () => {
+    const v = describeUpdate(
+      status({ state: 'available', kind: 'hot', version: '0.1.0+hot.1', size: 2_621_440 }),
+    )
+    expect(v.tone).toBe('info')
+    expect(v.text).toContain('0.1.0+hot.1')
+    expect(v.text).toContain('2.5 MB')
+    expect(v.text).toContain('免重装')
+    expect(v.action).toBe('install')
+    expect(v.kind).toBe('hot')
+  })
+
+  it('已是最新：安心话，不给按钮；若运行热更包则附带热更版本号', () => {
     const v = describeUpdate(status())
     expect(v.tone).toBe('ok')
     expect(v.text).toContain('0.1.0')
     expect(v.action).toBeNull()
+    const vHot = describeUpdate(status({ hotVersion: '0.1.0+hot.1' }))
+    expect(vHot.text).toContain('0.1.0+hot.1')
   })
 
   it('个人版停用自动更新时，指向手动下载安装包', () => {

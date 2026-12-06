@@ -11,13 +11,24 @@ import { describeUpdate, type UpdateSource, type UpdateVerdict } from './updateV
 export interface UpdateUiState {
   verdict: UpdateVerdict | null
   source: UpdateSource
+  /** 当前运行中的前端热更版本号 */
+  hotVersion: string | null
+  /** 最近一次检查拿到的更新说明 */
+  notes: string | null
   /** 正在查 / 正在下载安装 */
   busy: boolean
   /** 用户点了"以后再说"：这条不再显示（下次检查再出现） */
   dismissed: boolean
 }
 
-const initial: UpdateUiState = { verdict: null, source: 'auto', busy: false, dismissed: false }
+const initial: UpdateUiState = {
+  verdict: null,
+  source: 'auto',
+  hotVersion: null,
+  notes: null,
+  busy: false,
+  dismissed: false,
+}
 
 let state: UpdateUiState = initial
 const listeners = new Set<() => void>()
@@ -52,7 +63,14 @@ export async function checkForUpdate(
   set({ busy: true })
   try {
     const status = await updater.check()
-    set({ verdict: describeUpdate(status), source, busy: false, dismissed: false })
+    set({
+      verdict: describeUpdate(status),
+      source,
+      hotVersion: status.hotVersion ?? null,
+      notes: status.notes ?? null,
+      busy: false,
+      dismissed: false,
+    })
     return status
   } catch (err) {
     set({
@@ -80,6 +98,27 @@ export async function startInstallUpdate(updater: UpdatePort): Promise<void> {
       verdict: {
         tone: 'error',
         text: `更新失败：${err instanceof Error ? err.message : String(err)}`,
+        action: null,
+      },
+      source: 'manual',
+      busy: false,
+      dismissed: false,
+    })
+  }
+}
+
+/** 手动一键回退到安装包内置前端并重载主窗口 */
+export async function startRollbackHotUpdate(updater: UpdatePort): Promise<void> {
+  if (!updater.rollbackHotUpdate) return
+  set({ busy: true })
+  try {
+    await updater.rollbackHotUpdate()
+    set({ hotVersion: null, busy: false })
+  } catch (err) {
+    set({
+      verdict: {
+        tone: 'error',
+        text: `回退失败：${err instanceof Error ? err.message : String(err)}`,
         action: null,
       },
       source: 'manual',

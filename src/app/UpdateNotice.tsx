@@ -34,9 +34,10 @@ export function UpdateNotice() {
   const updater = platform.updater
   const state = useSyncExternalStore(subscribeUpdate, getUpdateState, getUpdateState)
 
-  /** 启动时静默查一次：只查不下载，也不打扰（要不要显示由 `shouldNotify` 决定） */
+  /** 启动时确认热更包健康 + 静默查一次更新：只查不下载，也不打扰（要不要显示由 `shouldNotify` 决定） */
   useEffect(() => {
     if (!updater) return
+    void updater.confirmHotUpdate?.().catch(() => {})
     void checkForUpdate(updater, 'auto')
   }, [updater])
 
@@ -45,6 +46,7 @@ export function UpdateNotice() {
 
   const verdict = state.verdict
   const installing = state.busy && verdict.action === 'install'
+  const isHot = verdict.kind === 'hot'
 
   return (
     <div
@@ -52,10 +54,15 @@ export function UpdateNotice() {
       role="status"
       data-update-notice
       data-update-tone={verdict.tone}
+      data-update-kind={verdict.kind ?? undefined}
     >
       <span className={styles.text}>
         {verdict.text}
-        {verdict.action === 'install' && state.busy ? ' · 正在下载并安装…' : ''}
+        {verdict.action === 'install' && state.busy
+          ? isHot
+            ? ' · 正在下载并热切换…'
+            : ' · 正在下载并安装…'
+          : ''}
       </span>
       {verdict.action === 'install' && (
         <button
@@ -65,7 +72,7 @@ export function UpdateNotice() {
           disabled={state.busy}
           onClick={() => void startInstallUpdate(updater)}
         >
-          {installing ? '安装中…' : '重启并更新'}
+          {installing ? (isHot ? '热更新中…' : '安装中…') : isHot ? '立即热更新' : '重启并更新'}
         </button>
       )}
       <button

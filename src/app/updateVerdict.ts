@@ -3,38 +3,53 @@ import type { UpdateStatus } from '../platform/ports'
 /** 这次检查是谁发起的（决定"要不要打扰用户"，见 `shouldNotify`） */
 export type UpdateSource = 'auto' | 'manual'
 
-/** 界面要用的一句话，外加"要不要给重启按钮" */
+/** 界面要用的一句话，外加"要不要给更新按钮"和更新轨道类型 */
 export interface UpdateVerdict {
   tone: 'info' | 'ok' | 'warn' | 'error'
   text: string
   action: 'install' | null
+  kind?: 'full' | 'hot' | null
+}
+
+function formatSizeMb(bytes: number | null | undefined): string | null {
+  if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes <= 0) return null
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
 /**
- * 把 Rust 侧那四档状态翻成**一句人话**（方案 §5 / 对账 #223）。
- *
- * 为什么单独一个纯函数：四档里有三档都是"什么都不做"，
- * 但**说辞完全不同** —— 「已是最新」是安心，「没配地址」是提醒还没接完，「失败」要带原话。
- * 混成一句"检查失败"就等于把"我们还没接完"说成"你网络有问题"。
+ * 把 Rust 侧那四档状态翻成**一句人话**（方案 §5 / 双轨更新）。
  */
 export function describeUpdate(status: UpdateStatus): UpdateVerdict {
   if (status.state === 'available') {
+    if (status.kind === 'hot') {
+      const sizeText = formatSizeMb(status.size)
+      const suffix = sizeText ? `约 ${sizeText}，免重装` : '免重装'
+      return {
+        tone: 'info',
+        text: `有轻量热更新 ${status.version}（${suffix}）`,
+        action: 'install',
+        kind: 'hot',
+      }
+    }
     return {
       tone: 'info',
       text: `有新版本 ${status.version}（当前 ${status.current}）`,
       action: 'install',
+      kind: 'full',
     }
   }
   if (status.state === 'up-to-date') {
-    return { tone: 'ok', text: `已是最新版本 ${status.current}`, action: null }
+    const suffix = status.hotVersion ? `（热更 ${status.hotVersion}）` : ''
+    return { tone: 'ok', text: `已是最新版本 ${status.current}${suffix}`, action: null, kind: null }
   }
   if (status.state === 'not-configured') {
-    return { tone: 'warn', text: '自动更新已停用，请从私有仓库手动获取安装包', action: null }
+    return { tone: 'warn', text: '在线更新未配置，请手动获取安装包', action: null, kind: null }
   }
   return {
     tone: 'error',
     text: `检查更新失败：${status.error ?? '原因未知'}`,
     action: null,
+    kind: null,
   }
 }
 
