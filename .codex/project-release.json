@@ -24,7 +24,7 @@
       "npm run verify:storage:release",
       "npm run verify:cli:release"
     ],
-    "artifact": "release/0.1.1/kongjie_0.1.1_x64-setup.exe"
+    "artifact": "release/0.1.2/kongjie_0.1.2_x64-setup.exe"
   },
   "github": {
     "repository": "GI1346/kongjie",
@@ -34,7 +34,7 @@
   },
   "local_mirrors": {
     "current": [
-      "release/0.1.1"
+      "release/0.1.2"
     ],
     "history": "release",
     "archive_superseded": false

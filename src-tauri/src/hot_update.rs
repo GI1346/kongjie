@@ -515,6 +515,19 @@ async fn download_archive(primary_url: &str) -> Result<Vec<u8>, String> {
     })
 }
 
+fn decode_tauri_pubkey(pubkey_b64: &str) -> Result<PublicKey, String> {
+    let trimmed = pubkey_b64.trim();
+    if let Ok(pk) = PublicKey::from_base64(trimmed) {
+        return Ok(pk);
+    }
+    let pk_bytes = base64::engine::general_purpose::STANDARD
+        .decode(trimmed)
+        .map_err(|err| format!("内置公钥 Base64 无效：{err}"))?;
+    let pk_text =
+        String::from_utf8(pk_bytes).map_err(|err| format!("内置公钥文本无效：{err}"))?;
+    PublicKey::decode(&pk_text).map_err(|err| format!("内置公钥无效：{err}"))
+}
+
 pub(crate) fn verify_archive_integrity(
     archive: &[u8],
     expected_sha256: &str,
@@ -525,8 +538,7 @@ pub(crate) fn verify_archive_integrity(
     if !actual_sha.eq_ignore_ascii_case(expected_sha256.trim()) {
         return Err("热更包 SHA-256 校验失败，已中止更新".into());
     }
-    let pk = PublicKey::from_base64(pubkey_b64.trim())
-        .map_err(|err| format!("内置公钥无效：{err}"))?;
+    let pk = decode_tauri_pubkey(pubkey_b64)?;
     let sig_bytes = base64::engine::general_purpose::STANDARD
         .decode(signature_b64.trim())
         .map_err(|err| format!("热更包签名 Base64 无效：{err}"))?;
@@ -921,5 +933,13 @@ mod tests {
         assert!(!temp.join(ACTIVE_FILE).exists());
         assert!(!bundle_dir.exists());
         let _ = std::fs::remove_dir_all(&temp);
+    }
+
+    #[test]
+    fn decodes_real_tauri_conf_updater_pubkey() {
+        let conf: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let pubkey = conf["plugins"]["updater"]["pubkey"].as_str().unwrap();
+        assert!(decode_tauri_pubkey(pubkey).is_ok());
     }
 }
