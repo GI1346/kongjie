@@ -21,6 +21,7 @@ import {
   portHitsInView,
   portHitsOfNode,
   portInverseScale,
+  shouldRevealPortsOnMove,
   type PortHit,
 } from './portHits'
 import styles from './FlowPortLayer.module.css'
@@ -326,15 +327,32 @@ const PortDots = memo(function PortDots({
       }
     }
 
+    const resetAll = () => {
+      reset()
+      lastActiveNodeId = null
+    }
+
     const onMove = (e: PointerEvent) => {
       const map = refs.current
       /** 任何一个端点元素都行：它的父级就是那个带 transform 的世界层 */
       const sample = map.values().next().value
       const layer = sample?.parentElement
       if (!layer) return
+      const surface = layer.closest<HTMLElement>('[data-canvas-surface]')
       const box = layer.getBoundingClientRect()
+      if (
+        !shouldRevealPortsOnMove({
+          viewportMoving: Boolean(surface?.hasAttribute('data-viewport-moving')),
+          buttons: e.buttons,
+          layerClientWidth: layer.clientWidth,
+          layerRectWidth: box.width,
+        })
+      ) {
+        if (lastActiveNodeId !== null) resetAll()
+        return
+      }
       /** `clientWidth` 是**布局**宽度（不含 transform）⇒ 比值就是 zoom，不必再从 store 传一个进来 */
-      const zoom = layer.clientWidth > 0 ? box.width / layer.clientWidth || 1 : 1
+      const zoom = box.width / layer.clientWidth || 1
       const currentHits = hitsRef.current
 
       /**
@@ -434,15 +452,21 @@ const PortDots = memo(function PortDots({
     }
 
     const move = coalescePointerMove(onMove)
+    const surface = document.querySelector<HTMLElement>('[data-canvas-surface]')
+    const observer = surface ? new MutationObserver(resetAll) : null
+    observer?.observe(surface!, { attributes: true, attributeFilter: ['data-viewport-moving'] })
     window.addEventListener('pointermove', move)
+    window.addEventListener('wheel', resetAll, { passive: true })
     /** 指针离开窗口（切标签 / 移出视口）也要复位，否则端点停在展开或吸附的位置 */
-    window.addEventListener('pointerleave', reset)
-    window.addEventListener('blur', reset)
+    window.addEventListener('pointerleave', resetAll)
+    window.addEventListener('blur', resetAll)
     return () => {
       move.cancel()
+      observer?.disconnect()
       window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerleave', reset)
-      window.removeEventListener('blur', reset)
+      window.removeEventListener('wheel', resetAll)
+      window.removeEventListener('pointerleave', resetAll)
+      window.removeEventListener('blur', resetAll)
     }
   }, [])
 

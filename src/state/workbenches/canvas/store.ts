@@ -783,7 +783,7 @@ export function createCanvasStore(opts: CanvasStoreOptions): CanvasStore {
       }),
     closeLinkMenu: () => store.setState({ linkMenu: null }),
     getLinkMenu: () => store.getState().linkMenu,
-    beginRename: (nodeId) => store.setState({ renamingId: nodeId }),
+    beginRename: (nodeId) => store.setState({ renamingId: nodeId, panelDismissed: true }),
     endRename: () => store.setState({ renamingId: null }),
     getRenamingId: () => store.getState().renamingId,
     openLightbox: (assetHash, opts) =>

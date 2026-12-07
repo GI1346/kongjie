@@ -8,6 +8,7 @@ import {
   portHitsOf,
   portHitsOfNode,
   portInverseScale,
+  shouldRevealPortsOnMove,
 } from './portHits'
 import {
   PORT_CENTER_OFFSET,
@@ -213,5 +214,40 @@ describe('端点命中层几何', () => {
     expect(portHitsOfNode(snapshot.nodes[0], snapshot)).toEqual(
       portHitsOf(snapshot).filter((hit) => hit.nodeId === 'a'),
     )
+  })
+
+  it('视口平移/缩放、端口层隐藏（零宽高）或按住拖拽时禁止展开悬停端口', () => {
+    expect(
+      shouldRevealPortsOnMove({
+        viewportMoving: false,
+        buttons: 0,
+        layerClientWidth: 1200,
+        layerRectWidth: 1200,
+      }),
+    ).toBe(true)
+    expect(
+      shouldRevealPortsOnMove({
+        viewportMoving: true,
+        buttons: 0,
+        layerClientWidth: 1200,
+        layerRectWidth: 1200,
+      }),
+    ).toBe(false)
+    expect(
+      shouldRevealPortsOnMove({
+        viewportMoving: false,
+        buttons: 0,
+        layerClientWidth: 0,
+        layerRectWidth: 0,
+      }),
+    ).toBe(false)
+    expect(
+      shouldRevealPortsOnMove({
+        viewportMoving: false,
+        buttons: 1,
+        layerClientWidth: 1200,
+        layerRectWidth: 1200,
+      }),
+    ).toBe(false)
   })
 })

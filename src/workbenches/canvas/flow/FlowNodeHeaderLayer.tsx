@@ -144,7 +144,7 @@ const HeaderLabel = memo(function HeaderLabel({
         : [...selection, label.id]
       : [label.id]
     if (additive) store.setSelectionAsMulti(next)
-    else store.setSelection(next)
+    else store.setSelectionAfterDrag(next)
   }
 
   const commit = () => {

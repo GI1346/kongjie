@@ -98,13 +98,14 @@ const workflowSources = useWorkflowPanelSources()
     store.isPanelDismissed,
     store.isPanelDismissed,
   )
-  // 多选不显示面板（§6.15）；单选且类型适用才显示；拖动中 / 拖过后（未重新选中）同样隐藏
+  const renamingId = useSyncExternalStore(store.subscribe, store.getRenamingId, store.getRenamingId)
+  // 多选不显示面板（§6.15）；单选且类型适用才显示；拖动中 / 拖过后 / 重命名期间同样隐藏
   const selectedNode = useMemo(() => {
-    if (dragging || marqueeActive || panelDismissed) return null
+    if (dragging || marqueeActive || panelDismissed || renamingId !== null) return null
     if (selectionMode === 'multi' || selection.length !== 1) return null
     const n = graph.nodes.find((x) => x.id === selection[0])
     return n && PANEL_TYPES.has(n.type) ? n : null
-  }, [graph.nodes, selection, selectionMode, dragging, marqueeActive, panelDismissed])
+  }, [graph.nodes, selection, selectionMode, dragging, marqueeActive, panelDismissed, renamingId])
   const { value: exitingNode, closing } = useOverlayExit(selectedNode, selection.length === 0 && !marqueeActive, 240)
   const visibleNode = selectedNode ?? exitingNode
   const panelRef = useRef<HTMLDivElement>(null)

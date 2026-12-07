@@ -372,6 +372,18 @@ describe('canvas store / 瞬态状态', () => {
     expect(store.isPanelDismissed()).toBe(true)
   })
 
+  it('进入节点重命名时收起下方创作面板，结束重命名后也不回弹', () => {
+    const store = createCanvasStore({ platform, projectId: 'p1' })
+    store.setSelection(['n1'])
+    expect(store.isPanelDismissed()).toBe(false)
+    store.beginRename('n1')
+    expect(store.getRenamingId()).toBe('n1')
+    expect(store.isPanelDismissed()).toBe(true)
+    store.endRename()
+    expect(store.getRenamingId()).toBeNull()
+    expect(store.isPanelDismissed()).toBe(true)
+  })
+
   it('连线选择不进撤销栈', () => {
     const store = createCanvasStore({ platform, projectId: 'p1' })
     store.setEdgeSelection(['e1'])

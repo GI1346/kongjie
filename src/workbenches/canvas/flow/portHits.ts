@@ -38,6 +38,17 @@ export function portInverseScale(zoom: number): number {
   return 1 / Math.max(0.01, zoom)
 }
 
+/** 视口平移/缩放、端口层隐藏（零宽高）或按住拖拽期间禁止按鼠标位置展开悬停端口。 */
+export function shouldRevealPortsOnMove(input: {
+  viewportMoving: boolean
+  buttons: number
+  layerClientWidth: number
+  layerRectWidth: number
+}): boolean {
+  if (input.viewportMoving || input.buttons !== 0) return false
+  return input.layerClientWidth > 0 && input.layerRectWidth > 0
+}
+
 /**
  * 低倍率下把透明命中块收回到看得见的圆点附近。
  *

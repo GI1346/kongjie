@@ -113,6 +113,7 @@ export function NodeFollowBar({ onClose, onOpenSettings, onDownload }: NodeFollo
     store.isPanelDismissed,
     store.isPanelDismissed,
   )
+  const renamingId = useSyncExternalStore(store.subscribe, store.getRenamingId, store.getRenamingId)
 
   /**
    * Esc：跟随栏可见时**先收起它**（取消选中），而不是等画布那层去兜。
@@ -124,7 +125,7 @@ export function NodeFollowBar({ onClose, onOpenSettings, onDownload }: NodeFollo
   useEffect(() => {
     if (selection.length === 0) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
+      if (e.key !== 'Escape' || store.getRenamingId() !== null) return
       /**
        * 已经被别的层消费掉的 Esc，这里不再抢。
        *
@@ -148,7 +149,7 @@ export function NodeFollowBar({ onClose, onOpenSettings, onDownload }: NodeFollo
     return () => window.removeEventListener('keydown', onKey)
   }, [store, selection.length])
 
-  const selectedNode = !dragging && !marqueeActive && !dismissed && selectionMode === 'single' && selection.length === 1
+  const selectedNode = !dragging && !marqueeActive && !dismissed && renamingId === null && selectionMode === 'single' && selection.length === 1
     ? graph.nodes.find((candidate) => candidate.id === selection[0])
     : undefined
   const { value: exitingNode, closing } = useOverlayExit(
@@ -162,8 +163,8 @@ export function NodeFollowBar({ onClose, onOpenSettings, onDownload }: NodeFollo
     !!node && FOLLOW_TYPES.has(node.type),
   )
 
-  // 与创作面板同款：拖动中 / 刚拖完（未重新选中）/ 多选（归属有歧义）都不显示
-  if (!closing && (dragging || marqueeActive || dismissed)) return null
+  // 与创作面板同款：拖动中 / 刚拖完（未重新选中）/ 重命名期间 / 多选（归属有歧义）都不显示
+  if (!closing && (dragging || marqueeActive || dismissed || renamingId !== null)) return null
   if (!closing && (selectionMode === 'multi' || selection.length !== 1)) return null
   if (!node || !FOLLOW_TYPES.has(node.type)) return null
 
