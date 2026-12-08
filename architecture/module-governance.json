@@ -15705,10 +15705,10 @@
     {
       "module": "src/pages/SettingsPage/settingsPage/SettingsModelPickerPanel.tsx",
       "owner": "pages-settings-models-view",
-      "responsibility": "渲染设置页「选择模型」面板的供应商分组、快捷筛选胶囊与多维模型搜索。",
+      "responsibility": "渲染设置页「选择模型」双栏面板：搜索栏、分类统计、左侧供应商导航栏与右侧吸顶操作栏。",
       "owns": [
-        "候选模型按供应商折叠分组与组内全选切换",
-        "搜索框、仅看已选开关、高亮匹配与分类下拉装配"
+        "多维关键词搜索、仅看已选开关与分类数量标签",
+        "左侧供应商竖向导航栏与右侧吸顶展开/折叠/全选控制"
       ],
       "doesNotOwn": [
         "渠道模型拉取、持久化勾选或真实模型 ID 改写",
@@ -15722,6 +15722,27 @@
         "src/pages/SettingsPage/settingsPage/SettingsModelsView.test.ts"
       ],
       "budget": 300
+    },
+    {
+      "module": "src/pages/SettingsPage/settingsPage/SettingsModelPickerList.tsx",
+      "owner": "pages-settings-models-view",
+      "responsibility": "渲染「选择模型」右侧独立滚动区的单供应商平铺列表、分组手风琴与大分组渐进展开。",
+      "owns": [
+        "单供应商平铺模型列表与全部供应商折叠分组视图",
+        "大分组渐进显示更多、搜索命中高亮与分类下拉装配"
+      ],
+      "doesNotOwn": [
+        "搜索筛选状态、左侧导航栏与分类过滤状态",
+        "渠道模型拉取与自定义显示名存储"
+      ],
+      "publicApi": [
+        "SettingsModelPickerList",
+        "SettingsModelPickerListProps"
+      ],
+      "test": [
+        "src/pages/SettingsPage/settingsPage/SettingsModelsView.test.ts"
+      ],
+      "budget": 200
     },
     {
       "module": "src/domain/canvas/model/generationHistory.ts",

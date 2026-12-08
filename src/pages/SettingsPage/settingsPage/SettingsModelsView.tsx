@@ -179,7 +179,7 @@ export function SettingsModelsView({
       {panelOpen && (
         <SettingsModelPickerPanel
           busy={busy}
-          activeModelCacheCount={activeModelCache.length}
+          activeModelCache={activeModelCache}
           draftCategory={draftCategory}
           draftChecked={draftChecked}
           draftList={draftList}

@@ -79,4 +79,92 @@ describe('已勾选模型的显示名', () => {
       expect(groups()).toEqual(['google'])
     } finally { act(() => renderer.unmount()) }
   })
+
+  it('全部折叠/全部展开真实生效，且单供应商 25 模型全部渲染不截断', () => {
+    const store = createChannelStore(createMemoryPlatform(), { seedBuiltins: false })
+    const openai25 = Array.from({ length: 25 }, (_, i) => ({
+      id: `gpt-image-${i + 1}`,
+      category: 'image' as const,
+      inputTypes: ['text' as const],
+    }))
+    const google3 = Array.from({ length: 3 }, (_, i) => ({
+      id: `gemini-2.5-image-${i + 1}`,
+      category: 'image' as const,
+      inputTypes: ['text' as const],
+    }))
+    const draftList = [...openai25, ...google3]
+    const toggled: Array<[string, boolean]> = []
+    let renderer!: TestRenderer.ReactTestRenderer
+    act(() => { renderer = TestRenderer.create(h(ChannelStoreContext.Provider, { value: store }, h(SettingsModelsView, {
+      busy: false, activeGroup: null, activeModelCache: draftList,
+      selectedGroups: [],
+      panelOpen: true, draftCategory: 'image', draftChecked: new Set<string>(['gpt-image-1']), draftList,
+      onRefresh: noop, onOpenPanel: noop, onClosePanel: noop, onDraftCategoryChange: noop,
+      onToggleDraft: (modelId, checked) => toggled.push([modelId, checked]),
+      onModelCategoryChange: noop, onDropSelectedModel: noop,
+      onApplyDraft: noop, onSaveModelDisplayName: store.setModelDisplayName,
+    }))) })
+    try {
+      const options = () => renderer.root.findAll((n) => Boolean(n.props['data-model-option']))
+      expect(options()).toHaveLength(28)
+
+      // 全部折叠必须真正收起所有分组
+      const collapseAll = renderer.root.findByProps({ 'data-model-collapse-all': true })
+      act(() => collapseAll.props.onClick())
+      expect(options()).toHaveLength(0)
+
+      // 全部展开必须恢复所有模型
+      const expandAll = renderer.root.findByProps({ 'data-model-expand-all': true })
+      act(() => expandAll.props.onClick())
+      expect(options()).toHaveLength(28)
+
+      // 搜索后仍允许用户手动折叠单个分组（无 forceExpand 锁死）
+      const search = renderer.root.findByProps({ 'data-model-search': true })
+      act(() => search.props.onChange({ target: { value: 'image' } }))
+      const toggleOpenAI = renderer.root.findByProps({ 'data-vendor-toggle': 'openai' })
+      act(() => toggleOpenAI.props.onClick())
+      expect(options()).toHaveLength(3)
+
+      // 切换到 OpenAI 单供应商平铺视图，25 个模型全部可见且支持全选当前
+      act(() => search.props.onChange({ target: { value: '' } }))
+      const openaiRail = renderer.root.findByProps({ 'data-model-vendor-pill': 'openai' })
+      act(() => openaiRail.props.onClick())
+      expect(options()).toHaveLength(25)
+      const selectAll = renderer.root.findByProps({ 'data-vendor-select-all': 'openai' })
+      act(() => selectAll.props.onClick())
+      expect(toggled).toHaveLength(24)
+    } finally { act(() => renderer.unmount()) }
+  })
+
+  it('超大中转站(>120)默认折叠未勾选分组且大分组支持渐进展开', () => {
+    const store = createChannelStore(createMemoryPlatform(), { seedBuiltins: false })
+    const openai100 = Array.from({ length: 100 }, (_, i) => ({
+      id: `gpt-model-${i + 1}`,
+      category: 'chat' as const,
+      inputTypes: ['text' as const],
+    }))
+    const google30 = Array.from({ length: 30 }, (_, i) => ({
+      id: `gemini-model-${i + 1}`,
+      category: 'chat' as const,
+      inputTypes: ['text' as const],
+    }))
+    const draftList = [...openai100, ...google30]
+    let renderer!: TestRenderer.ReactTestRenderer
+    act(() => { renderer = TestRenderer.create(h(ChannelStoreContext.Provider, { value: store }, h(SettingsModelsView, {
+      busy: false, activeGroup: null, activeModelCache: draftList,
+      selectedGroups: [],
+      panelOpen: true, draftCategory: 'all', draftChecked: new Set<string>(), draftList,
+      onRefresh: noop, onOpenPanel: noop, onClosePanel: noop, onDraftCategoryChange: noop,
+      onToggleDraft: noop, onModelCategoryChange: noop, onDropSelectedModel: noop,
+      onApplyDraft: noop, onSaveModelDisplayName: store.setModelDisplayName,
+    }))) })
+    try {
+      const options = () => renderer.root.findAll((n) => Boolean(n.props['data-model-option']))
+      // 超过 120 个模型：仅首组 OpenAI 展开，且首组默认渐进显示 80 条（Google 默认折叠）
+      expect(options()).toHaveLength(80)
+      const showAll = renderer.root.findByProps({ 'data-vendor-show-all': 'openai' })
+      act(() => showAll.props.onClick())
+      expect(options()).toHaveLength(100)
+    } finally { act(() => renderer.unmount()) }
+  })
 })

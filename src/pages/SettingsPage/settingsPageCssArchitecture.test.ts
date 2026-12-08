@@ -1,3 +1,5 @@
+// @ts-expect-error -- tests read CSS source without adding Node types
+import fs from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 const PART_NAMES = [
@@ -77,5 +79,15 @@ describe('SettingsPage CSS 模块结构护栏', () => {
       expect(declarations, path).not.toMatch(/#[0-9a-f]{3,8}\b|\brgba?\(|\bhsla?\(/i)
       expect(declarations, path).not.toMatch(/border-radius:\s*\d+px\b/)
     }
+  })
+
+  it('keeps model picker scroll containers in block flow without clipping vendor groups', () => {
+    const modelsCss = fs.readFileSync(new URL('./SettingsModels.module.css', import.meta.url), 'utf8') as string
+    expect(modelsCss).toMatch(/\.modelsScroll\s*\{[^}]*overflow-y:\s*auto;[^}]*display:\s*block;/)
+    expect(modelsCss).toMatch(/\.vendorRail\s*\{[^}]*overflow-y:\s*auto;[^}]*display:\s*block;/)
+    const vendorGroupRule = modelsCss.match(/\.vendorGroup\s*\{[^}]*\}/)?.[0] ?? ''
+    expect(vendorGroupRule).not.toMatch(/overflow:\s*hidden/)
+    expect(modelsCss).not.toMatch(/#[0-9a-f]{3,8}\b|\brgba?\(|\bhsla?\(/i)
+    expect(modelsCss).not.toMatch(/border-radius:\s*\d+px\b/)
   })
 })

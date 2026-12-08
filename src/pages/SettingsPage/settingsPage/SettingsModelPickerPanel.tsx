@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import {
   CATEGORY_FILTERS,
   groupModelsByVendor,
@@ -7,14 +7,13 @@ import {
 } from '../../../domain/project/modelSelection'
 import type { ModelVendorGroupKey } from '../../../domain/project/modelVendor'
 import type { ModelCapability } from '../../../domain/shared/capability'
-import { ChoicePicker } from '../../../features/shared/choicePicker/ChoicePicker'
 import { ModelIcon } from '../../../features/shared/modelIcon/ModelIcon'
-import { modelDisplayOption } from '../../../features/shared/choicePicker/optionSearch'
+import { SettingsModelPickerList } from './SettingsModelPickerList'
 import { settingsPageStyles as styles } from './settingsPageStyles'
 
 export interface SettingsModelPickerPanelProps {
   busy: boolean
-  activeModelCacheCount: number
+  activeModelCache: readonly ModelCapability[]
   draftCategory: CategoryFilter
   draftChecked: ReadonlySet<string>
   draftList: ModelCapability[]
@@ -26,26 +25,24 @@ export interface SettingsModelPickerPanelProps {
   onApplyDraft: () => void
 }
 
-function highlightMatch(text: string, query: string): ReactNode {
-  const tokens = query.trim().split(/\s+/).filter(Boolean)
-  if (tokens.length === 0) return text
-  const escaped = tokens.map((token) => token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-  const parts = text.split(new RegExp(`(${escaped.join('|')})`, 'ig'))
-  if (parts.length <= 1) return text
-  return parts.map((part, idx) =>
-    idx % 2 === 1 ? (
-      <mark key={idx} className={styles.searchMark}>{part}</mark>
-    ) : (
-      <Fragment key={idx}>{part}</Fragment>
-    ),
-  )
-}
-
+const AUTO_COLLAPSE_THRESHOLD = 120
 const shortVendorLabel = (label: string) => label.split(' · ')[0] ?? label
+
+function defaultCollapsedFor(
+  models: readonly ModelCapability[],
+  checked: ReadonlySet<string>,
+): ReadonlySet<ModelVendorGroupKey> {
+  if (models.length <= AUTO_COLLAPSE_THRESHOLD) return new Set()
+  const next = new Set<ModelVendorGroupKey>()
+  groupModelsByVendor(models).forEach((bucket, index) => {
+    if (!bucket.models.some((m) => checked.has(m.id)) && index > 0) next.add(bucket.vendor)
+  })
+  return next
+}
 
 export function SettingsModelPickerPanel({
   busy,
-  activeModelCacheCount,
+  activeModelCache,
   draftCategory,
   draftChecked,
   draftList,
@@ -59,36 +56,49 @@ export function SettingsModelPickerPanel({
   const [searchQuery, setSearchQuery] = useState('')
   const [vendorFilter, setVendorFilter] = useState<'all' | ModelVendorGroupKey>('all')
   const [onlyChecked, setOnlyChecked] = useState(false)
-  const [collapsedVendors, setCollapsedVendors] = useState<ReadonlySet<ModelVendorGroupKey>>(
-    () => new Set(),
+  const [collapsedVendors, setCollapsedVendors] = useState<ReadonlySet<ModelVendorGroupKey>>(() =>
+    defaultCollapsedFor(draftList, draftChecked),
   )
+  const [groupLimits, setGroupLimits] = useState<ReadonlyMap<ModelVendorGroupKey, number>>(() => new Map())
+  const scrollRef = useRef<HTMLDivElement>(null)
+
+  const categoryCounts = useMemo(() => {
+    const counts = new Map<CategoryFilter, number>([['all', activeModelCache.length]])
+    for (const model of activeModelCache) counts.set(model.category, (counts.get(model.category) ?? 0) + 1)
+    return counts
+  }, [activeModelCache])
 
   const baseFiltered = useMemo(
     () =>
-      draftList.filter((model) => {
-        if (onlyChecked && !draftChecked.has(model.id)) return false
-        return matchesModelSearch(model.id, searchQuery, displayNameOf(model.id))
+      draftList.filter((m) => {
+        if (onlyChecked && !draftChecked.has(m.id)) return false
+        return matchesModelSearch(m.id, searchQuery, displayNameOf(m.id))
       }),
     [displayNameOf, draftChecked, draftList, onlyChecked, searchQuery],
   )
   const vendorBuckets = useMemo(() => groupModelsByVendor(baseFiltered), [baseFiltered])
   const activeVendor =
-    vendorFilter !== 'all' && vendorBuckets.some((bucket) => bucket.vendor === vendorFilter)
-      ? vendorFilter
-      : 'all'
+    vendorFilter !== 'all' && vendorBuckets.some((b) => b.vendor === vendorFilter) ? vendorFilter : 'all'
   const visibleGroups = useMemo(
-    () =>
-      activeVendor === 'all'
-        ? vendorBuckets
-        : vendorBuckets.filter((bucket) => bucket.vendor === activeVendor),
+    () => (activeVendor === 'all' ? vendorBuckets : vendorBuckets.filter((b) => b.vendor === activeVendor)),
     [activeVendor, vendorBuckets],
   )
-  const visibleCount = useMemo(
-    () => visibleGroups.reduce((sum, group) => sum + group.models.length, 0),
-    [visibleGroups],
+  const visibleCount = useMemo(() => visibleGroups.reduce((s, g) => s + g.models.length, 0), [visibleGroups])
+  const totalCheckedInFiltered = useMemo(
+    () => baseFiltered.filter((m) => draftChecked.has(m.id)).length,
+    [baseFiltered, draftChecked],
   )
-  const forceExpand = Boolean(searchQuery.trim() || activeVendor !== 'all' || onlyChecked)
+  const showRail = vendorBuckets.length > 1
+  const singleGroup = activeVendor !== 'all' || visibleGroups.length === 1 ? visibleGroups[0] : undefined
+  const singleCheckedCount = singleGroup ? singleGroup.models.filter((m) => draftChecked.has(m.id)).length : 0
+  const singleAllChecked = Boolean(
+    singleGroup && singleGroup.models.length > 0 && singleCheckedCount === singleGroup.models.length,
+  )
+  const collapsedVisibleCount = visibleGroups.filter((g) => collapsedVendors.has(g.vendor)).length
 
+  const resetScrollTop = () => {
+    if (scrollRef.current) scrollRef.current.scrollTop = 0
+  }
   const toggleCollapsed = (vendor: ModelVendorGroupKey) => {
     setCollapsedVendors((prev) => {
       const next = new Set(prev)
@@ -98,179 +108,171 @@ export function SettingsModelPickerPanel({
     })
   }
   const toggleGroupSelection = (models: readonly ModelCapability[], checked: boolean) => {
-    for (const model of models) {
-      if (draftChecked.has(model.id) !== checked) onToggleDraft(model.id, checked)
-    }
+    for (const m of models) if (draftChecked.has(m.id) !== checked) onToggleDraft(m.id, checked)
+  }
+  const expandGroupLimit = (vendor: ModelVendorGroupKey, nextLimit: number) => {
+    setGroupLimits((prev) => new Map(prev).set(vendor, nextLimit))
   }
 
   return (
     <div className={styles.panel} data-model-panel>
-      <div className={styles.panelHead}>
-        <div className={styles.panelHeadLeft}>
-          <span className={styles.panelTitle}>选择模型</span>
-          <span className={styles.panelStat} data-model-match-stat>
-            匹配 {visibleCount} / 共 {draftList.length} 个 · 已选 {draftChecked.size}
-          </span>
-        </div>
-        <div className={styles.panelHeadActions}>
-          <button
-            type="button"
-            className={onlyChecked ? `${styles.panelToolBtn} ${styles.panelToolBtnOn}` : styles.panelToolBtn}
-            data-model-only-checked
-            onClick={() => setOnlyChecked((v) => !v)}
-          >
-            仅看已选
-          </button>
-          <button type="button" className={styles.panelToolBtn} onClick={() => setCollapsedVendors(new Set())}>
-            全部展开
-          </button>
-          <button
-            type="button"
-            className={styles.panelToolBtn}
-            onClick={() => setCollapsedVendors(new Set(vendorBuckets.map((bucket) => bucket.vendor)))}
-          >
-            全部折叠
-          </button>
-          <button className={styles.chipX} aria-label="关闭选择模型" onClick={onClosePanel}>×</button>
-        </div>
-      </div>
-
-      <div className={styles.panelSearchRow}>
+      <div className={styles.pickerTop}>
         <div className={styles.searchWrap}>
           <input
             type="text"
             className={styles.searchInput}
             data-model-search
             aria-label="搜索模型"
-            placeholder="搜索模型 ID、自定义名称或供应商，如 gpt-2.5 / gemini 2.5 / claude…"
+            placeholder={`搜索 ${activeModelCache.length} 个模型（ID、自定义名称或供应商，如 gpt-2.5 / gemini 2.5）…`}
             value={searchQuery}
-            onChange={(event) => setSearchQuery(event.target.value)}
+            onChange={(e) => {
+              const next = e.target.value
+              setSearchQuery(next)
+              if (next.trim()) setCollapsedVendors(new Set())
+              resetScrollTop()
+            }}
           />
           {searchQuery && (
-            <button type="button" className={styles.searchClear} aria-label="清空搜索" onClick={() => setSearchQuery('')}>
+            <button type="button" className={styles.searchClear} aria-label="清空搜索" onClick={() => { setSearchQuery(''); resetScrollTop() }}>
               ×
             </button>
           )}
         </div>
-        <div className={styles.tabs}>
-          {CATEGORY_FILTERS.map((category) => (
-            <button
-              key={category.value}
-              className={category.value === draftCategory ? `${styles.tab} ${styles.tabOn}` : styles.tab}
-              data-model-tab={category.value}
-              onClick={() => onDraftCategoryChange(category.value)}
-            >
-              {category.label}
-            </button>
-          ))}
-        </div>
+        <button
+          type="button"
+          className={onlyChecked ? `${styles.panelToolBtn} ${styles.panelToolBtnOn}` : styles.panelToolBtn}
+          data-model-only-checked
+          onClick={() => {
+            const next = !onlyChecked
+            setOnlyChecked(next)
+            if (next) { setVendorFilter('all'); setCollapsedVendors(new Set()) }
+            resetScrollTop()
+          }}
+        >
+          仅看已选 ({draftChecked.size})
+        </button>
+        <button className={styles.panelCloseBtn} aria-label="关闭选择模型" onClick={onClosePanel}>×</button>
       </div>
 
-      {vendorBuckets.length > 1 && (
-        <div className={styles.vendorStrip} data-model-vendor-strip>
-          <button
-            type="button"
-            className={activeVendor === 'all' ? `${styles.vendorPill} ${styles.vendorPillOn}` : styles.vendorPill}
-            data-model-vendor-pill="all"
-            onClick={() => setVendorFilter('all')}
-          >
-            <span>全部供应商</span>
-            <span className={styles.vendorPillCount}>{baseFiltered.length}</span>
-          </button>
-          {vendorBuckets.map((bucket) => (
+      <div className={styles.pickerTabsRow}>
+        <div className={styles.tabs}>
+          {CATEGORY_FILTERS.map((cat) => (
             <button
-              key={bucket.vendor}
+              key={cat.value}
               type="button"
-              className={activeVendor === bucket.vendor ? `${styles.vendorPill} ${styles.vendorPillOn}` : styles.vendorPill}
-              data-model-vendor-pill={bucket.vendor}
-              onClick={() => setVendorFilter(bucket.vendor)}
+              className={cat.value === draftCategory ? `${styles.tab} ${styles.tabOn}` : styles.tab}
+              data-model-tab={cat.value}
+              onClick={() => { onDraftCategoryChange(cat.value); resetScrollTop() }}
             >
-              {bucket.vendor !== 'other' && <ModelIcon vendor={bucket.vendor} size={15} />}
-              <span>{shortVendorLabel(bucket.label)}</span>
-              <span className={styles.vendorPillCount}>{bucket.models.length}</span>
+              <span>{cat.label}</span>
+              <span className={styles.tabCount}>{categoryCounts.get(cat.value) ?? 0}</span>
             </button>
           ))}
         </div>
-      )}
+        <span className={styles.panelStat} data-model-match-stat>
+          匹配 {visibleCount} / 共 {draftList.length} 个 · 已选 {draftChecked.size}
+        </span>
+      </div>
 
-      <div className={styles.vendorGroupsList} data-model-vendor-groups>
-        {visibleGroups.map((group) => {
-          const checkedCount = group.models.filter((m) => draftChecked.has(m.id)).length
-          const allChecked = checkedCount === group.models.length && group.models.length > 0
-          const collapsed = !forceExpand && collapsedVendors.has(group.vendor)
-          return (
-            <div key={group.vendor} className={styles.vendorGroup} data-model-vendor-group={group.vendor}>
-              <div className={styles.vendorGroupHead}>
+      <div className={showRail ? styles.pickerSplit : `${styles.pickerSplit} ${styles.pickerSplitSingle}`}>
+        {showRail && (
+          <nav className={styles.vendorRail} aria-label="供应商分组导航" data-model-vendor-strip>
+            <button
+              type="button"
+              className={activeVendor === 'all' ? `${styles.vendorRailItem} ${styles.vendorRailItemOn}` : styles.vendorRailItem}
+              data-model-vendor-pill="all"
+              onClick={() => {
+                setVendorFilter('all')
+                if (!searchQuery.trim() && !onlyChecked) setCollapsedVendors(defaultCollapsedFor(baseFiltered, draftChecked))
+                resetScrollTop()
+              }}
+            >
+              <span className={styles.vendorRailName}>全部供应商</span>
+              <span className={totalCheckedInFiltered > 0 ? `${styles.vendorRailBadge} ${styles.vendorRailBadgeOn}` : styles.vendorRailBadge}>
+                {totalCheckedInFiltered > 0 ? `${totalCheckedInFiltered}/${baseFiltered.length}` : baseFiltered.length}
+              </span>
+            </button>
+            <div className={styles.vendorRailDivider} />
+            {vendorBuckets.map((bucket) => {
+              const checkedCount = bucket.models.filter((m) => draftChecked.has(m.id)).length
+              return (
                 <button
+                  key={bucket.vendor}
                   type="button"
-                  className={styles.vendorGroupToggle}
-                  aria-expanded={!collapsed}
-                  onClick={() => toggleCollapsed(group.vendor)}
+                  className={activeVendor === bucket.vendor ? `${styles.vendorRailItem} ${styles.vendorRailItemOn}` : styles.vendorRailItem}
+                  data-model-vendor-pill={bucket.vendor}
+                  onClick={() => { setVendorFilter(bucket.vendor); resetScrollTop() }}
                 >
-                  <span className={styles.vendorChevron}>{collapsed ? '▸' : '▾'}</span>
-                  {group.vendor !== 'other' && <ModelIcon vendor={group.vendor} size={16} />}
-                  <span className={styles.vendorGroupName}>{group.label}</span>
-                  <span className={styles.vendorGroupStat}>已选 {checkedCount} / {group.models.length}</span>
+                  {bucket.vendor !== 'other' && <ModelIcon vendor={bucket.vendor} size={15} />}
+                  <span className={styles.vendorRailName}>{shortVendorLabel(bucket.label)}</span>
+                  <span className={checkedCount > 0 ? `${styles.vendorRailBadge} ${styles.vendorRailBadgeOn}` : styles.vendorRailBadge}>
+                    {checkedCount > 0 ? `${checkedCount}/${bucket.models.length}` : bucket.models.length}
+                  </span>
                 </button>
-                <button
-                  type="button"
-                  className={styles.vendorGroupSelectBtn}
-                  data-vendor-select-all={group.vendor}
-                  onClick={() => toggleGroupSelection(group.models, !allChecked)}
-                >
-                  {allChecked ? '取消本组' : '全选本组'}
-                </button>
-              </div>
-              {!collapsed && (
-                <ul className={styles.optionList}>
-                  {group.models.map((model) => {
-                    const display = displayNameOf(model.id)
-                    const hasCustom = display !== model.id
-                    return (
-                      <li key={model.id}>
-                        <label className={styles.option} data-model-option={model.id}>
-                          <input
-                            type="checkbox"
-                            checked={draftChecked.has(model.id)}
-                            onChange={(event) => onToggleDraft(model.id, event.target.checked)}
-                          />
-                          <span className={styles.optionName} title={modelDisplayOption(model.id, displayNameOf).title}>
-                            {highlightMatch(display, searchQuery)}
-                            {hasCustom && <span className={styles.optionRawId}>{highlightMatch(model.id, searchQuery)}</span>}
-                          </span>
-                          <ChoicePicker
-                            name={`model-category-${model.id}`}
-                            value={model.category}
-                            ariaLabel={`${model.id} 的模型分类`}
-                            compact
-                            className={styles.categorySelect}
-                            options={CATEGORY_FILTERS.filter((item) => item.value !== 'all').map((item) => ({
-                              value: item.value,
-                              label: item.label,
-                            }))}
-                            onChange={(next) => onModelCategoryChange(model.id, next as ModelCapability['category'])}
-                          />
-                        </label>
-                      </li>
-                    )
-                  })}
-                </ul>
-              )}
-            </div>
-          )
-        })}
-        {visibleGroups.length === 0 && (
-          <div className={styles.optionEmpty}>
-            {activeModelCacheCount === 0 ? '没有可选的模型，先「拉取模型」' : '没有匹配的模型'}
-          </div>
+              )
+            })}
+          </nav>
         )}
+
+        <div className={styles.modelsPane}>
+          <div className={styles.paneStickyBar}>
+            {singleGroup ? (
+              <>
+                <div className={styles.paneScope}>
+                  {singleGroup.vendor !== 'other' && <ModelIcon vendor={singleGroup.vendor} size={16} />}
+                  <span>{singleGroup.label}</span>
+                  <span className={styles.paneScopeSub}>共 {singleGroup.models.length} 个 · 已选 {singleCheckedCount}</span>
+                </div>
+                <div className={styles.paneActions}>
+                  <button type="button" className={styles.paneBtn} data-vendor-select-all={singleGroup.vendor} onClick={() => toggleGroupSelection(singleGroup.models, !singleAllChecked)}>
+                    {singleAllChecked ? `取消当前 (${singleGroup.models.length})` : `全选当前 (${singleGroup.models.length})`}
+                  </button>
+                </div>
+              </>
+            ) : visibleGroups.length > 0 ? (
+              <>
+                <div className={styles.paneScope}>
+                  <span>全部供应商</span>
+                  <span className={styles.paneScopeSub}>
+                    {visibleGroups.length} 组 · 共 {visibleCount} 个{collapsedVisibleCount > 0 ? ` · 已折叠 ${collapsedVisibleCount} 组` : ''}
+                  </span>
+                </div>
+                <div className={styles.paneActions}>
+                  <button type="button" className={styles.paneBtn} data-model-expand-all onClick={() => setCollapsedVendors(new Set())}>全部展开</button>
+                  <button type="button" className={styles.paneBtn} data-model-collapse-all onClick={() => setCollapsedVendors(new Set(visibleGroups.map((g) => g.vendor)))}>全部折叠</button>
+                </div>
+              </>
+            ) : (
+              <div className={styles.paneScope}><span>无匹配结果</span></div>
+            )}
+          </div>
+
+          <div ref={scrollRef} className={styles.modelsScroll} data-model-vendor-groups>
+            <SettingsModelPickerList
+              activeModelCacheCount={activeModelCache.length}
+              visibleGroups={visibleGroups}
+              singleGroup={singleGroup}
+              draftChecked={draftChecked}
+              collapsedVendors={collapsedVendors}
+              groupLimits={groupLimits}
+              searchQuery={searchQuery}
+              displayNameOf={displayNameOf}
+              onToggleDraft={onToggleDraft}
+              onModelCategoryChange={onModelCategoryChange}
+              onToggleCollapsed={toggleCollapsed}
+              onToggleGroupSelection={toggleGroupSelection}
+              onExpandGroupLimit={expandGroupLimit}
+            />
+          </div>
+        </div>
       </div>
 
       <div className={styles.panelFoot}>
-        <button className={styles.ghostBtn} onClick={onClosePanel}>取消</button>
-        <button className={styles.primary} disabled={busy} data-model-apply onClick={onApplyDraft}>
-          应用到模型列表
-        </button>
+        <span className={styles.panelFootSummary}>已勾选 {draftChecked.size} 个模型</span>
+        <div className={styles.panelFootBtns}>
+          <button className={styles.ghostBtn} onClick={onClosePanel}>取消</button>
+          <button className={styles.primary} disabled={busy} data-model-apply onClick={onApplyDraft}>应用到模型列表</button>
+        </div>
       </div>
     </div>
   )
