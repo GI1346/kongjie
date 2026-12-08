@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { assetFileName, downloadAsset, safeFilePrefix } from './downloadAsset'
+import { assetFileName, downloadAsset, downloadAssetsToFolder, safeFilePrefix, uniqueAssetFileNames } from './downloadAsset'
 import type { AssetPort, FilePort } from '../../../platform/ports'
 
 /**
@@ -55,12 +55,46 @@ describe('assetFileName', () => {
     expect(assetFileName('abcdef1234567890', 'application/octet-stream')).toBe('空界-abcdef12.bin')
   })
 
-  it('★ 节点标题可直接做文件名前缀，并去掉非法字符', () => {
+  it('★ 节点标题 1:1 直接做文件名（不拼乱码哈希），并去掉非法字符', () => {
+    expect(assetFileName('abcdef1234567890', 'image/png', 'w2-12')).toBe('w2-12.png')
     expect(assetFileName('abcdef1234567890', 'image/png', '奶瓶主图 · 1/2')).toBe(
-      '奶瓶主图 · 1-2-abcdef12.png',
+      '奶瓶主图 · 1-2.png',
     )
     expect(safeFilePrefix('CON')).toBe('_CON')
     expect(safeFilePrefix('   ')).toBe('空界')
+  })
+
+  it('★ uniqueAssetFileNames 保留画布原名，仅同批重名（忽略大小写）追加序号', () => {
+    expect(
+      uniqueAssetFileNames([
+        { hash: '11111111', mime: 'image/png', title: 'w2-12' },
+        { hash: '22222222', mime: 'image/png', title: 'w2-20' },
+        { hash: '33333333', mime: 'image/png', title: 'W2-12' },
+        { hash: '44444444', mime: 'image/png' },
+      ]),
+    ).toEqual(['w2-12.png', 'w2-20.png', 'W2-12 (2).png', '空界-44444444.png'])
+  })
+
+  it('★★ downloadAssetsToFolder 仅触发一次文件夹导出，按顺序与画布原名写入', async () => {
+    const d = deps()
+    const folderCalls: { folderName: string; names: string[] }[] = []
+    d.files.saveFilesToFolder = vi.fn(async (folderName: string, files: readonly { name: string; blob: Blob }[]) => {
+      folderCalls.push({ folderName, names: files.map((f) => f.name) })
+      return { status: 'saved' as const, folderName, count: files.length }
+    })
+    const res = await downloadAssetsToFolder(
+      d,
+      [
+        { hash: 'aaaaaaaa', title: 'w2-12' },
+        { hash: 'bbbbbbbb', title: 'w2-20' },
+        { hash: 'cccccccc', title: 'w2-12' },
+      ],
+      '主图组',
+    )
+    expect(res).toMatchObject({ ok: true, status: 'saved', savedCount: 3, missingCount: 0, openedCount: 0 })
+    expect(folderCalls).toHaveLength(1)
+    expect(folderCalls[0]!.folderName).toMatch(/^主图组_\d{8}_\d{4}$/)
+    expect(folderCalls[0]!.names).toEqual(['w2-12.png', 'w2-20.png', 'w2-12 (2).png'])
   })
 })
 

@@ -20,6 +20,7 @@ import {
 import { coalescePointerMove } from '../../shared/rafThrottle'
 import type { NodeSnapshot } from '../../domain/canvas/model/node'
 import { childIdsOfNode } from '../../domain/canvas/nodeSpecs/group'
+import { sortNodesInReadingOrder } from '../../domain/canvas/layout/arrangeModes'
 
 /**
  * 把源集合里的**容器**（分组 / 批量）换成它的**成员**。
@@ -42,18 +43,21 @@ export function expandContainers(
   graph: { nodes: NodeSnapshot[] },
   ids: readonly string[],
 ): string[] {
-  const out: string[] = []
+  const expanded: NodeSnapshot[] = []
   const seen = new Set<string>()
+  const byId = new Map(graph.nodes.map((n) => [n.id, n] as const))
   for (const id of ids) {
-    const n = graph.nodes.find((x) => x.id === id)
+    const n = byId.get(id)
     if (!n) continue
     for (const s of n.type === 'group' ? childIdsOfNode(n, graph) : [n.id]) {
       if (seen.has(s)) continue
+      const member = byId.get(s)
+      if (!member) continue
       seen.add(s)
-      out.push(s)
+      expanded.push(member)
     }
   }
-  return out
+  return sortNodesInReadingOrder(expanded, graph).map((n) => n.id)
 }
 
 export type PortSide = 'input' | 'output'

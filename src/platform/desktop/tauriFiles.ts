@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
-import { basename } from '@tauri-apps/api/path'
+import { basename, join } from '@tauri-apps/api/path'
 import { readFile, writeFile } from '@tauri-apps/plugin-fs'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { assetExtensionsOfMime, assetMimeOfName } from '../../domain/shared/assetLocation'
@@ -73,6 +73,17 @@ export function createTauriFiles(): FilePort {
 
     async saveFileWithResult(name, blob) {
       return saveBlob(name, blob)
+    },
+
+    async saveFilesToFolder(folderName, files) {
+      const dir = await invoke<string | null>('pick_export_folder', { folderName })
+      if (!dir) return { status: 'cancelled' }
+      for (const item of files) {
+        const dest = await join(dir, item.name)
+        await writeFile(dest, new Uint8Array(await item.blob.arrayBuffer()))
+      }
+      const displayName = dir.split(/[\\/]/).filter(Boolean).pop() ?? folderName
+      return { status: 'saved', folderName: displayName, folderPath: dir, count: files.length }
     },
 
     /**

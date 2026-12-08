@@ -1,9 +1,15 @@
 import type { FilePort, PickedFile } from '../ports'
 import { ASSET_EXT_BY_MIME, assetExtensionsOfMime } from '../../domain/shared/assetLocation'
 
+interface FileSystemDirectoryHandleLike {
+  getDirectoryHandle(name: string, opts?: { create?: boolean }): Promise<FileSystemDirectoryHandleLike>
+  getFileHandle(name: string, opts?: { create?: boolean }): Promise<FileSystemFileHandleLike>
+}
+
 interface FilePickerWindow extends Window {
   showOpenFilePicker?: (opts: unknown) => Promise<FileSystemFileHandleLike[]>
   showSaveFilePicker?: (opts: unknown) => Promise<FileSystemFileHandleLike>
+  showDirectoryPicker?: (opts?: unknown) => Promise<FileSystemDirectoryHandleLike>
 }
 
 interface FileSystemFileHandleLike {
@@ -122,6 +128,28 @@ export function createFileAccessFiles(): FilePort {
         return await saveBlob(name, blob)
       } catch (error) {
         if (isUserCancel(error)) return 'cancelled'
+        throw error
+      }
+    },
+
+    async saveFilesToFolder(folderName, files) {
+      const w = window as FilePickerWindow
+      if (!w.showDirectoryPicker) {
+        for (const item of files) await saveBlob(item.name, item.blob)
+        return { status: 'saved', folderName, count: files.length }
+      }
+      try {
+        const parent = await w.showDirectoryPicker({ mode: 'readwrite' })
+        const sub = await parent.getDirectoryHandle(folderName, { create: true })
+        for (const item of files) {
+          const fh = await sub.getFileHandle(item.name, { create: true })
+          const writable = await fh.createWritable()
+          await writable.write(item.blob)
+          await writable.close()
+        }
+        return { status: 'saved', folderName, count: files.length }
+      } catch (error) {
+        if (isUserCancel(error)) return { status: 'cancelled' }
         throw error
       }
     },

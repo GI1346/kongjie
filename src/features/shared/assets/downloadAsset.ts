@@ -46,14 +46,127 @@ export function safeFilePrefix(prefix?: string): string {
 }
 
 /**
- * 由素材内容推一个文件名。
- *
- * `hash` 取前 8 位做后缀：同一节点多次生成的产物 hash 不同，
- * 不带它的话「下载两次」会在系统里变成 `xxx (1).png`——用户分不清哪张是哪张。
+ * 由素材与画布节点名称生成导出文件名：
+ * - 画布里已有重命名标题时，1:1 直接使用该标题（如 `w2-12.png`），不强拼哈希尾巴；
+ * - 未传标题或空白标题时，回落为 `空界-<hash前8位>.<ext>`。
  */
-export function assetFileName(hash: string, mime: string, prefix = '空界'): string {
+export function assetFileName(hash: string, mime: string, prefix?: string): string {
   const ext = EXT_BY_MIME[mime] ?? 'bin'
-  return `${safeFilePrefix(prefix)}-${hash.slice(0, 8)}.${ext}`
+  const trimmed = prefix?.trim()
+  if (trimmed) return `${safeFilePrefix(trimmed)}.${ext}`
+  return `空界-${hash.slice(0, 8)}.${ext}`
+}
+
+/** 批量导出文件名去重：保留 1:1 画布名称，仅同批存在重名（忽略大小写）时追加 ` (2)`、` (3)`。 */
+export function uniqueAssetFileNames(
+  items: readonly { hash: string; mime: string; title?: string }[],
+): string[] {
+  const used = new Map<string, number>()
+  return items.map((item) => {
+    const ext = EXT_BY_MIME[item.mime] ?? 'bin'
+    const base = item.title?.trim() ? safeFilePrefix(item.title) : `空界-${item.hash.slice(0, 8)}`
+    const key = `${base.toLowerCase()}.${ext.toLowerCase()}`
+    const next = (used.get(key) ?? 0) + 1
+    used.set(key, next)
+    return next === 1 ? `${base}.${ext}` : `${base} (${next}).${ext}`
+  })
+}
+
+function formatExportTimestamp(now = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}`
+}
+
+export interface BatchDownloadItem {
+  hash: string
+  title?: string
+}
+
+export type DownloadAssetsToFolderResult =
+  | { ok: true; status: 'saved'; folderName: string; savedCount: number; missingCount: number; openedCount: number }
+  | { ok: true; status: 'cancelled' }
+  | { ok: false; reason: 'missing' | 'failed' }
+
+/**
+ * 2 张及以上素材批量导出到独立子文件夹：
+ * 只弹一次目录选择框，按传入顺序（视觉阅读序）与 1:1 画布名称一次性写盘。
+ */
+export async function downloadAssetsToFolder(
+  deps: DownloadAssetDeps,
+  items: readonly BatchDownloadItem[],
+  folderLabel?: string,
+): Promise<DownloadAssetsToFolderResult> {
+  const resolved: { hash: string; mime: string; title?: string; blob: Blob }[] = []
+  const remoteOnly: { url: string; hash: string; mime: string; title?: string }[] = []
+  let missingCount = 0
+
+  for (const item of items) {
+    const payload = await deps.assets.read(item.hash).catch(() => null)
+    if (payload) {
+      resolved.push({
+        hash: item.hash,
+        mime: payload.mime,
+        title: item.title,
+        blob: new Blob([payload.bytes as unknown as BlobPart], { type: payload.mime }),
+      })
+      continue
+    }
+    const remote = await deps.assets.readUrl(item.hash).catch(() => null)
+    if (!remote) {
+      missingCount += 1
+      continue
+    }
+    try {
+      const res = await fetch(remote.url)
+      if (res.ok) {
+        resolved.push({ hash: item.hash, mime: remote.mime, title: item.title, blob: await res.blob() })
+        continue
+      }
+    } catch {
+      /* CORS 拦下时交给远端打开列表 */
+    }
+    remoteOnly.push({ url: remote.url, hash: item.hash, mime: remote.mime, title: item.title })
+  }
+
+  if (resolved.length === 0 && remoteOnly.length === 0) {
+    return { ok: false, reason: 'missing' }
+  }
+
+  const label = folderLabel?.trim()
+    ? `${safeFilePrefix(folderLabel)}_${formatExportTimestamp()}`
+    : `空界导出_${items.length}张_${formatExportTimestamp()}`
+
+  let folderName = label
+  let savedCount = 0
+  if (resolved.length > 0) {
+    const names = uniqueAssetFileNames(resolved)
+    const files = resolved.map((entry, idx) => ({ name: names[idx]!, blob: entry.blob }))
+    try {
+      if (deps.files.saveFilesToFolder) {
+        const res = await deps.files.saveFilesToFolder(label, files)
+        if (res.status === 'cancelled') return { ok: true, status: 'cancelled' }
+        folderName = res.folderName
+        savedCount = res.count
+      } else {
+        for (const f of files) await deps.files.saveFile(f.name, f.blob)
+        savedCount = files.length
+      }
+    } catch {
+      return { ok: false, reason: 'failed' }
+    }
+  }
+
+  let openedCount = 0
+  for (const r of remoteOnly) {
+    try {
+      await deps.files.saveFromUrl(r.url, assetFileName(r.hash, r.mime, r.title))
+      openedCount += 1
+    } catch {
+      /* 单条远端失败不影响已导出的本地文件 */
+    }
+  }
+
+  return { ok: true, status: 'saved', folderName, savedCount, missingCount, openedCount }
 }
 
 export interface DownloadAssetDeps {

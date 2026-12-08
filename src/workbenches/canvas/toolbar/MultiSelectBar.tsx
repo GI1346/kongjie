@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { usePlatform } from '../../../app/providers/PlatformProvider'
-import { ARRANGE_MODES } from '../../../domain/canvas/layout/arrangeModes'
+import { ARRANGE_MODES, sortNodesInReadingOrder } from '../../../domain/canvas/layout/arrangeModes'
 import { useArrangeTools } from '../../../features/canvas/useArrangeTools'
 import { groupNodes } from '../../../features/canvas/groupNodes'
 import { saveAssetToLibrary } from '../../../features/canvas/saveAssetToLibrary'
@@ -53,10 +53,13 @@ const ENDPOINT_TOP_OFFSET = (MULTI_BOX_INSET.bottom - MULTI_BOX_INSET.top) / 2
 
 export function MultiSelectBar({
   onDownload,
+  onDownloadMany,
   onStartLink,
 }: {
   /** 单个节点的下载（与单选跟随栏同一个实现，由画布表面注入） */
   onDownload?: (nodeId: string) => void
+  /** 批量下载（≥2 张自动导出到新建子文件夹） */
+  onDownloadMany?: (nodeIds: readonly string[], folderLabel?: string) => void
   /** 拖端点建连：`side` 决定「连下游（output）」还是「连上游（input）」 */
   onStartLink: (
     e: ReactPointerEvent,
@@ -73,9 +76,12 @@ export function MultiSelectBar({
   const { arrange, arrangeMode } = useArrangeTools(store)
   const [menuOpen, setMenuOpen] = useState(false)
 
-  const nodes = selection
-    .map((id) => graph.nodes.find((n) => n.id === id))
-    .filter((n): n is NonNullable<typeof n> => Boolean(n))
+  const nodes = sortNodesInReadingOrder(
+    selection
+      .map((id) => graph.nodes.find((n) => n.id === id))
+      .filter((n): n is NonNullable<typeof n> => Boolean(n)),
+    graph,
+  )
   const viewport = useViewportStateWhen(selectionMode === 'multi' && nodes.length >= 1)
 
   /**
@@ -231,7 +237,10 @@ export function MultiSelectBar({
           action="download"
           label="下载"
           icon={<IconDownload size={16} />}
-          onClick={() => nodes.forEach((n) => onDownload?.(n.id))}
+          onClick={() => {
+            if (onDownloadMany) onDownloadMany(nodes.map((n) => n.id))
+            else nodes.forEach((n) => onDownload?.(n.id))
+          }}
         />
         <BarButton
           action="agent"

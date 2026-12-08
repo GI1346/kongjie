@@ -2,6 +2,7 @@ import { createId } from '../../shared/id'
 import type { CanvasStore } from '../../state/workbenches/canvas/store'
 import { isContainerType } from '../../domain/canvas/model/node'
 import { CONTAINER_PADDING } from '../../domain/canvas/layout/constants'
+import { sortNodesInReadingOrder } from '../../domain/canvas/layout/arrangeModes'
 
 /**
  * 容器包装框在选中内容四周留的边距。
@@ -38,8 +39,9 @@ export function wrapSelection(
 ): WrapOutcome {
   const graph = store.getSnapshot()
   const wanted = new Set(ids)
-  const tops = graph.nodes.filter(
-    (n) => wanted.has(n.id) && !n.parentId && !isContainerType(n.type),
+  const tops = sortNodesInReadingOrder(
+    graph.nodes.filter((n) => wanted.has(n.id) && !n.parentId && !isContainerType(n.type)),
+    graph,
   )
   if (tops.length === 0) {
     return {

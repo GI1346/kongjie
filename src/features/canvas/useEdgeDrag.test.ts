@@ -156,7 +156,25 @@ describe('容器端点拉线：展开成成员（#317 ⑤）', () => {
 
     expect(expandContainers(graph, [gid])).toEqual([a, b])
     expect(expandContainers(graph, [other, other])).toEqual([other])
-    expect(expandContainers(graph, [other, gid, a])).toEqual([other, a, b])
+    expect(expandContainers(graph, [other, gid, a])).toEqual([a, b, other])
+  })
+
+  it('★★ expandContainers 按左上→右下逐行视觉阅读顺序排序（容忍同行轻微纵向偏移）', () => {
+    const s = store()
+    const put = (id: string, x: number, y: number) =>
+      s.dispatch({ kind: 'node.create', projectId: 'p1', type: 'generation', id, at: { x, y } })
+    // 故意按乱序创建 2×2，并给同一排制造 ±12px 的手工摆放偏移
+    put('r2c2', 400, 308)
+    put('r1c2', 400, 12)
+    put('r2c1', 100, 300)
+    put('r1c1', 100, 0)
+    const graph = s.getSnapshot()
+    expect(expandContainers(graph, ['r2c2', 'r1c2', 'r2c1', 'r1c1'])).toEqual([
+      'r1c1',
+      'r1c2',
+      'r2c1',
+      'r2c2',
+    ])
   })
 
   /**

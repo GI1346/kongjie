@@ -74,7 +74,7 @@ import { KnifeCursor } from './KnifeCursor'
 import { KnifeFxLayer } from './KnifeFxLayer'
 import { FlowNodeViewportCulling } from './FlowNodeViewportCulling'
 import { useViewport as useCanvasViewport } from '../../../features/canvas/useViewport'
-import { useNodeDownload } from '../../../features/canvas/useNodeDownload'
+import { useBatchNodeDownload, useNodeDownload } from '../../../features/canvas/useNodeDownload'
 import { clipboardMediaFiles, importDroppedFiles } from '../../../features/canvas/dropImport'
 import { hasCanvasDrop, useCanvasDrop } from '../../../features/canvas/useCanvasDrop'
 import { batchSlotOf } from '../../../features/canvas/dropReparent'
@@ -211,6 +211,7 @@ function FlowSurfaceInner({
   const customNodeColor = canvasStyle.customNode[theme]
   const { appearance } = useFonts()
   const handleDownload = useNodeDownload(platform, store)
+  const handleDownloadMany = useBatchNodeDownload(platform, store)
   const surfaceRef = useRef<HTMLDivElement | null>(null)
   useEffect(() => {
     const surface = surfaceRef.current
@@ -1146,10 +1147,10 @@ function FlowSurfaceInner({
        * 仍未接的：标注/旋转/宫格（挂在跟随栏里，见 P4）。
        */}
       <PanelLayer onOpenSettings={onOpenSettings} onOpenSkills={onOpenSkills} />
-      <NodeFollowBar onOpenSettings={onOpenSettings} onDownload={handleDownload} />
+      <NodeFollowBar onOpenSettings={onOpenSettings} onDownload={handleDownload} onDownloadMany={handleDownloadMany} />
       {/* 多选浮层（虚线框 + 六键栏 + 左右共有端点）：与老表面同一份实现，
           `onStartLink` 接的就是上面那个「老表面拖线控制器」 */}
-      <MultiSelectBar onDownload={handleDownload} onStartLink={beginEdgeDrag} />
+      <MultiSelectBar onDownload={handleDownload} onDownloadMany={handleDownloadMany} onStartLink={beginEdgeDrag} />
       <ContextMenu />
       <LinkMenu />
       <CanvasNotice />

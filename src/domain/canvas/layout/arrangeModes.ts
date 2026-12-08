@@ -1,5 +1,7 @@
 import type { Rect } from '../geometry/rect'
 import { rectUnion } from '../geometry/rect'
+import { toWorldRectInGraph } from '../geometry/coords'
+import type { NodeSnapshot } from '../model/node'
 
 /**
  * 排列方式（产品文档 §6.5 ④，用户 2026-09-19）。
@@ -30,8 +32,60 @@ export type ArrangeModeTargets = Map<string, { x: number; y: number }>
  * 若照传入顺序排，「把这两行整理成一行」会变成随机拼接，看着像被打乱。
  * 按位置排序保证结果**符合视觉直觉且可复现**（同样输入必得同样输出）。
  */
+/**
+ * 视觉阅读顺序：**行容差聚类（从上到下）→ 行内严格从左到右**。
+ *
+ * 相比裸 `a.y - b.y || a.x - b.x`，允许同一排手工摆放存在一定纵向偏差（≤ 两卡最小高度的 45%）
+ * 仍归入同一行，保证左上角必为 #1，再从左往右 #2、#3…、换行继续。
+ */
+export function sortRectsInReadingOrder<T extends { id: string; rect: Rect }>(
+  nodes: readonly T[],
+): T[] {
+  if (nodes.length <= 1) return [...nodes]
+  const byTop = [...nodes].sort(
+    (a, b) => a.rect.y - b.rect.y || a.rect.x - b.rect.x || a.id.localeCompare(b.id),
+  )
+  const rows: { avgCy: number; avgH: number; items: T[] }[] = []
+  for (const item of byTop) {
+    const cy = item.rect.y + item.rect.h / 2
+    let placed = false
+    for (const row of rows) {
+      const tol = Math.min(row.avgH, item.rect.h) * 0.45
+      if (Math.abs(cy - row.avgCy) <= tol) {
+        row.items.push(item)
+        const n = row.items.length
+        row.avgCy = row.items.reduce((s, x) => s + x.rect.y + x.rect.h / 2, 0) / n
+        row.avgH = row.items.reduce((s, x) => s + x.rect.h, 0) / n
+        placed = true
+        break
+      }
+    }
+    if (!placed) rows.push({ avgCy: cy, avgH: item.rect.h, items: [item] })
+  }
+  rows.sort((a, b) => a.avgCy - b.avgCy)
+  const out: T[] = []
+  for (const row of rows) {
+    row.items.sort(
+      (a, b) => a.rect.x - b.rect.x || a.rect.y - b.rect.y || a.id.localeCompare(b.id),
+    )
+    out.push(...row.items)
+  }
+  return out
+}
+
+/** 将一组画布节点按世界坐标视觉阅读顺序（左上 → 右下逐行）排序。 */
+export function sortNodesInReadingOrder<T extends NodeSnapshot>(
+  nodes: readonly T[],
+  graph: { nodes: readonly NodeSnapshot[] },
+): T[] {
+  if (nodes.length <= 1) return [...nodes]
+  return sortRectsInReadingOrder(
+    nodes.map((node) => ({ id: node.id, rect: toWorldRectInGraph(node, graph), node })),
+  ).map((entry) => entry.node)
+}
+
 function inReadingOrder(nodes: readonly ArrangeModeInput[]): ArrangeModeInput[] {
-  return [...nodes].sort((a, b) => a.rect.y - b.rect.y || a.rect.x - b.rect.x)
+  return sortRectsInReadingOrder(nodes)
 }
 
 /**

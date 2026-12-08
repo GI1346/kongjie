@@ -322,11 +322,25 @@ export interface PickedFile {
   blob: Blob
 }
 
+export interface ExportFolderFile {
+  name: string
+  blob: Blob
+}
+
+export type SaveFilesToFolderResult =
+  | { status: 'saved'; folderName: string; folderPath?: string; count: number }
+  | { status: 'cancelled' }
+
 export interface FilePort {
   pickFile(accept?: string): Promise<PickedFile | null>
   saveFile(name: string, blob: Blob): Promise<void>
   /** Like saveFile, but lets the caller distinguish a completed save from a cancelled dialog. */
   saveFileWithResult?(name: string, blob: Blob): Promise<'saved' | 'cancelled'>
+  /** Pick one target parent folder, create a dedicated subfolder, and write all files inside it. */
+  saveFilesToFolder?(
+    folderName: string,
+    files: readonly ExportFolderFile[],
+  ): Promise<SaveFilesToFolderResult>
   /**
    * 把**远端地址**存成本地文件（用户 2026-10-03：节点下载按钮对视频成片无效）。
    *

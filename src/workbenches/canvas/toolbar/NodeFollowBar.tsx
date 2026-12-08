@@ -21,7 +21,7 @@ import { useCanvasExecution } from '../execution/CanvasExecutionProvider'
 import { GROUP_BG_TONES } from '../../../domain/canvas/model/node'
 import type { GroupBgTone, GroupData, NodeSnapshot, NodeType } from '../../../domain/canvas/model/node'
 import { childIdsOf, groupBgOf } from '../../../domain/canvas/nodeSpecs/group'
-import { ARRANGE_MODES } from '../../../domain/canvas/layout/arrangeModes'
+import { ARRANGE_MODES, sortNodesInReadingOrder } from '../../../domain/canvas/layout/arrangeModes'
 import { arrangeGroupMembers, refitGroupBox, ungroupNodes } from '../../../features/canvas/ungroupNodes'
 import { useArrangeTools } from '../../../features/canvas/useArrangeTools'
 import { usePlatform } from '../../../app/providers/PlatformProvider'
@@ -90,6 +90,8 @@ export interface NodeFollowBarProps {
    * 都在宿主侧，跟随栏不认识存储（架构 §4.7「视图只 emit / 调用注入回调」）。
    */
   onDownload?: (nodeId: string) => void
+  /** 批量下载（分组 ≥2 张素材自动导出到独立子文件夹） */
+  onDownloadMany?: (nodeIds: readonly string[], folderLabel?: string) => void
 }
 
 /** 生成与提示词节点都应保留直达渠道设置的入口。 */
@@ -97,7 +99,7 @@ export function hasChannelSettingsEntry(nodeType: NodeType): boolean {
   return nodeType === 'generation' || nodeType === 'prompt'
 }
 
-export function NodeFollowBar({ onClose, onOpenSettings, onDownload }: NodeFollowBarProps = {}) {
+export function NodeFollowBar({ onClose, onOpenSettings, onDownload, onDownloadMany }: NodeFollowBarProps = {}) {
   const store = useCanvasStore()
   const graph = useGraph()
   const selection = useSelection()
@@ -193,6 +195,7 @@ export function NodeFollowBar({ onClose, onOpenSettings, onDownload }: NodeFollo
         onClose={close}
         onOpenSettings={onOpenSettings}
         onDownload={onDownload}
+        onDownloadMany={onDownloadMany}
       />
       </div>
     </div>
@@ -211,12 +214,14 @@ function NodeActions({
   onClose,
   onOpenSettings,
   onDownload,
+  onDownloadMany,
 }: {
   node: NodeSnapshot
   running: boolean
   onClose: () => void
   onOpenSettings?: () => void
   onDownload?: (nodeId: string) => void
+  onDownloadMany?: (nodeIds: readonly string[], folderLabel?: string) => void
 }) {
   const store = useCanvasStore()
   const exec = useCanvasExecution()
@@ -254,7 +259,7 @@ function NodeActions({
    * 那三件在组的右键菜单里各有一份。
    */
   if (node.type === 'group') {
-    return <GroupActions node={node} onClose={onClose} onDownload={onDownload} />
+    return <GroupActions node={node} onClose={onClose} onDownload={onDownload} onDownloadMany={onDownloadMany} />
   }
 
   const state = exec.nodeStateOf(node.id)
@@ -583,10 +588,12 @@ function GroupActions({
   node,
   onClose,
   onDownload,
+  onDownloadMany,
 }: {
   node: NodeSnapshot
   onClose: () => void
   onDownload?: (nodeId: string) => void
+  onDownloadMany?: (nodeIds: readonly string[], folderLabel?: string) => void
 }) {
   const store = useCanvasStore()
   const graph = useGraph()
@@ -596,9 +603,12 @@ function GroupActions({
   const [arrangeOpen, setArrangeOpen] = useState(false)
 
   const tone = groupBgOf({ data: node.data as Partial<GroupData> })
-  const members = childIdsOf({ id: node.id, data: node.data as { childIds?: string[] } }, graph)
-    .map((id) => graph.nodes.find((n) => n.id === id))
-    .filter((n): n is NodeSnapshot => !!n)
+  const members = sortNodesInReadingOrder(
+    childIdsOf({ id: node.id, data: node.data as { childIds?: string[] } }, graph)
+      .map((id) => graph.nodes.find((n) => n.id === id))
+      .filter((n): n is NodeSnapshot => !!n),
+    graph,
+  )
 
   const setTone = (t: GroupBgTone) => {
     setBgOpen(false)
@@ -662,7 +672,8 @@ function GroupActions({
       store.notify('组内没有可下载的素材', 'error')
       return
     }
-    withAsset.forEach((m) => onDownload?.(m.id))
+    if (onDownloadMany) onDownloadMany(withAsset.map((m) => m.id), node.title)
+    else withAsset.forEach((m) => onDownload?.(m.id))
   }
 
   return (

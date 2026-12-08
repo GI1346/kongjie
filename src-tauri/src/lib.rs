@@ -37,6 +37,7 @@ mod storage_admin;
 pub(crate) use storage_admin::{current_data_dir, is_development_output, lower, SharedStoreRuntime};
 mod system_proxy;
 mod hot_update;
+mod export_folder;
 mod updater;
 mod window_lifecycle;
 
@@ -255,6 +256,7 @@ pub fn run() {
             grant_folder,
             pick_file,
             save_file_dialog,
+            export_folder::pick_export_folder,
             updater::check_update,
             updater::install_update,
             hot_update::confirm_hot_update,
