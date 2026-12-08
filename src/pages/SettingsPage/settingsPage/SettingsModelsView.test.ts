@@ -46,4 +46,37 @@ describe('已勾选模型的显示名', () => {
       expect(chip().findAllByType('span').some((node) => node.props.children === id)).toBe(true)
     } finally { act(() => renderer.unmount()) }
   })
+
+  it('选择模型面板按供应商分组并支持关键词搜索（如 gpt-2.5）与供应商筛选', () => {
+    const store = createChannelStore(createMemoryPlatform(), { seedBuiltins: false })
+    const draftList = [
+      { id: 'gpt-2.5-preview', category: 'chat' as const, inputTypes: ['text' as const] },
+      { id: 'gpt-4o', category: 'chat' as const, inputTypes: ['text' as const] },
+      { id: 'gemini-2.5-pro', category: 'chat' as const, inputTypes: ['text' as const] },
+      { id: 'claude-sonnet-4', category: 'chat' as const, inputTypes: ['text' as const] },
+    ]
+    let renderer!: TestRenderer.ReactTestRenderer
+    act(() => { renderer = TestRenderer.create(h(ChannelStoreContext.Provider, { value: store }, h(SettingsModelsView, {
+      busy: false, activeGroup: null, activeModelCache: draftList,
+      selectedGroups: [],
+      panelOpen: true, draftCategory: 'all', draftChecked: new Set<string>(['gpt-2.5-preview']), draftList,
+      onRefresh: noop, onOpenPanel: noop, onClosePanel: noop, onDraftCategoryChange: noop,
+      onToggleDraft: noop, onModelCategoryChange: noop, onDropSelectedModel: noop,
+      onApplyDraft: noop, onSaveModelDisplayName: store.setModelDisplayName,
+    }))) })
+    try {
+      const groups = () => renderer.root.findAll((node) => Boolean(node.props['data-model-vendor-group'])).map((node) => node.props['data-model-vendor-group'])
+      expect(groups()).toEqual(['openai', 'google', 'anthropic'])
+
+      const search = renderer.root.findByProps({ 'data-model-search': true })
+      act(() => search.props.onChange({ target: { value: 'gpt-2.5' } }))
+      const matched = renderer.root.findAll((node) => Boolean(node.props['data-model-option'])).map((node) => node.props['data-model-option'])
+      expect(matched).toEqual(['gpt-2.5-preview'])
+
+      act(() => search.props.onChange({ target: { value: '' } }))
+      const googlePill = renderer.root.findByProps({ 'data-model-vendor-pill': 'google' })
+      act(() => googlePill.props.onClick())
+      expect(groups()).toEqual(['google'])
+    } finally { act(() => renderer.unmount()) }
+  })
 })

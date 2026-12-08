@@ -1,4 +1,10 @@
 import type { ModelCapability } from '../shared/capability'
+import {
+  modelVendorGroupKey,
+  modelVendorGroupLabel,
+  modelVendorGroupRank,
+  type ModelVendorGroupKey,
+} from './modelVendor'
 
 /**
  * 「选择模型」面板的纯逻辑（产品文档 §7.4）。
@@ -101,7 +107,56 @@ export function applySelection(
   return out
 }
 
-/** 从「已选模型」里删掉一个（§7.4 每个胶囊右侧的 ×） */
+export interface ModelVendorGroup<T extends { id: string } = ModelCapability> {
+  vendor: ModelVendorGroupKey
+  label: string
+  models: T[]
+}
+
+/**
+ * 多维关键词匹配：同时匹配真实模型 ID、自定义显示名与供应商名，
+ * 支持空格多词组合（如 `gemini 2.5`）及连字符/下划线/点号容错（如 `gpt-2.5` / `gpt4o`）。
+ * 绝不改写真实模型 ID 或自定义显示名。
+ */
+export function matchesModelSearch(
+  modelId: string,
+  query: string,
+  displayName?: string,
+): boolean {
+  const q = query.trim().toLowerCase()
+  if (!q) return true
+  const vendor = modelVendorGroupKey(modelId)
+  const label = modelVendorGroupLabel(vendor).toLowerCase()
+  const custom = displayName && displayName !== modelId ? displayName.toLowerCase() : ''
+  const hay = `${modelId.toLowerCase()} ${custom} ${label} ${vendor}`
+  const normHay = hay.replace(/[-_.\s/]+/g, '')
+  const tokens = q.split(/\s+/).filter(Boolean)
+  return tokens.every((token) => {
+    if (hay.includes(token)) return true
+    const normToken = token.replace(/[-_.\s/]+/g, '')
+    return normToken.length > 0 && normHay.includes(normToken)
+  })
+}
+
+/** 按供应商归组（纯视图分组，组内保持原始顺序；未识别厂商统一落入「其他模型」）。 */
+export function groupModelsByVendor<T extends { id: string }>(
+  models: readonly T[],
+): ModelVendorGroup<T>[] {
+  const buckets = new Map<ModelVendorGroupKey, T[]>()
+  for (const model of models) {
+    const vendor = modelVendorGroupKey(model.id)
+    const list = buckets.get(vendor)
+    if (list) list.push(model)
+    else buckets.set(vendor, [model])
+  }
+  return [...buckets.entries()]
+    .sort(([a], [b]) => modelVendorGroupRank(a) - modelVendorGroupRank(b))
+    .map(([vendor, list]) => ({
+      vendor,
+      label: modelVendorGroupLabel(vendor),
+      models: list,
+    }))
+}
 export function removeModel(selected: readonly ModelCapability[], modelId: string): ModelCapability[] {
   return selected.filter((m) => m.id !== modelId)
 }

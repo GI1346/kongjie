@@ -15703,6 +15703,27 @@
       "budget": 100
     },
     {
+      "module": "src/pages/SettingsPage/settingsPage/SettingsModelPickerPanel.tsx",
+      "owner": "pages-settings-models-view",
+      "responsibility": "渲染设置页「选择模型」面板的供应商分组、快捷筛选胶囊与多维模型搜索。",
+      "owns": [
+        "候选模型按供应商折叠分组与组内全选切换",
+        "搜索框、仅看已选开关、高亮匹配与分类下拉装配"
+      ],
+      "doesNotOwn": [
+        "渠道模型拉取、持久化勾选或真实模型 ID 改写",
+        "自定义显示名存储与画布模型下拉渲染"
+      ],
+      "publicApi": [
+        "SettingsModelPickerPanel",
+        "SettingsModelPickerPanelProps"
+      ],
+      "test": [
+        "src/pages/SettingsPage/settingsPage/SettingsModelsView.test.ts"
+      ],
+      "budget": 300
+    },
+    {
       "module": "src/domain/canvas/model/generationHistory.ts",
       "owner": "canvas-domain",
       "responsibility": "Record and select node media versions without mutating draft parameters.",

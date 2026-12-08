@@ -1,10 +1,15 @@
-import { CATEGORY_FILTERS, type CategoryFilter } from '../../../domain/project/modelSelection'
+import { useMemo, useState } from 'react'
+import {
+  groupModelsByVendor,
+  matchesModelSearch,
+  type CategoryFilter,
+} from '../../../domain/project/modelSelection'
 import type { ChannelCredentialGroup } from '../../../domain/project/channel'
 import type { ModelCapability } from '../../../domain/shared/capability'
-import { ChoicePicker } from '../../../features/shared/choicePicker/ChoicePicker'
+import { ModelIcon } from '../../../features/shared/modelIcon/ModelIcon'
 import { useModelDisplayName } from '../../../app/providers/ChannelStoreProvider'
-import { modelDisplayOption } from '../../../features/shared/choicePicker/optionSearch'
 import { SettingsModelDisplayName } from './SettingsModelDisplayName'
+import { SettingsModelPickerPanel } from './SettingsModelPickerPanel'
 import { settingsPageStyles as styles } from './settingsPageStyles'
 
 type SelectedModelGroup = {
@@ -53,25 +58,86 @@ export function SettingsModelsView({
   onSaveModelDisplayName,
 }: SettingsModelsViewProps) {
   const displayNameOf = useModelDisplayName()
+  const [selectedViewMode, setSelectedViewMode] = useState<'category' | 'vendor'>('category')
+  const [selectedQuery, setSelectedQuery] = useState('')
+
+  const allSelectedModels = useMemo(
+    () => selectedGroups.flatMap((group) => group.models),
+    [selectedGroups],
+  )
+  const filteredCategoryGroups = useMemo(() => {
+    const q = selectedQuery.trim()
+    if (!q) return selectedGroups
+    return selectedGroups
+      .map((group) => ({
+        ...group,
+        models: group.models.filter((model) => matchesModelSearch(model.id, q, displayNameOf(model.id))),
+      }))
+      .filter((group) => group.models.length > 0)
+  }, [displayNameOf, selectedGroups, selectedQuery])
+  const filteredVendorGroups = useMemo(() => {
+    const q = selectedQuery.trim()
+    const list = q
+      ? allSelectedModels.filter((model) => matchesModelSearch(model.id, q, displayNameOf(model.id)))
+      : allSelectedModels
+    return groupModelsByVendor(list)
+  }, [allSelectedModels, displayNameOf, selectedQuery])
+
+  const renderChip = (model: { id: string }) => (
+    <span key={model.id} className={styles.chip} data-model-chip data-model-id={model.id} title={model.id}>
+      <SettingsModelDisplayName id={model.id} label={displayNameOf(model.id)} onSave={onSaveModelDisplayName} />
+      <button
+        className={styles.chipX}
+        aria-label={`移除模型 ${model.id}`}
+        data-model-remove={model.id}
+        onClick={() => onDropSelectedModel(model.id)}
+      >
+        ×
+      </button>
+    </span>
+  )
+
   return (
     <section className={styles.editorSection} data-settings-models>
       <div className={styles.modelsHead}>
         <div className={styles.modelsTitleBox}>
           <span className={styles.cardTitle}>模型列表</span>
         </div>
-        <button
-          className={`${styles.ghostBtn} ${styles.connectionActionButton}`}
-          data-settings-refresh-models
-          disabled={busy}
-          onClick={onRefresh}
-        >
+        {allSelectedModels.length > 0 && (
+          <div className={styles.selectedToolbar}>
+            <input
+              type="search"
+              className={styles.selectedSearch}
+              data-selected-model-search
+              aria-label="筛选已选模型"
+              placeholder="筛选已选模型…"
+              value={selectedQuery}
+              onChange={(event) => setSelectedQuery(event.target.value)}
+            />
+            <div className={styles.viewSwitch} role="group" aria-label="已选模型分组方式">
+              <button
+                type="button"
+                className={selectedViewMode === 'category' ? `${styles.viewSwitchBtn} ${styles.viewSwitchBtnOn}` : styles.viewSwitchBtn}
+                data-selected-view="category"
+                onClick={() => setSelectedViewMode('category')}
+              >
+                按分类
+              </button>
+              <button
+                type="button"
+                className={selectedViewMode === 'vendor' ? `${styles.viewSwitchBtn} ${styles.viewSwitchBtnOn}` : styles.viewSwitchBtn}
+                data-selected-view="vendor"
+                onClick={() => setSelectedViewMode('vendor')}
+              >
+                按供应商
+              </button>
+            </div>
+          </div>
+        )}
+        <button className={`${styles.ghostBtn} ${styles.connectionActionButton}`} data-settings-refresh-models disabled={busy} onClick={onRefresh}>
           拉取模型
         </button>
-        <button
-          className={`${styles.ghostBtn} ${styles.connectionActionButton}`}
-          disabled={busy || activeModelCache.length === 0}
-          onClick={onOpenPanel}
-        >
+        <button className={`${styles.ghostBtn} ${styles.connectionActionButton}`} disabled={busy || activeModelCache.length === 0} onClick={onOpenPanel}>
           选择模型
         </button>
       </div>
@@ -86,123 +152,44 @@ export function SettingsModelsView({
           点「选择模型」去挑。
         </p>
       ) : (
-        <div
-          key={activeGroup?.id ?? 'legacy'}
-          className={styles.selectedGroups}
-          data-model-group-content={activeGroup?.id ?? 'legacy'}
-        >
-          {selectedGroups.map((group) => (
-            <div key={group.category} className={styles.selectedRow}>
-              <span className={styles.selectedLabel}>{group.label}模型</span>
-              <div className={styles.chips}>
-                {group.models.map((model) => (
-                  <span
-                    key={model.id}
-                    className={styles.chip}
-                    data-model-chip
-                    data-model-id={model.id}
-                    title={model.id}
-                  >
-                    <SettingsModelDisplayName id={model.id} label={displayNameOf(model.id)} onSave={onSaveModelDisplayName} />
-                    <button
-                      className={styles.chipX}
-                      aria-label={`移除模型 ${model.id}`}
-                      data-model-remove={model.id}
-                      onClick={() => onDropSelectedModel(model.id)}
-                    >
-                      ×
-                    </button>
-                  </span>
-                ))}
+        <div key={activeGroup?.id ?? 'legacy'} className={styles.selectedGroups} data-model-group-content={activeGroup?.id ?? 'legacy'}>
+          {selectedViewMode === 'category' ? (
+            filteredCategoryGroups.length > 0 ? (
+              filteredCategoryGroups.map((group) => (
+                <div key={group.category} className={styles.selectedRow}>
+                  <span className={styles.selectedLabel}>{group.label}模型</span>
+                  <div className={styles.chips}>{group.models.map(renderChip)}</div>
+                </div>
+              ))
+            ) : <p className={styles.modelsEmpty}>没有匹配的已选模型</p>
+          ) : filteredVendorGroups.length > 0 ? (
+            filteredVendorGroups.map((group) => (
+              <div key={group.vendor} className={styles.selectedRow} data-selected-vendor-group={group.vendor}>
+                <span className={styles.selectedVendorLabel}>
+                  {group.vendor !== 'other' && <ModelIcon vendor={group.vendor} size={15} />}
+                  <span>{group.label.split(' · ')[0] ?? group.label}</span>
+                </span>
+                <div className={styles.chips}>{group.models.map(renderChip)}</div>
               </div>
-            </div>
-          ))}
+            ))
+          ) : <p className={styles.modelsEmpty}>没有匹配的已选模型</p>}
         </div>
       )}
 
       {panelOpen && (
-        <div className={styles.panel} data-model-panel>
-          <div className={styles.panelHead}>
-            <span className={styles.panelTitle}>选择模型</span>
-            <button
-              className={styles.chipX}
-              aria-label="关闭选择模型"
-              onClick={onClosePanel}
-            >
-              ×
-            </button>
-          </div>
-          <div className={styles.panelFilters}>
-            <div className={styles.tabs}>
-              {CATEGORY_FILTERS.map((category) => (
-                <button
-                  key={category.value}
-                  className={
-                    category.value === draftCategory
-                      ? `${styles.tab} ${styles.tabOn}`
-                      : styles.tab
-                  }
-                  data-model-tab={category.value}
-                  onClick={() => onDraftCategoryChange(category.value)}
-                >
-                  {category.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <ul className={styles.optionList}>
-            {draftList.map((model) => (
-              <li key={model.id}>
-                <label className={styles.option} data-model-option={model.id}>
-                  <input
-                    type="checkbox"
-                    checked={draftChecked.has(model.id)}
-                    onChange={(event) => onToggleDraft(model.id, event.target.checked)}
-                  />
-                  <span className={styles.optionName} title={modelDisplayOption(model.id, displayNameOf).title}>{displayNameOf(model.id)}</span>
-                  <ChoicePicker
-                    name={`model-category-${model.id}`}
-                    value={model.category}
-                    ariaLabel={`${model.id} 的模型分类`}
-                    compact
-                    className={styles.categorySelect}
-                    options={CATEGORY_FILTERS.filter(
-                      (item) => item.value !== 'all',
-                    ).map((item) => ({
-                      value: item.value,
-                      label: item.label,
-                    }))}
-                    onChange={(next) =>
-                      onModelCategoryChange(model.id, next as ModelCapability['category'])
-                    }
-                  />
-                </label>
-              </li>
-            ))}
-            {draftList.length === 0 && (
-              <li className={styles.optionEmpty}>
-                {activeModelCache.length === 0
-                  ? '没有可选的模型，先「拉取模型」'
-                  : '没有匹配的模型'}
-              </li>
-            )}
-          </ul>
-
-          <div className={styles.panelFoot}>
-            <button className={styles.ghostBtn} onClick={onClosePanel}>
-              取消
-            </button>
-            <button
-              className={styles.primary}
-              disabled={busy}
-              data-model-apply
-              onClick={onApplyDraft}
-            >
-              应用到模型列表
-            </button>
-          </div>
-        </div>
+        <SettingsModelPickerPanel
+          busy={busy}
+          activeModelCacheCount={activeModelCache.length}
+          draftCategory={draftCategory}
+          draftChecked={draftChecked}
+          draftList={draftList}
+          displayNameOf={displayNameOf}
+          onClosePanel={onClosePanel}
+          onDraftCategoryChange={onDraftCategoryChange}
+          onToggleDraft={onToggleDraft}
+          onModelCategoryChange={onModelCategoryChange}
+          onApplyDraft={onApplyDraft}
+        />
       )}
     </section>
   )

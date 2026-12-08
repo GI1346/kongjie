@@ -4,7 +4,9 @@ import {
   applySelection,
   filterModels,
   groupModelsByCategory,
+  groupModelsByVendor,
   initialChecked,
+  matchesModelSearch,
   removeModel,
   routeMapOptions,
 } from './modelSelection'
@@ -46,6 +48,30 @@ describe('filterModels', () => {
 
   it('保持输入顺序，不做二次排序', () => {
     expect(filterModels(CACHE, 'image', '').map((x) => x.id)).toEqual(['gpt-image-2', 'flux-1', 'Seedream-4'])
+  })
+})
+
+describe('供应商分组与多维模型搜索', () => {
+  it('groupModelsByVendor 按厂商自动归组且不改写真实 ID', () => {
+    const groups = groupModelsByVendor([
+      m('custom-relay-v1', 'chat'),
+      m('gemini-2.5-pro', 'chat'),
+      m('gpt-2.5-preview', 'chat'),
+      m('claude-sonnet-4', 'chat'),
+    ])
+    expect(groups.map((g) => g.vendor)).toEqual(['openai', 'google', 'anthropic', 'other'])
+    expect(groups[0]!.models.map((x) => x.id)).toEqual(['gpt-2.5-preview'])
+    expect(groups[1]!.models.map((x) => x.id)).toEqual(['gemini-2.5-pro'])
+    expect(groups[3]!.models.map((x) => x.id)).toEqual(['custom-relay-v1'])
+  })
+
+  it('matchesModelSearch 支持真实 ID、多词组合、分隔符容错、自定义名与供应商检索', () => {
+    expect(matchesModelSearch('gpt-2.5-preview', 'gpt-2.5')).toBe(true)
+    expect(matchesModelSearch('gemini-2.5-pro', 'gpt-2.5')).toBe(false)
+    expect(matchesModelSearch('gemini-2.5-pro', 'gemini 2.5')).toBe(true)
+    expect(matchesModelSearch('gpt-4o', 'gpt4o')).toBe(true)
+    expect(matchesModelSearch('seedream-4.0', '主力图', '我的主力图')).toBe(true)
+    expect(matchesModelSearch('gemini-2.5-flash', 'google')).toBe(true)
   })
 })
 
