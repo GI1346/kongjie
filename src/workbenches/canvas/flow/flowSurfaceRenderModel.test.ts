@@ -46,16 +46,29 @@ describe('FlowSurface render model', () => {
   it('projects node run state without changing canceled semantics', () => {
     expect(flowRunPresentationOf(undefined)).toEqual({
       running: false,
+      queued: false,
+      stopped: false,
       error: null,
       runMode: 'idle',
     })
+    expect(flowRunPresentationOf({ kind: 'queued' } as never)).toMatchObject({
+      running: true,
+      queued: true,
+      stopped: false,
+      error: null,
+      runMode: 'single',
+    })
     expect(flowRunPresentationOf({ kind: 'running' } as never)).toMatchObject({
       running: true,
+      queued: false,
+      stopped: false,
       error: null,
       runMode: 'single',
     })
     expect(flowRunPresentationOf({ kind: 'canceled' } as never)).toMatchObject({
       running: false,
+      queued: false,
+      stopped: true,
       runMode: 'single',
     })
   })

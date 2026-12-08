@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { concurrentResultCell, ConcurrentTableRuns, executeConcurrentRows } from './concurrentTableRun'
+import { concurrentGridColumns, concurrentResultCell, ConcurrentTableRuns, executeConcurrentRows } from './concurrentTableRun'
 import { concurrentRows } from '../../../domain/canvas/table/concurrentModel'
 import { concurrentSpec } from '../../../domain/canvas/nodeSpecs/concurrent'
 import { enqueueWebChannelRun } from '../../../platform/channels/webChannelAccountRouter'
@@ -11,6 +11,20 @@ import type { ConcurrentData } from '../../../domain/canvas/table/concurrentMode
 
 const rows = Array.from({ length: 10 }, (_, index) => ({ id: 'row-' + index, index, inputs: [], prompt: 'row ' + index }))
 const tick = () => new Promise((resolve) => setTimeout(resolve, 3))
+
+it('computes adaptive grid columns and non-overlapping ratio cells', () => {
+  expect([1, 2, 3, 4, 5, 6, 9, 10, 12].map((n) => concurrentGridColumns(n))).toEqual([1, 2, 3, 2, 3, 3, 3, 4, 4])
+  const base = { x: 100, y: 50, w: 360, h: 400 }
+  const preferred = { w: 341, h: 192 }
+  // 4 items -> 2x2 grid: item 2 wraps to row 1 col 0
+  const c0 = concurrentResultCell(base, 0, 50, 0, 4, preferred)
+  const c1 = concurrentResultCell(base, 1, 50, 0, 4, preferred)
+  const c2 = concurrentResultCell(base, 2, 50, 0, 4, preferred)
+  expect(c0.y).toBe(c1.y)
+  expect(c1.x).toBeGreaterThan(c0.x + c0.w)
+  expect(c2.x).toBe(c0.x)
+  expect(c2.y).toBeGreaterThan(c0.y + c0.h)
+})
 
 it('launches all rows simultaneously when concurrency is unlimited and supports manual limits above 8', async () => {
   const twelve = Array.from({ length: 12 }, (_, index) => ({ id: 'u-' + index, index, inputs: [], prompt: 'row ' + index }))

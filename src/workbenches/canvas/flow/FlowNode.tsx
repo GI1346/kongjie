@@ -42,6 +42,8 @@ export interface FlowNodeDerivedProps {
 export interface FlowNodeData extends FlowNodeDerivedProps, Record<string, unknown> {
   node: NodeSnapshot
   running: boolean
+  queued?: boolean
+  stopped?: boolean
   error: string | null
   runMode: RunMode
   emit: (event: NodeViewEvent) => void
@@ -61,7 +63,7 @@ function handlePosition(side: 'left' | 'right') {
 }
 
 function FlowNodeInner({ data, selected }: NodeProps) {
-  const { node, running, error, runMode, emit, resize, childNodes, renderChild, ...derived } =
+  const { node, running, queued, stopped, error, runMode, emit, resize, childNodes, renderChild, ...derived } =
     data as unknown as FlowNodeData
   const def = getNodeDefinition(node.type)
   /**
@@ -164,6 +166,8 @@ function FlowNodeInner({ data, selected }: NodeProps) {
         scale={1}
         selected={!!selected}
         running={running}
+        queued={queued}
+        stopped={stopped}
         globalRunning={false}
         runMode={runMode}
         error={error}

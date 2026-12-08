@@ -116,7 +116,7 @@ export function PromptNodeView(props: NodeViewProps) {
     if (tools.status !== 'running') setActiveAction(null)
   }, [tools.status])
   const busy = tools.status === 'running'
-  const isRunning = props.running === true || busy
+  const isRunning = (props.running === true && !props.queued) || busy
   const [elapsed, setElapsed] = useState(0)
   useEffect(() => {
     if (!isRunning) {
@@ -233,6 +233,10 @@ export function PromptNodeView(props: NodeViewProps) {
         >
           {data.text ? (
             <MarkdownBlocks source={data.text} />
+          ) : props.queued ? (
+            <span className={styles.placeholder}>排队等待中…</span>
+          ) : props.stopped ? (
+            <span className={styles.placeholder}>已停止 · 可点击重试</span>
           ) : (
             <span className={styles.placeholder}>双击输入提示词…</span>
           )}
@@ -274,9 +278,9 @@ export function PromptNodeView(props: NodeViewProps) {
           </span>
         )}
       </div>
-      {tools.error && (
+      {(tools.error || props.error) && (
         <div className={styles.toolError} data-prompt-tool-error>
-          {tools.error}
+          {tools.error || props.error}
         </div>
       )}
       {isRunning && (

@@ -96,7 +96,15 @@ export function GenerationNodeView(props: NodeViewProps) {
    * 用户看到的是「我没让它生成，它却在生成」。
    * 节点是否在跑，只认 `props.running`（由执行宿主按 nodeId 反查，见 画布表面）。
    */
-  const overlay = props.error ? 'error' : props.running ? 'running' : null
+  const overlay = props.error
+    ? 'error'
+    : props.queued
+      ? 'queued'
+      : props.running
+        ? 'running'
+        : props.stopped && !data.assetHash
+          ? 'stopped'
+          : null
 
   /**
    * 这次生成**已经跑了多少秒**（用户 2026-10-06 第 13 批第 9 条：
@@ -107,7 +115,7 @@ export function GenerationNodeView(props: NodeViewProps) {
    * 500ms 一跳（而不是 1000ms）：整秒切换时不会因为取整时刻漂移而"跳两格"。
    */
   const [elapsed, setElapsed] = useState(0)
-  const running = props.running === true
+  const running = props.running === true && !props.queued
   useEffect(() => {
     if (!running) {
       setElapsed(0)
@@ -239,18 +247,20 @@ export function GenerationNodeView(props: NodeViewProps) {
             <span className={styles.errorText} data-node-error>
               {props.error}
             </span>
+          ) : overlay === 'queued' ? (
+            <div className={styles.queued} data-node-queued>
+              <span className={styles.queuedDots} aria-hidden="true">
+                <i />
+                <i />
+                <i />
+              </span>
+              <span className={styles.runningText}>排队等待中</span>
+            </div>
+          ) : overlay === 'stopped' ? (
+            <span className={styles.stoppedText} data-node-stopped>
+              已停止 · 可点击重试
+            </span>
           ) : (
-            /*
-             * 生成中（用户 2026-10-06 第 13 批第 9 条：「改成生成中的动画，同时显示时长」
-             * +「动画用一些动效吧，好看一点的，你设计一个出来」）。
-             *
-             * 形态：一圈**呼吸的光环** + 一段**在转的双色弧线** + 下面「生成中 12s」。
-             * 三条设计口径：
-             * ① 自转 1.1s、呼吸 2.4s —— 两个节拍错开，读起来是"在做事"而不是"卡住了"，
-             *    也比系统默认的 0.9s 匀速圈多一点呼吸感；
-             * ② 秒数用**等宽数字**（`tabular-nums`）：不然每跳一秒，后面的 `s` 都会跟着挪一下；
-             * ③ 系统开了"减少动态效果"就停转、只留光环与秒数 —— 信息不丢，动效听系统的。
-             */
             <div className={styles.running} data-node-running>
               <span className={styles.orbit} aria-hidden="true" />
               <span className={styles.runningText} data-node-elapsed={elapsed}>

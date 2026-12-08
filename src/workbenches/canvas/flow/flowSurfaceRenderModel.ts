@@ -28,16 +28,20 @@ export function derivedPropsFor(derived: NodeDerivedMaps, id: string, upstreamPi
 
 export function flowRunPresentationOf(state: RunTaskState | undefined): {
   running: boolean
+  queued: boolean
+  stopped: boolean
   error: string | null
   runMode: RunMode
 } {
+  const queued = state?.kind === 'queued'
+  const stopped = state?.kind === 'canceled'
   const running = state?.kind === 'queued' || state?.kind === 'running'
   const error = state?.kind === 'failed' ? describeError(state.error) : null
   const runMode: RunMode =
     state && (state.kind === 'queued' || state.kind === 'running' || state.kind === 'canceled')
       ? 'single'
       : 'idle'
-  return { running, error, runMode }
+  return { running, queued, stopped, error, runMode }
 }
 
 export interface FlowNodeProjectionInput {
@@ -108,6 +112,8 @@ export function flowNodesFor(
       old.data.node.disabled === node.disabled &&
       old.data.node.data === node.data &&
       old.data.running === run.running &&
+      old.data.queued === run.queued &&
+      old.data.stopped === run.stopped &&
       old.data.error === run.error &&
       old.data.runMode === run.runMode &&
       old.data.emit === emit &&
@@ -123,6 +129,8 @@ export function flowNodesFor(
       old.selected === selected &&
       old.data.node === node &&
       old.data.running === run.running &&
+      old.data.queued === run.queued &&
+      old.data.stopped === run.stopped &&
       old.data.error === run.error &&
       old.data.runMode === run.runMode &&
       old.data.emit === emit &&

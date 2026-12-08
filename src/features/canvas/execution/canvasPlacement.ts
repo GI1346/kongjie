@@ -209,7 +209,16 @@ export function createCanvasPlacement(getProjectId: () => string, dataOf?: (id: 
        * 现在不再区分：产物回来就以**真实比例**重算节点尺寸，
        * 节点框 = 产物框，白框消失（灯箱与节点显示也因此一致）。
        */
-      const cell = task.concurrentOutput && concurrentResultCell(task.sourceRect, task.concurrentOutput.rowIndex, task.concurrentOutput.originY)
+      const co = task.concurrentOutput
+      if (co?.precreated && dataOf && dataOf(targetId) === undefined) return []
+      const cell = co && concurrentResultCell(
+        task.sourceRect,
+        co.slotIndex ?? co.rowIndex,
+        co.originY,
+        0,
+        co.totalSlots,
+        co.cellSize,
+      )
       const size = fitConcurrentSize(natural ? assetNodeSize(natural) : null, cell)
       /**
        * 素材本体**必须在 commit 里落库**，不能等地一步的 `finalize`：
@@ -252,9 +261,10 @@ export function createCanvasPlacement(getProjectId: () => string, dataOf?: (id: 
       const extraCommands = splitMulti
         ? expandDynamicMultiNodes(getProjectId(), task, targetId, assets, size, promptText)
         : []
+      const shouldCreateConcurrentNode = Boolean(cell && !co?.precreated)
       return [
         ...stored,
-        ...(cell ? [
+        ...(shouldCreateConcurrentNode && cell ? [
           { kind: 'node.create' as const, id: targetId, type: 'generation' as const, projectId: getProjectId(),
             at: { x: cell.x, y: cell.y }, title: task.autoTitle, parentId: task.containerId,
             data: { ...task.sourceData, __carrierOf: task.nodeId }, size: size ?? undefined },
@@ -428,7 +438,15 @@ function expandDynamicMultiNodes(
     const slotIdx = reuseSelf || reuseOther ? extraIndex : extraIndex + 1
     const col = slotIdx % cols
     const row = Math.floor(slotIdx / cols)
-    const extraCell = task.concurrentOutput && concurrentResultCell(task.sourceRect, task.concurrentOutput.rowIndex, task.concurrentOutput.originY, extraIndex + 1)
+    const co = task.concurrentOutput
+    const extraCell = co && concurrentResultCell(
+      task.sourceRect,
+      co.slotIndex ?? co.rowIndex,
+      co.originY,
+      extraIndex + 1,
+      co.totalSlots,
+      co.cellSize,
+    )
     const nodeSize = fitConcurrentSize(slotSizes[slotIdx]!, extraCell)!
     const extraId = createId('node')
     const title = generatedNodeTitle({

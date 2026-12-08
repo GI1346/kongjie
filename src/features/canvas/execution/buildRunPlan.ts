@@ -46,7 +46,15 @@ export interface CanvasRunTask extends SharedRunTask {
    * reuse = 写回已有节点；new = 先建节点再写回。
    */
   slot: SlotPlan
-  concurrentOutput?: { targetId: string; rowIndex: number; originY: number }
+  concurrentOutput?: {
+    targetId: string
+    rowIndex: number
+    originY: number
+    precreated?: boolean
+    slotIndex?: number
+    totalSlots?: number
+    cellSize?: { w: number; h: number }
+  }
   /** 执行前冻结的参数快照（画布参数类型） */
   params: NodeData
   /**

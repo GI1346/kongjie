@@ -22,6 +22,8 @@ export interface NodeViewProps<TData extends NodeData = NodeData> {
   scale: number
   selected: boolean
   running: boolean
+  queued?: boolean
+  stopped?: boolean
   /**
    * 全局工作流运行中（本节点自身未在运行）。
    *
