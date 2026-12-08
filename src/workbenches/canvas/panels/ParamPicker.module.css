@@ -888,14 +888,9 @@
   border-radius: 2px;
 }
 
-.ratioText {
-  font-family: var(--font-sans);
-  /** 比例数字 12 → 14：与档位胶囊（15）同一档，都比段标题（12）醒目 */
-  font-size: var(--picker-option-fs, 14px);
-  /** 同 `.cap`：字重收到 500，与 chip / 列表行 / 段标题拉平（用户 2026-10-16：「文字是不是很粗」） */
-  font-weight: 500;
-  line-height: 1;
-}
+.ratioText { font-family: var(--font-sans); font-size: var(--picker-option-fs, 14px); font-weight: 500; line-height: 1; }
+.ratioHint { font-family: var(--font-sans); font-size: var(--fs-chip); line-height: 1.1; color: var(--text-3); }
+.ratioCellOn .ratioHint { color: var(--text-2); }
 
 .empty {
   display: block;

@@ -54,6 +54,9 @@ describe('网页站点驱动（webSites/*）', () => {
     expect(script).toContain('attachFlowCardToPrompt')
     expect(script).toContain(FLOW_UNUSUAL_ACTIVITY_CODE)
     expect(script).toContain('您希望创作什么')
+    expect(script).toContain('宽横幅')
+    expect(script).toContain('摩天大楼')
+    expect(script).toContain('.cdk-overlay-pane')
   })
 
   it('Gemini 也是严格模式；豆包保留旧路径（合成兜底 + 旧注入）', () => {

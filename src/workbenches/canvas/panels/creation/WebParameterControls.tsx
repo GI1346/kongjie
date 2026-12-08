@@ -65,7 +65,11 @@ export function buildWebImageSections(
       name: 'ratio',
       label: '宽高比',
       variant: 'ratioGrid',
-      options: model.ratios.map((r) => ({ value: r, label: r })),
+      options: model.ratios.map((r) => ({
+        value: r,
+        label: r,
+        ...(model.ratioHints?.[r] ? { hint: model.ratioHints[r] } : {}),
+      })),
       value: ratio,
       onSelect: handlers.onSelectRatio,
     })

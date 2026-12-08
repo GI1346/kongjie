@@ -60,6 +60,22 @@ describe('Flow 发送前参数回读', () => {
     expect(clicks).toEqual([])
   })
 
+  it('Flow 新版比例下拉触发按钮显示 8:1 宽横幅 / 1:8 摩天大楼时回读通过', async () => {
+    const { document, verify } = load(`
+      <button data-flow-chip>Nano Banana 2.1 图片 x1</button>
+      <flow-prompt-box-settings>
+        <flow-aspect-ratio-menu>
+          <button aria-haspopup="menu" class="aspect-ratio-menu-trigger">8:1 宽横幅</button>
+        </flow-aspect-ratio-menu>
+        <button class="selected">x1</button>
+      </flow-prompt-box-settings>
+      <div contenteditable="true"></div>`)
+    await expect(verify(
+      { kind: 'image', modelLabel: 'Nano Banana 2.1', ratio: '8:1', count: 1 },
+      document.querySelector('[contenteditable]')!,
+    )).resolves.toBeUndefined()
+  })
+
   it('网页数量漂移为 x2 时拒绝提交', async () => {
     const { document, verify } = load(`
       <button data-flow-chip>Nano Banana 2.1 图片 3:4</button>

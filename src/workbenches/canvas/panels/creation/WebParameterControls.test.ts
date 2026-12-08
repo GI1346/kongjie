@@ -20,6 +20,11 @@ describe('WebParameterControls / buildWebImageSections', () => {
     )
     expect(label).toBe('16:9 · 2K · 2 张 · 高思考')
     expect(sections.map((s) => s.name)).toEqual(['ratio', 'resolution', 'count', 'custom-count', 'thinkingLevel'])
+    const ratioSection = sections.find((s) => s.name === 'ratio')!
+    expect(ratioSection.options).toHaveLength(14)
+    expect(ratioSection.options[0]).toEqual({ value: '8:1', label: '8:1', hint: '宽横幅' })
+    expect(ratioSection.options[7]).toEqual({ value: '1:8', label: '1:8', hint: '摩天大楼' })
+    expect(ratioSection.options[13]).toEqual({ value: '1:1', label: '1:1', hint: '头像' })
     const thinking = sections.find((s) => s.name === 'thinkingLevel')!
     expect(thinking.options.map((o) => o.label)).toEqual(['低', '中', '高'])
   })

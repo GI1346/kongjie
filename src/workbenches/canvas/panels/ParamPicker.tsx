@@ -895,9 +895,9 @@ function ParamOptionButton(props: {
         title={o.title}
         onClick={onPick}
       >
-        {/* 空值 = 「自动」：它不是宽高比，画个矩形只会和 1:1 撞脸，故只留文字 */}
         {o.value !== '' && <RatioGlyph ratio={o.value} />}
         <span className={styles.ratioText}>{o.label}</span>
+        {o.hint && <span className={styles.ratioHint}>{o.hint}</span>}
       </button>
     )
   }
@@ -986,8 +986,8 @@ function RatioGlyph({ ratio }: { ratio: string }) {
   const w = ok ? rawW : 1
   const h = ok ? rawH : 1
   const long = 18
-  const width = w >= h ? long : Math.round((w / h) * long)
-  const height = h >= w ? long : Math.round((h / w) * long)
+  const width = w >= h ? long : Math.max(4, Math.round((w / h) * long))
+  const height = h >= w ? long : Math.max(4, Math.round((h / w) * long))
   return (
     <span
       className={styles.ratioGlyph}

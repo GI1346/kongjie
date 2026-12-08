@@ -73,7 +73,7 @@ const FLOW_RUNTIME = `
     return null;
   };
 
-  const flowOpenLayer = () => [...document.querySelectorAll('[data-radix-popper-content-wrapper], [role="dialog"], [role="menu"], [role="listbox"]')].filter(visible).pop() || null;
+  const flowOpenLayer = () => [...document.querySelectorAll('[data-radix-popper-content-wrapper], .cdk-overlay-pane, .mat-mdc-menu-panel, .mat-mdc-select-panel, [role="dialog"], [role="menu"], [role="listbox"]')].filter(visible).pop() || null;
   const flowComposerButtons = (editor) => {
     let row = editor.parentElement;
     for (let i = 0; i < 7 && row && row.parentElement; i += 1) {
@@ -116,27 +116,43 @@ const FLOW_RUNTIME = `
     return null;
   };
   const ratioControls = 'button, [role="button"], [role="radio"], [role="option"], [role="tab"], [role="menuitem"], [role="menuitemradio"], [data-value], [tabindex], label';
+  const ratioInteractive = 'button, [role="button"], [role="radio"], [role="option"], [role="tab"], [role="menuitem"], [role="menuitemradio"]';
+  const FLOW_RATIO_LABELS = [['电影宽屏', '21:9'], ['宽横幅', '8:1'], ['摩天大楼', '1:8'], ['高横幅', '1:4'], ['全景', '4:1'], ['宽屏', '16:9'], ['照片', '3:2'], ['电视', '4:3'], ['印刷', '5:4'], ['故事', '9:16'], ['海报', '2:3'], ['纵向', '3:4'], ['社交', '4:5'], ['头像', '1:1']];
   const flowRatioOf = (el) => {
     const labels = [el.querySelector('.toggle-text'), el, ...el.querySelectorAll('[aria-label], [title], [data-value], svg title, i, span')];
+    const texts = [];
     for (const label of labels.filter(Boolean)) {
       for (const value of [label.getAttribute('aria-label'), label.getAttribute('title'), label.getAttribute('data-value'), normText(label)]) {
         const text = (value || '').normalize('NFKC');
-        const match = text.match(/(?:crop_|aspect_ratio_)([0-9]+)_([0-9]+)(?![0-9])/i)
-          || text.match(/(?:^|[^0-9])([0-9]+)\\s*[:∶]\\s*([0-9]+)(?![0-9])/);
+        if (!text) continue;
+        texts.push(text);
+        const match = text.match(/(?:crop_|aspect_ratio_)([0-9]+)_([0-9]+)(?![0-9])/i) || text.match(/(?:^|[^0-9])([0-9]+)\\s*[:∶]\\s*([0-9]+)(?![0-9])/);
         if (match) return match[1] + ':' + match[2];
       }
     }
-    return '';
+    const named = texts.filter((t) => t.length <= 24).map((t) => FLOW_RATIO_LABELS.find(([zh]) => t === zh)).find(Boolean);
+    return named ? named[1] : '';
   };
-  const findFlowRatio = (root, chip, target) => {
+  const ratioTriggerSel = 'flow-aspect-ratio-menu button, button.aspect-ratio-menu-trigger, [aria-haspopup], [role="combobox"]';
+  const isFlowRatioTrigger = (el) => Boolean(el && el.matches(ratioTriggerSel));
+  const findFlowRatioTrigger = (panel, chip) => panel && [...panel.querySelectorAll(ratioTriggerSel)].find((el) => {
+    if (!visible(el) || el === chip || chip.contains(el)) return false;
+    const isMenuBtn = el.matches('flow-aspect-ratio-menu button, button.aspect-ratio-menu-trigger');
+    const meta = [el.getAttribute('aria-label'), el.title, normText(el)].join(' ');
+    if (!isMenuBtn && /Nano Banana|Imagen|Omni|Veo|模型|Model/i.test(meta)) return false;
+    return isMenuBtn || /比例|宽高比|纵横比|aspect[\\s_-]*ratio/i.test(meta) || Boolean(flowRatioOf(el));
+  }) || null;
+  const findFlowRatio = (root, chip, target, excludeTriggers = false) => {
     if (!root) return null;
     const group = root.querySelector('flow-toggles[aria-label="宽高比"], flow-toggles[aria-label="Aspect ratio" i]');
-    for (const el of (group || root).querySelectorAll(ratioControls)) {
-      if (!visible(el) || el === chip || chip.contains(el) || el.contains(chip) || el.querySelector(ratioControls)) continue;
-      if (root === document && el.closest('aside, nav, [role="navigation"]')) continue;
-      if (flowRatioOf(el) === target) return el;
-    }
-    return null;
+    const matched = [...(group || root).querySelectorAll(ratioControls)].filter((el) => {
+      if (!visible(el) || el === chip || chip.contains(el) || el.contains(chip)) return false;
+      if (root === document && el.closest('aside, nav, [role="navigation"]')) return false;
+      return (!excludeTriggers || !isFlowRatioTrigger(el)) && flowRatioOf(el) === target;
+    });
+    const interactive = matched.filter((el) => el.matches(ratioInteractive));
+    const pool = interactive.length ? interactive : matched;
+    return pool.find((el) => !pool.some((other) => other !== el && el.contains(other))) || null;
   };
   const flowPick = async (chip, selector, labels) => {
     const panel = flowPanel(chip);
@@ -193,27 +209,26 @@ const FLOW_RUNTIME = `
       await flowPick(chip, 'button, [role="tab"], [role="radio"]', ['图片', 'Image']);
       await selectModel(/Nano Banana|Imagen|模型|Model/i);
       if (/^[0-9]+:[0-9]+$/.test(cfg.ratio || '')) {
-        const findRatio = () => findFlowRatio(flowPanel(chip) || document, chip, cfg.ratio);
+        const findRatio = () => findFlowRatio(flowPanel(chip) || document, chip, cfg.ratio, true);
         let ratio = await waitFlowControl(findRatio);
         if (!ratio) {
-          const panel = flowPanel(chip);
-          const picker = panel && [...panel.querySelectorAll('flow-aspect-ratio-menu button, button.aspect-ratio-menu-trigger, [aria-haspopup], [role="combobox"]')]
-            .find((el) => visible(el) && /比例|宽高比|aspect ratio/i.test([el.getAttribute('aria-label'), el.title, normText(el)].join(' ')) && el.getAttribute('aria-expanded') !== 'true');
-          if (picker) {
-            await tClick(picker);
-            ratio = await waitFlowControl(() => findFlowRatio(flowOpenLayer(), chip, cfg.ratio));
+          const picker = findFlowRatioTrigger(flowPanel(chip), chip);
+          if (picker && flowRatioOf(picker) === cfg.ratio && picker.getAttribute('aria-expanded') !== 'true') {
+            ratio = picker;
+          } else if (picker) {
+            if (picker.getAttribute('aria-expanded') !== 'true') await tClick(picker);
+            ratio = await waitFlowControl(() => findFlowRatio(flowOpenLayer() || document, chip, cfg.ratio, true));
           }
         }
         if (!ratio) throw new Error('未在 Google Flow 参数面板找到比例 ' + cfg.ratio);
-        if (!isOn(ratio)) {
-          try { await tClick(ratio); }
-          catch (err) {
+        if (!isFlowRatioTrigger(ratio) && !isOn(ratio)) {
+          ratio.scrollIntoView({ block: 'nearest', inline: 'nearest' }); await sleep(80);
+          try { await tClick(ratio); } catch (err) {
             if (!String(err).includes('响应超时') || !(isOn(findRatio()) || isOn(ratio))) throw err;
           }
-          if (ratio.isConnected && ['aria-checked', 'aria-pressed', 'aria-selected'].some((key) => ratio.hasAttribute(key))) {
-            if (!(await waitFlowControl(() => !ratio.isConnected || isOn(findRatio()) || isOn(ratio)))) {
-              throw new Error('Google Flow 未选中比例 ' + cfg.ratio);
-            }
+          if (ratio.isConnected && ['aria-checked', 'aria-pressed', 'aria-selected'].some((key) => ratio.hasAttribute(key))
+            && !(await waitFlowControl(() => !ratio.isConnected || isOn(findRatio()) || isOn(ratio)))) {
+            throw new Error('Google Flow 未选中比例 ' + cfg.ratio);
           }
           await sleep(240);
         }
@@ -240,7 +255,7 @@ const FLOW_RUNTIME = `
   const listFlowGalleryImages = () => [...document.querySelectorAll('img')].filter((img) => {
     if (!visible(img) || img.closest('[contenteditable], [role="menu"], [role="dialog"]')) return false;
     const r = img.getBoundingClientRect();
-    return r.width >= 80 && r.height >= 80;
+    return Math.max(r.width, r.height) >= 80 && Math.min(r.width, r.height) >= 20;
   });
   const openFlowCardMenu = async (mediaEl, exactMenu = false) => {
     await tMove(mediaEl);

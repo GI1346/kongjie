@@ -23,6 +23,7 @@ export interface WebChannelModel {
   defaultAnswerMode?: string
   qualities?: readonly WebChannelOption[]
   ratios?: readonly string[]
+  ratioHints?: Readonly<Record<string, string>>
   defaultRatio?: string
   backgroundOptions?: readonly WebChannelOption[]
   promptQuality?: boolean
@@ -168,8 +169,29 @@ export function defaultWebModelParams(model: WebChannelModel): WebModelDefaultPa
   }
 }
 
+export const FLOW_IMAGE_RATIO_HINTS: Readonly<Record<string, string>> = {
+  '8:1': '宽横幅',
+  '4:1': '全景',
+  '21:9': '电影宽屏',
+  '16:9': '宽屏',
+  '3:2': '照片',
+  '4:3': '电视',
+  '5:4': '印刷',
+  '1:8': '摩天大楼',
+  '1:4': '高横幅',
+  '9:16': '故事',
+  '2:3': '海报',
+  '3:4': '纵向',
+  '4:5': '社交',
+  '1:1': '头像',
+}
+
 const FLOW_IMAGE_SHARED = {
-  ratios: ['16:9', '4:3', '1:1', '3:4', '9:16'],
+  ratios: [
+    '8:1', '4:1', '21:9', '16:9', '3:2', '4:3', '5:4',
+    '1:8', '1:4', '9:16', '2:3', '3:4', '4:5', '1:1',
+  ],
+  ratioHints: FLOW_IMAGE_RATIO_HINTS,
   defaultRatio: '16:9',
   resolutions: [
     { value: '1K', label: '1K', hint: '原始尺寸' },

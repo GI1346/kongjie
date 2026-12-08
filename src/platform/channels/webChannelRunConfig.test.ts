@@ -16,6 +16,9 @@ describe('web channel run config', () => {
     const model = findWebChannelModel(site('flow'), 'nano-banana-2.1')!
     const cfg = webRunConfig(model, { ratio: '3:4', resolution: '2K', count: 4, quality: 'high' })
     expect(formatWebRunPrompt('flow', '变成短发美女', model, cfg)).toBe('变成短发美女')
+    for (const ratio of ['8:1', '4:1', '21:9', '16:9', '3:2', '4:3', '5:4', '1:8', '1:4', '9:16', '2:3', '3:4', '4:5', '1:1']) {
+      expect(webRunConfig(model, { ratio }).ratio).toBe(ratio)
+    }
   })
 
   it('豆包原生选模型/比例/背景，按节点数量（含 1 张）与 2K/4K 画质追加提示词', () => {

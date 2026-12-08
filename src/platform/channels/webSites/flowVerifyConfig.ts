@@ -9,7 +9,8 @@ export const FLOW_VERIFY_CONFIG = String.raw`
       : [];
     const on = el => isOn(el) || el.matches('.selected,.active,.mdc-tab--active,[data-selected="true"],[aria-current="true"]');
     const label = el => [normText(el), el.getAttribute('aria-label'), el.title].filter(Boolean).join(' ').normalize('NFKC').toLowerCase();
-    const selected = [label(chip), ...controls.filter(el => on(el) || el.matches('[role="combobox"],[aria-haspopup="listbox"]')).map(label)].join(' | ');
+    const ratioTriggerSel = '[role="combobox"],[aria-haspopup="listbox"],[aria-haspopup="menu"],[aria-haspopup="true"],flow-aspect-ratio-menu button,button.aspect-ratio-menu-trigger';
+    const selected = [label(chip), ...controls.filter(el => on(el) || el.matches(ratioTriggerSel)).map(label)].join(' | ');
     const check = (name, pattern, extra = false) => {
       if (!extra && !pattern.test(selected)) throw new Error('发送前校验失败：Flow 未确认' + name);
     };
@@ -20,7 +21,7 @@ export const FLOW_VERIFY_CONFIG = String.raw`
     if (cfg.count) check('数量 ' + cfg.count, new RegExp('(?:x|×)\\s*' + cfg.count + '(?![0-9])', 'i'));
     if (panel) {
       if (cfg.ratio) check('比例 ' + cfg.ratio, exact(cfg.ratio),
-        [chip, ...controls.filter(on)].some(el => flowRatioOf(el) === cfg.ratio));
+        [chip, ...controls.filter(el => on(el) || el.matches(ratioTriggerSel))].some(el => flowRatioOf(el) === cfg.ratio));
       if (cfg.thinkingLevel) check('思考等级', { low: /低|\blow\b/, medium: /中|\bmedium\b/, high: /高|\bhigh\b/ }[cfg.thinkingLevel]);
       if (!image && cfg.videoMode) check('参考模式', cfg.videoMode === 'frames' ? /帧|frames/i : /素材|ingredients/i);
       if (!image && cfg.size) check('视频基础分辨率', exact(cfg.size === '360p' ? '360p' : '720p'));

@@ -80,11 +80,10 @@ export const WEB_CHANNEL_DOM_HELPERS = `
     if (!img.complete) return false;
     if (flowGallery) {
       if (img.closest('[contenteditable], [role="menu"]')) return false;
-      if (Math.max(img.naturalWidth, img.naturalHeight) < 512 || Math.min(img.naturalWidth, img.naturalHeight) < 240) return false;
+      if (Math.max(img.naturalWidth, img.naturalHeight) < 512 || Math.min(img.naturalWidth, img.naturalHeight) < 96) return false;
     } else if (img.naturalWidth < 512 || img.naturalHeight < 512) return false;
     const r = img.getBoundingClientRect();
-    const minDisplay = flowGallery ? 80 : 120;
-    if (r.width < minDisplay || r.height < minDisplay) return false;
+    if (flowGallery ? (Math.max(r.width, r.height) < 80 || Math.min(r.width, r.height) < 20) : (r.width < 120 || r.height < 120)) return false;
     const st = window.getComputedStyle(img);
     if (st.display === 'none' || st.visibility === 'hidden' || parseFloat(st.opacity || '1') < 0.85) return false;
     if (st.filter && st.filter !== 'none' && /blur/i.test(st.filter)) return false;
