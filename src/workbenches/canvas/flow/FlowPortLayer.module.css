@@ -126,4 +126,5 @@
 .hit[data-port-collection='true'][data-port-persistent='true'] { pointer-events: auto; }
 .hit[data-port-collection='true'] .dot { transform: none; }
 .hit[data-port-persistent='true'] .dot { opacity: 1; }
+.hit[data-port-target-match='1'] .dot { box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 28%, transparent); }
 .clip[data-port-selecting='1'] .hit[data-port-persistent='true'] { pointer-events: none; }

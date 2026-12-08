@@ -38,15 +38,26 @@ export function portInverseScale(zoom: number): number {
   return 1 / Math.max(0.01, zoom)
 }
 
-/** 视口平移/缩放、端口层隐藏（零宽高）或按住拖拽期间禁止按鼠标位置展开悬停端口。 */
+/** 视口平移/缩放、端口层隐藏（零宽高）或非拖线按住拖拽期间禁止按鼠标位置展开悬停端口。 */
 export function shouldRevealPortsOnMove(input: {
   viewportMoving: boolean
   buttons: number
+  edgeDragging?: boolean
   layerClientWidth: number
   layerRectWidth: number
 }): boolean {
-  if (input.viewportMoving || input.buttons !== 0) return false
+  if (input.viewportMoving) return false
+  if (input.buttons !== 0 && !input.edgeDragging) return false
   return input.layerClientWidth > 0 && input.layerRectWidth > 0
+}
+
+/** 拖线时判断某只端口是否是当前拉线方向的合法接入口。 */
+export function portMatchesDraftTarget(
+  hitKind: string,
+  draftSide: 'input' | 'output',
+): boolean {
+  if (hitKind === 'both') return true
+  return draftSide === 'output' ? hitKind === 'input' : hitKind === 'output'
 }
 
 /**

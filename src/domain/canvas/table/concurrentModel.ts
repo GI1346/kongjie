@@ -13,8 +13,14 @@ export interface ConcurrentData {
   generation: GenerationData
 }
 
-export function concurrencyLimit(value: number): number {
-  return Number.isFinite(value) ? Math.min(8, Math.max(1, Math.floor(value))) : 1
+/** `<= 0` 表示不限上限（当前待运行行全部同时并发发出）。 */
+export function isUnlimitedConcurrency(value: number): boolean {
+  return !Number.isFinite(value) || Math.floor(value) <= 0
+}
+
+export function concurrencyLimit(value: number, totalRows?: number): number {
+  if (isUnlimitedConcurrency(value)) return Math.max(1, totalRows ?? 1)
+  return Math.max(1, Math.floor(value))
 }
 
 export function concurrentRows(

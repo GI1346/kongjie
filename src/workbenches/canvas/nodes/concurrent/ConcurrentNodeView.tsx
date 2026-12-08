@@ -4,7 +4,7 @@ import { generationSpec } from '../../../../domain/canvas/nodeSpecs/generation'
 import { switchSourcePatch } from '../../../../domain/canvas/model/generationSource'
 import type { GenerationData } from '../../../../domain/canvas/model/node'
 import { capabilityOfLogical } from '../../../../domain/project/modelCatalog'
-import { concurrencyLimit, concurrentRows, unfinishedRowPositions, type ConcurrentData } from '../../../../domain/canvas/table/concurrentModel'
+import { concurrencyLimit, concurrentRows, isUnlimitedConcurrency, unfinishedRowPositions, type ConcurrentData } from '../../../../domain/canvas/table/concurrentModel'
 import { rowsForTable } from '../../../../domain/canvas/table/tableProjection'
 import { ConcurrentRowsPreview } from '../../surface/ConcurrentRowsPreview'
 import { ParamPickerPortalProvider } from '../../panels/ParamPicker'
@@ -94,7 +94,16 @@ export function ConcurrentNodeView({ node, emit }: NodeViewProps) {
   const run = (retryFailed: boolean) => { void exec.runNode(node.id, { retryFailed }).catch((error: unknown) => store.notify(errorTextOf(error), 'error')) }
   const done = currentStatus.filter((row) => row.status !== 'queued' && row.status !== 'running').length
   const available = !!upstream && !!config.model && !!config.channelId && !source.blockedReason
-  const limit = concurrencyLimit(data.concurrency)
+  const unlimited = isUnlimitedConcurrency(data.concurrency)
+  const limit = concurrencyLimit(data.concurrency, activeRows.length)
+  const manualDecrease = () => patch({ concurrency: unlimited ? Math.max(1, activeRows.length - 1) : Math.max(1, limit - 1) })
+  const manualIncrease = () => patch({ concurrency: unlimited ? Math.max(1, activeRows.length + 1) : limit + 1 })
+  const onConcurrencyInput = (raw: string) => {
+    const digits = raw.replace(/[^\d]/g, '')
+    if (!digits) { patch({ concurrency: 0 }); return }
+    const next = Math.floor(Number(digits))
+    patch({ concurrency: Number.isFinite(next) && next > 0 ? next : 0 })
+  }
   return <ParamPickerPortalProvider><div className={styles.card} data-concurrent-node>
     <div className={concurrent.progress} role="progressbar" aria-label="并发进度" aria-valuemin={0} aria-valuemax={currentStatus.length || 1} aria-valuenow={done}>
       <span style={{ width: (100 * done / (currentStatus.length || 1)) + '%' }} />
@@ -106,7 +115,7 @@ export function ConcurrentNodeView({ node, emit }: NodeViewProps) {
           aria-label={mode === 'image' ? '图片模式' : mode === 'video' ? '视频模式' : '文本模式'} aria-pressed={data.mode === mode} disabled={disabled}
           onClick={() => { if (data.mode === mode) return; patch({ mode, generation: { ...generationSpec.createDefaultData(), mode: mode === 'video' ? 'video' : 'image' } }); close() }}>{label}</button>)}
       </div>
-      <span className={concurrent.badge}>×{limit}</span>
+      <span className={concurrent.badge} title={unlimited ? '不限上限：待运行行全部同时并发发出' : `最多同时运行 ${limit} 行`}>{unlimited ? '全并发' : `×${limit}`}</span>
     </div>
     <div className={concurrent.pickers}>
       <div className={concurrent.pickerSlot}>{source.picker}</div>
@@ -126,9 +135,12 @@ export function ConcurrentNodeView({ node, emit }: NodeViewProps) {
     <div className={concurrent.controls} data-concurrent-footer>
       <div className={concurrent.controlRow}>
         <div className={concurrent.stepper}>并发
-          <button type="button" className="nodrag" aria-label="减少并发" disabled={disabled || limit <= 1} onClick={() => patch({ concurrency: limit - 1 })}>−</button>
-          <output>{limit}</output>
-          <button type="button" className="nodrag" aria-label="增加并发" disabled={disabled || limit >= 8} onClick={() => patch({ concurrency: limit + 1 })}>+</button>
+          <button type="button" className={concurrent.stepperAll + ' nodrag'} aria-label="全部同时并发" aria-pressed={unlimited} disabled={disabled}
+            onClick={() => patch({ concurrency: 0 })}>全部</button>
+          <button type="button" className={concurrent.stepperStep + ' nodrag'} aria-label="减少并发" disabled={disabled || (!unlimited && limit <= 1)} onClick={manualDecrease}>−</button>
+          <input type="text" inputMode="numeric" className={concurrent.stepperInput + ' nodrag'} aria-label="并发数量" placeholder="不限" disabled={disabled}
+            value={unlimited ? '' : String(limit)} onChange={(e) => onConcurrencyInput(e.target.value)} />
+          <button type="button" className={concurrent.stepperStep + ' nodrag'} aria-label="增加并发" disabled={disabled} onClick={manualIncrease}>+</button>
         </div>
         <div className={concurrent.range}><label className="nodrag">从第 <input type="number" className="nodrag" aria-label="起始行" min={1} max={500} disabled={disabled}
           value={data.startRow || 1} onPointerDown={() => { if (independent) patch({ range: 'from' }) }}

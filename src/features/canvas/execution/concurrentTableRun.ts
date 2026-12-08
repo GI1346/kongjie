@@ -22,7 +22,7 @@ export function concurrentResultCell(node: Rect, index: number, originY: number,
   }
 }
 
-/** A bounded API worker pool. Web dispatch uses the existing per-account queue inside execute. */
+/** Runs rows concurrently: fires all rows simultaneously when concurrency is unlimited or >= row count, or uses a bounded worker pool otherwise. Web dispatch still uses the per-account queue inside execute. */
 export async function executeConcurrentRows(input: {
   rows: readonly TableRunRow[]
   concurrency: number
@@ -37,21 +37,33 @@ export async function executeConcurrentRows(input: {
       input.update({ id, index, status: 'stopped' })
     }
   }
+  const runRow = async (row: TableRunRow) => {
+    const { id, index } = row
+    input.update({ id, index, status: 'running' })
+    try {
+      await input.execute(row, input.signal)
+      input.update({ id, index, status: 'succeeded' })
+    } catch (error) {
+      input.update(input.signal.aborted ? { id, index, status: 'stopped' } :
+        { id, index, status: 'failed', error: errorTextOf(error) })
+    }
+  }
   input.signal.addEventListener('abort', canceled, { once: true })
   try {
-    if (input.signal.aborted) canceled()
-    await Promise.all(Array.from({ length: Math.min(input.rows.length, concurrencyLimit(input.concurrency)) }, async () => {
+    if (input.signal.aborted) {
+      canceled()
+      return
+    }
+    const slots = concurrencyLimit(input.concurrency, input.rows.length)
+    if (slots >= input.rows.length) {
+      cursor = input.rows.length
+      await Promise.all(input.rows.map((row) => runRow(row)))
+      return
+    }
+    await Promise.all(Array.from({ length: slots }, async () => {
       while (!input.signal.aborted && cursor < input.rows.length) {
         const row = input.rows[cursor++]!
-        const { id, index } = row
-        input.update({ id, index, status: 'running' })
-        try {
-          await input.execute(row, input.signal)
-          input.update({ id, index, status: 'succeeded' })
-        } catch (error) {
-          input.update(input.signal.aborted ? { id, index, status: 'stopped' } :
-            { id, index, status: 'failed', error: errorTextOf(error) })
-        }
+        await runRow(row)
       }
     }))
   } finally {

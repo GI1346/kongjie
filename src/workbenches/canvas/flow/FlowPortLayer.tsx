@@ -21,9 +21,11 @@ import {
   portHitsInView,
   portHitsOfNode,
   portInverseScale,
+  portMatchesDraftTarget,
   shouldRevealPortsOnMove,
   type PortHit,
 } from './portHits'
+import type { LinkDraft } from '../../../features/canvas/useEdgeDrag'
 import styles from './FlowPortLayer.module.css'
 import collectionStyle from './CollectionPort.module.css'
 import { coalescePointerMove } from '../../../shared/rafThrottle'
@@ -47,8 +49,10 @@ interface PortHitCacheEntry {
  */
 export function FlowPortLayer({
   onPortDown,
+  edgeDraft = null,
 }: {
   onPortDown: PortDown
+  edgeDraft?: LinkDraft | null
 }) {
   const store = useCanvasStore()
   const sourceGraph = useGraph()
@@ -86,7 +90,7 @@ export function FlowPortLayer({
     hitCache.current = nextCache
     return all
   }, [graph, selection, multi])
-  return <PortHitViewport hits={hits} onPortDown={onPortDown} />
+  return <PortHitViewport hits={hits} onPortDown={onPortDown} edgeDraft={edgeDraft} />
 }
 
 /**
@@ -99,9 +103,11 @@ export function FlowPortLayer({
 const PortHitViewport = memo(function PortHitViewport({
   hits,
   onPortDown,
+  edgeDraft,
 }: {
   hits: PortHit[]
   onPortDown: PortDown
+  edgeDraft: LinkDraft | null
 }) {
   const store = useCanvasStore()
   const viewport = store.getViewport()
@@ -197,7 +203,7 @@ const PortHitViewport = memo(function PortHitViewport({
           '--port-inverse-scale': String(portInverseScale(zoom)),
         } as CSSProperties}
       >
-        <PortDots hits={visibleHits} onPortDown={onPortDown} />
+        <PortDots hits={visibleHits} onPortDown={onPortDown} edgeDraft={edgeDraft} />
       </div>
     </div>
   )
@@ -247,14 +253,36 @@ const PORT_PLUS_SIZE = Math.round(PORT_SIZE * (26 / 36))
 const PortDots = memo(function PortDots({
   hits,
   onPortDown,
+  edgeDraft,
 }: {
   hits: PortHit[]
   onPortDown: PortDown
+  edgeDraft: LinkDraft | null
 }) {
   const refs = useRef(new Map<string, HTMLSpanElement | null>())
   const hitsRef = useRef(hits)
   hitsRef.current = hits
+  const edgeDraftRef = useRef(edgeDraft)
+  edgeDraftRef.current = edgeDraft
   const hitsByNodeRef = useRef<Map<string, PortHit[]>>(new Map())
+
+  useEffect(() => {
+    if (edgeDraft !== null) return
+    for (const el of refs.current.values()) {
+      if (!el) continue
+      delete el.dataset.portTargetMatch
+      if (el.dataset.portPersistent !== 'true') {
+        el.dataset.portOpen = '0'
+        el.dataset.portPointer = '0'
+        delete el.dataset.portHot
+        el.style.removeProperty('--port-pop')
+        el.style.removeProperty('--port-progress')
+        el.style.removeProperty('--port-scale')
+        el.style.removeProperty('--port-pull-x')
+        el.style.removeProperty('--port-pull-y')
+      }
+    }
+  }, [edgeDraft])
 
   useEffect(() => {
     const byNode = new Map<string, PortHit[]>()
@@ -319,6 +347,7 @@ const PortDots = memo(function PortDots({
         el.dataset.portOpen = el.dataset.portPersistent === 'true' ? '1' : '0'
         el.dataset.portPointer = el.dataset.portOpen
         delete el.dataset.portHot
+        delete el.dataset.portTargetMatch
         el.style.removeProperty('--port-pop')
         el.style.removeProperty('--port-progress')
         el.style.removeProperty('--port-scale')
@@ -340,10 +369,13 @@ const PortDots = memo(function PortDots({
       if (!layer) return
       const surface = layer.closest<HTMLElement>('[data-canvas-surface]')
       const box = layer.getBoundingClientRect()
+      const draft = edgeDraftRef.current
+      const edgeDragging = draft !== null
       if (
         !shouldRevealPortsOnMove({
           viewportMoving: Boolean(surface?.hasAttribute('data-viewport-moving')),
           buttons: e.buttons,
+          edgeDragging,
           layerClientWidth: layer.clientWidth,
           layerRectWidth: box.width,
         })
@@ -354,6 +386,85 @@ const PortDots = memo(function PortDots({
       /** `clientWidth` 是**布局**宽度（不含 transform）⇒ 比值就是 zoom，不必再从 store 传一个进来 */
       const zoom = box.width / layer.clientWidth || 1
       const currentHits = hitsRef.current
+
+      if (edgeDragging && draft) {
+        let targetNodeId = draft.invalid ? null : draft.hoverNodeId
+        if (!targetNodeId && !draft.invalid) {
+          const rects = new Map<string, PortNodeRect>()
+          for (const hit of currentHits) {
+            if (hit.nodeId === draft.nodeId || rects.has(hit.nodeId)) continue
+            rects.set(hit.nodeId, {
+              id: hit.nodeId,
+              left: box.left + hit.nodeLeft * zoom,
+              right: box.left + hit.nodeRight * zoom,
+              top: box.top + hit.nodeTop * zoom,
+              bottom: box.top + hit.nodeBottom * zoom,
+            })
+          }
+          targetNodeId = activePortNode(
+            { x: e.clientX, y: e.clientY },
+            [...rects.values()],
+            currentHits
+              .filter((h) => h.nodeId !== draft.nodeId && portMatchesDraftTarget(h.kind, draft.side))
+              .map((h) => ({
+                nodeId: h.nodeId,
+                x: box.left + h.edgeX * zoom,
+                y: box.top + h.y * zoom,
+              })),
+          )
+        }
+        if (targetNodeId !== lastActiveNodeId) {
+          reset()
+          lastActiveNodeId = targetNodeId
+        }
+        if (!targetNodeId) return
+        const candidates = (hitsByNodeRef.current.get(targetNodeId) ?? []).filter((hit) =>
+          portMatchesDraftTarget(hit.kind, draft.side),
+        )
+        let matchedPortId = draft.hoverPortId ?? null
+        if (!matchedPortId && candidates.length > 0) {
+          let bestDist = Infinity
+          for (const hit of candidates) {
+            const d = Math.hypot(box.left + hit.edgeX * zoom - e.clientX, box.top + hit.y * zoom - e.clientY)
+            if (d < bestDist) {
+              bestDist = d
+              matchedPortId = hit.portId
+            }
+          }
+        }
+        for (const hit of hitsByNodeRef.current.get(targetNodeId) ?? []) {
+          const el = map.get(hit.key)
+          if (!el) continue
+          if (!portMatchesDraftTarget(hit.kind, draft.side)) {
+            if (!hit.persistent) {
+              el.dataset.portOpen = '0'
+              el.dataset.portPointer = '0'
+              delete el.dataset.portHot
+              delete el.dataset.portTargetMatch
+              el.style.removeProperty('--port-pop')
+              el.style.removeProperty('--port-progress')
+              el.style.removeProperty('--port-scale')
+            }
+            continue
+          }
+          const isMatched = hit.portId === matchedPortId
+          el.dataset.portOpen = '1'
+          el.dataset.portPointer = '0'
+          el.style.setProperty('--port-pop', '0px')
+          el.style.setProperty('--port-progress', '1')
+          el.style.setProperty('--port-scale', isMatched ? '1.08' : '1')
+          if (isMatched) {
+            el.dataset.portHot = '1'
+            el.dataset.portTargetMatch = '1'
+          } else {
+            delete el.dataset.portHot
+            delete el.dataset.portTargetMatch
+          }
+          el.style.removeProperty('--port-pull-x')
+          el.style.removeProperty('--port-pull-y')
+        }
+        return
+      }
 
       /**
        * ★★ 先定出**唯一的活动节点**（用户 2026-10-07 图二：「我选择悬停左边的节点的时候，

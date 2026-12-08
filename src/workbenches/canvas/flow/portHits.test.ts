@@ -8,6 +8,7 @@ import {
   portHitsOf,
   portHitsOfNode,
   portInverseScale,
+  portMatchesDraftTarget,
   shouldRevealPortsOnMove,
 } from './portHits'
 import {
@@ -249,5 +250,28 @@ describe('端点命中层几何', () => {
         layerRectWidth: 1200,
       }),
     ).toBe(false)
+    expect(
+      shouldRevealPortsOnMove({
+        viewportMoving: false,
+        buttons: 1,
+        edgeDragging: true,
+        layerClientWidth: 1200,
+        layerRectWidth: 1200,
+      }),
+    ).toBe(true)
+    expect(
+      shouldRevealPortsOnMove({
+        viewportMoving: true,
+        buttons: 1,
+        edgeDragging: true,
+        layerClientWidth: 1200,
+        layerRectWidth: 1200,
+      }),
+    ).toBe(false)
+    expect(portMatchesDraftTarget('input', 'output')).toBe(true)
+    expect(portMatchesDraftTarget('output', 'output')).toBe(false)
+    expect(portMatchesDraftTarget('both', 'output')).toBe(true)
+    expect(portMatchesDraftTarget('output', 'input')).toBe(true)
+    expect(portMatchesDraftTarget('input', 'input')).toBe(false)
   })
 })

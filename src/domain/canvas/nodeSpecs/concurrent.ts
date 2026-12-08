@@ -9,6 +9,6 @@ export const concurrentSpec: NodeSpec<ConcurrentData> = {
   sizing: { min: NODE_MINIMUMS.concurrent },
   ports: { input: true, output: true },
   accepts: { upstream: ['table'] },
-  createDefaultData: () => ({ concurrency: 2, mode: 'image', range: 'all', startRow: 1, generation: generationSpec.createDefaultData() }),
+  createDefaultData: () => ({ concurrency: 0, mode: 'image', range: 'all', startRow: 1, generation: generationSpec.createDefaultData() }),
   collectInputs: () => [],
 }

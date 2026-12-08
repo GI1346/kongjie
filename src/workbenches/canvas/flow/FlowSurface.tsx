@@ -1158,7 +1158,7 @@ function FlowSurfaceInner({
       {/* 小地图显示开关（本机偏好）：关掉只是少一个导航控件，画布本身不受影响 */}
       {appearance.showMinimap ? <Minimap /> : null}
       {/* 端点命中层：在所有节点之上收拖线手势（见 FlowPortLayer 里的长注释） */}
-      <FlowPortLayer onPortDown={beginEdgeDrag} />
+      <FlowPortLayer onPortDown={beginEdgeDrag} edgeDraft={edgeDrag.draft} />
       {/* 子节点连线的**命中区**（双击删线）：必须在最上层才收得到指针，视觉是透明的 */}
       <FlowChildEdgeLayer hitOnly />
       {/* 原生 CSS cursor 的实际绘制交给系统；这个隐藏锚点只供工具状态探针使用 */}

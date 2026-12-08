@@ -6,7 +6,7 @@ import { createCanvasStore, type CanvasStore } from '../../state/workbenches/can
 import { groupNodes } from './groupNodes'
 import type { GraphSnapshot } from '../../domain/canvas/model/graph'
 import type { NodeSnapshot, NodeType } from '../../domain/canvas/model/node'
-import { PORT_HIT_RADIUS } from '../../domain/canvas/geometry/portReveal'
+import { PORT_CENTER_OFFSET, PORT_HIT_RADIUS } from '../../domain/canvas/geometry/portReveal'
 
 /**
  * 拖线建连的纯逻辑（§6.14「建立连接」）：
@@ -109,15 +109,18 @@ describe('端点拖线（§6.14）', () => {
      * 少了这一条兜底，从外侧对着端点松手会落进"空白"：既连不上、还会弹出空白松手菜单
      *（实测：G71 的「批量 → 生成节点」就是这么断的）。
      */
-    it('★★ 落点在端点命中区里 = 落在那个节点上（哪怕它在节点矩形之外）', () => {
+    it('★★ 落点在端点命中区里 = 落在那个节点上（含外置 + 圆心与低缩放倍率）', () => {
       const graph = g([n('a', 100, 200, 'generation')])
       const anchor = portAnchorWorld({ x: 100, y: 200, w: 200, h: 200 }, 'input')
-      /** 锚点就在左边缘上：边界点先被矩形判中（闭区间），这里要测的是**框外那一半** */
       expect(anchor.x).toBe(100)
-      expect(nodeAtPoint({ x: anchor.x - 14, y: anchor.y }, graph)).toBe('a')
-      expect(nodeAtPoint({ x: anchor.x + 14, y: anchor.y }, graph)).toBe('a')
-      /** 命中半径 = 半直径 + 8（与看得见的命中方块同一份），超出就不算 */
-      expect(nodeAtPoint({ x: anchor.x - (PORT_HIT_RADIUS + 6), y: anchor.y }, graph)).toBe(null)
+      /** 边缘到外置 + 圆心之间及 + 圆心本身都必须命中，不能误判空白弹节点选择菜单 */
+      expect(nodeAtPoint({ x: anchor.x - 14, y: anchor.y }, graph, 1)).toBe('a')
+      expect(nodeAtPoint({ x: anchor.x - PORT_CENTER_OFFSET, y: anchor.y }, graph, 1)).toBe('a')
+      expect(nodeAtPoint({ x: anchor.x - (PORT_CENTER_OFFSET + PORT_HIT_RADIUS - 2), y: anchor.y }, graph, 1)).toBe('a')
+      expect(nodeAtPoint({ x: anchor.x - (PORT_CENTER_OFFSET + PORT_HIT_RADIUS + 6), y: anchor.y }, graph, 1)).toBe(null)
+      /** 低缩放下 + 圆心按 1/zoom 外移，松手在 + 上仍必须命中 */
+      expect(nodeAtPoint({ x: anchor.x - PORT_CENTER_OFFSET / 0.5, y: anchor.y }, graph, 0.5)).toBe('a')
+      expect(nodeAtPoint({ x: anchor.x - (PORT_CENTER_OFFSET + PORT_HIT_RADIUS + 6) / 0.5, y: anchor.y }, graph, 0.5)).toBe(null)
     })
   })
 })

@@ -12,6 +12,31 @@ import type { ConcurrentData } from '../../../domain/canvas/table/concurrentMode
 const rows = Array.from({ length: 10 }, (_, index) => ({ id: 'row-' + index, index, inputs: [], prompt: 'row ' + index }))
 const tick = () => new Promise((resolve) => setTimeout(resolve, 3))
 
+it('launches all rows simultaneously when concurrency is unlimited and supports manual limits above 8', async () => {
+  const twelve = Array.from({ length: 12 }, (_, index) => ({ id: 'u-' + index, index, inputs: [], prompt: 'row ' + index }))
+  let active = 0
+  let peak = 0
+  await executeConcurrentRows({
+    rows: twelve,
+    concurrency: 0,
+    signal: new AbortController().signal,
+    update: () => {},
+    async execute() { peak = Math.max(peak, ++active); await tick(); active-- },
+  })
+  expect(peak).toBe(12)
+
+  active = 0
+  peak = 0
+  await executeConcurrentRows({
+    rows: twelve,
+    concurrency: 10,
+    signal: new AbortController().signal,
+    update: () => {},
+    async execute() { peak = Math.max(peak, ++active); await tick(); active-- },
+  })
+  expect(peak).toBe(10)
+})
+
 it('bounds concurrent API requests while retaining the original selected row numbers', async () => {
   const data = { ...concurrentSpec.createDefaultData(), range: 'selected' as const }
   const selected = concurrentRows(rows, data, ['row-3', 'row-5', 'row-6', 'row-9'])

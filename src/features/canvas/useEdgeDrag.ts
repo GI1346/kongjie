@@ -13,7 +13,10 @@ import {
 } from '../../domain/canvas/nodeSpecs/ports'
 import { DEFAULT_SOURCE_PORT } from '../../domain/canvas/model/edge'
 import { screenToWorld, toWorldRect } from '../../domain/canvas/geometry/coords'
-import { PORT_HIT_RADIUS } from '../../domain/canvas/geometry/portReveal'
+import {
+  PORT_CENTER_OFFSET,
+  PORT_HIT_RADIUS,
+} from '../../domain/canvas/geometry/portReveal'
 import { coalescePointerMove } from '../../shared/rafThrottle'
 import type { NodeSnapshot } from '../../domain/canvas/model/node'
 import { childIdsOfNode } from '../../domain/canvas/nodeSpecs/group'
@@ -78,6 +81,8 @@ export interface LinkDraft {
   to: { x: number; y: number }
   /** 悬停到的合法对端节点 id（用于「可连接时下游呈选中态」反馈） */
   hoverNodeId: string | null
+  /** 悬停到的合法对端端口 id（多端口节点如多维表格用于高亮精准落点） */
+  hoverPortId?: string | null
   /** 当前悬停目标不合法（连线转危险色） */
   invalid: boolean
 }
@@ -236,12 +241,14 @@ export function useEdgeDrag(store: CanvasStore) {
         alsoFrom,
         to: anchor,
         hoverNodeId: null,
+        hoverPortId: null,
         invalid: false,
       })
 
       const move = coalescePointerMove((ev: PointerEvent) => {
-        const to = screenToWorld({ x: ev.clientX, y: ev.clientY }, store.getViewport(), worldRect)
-        const hovered = nodeAtPoint(to, store.getSnapshot())
+        const vp = store.getViewport()
+        const to = screenToWorld({ x: ev.clientX, y: ev.clientY }, vp, worldRect)
+        const hovered = nodeAtPoint(to, store.getSnapshot(), vp.zoom)
         const ok = hovered ? checkConnect(store, fromId, decl, hovered, to) : null
         setDraft({
           side,
@@ -252,6 +259,7 @@ export function useEdgeDrag(store: CanvasStore) {
           alsoFrom,
           to,
           hoverNodeId: ok?.ok ? hovered : null,
+          hoverPortId: ok?.ok ? (side === 'output' ? ok.ports.targetPort : ok.ports.sourcePort) : null,
           invalid: hovered !== null && ok !== null && !ok.ok,
         })
       })
@@ -288,8 +296,9 @@ export function useEdgeDrag(store: CanvasStore) {
       const up = (ev: PointerEvent) => {
         move.flush()
         detach()
-        const to = screenToWorld({ x: ev.clientX, y: ev.clientY }, store.getViewport(), worldRect)
-        const hovered = nodeAtPoint(to, store.getSnapshot())
+        const vp = store.getViewport()
+        const to = screenToWorld({ x: ev.clientX, y: ev.clientY }, vp, worldRect)
+        const hovered = nodeAtPoint(to, store.getSnapshot(), vp.zoom)
         setDraft(null)
         /**
          * 空白处松手：**不取消**，改为在指针处弹出可连接菜单（§6.14「空白松手菜单」）。
@@ -389,7 +398,11 @@ export function wireAll(
  * 收 `GraphSnapshot` 而非 store：命中是纯几何判断，不依赖 store 的任何行为，
  * 因而可单测——「结果缩略图抢走落点」这类 bug 就得靠这种测锁住。
  */
-export function nodeAtPoint(point: { x: number; y: number }, graph: GraphSnapshot): string | null {
+export function nodeAtPoint(
+  point: { x: number; y: number },
+  graph: GraphSnapshot,
+  zoom = 1,
+): string | null {
   // id → 节点 索引：toWorldRect 需要的是「父节点本体」；
   // 若误建 parentId → 子节点 的映射，子节点世界矩形会双重偏移、永远命中不到（G21 冒烟教训）
   const index = new Map(graph.nodes.map((n) => [n.id, n] as const))
@@ -414,27 +427,41 @@ export function nodeAtPoint(point: { x: number; y: number }, graph: GraphSnapsho
   /**
    * 第二遍（**兜底**）：端点命中区也算"落在它身上"。
    *
-   * 端点停在节点**外面** 20px（用户 2026-10-06 第 14 批第 4 条），而"把线拖到对方的端点
-   * 上松手"是最自然的连线手势 —— 只判矩形的话那一下会落进"空白"：既连不上、
-   * 还会弹出空白松手菜单（实测：G71 的「批量 → 生成节点」就是这么断的）。
-   *
-   * ⚠️ 必须是**兜底**、不能和矩形混在同一遍里：端点停在框外，那一圈 15px 会越出节点、
-   * 盖到**旁边的**节点身上。混在一起、又按"后添加的在上层"往回找，就会出现
-   * 「上游的端点把落在下游节点上的落点抢走」（实测：G92 的「生成 → 融合左口」有一条边
-   * 就是这么丢的）。先矩形、后端点，两条判据互不抢。
+   * 端点圆点按屏幕像素浮在节点边缘外侧 `PORT_CENTER_OFFSET`（41px），并用 `1 / zoom`
+   * 反向缩放保持屏幕尺寸恒定。兜底判定必须按同一屏幕坐标口径反算到世界单位，同时覆盖
+   * 「节点边缘 → 真实 `+` 圆点外沿」整段连接通道，避免任意缩放下松在 `+` 上打空误弹连线菜单。
    */
+  const invZoom = 1 / Math.max(0.01, zoom)
+  const hitRadius = PORT_HIT_RADIUS * invZoom
+  let bestId: string | null = null
+  let bestDist = Infinity
   for (let i = graph.nodes.length - 1; i >= 0; i--) {
     const n = graph.nodes[i]
-    if (n.parentId) continue
-    const r = toWorldRect(n, null)
+    if (n.parentId && !index.has(n.parentId)) continue
+    const r = toWorldRect(n, n.parentId ? index.get(n.parentId) : null)
     const spec = getSpec(n.type)
     if (!spec) continue
+    const offset = (n.type === 'group' ? 26 : PORT_CENTER_OFFSET) * invZoom
     for (const decl of portDeclsOf(portsOf(n))) {
       const a = portAnchorWorld(r, decl)
-      if (Math.hypot(a.x - point.x, a.y - point.y) <= PORT_HIT_RADIUS) return n.id
+      const outward = decl.side === 'left' ? -1 : 1
+      const dotX = a.x + outward * offset
+      const dotDist = Math.hypot(dotX - point.x, a.y - point.y)
+      const dxOut = (point.x - a.x) * outward
+      const inCorridor =
+        dxOut >= -hitRadius * 0.4 &&
+        dxOut <= offset + hitRadius &&
+        Math.abs(point.y - a.y) <= hitRadius
+      if (dotDist <= hitRadius || inCorridor) {
+        const d = Math.min(dotDist, Math.hypot(a.x - point.x, a.y - point.y))
+        if (d < bestDist) {
+          bestDist = d
+          bestId = n.id
+        }
+      }
     }
   }
-  return null
+  return bestId
 }
 
 /**
