@@ -12,6 +12,8 @@ import {
 import type { WebChannelSite } from '../../domain/shared/webChannels'
 import { refreshWebAccount } from './webAccountSession'
 import { createWebChannelAccountStore, subscribeWebChannelAccounts } from '../../state/project/webChannelAccountStore'
+import { isChannelDockSite, openChannelDock } from '../../state/ui/channelDock'
+import { closeGlobalSettings } from '../../state/ui/globalSettings'
 import { getProjectBrowserState, openProjectBrowser, removeProjectBrowserTab } from '../../state/ui/projectBrowser'
 import { Ellipsis, Icon } from '../../ui/icon'
 import styles from './WebChannelAccountList.module.css'
@@ -83,6 +85,11 @@ export function WebChannelAccountList({ site }: { site: WebChannelSite }) {
   }, [])
 
   const openAccount = useCallback((account: WebChannelAccount) => {
+    if (isChannelDockSite(site.id)) {
+      closeGlobalSettings()
+      openChannelDock(site.id, account.profileKey)
+      return
+    }
     openProjectBrowser({ tabId: webAccountViewId(account), url: site.url, title: `${site.name} · ${account.name}`, webChannelId: site.id })
   }, [site])
 

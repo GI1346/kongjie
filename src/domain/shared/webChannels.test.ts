@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { RATIO_OPTIONS, QUALITY_OPTIONS, RESOLUTION_OPTIONS, COUNT_OPTIONS } from './modelParams/imageFallback'
 import { imageParamsFor } from './modelParams/imageParams'
 import {
   defaultWebChannels,
@@ -10,6 +9,7 @@ import {
   parseWebModelId,
   siteIdOfWebProtocol,
   webCapabilityLabel,
+  webChannelCapabilityLabels,
   webChannelProtocol,
   webChannelVendor,
   webChannelViewId,
@@ -17,25 +17,20 @@ import {
 } from './webChannels'
 
 describe('webChannels', () => {
-  it('对话站点从实际模型表派生参数，Grok 自动数量与单张可区分', () => {
+  it('统一仅保留 4 个网页渠道并声明准确的能力标签', () => {
     const sites = defaultWebChannels()
-    const model = (id: string, key: string) => findWebChannelModel(sites.find(site => site.id === id), key)!
-    const gemini = model('gemini', 'image')
+    expect(sites.map((s) => s.id)).toEqual(['gemini', 'flow', 'doubao', 'libtv'])
+    expect(sites.map((s) => [s.name, webChannelCapabilityLabels(s)])).toEqual([
+      ['Gemini', ['对话', '图片', 'GIF', '视频', '音频']],
+      ['Google Flow', ['对话', '图片', '视频']],
+      ['豆包', ['对话', '图片', '视频', '音频']],
+      ['LibTV', ['对话', '图片', '视频', '音频']],
+    ])
+    const gemini = findWebChannelModel(sites.find((s) => s.id === 'gemini'), 'image')!
     const banana = imageParamsFor('Nano Banana 2.1')!
     expect(gemini.ratios).toBe(banana.ratios)
     expect(gemini.counts).toBe(banana.counts)
-    expect(gemini.resolutions?.map(item => item.value)).toEqual(banana.sizes)
-    expect(model('chatgpt', 'image')).toMatchObject({ ratios: RATIO_OPTIONS, qualities: QUALITY_OPTIONS, resolutions: RESOLUTION_OPTIONS, counts: COUNT_OPTIONS })
-    expect(model('grok', 'image')).toMatchObject({ ratios: ['Auto', '2:3', '3:2', '1:1', '9:16', '16:9'], counts: [1, 2, 3, 4], defaultCount: 1 })
-    expect(defaultWebModelParams(model('grok', 'image'))).toEqual({ ratio: 'Auto', count: 1 })
-    expect(defaultWebModelParams(model('deepseek', 'chat-thinking'))).toEqual({ deepThinking: true, smartSearch: false })
-    expect(defaultWebModelParams(model('deepseek', 'chat'))).toEqual({ deepThinking: false, smartSearch: false })
-    const yuanbao = sites.find(s => s.id === 'yuanbao')!
-    expect(webChannelVendor(yuanbao.id)).toBe('tencent')
-    expect(yuanbao.models.filter(m => m.category === 'chat').map(m => m.name)).toEqual(['Hy4', 'Hy3', 'DeepSeek'])
-    expect(model('yuanbao', 'deepseek').vendor).toBe('deepseek')
-    expect(model('yuanbao', 'hy3').answerModes?.map(m => m.value)).toEqual(['快速回答', '深度思考', '专家模式'])
-    expect(model('yuanbao', 'hy-image-3.5-preview')).toMatchObject({ name: 'Hy Image3.5 preview', ratios: ['智能比例', '1:1', '4:3', '3:4', '16:9', '9:16'], resolutions: [{ value: '1.5K' }, { value: '2K' }], counts: [1, 2, 4], defaultCount: 4 })
+    expect(gemini.resolutions?.map((item) => item.value)).toEqual(banana.sizes)
   })
   it('webModelId 与 parseWebModelId 支持往返', () => {
     expect(webModelId('flow', 'nano-banana-2.1')).toBe('web:flow:nano-banana-2.1')
@@ -132,29 +127,21 @@ describe('webChannels', () => {
     expect(findWebChannelModel(doubao, 'chat')?.id).toBe('chat-fast')
   })
 
-  it('mergeWebChannels 保留开关；新接入（未实测）站点默认不启用、用户可手动启用', () => {
+  it('mergeWebChannels 保留开关并自动过滤已移除的旧站点', () => {
     const merged = mergeWebChannels([
-      { id: 'flow', enabled: false, url: 'https://labs.google/fx/zh/tools/flow' },
+      { id: 'flow', enabled: false, url: 'https://flow.google.com' },
+      { id: 'libtv', enabled: false },
       { id: 'deepseek', enabled: true },
     ])
-    expect(merged.find((s) => s.id === 'flow')).toMatchObject({
-      enabled: false,
-      url: 'https://labs.google/fx/zh/tools/flow',
-    })
-    expect(merged.find((s) => s.id === 'deepseek')?.enabled).toBe(true)
-    expect(merged.find((s) => s.id === 'grok')?.enabled).toBe(false)
-    for (const id of ['deepseek', 'grok', 'chatgpt', 'gemini']) {
-      const site = merged.find((s) => s.id === id)
-      expect(site?.ready).toBe(true)
-      expect(site?.description).toContain('未实测')
-    }
+    expect(merged.map((s) => s.id)).toEqual(['gemini', 'flow', 'doubao', 'libtv'])
+    expect(merged.find((s) => s.id === 'flow')?.enabled).toBe(false)
+    expect(merged.find((s) => s.id === 'libtv')?.enabled).toBe(false)
+    expect(merged.find((s) => s.id === 'gemini')?.enabled).toBe(true)
+    expect(merged.find((s) => s.id === 'deepseek')).toBeUndefined()
   })
 
   it('旧版占位模型 id 映射到新的通用模型名', () => {
     const sites = defaultWebChannels()
-    expect(findWebChannelModel(sites.find((s) => s.id === 'grok'), 'aurora')?.id).toBe('image')
-    expect(findWebChannelModel(sites.find((s) => s.id === 'chatgpt'), 'gpt-image')?.id).toBe('image')
     expect(findWebChannelModel(sites.find((s) => s.id === 'gemini'), 'imagen')?.id).toBe('image')
-    expect(findWebChannelModel(sites.find((s) => s.id === 'deepseek'), 'chat')?.name).toBe('默认模型')
   })
 })

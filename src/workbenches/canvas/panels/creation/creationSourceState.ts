@@ -9,7 +9,7 @@ import {
 } from '../../../../domain/canvas/model/generationSource'
 import { capabilityLabel, CLI_PROTOCOL_TOOL, type CliCapability } from '../../../../domain/shared/cliTools'
 import { findWebChannelModel, parseWebModelId, type WebChannelModel, type WebChannelSite } from '../../../../domain/shared/webChannels'
-import type { CliPanelSources, CliPanelTool, WebChannelPanelSources } from './sourceMenuModel'
+import { apiRowValue, type CliPanelSources, type CliPanelTool } from './sourceMenuModel'
 import { findWorkflowSourceRow, type WorkflowPanelSources } from './workflowPanelSources'
 
 /**
@@ -22,7 +22,7 @@ export interface CreationSourceInput {
   /** 全部渠道（判老节点是不是挂在本机 CLI 协议的渠道上）；空 = 渠道店还没读完 */
   channels: readonly { id: string; protocol: string }[]
   cli: CliPanelSources | null
-  webChannels?: WebChannelPanelSources | null
+  webChannels?: { desktop: boolean; sites: readonly WebChannelSite[]; unavailable?: ReadonlySet<WebChannelSite['id']> } | null
   wantedCategory: CliCapability
   /** API 模型 id → 菜单里那一行的显示名（老数据可能存的是上游 id） */
   apiLabelOf: (model: string) => string
@@ -80,8 +80,8 @@ export function creationSourceState(input: CreationSourceInput): CreationSourceS
   const source = nodeSource(data, context)
   const selected: Partial<Record<GenerationSource, string>> = {}
   const api = sourceSlotOf(data, 'api', context)
-  if (api) selected.api = `api::${input.apiLabelOf(api.model)}`
-  else if (source === 'api' && input.apiDefault) selected.api = `api::${input.apiDefault}`
+  if (api) selected.api = apiRowValue(input.apiLabelOf(api.model), api.channelId || undefined)
+  else if (source === 'api' && input.apiDefault) selected.api = apiRowValue(input.apiDefault, data.channelId || undefined)
   const flow = sourceSlotOf(data, 'workflow', context)
   if (flow) selected.workflow = `${flow.channelId}::${flow.model}`
   const cliSlot = sourceSlotOf(data, 'cli', context)

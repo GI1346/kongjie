@@ -7,6 +7,8 @@ import { groupNodes } from '../../../features/canvas/groupNodes'
 import { saveAssetToLibrary } from '../../../features/canvas/saveAssetToLibrary'
 import { noOverlapDelta } from '../../../features/canvas/duplicatePlacement'
 import { sendSelectionToAgent } from '../../../features/canvas/agentHandoff'
+import { sendNodesToChannelWebview } from '../../../features/canvas/channelWebviewActions'
+import { Globe, Icon } from '../../../ui/icon'
 import { lightboxSourceRectForNode } from '../../../features/canvas/lightboxSourceRect'
 import { createId } from '../../../shared/id'
 import { useCanvasStore, useGraph, useSelection, useSelectionMode, useViewportStateWhen } from '../storeContext'
@@ -184,6 +186,14 @@ export function MultiSelectBar({
 
   const [first, ...rest] = nodes
   const others = rest.map((n) => n.id)
+  const imageNodeIds = nodes
+    .filter((n) => {
+      const data = n.data as { assetHash?: string; mode?: string; assetMime?: string }
+      if (!data.assetHash) return false
+      if (data.assetMime) return data.assetMime.startsWith('image/')
+      return data.mode !== 'video'
+    })
+    .map((n) => n.id)
 
   return (
     <div
@@ -242,6 +252,14 @@ export function MultiSelectBar({
             else nodes.forEach((n) => onDownload?.(n.id))
           }}
         />
+        {imageNodeIds.length > 0 && (
+          <BarButton
+            action="channel-webview"
+            label="发到右侧网页"
+            icon={<Icon icon={Globe} px={16} />}
+            onClick={() => void sendNodesToChannelWebview({ platform, store }, imageNodeIds)}
+          />
+        )}
         <BarButton
           action="agent"
           label="添加到 agent"

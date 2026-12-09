@@ -8,7 +8,7 @@ const name = '2026-12-01-空界'
 const prompt = '画小猫\n画面比例：3:4'
 const home = 'https://example.com/'
 const channelPaths: Record<WebChannelId, string> = {
-  flow: '/project/example', gemini: '/app/example', deepseek: '/a/chat/s/example', grok: '/c/example',
+  flow: '/project/example', gemini: '/app/example', libtv: '/chat/example', deepseek: '/a/chat/s/example', grok: '/c/example',
   chatgpt: '/c/example', doubao: '/chat/example', yuanbao: '/chat/agent/example',
 }
 const key = (site: WebChannelId, account = 'profile-2') => 'qinghua.daily.v1.' + account + '.' + site

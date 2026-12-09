@@ -1,6 +1,6 @@
 import { chatWebChannels } from './webChatCatalog'
 
-export type WebChannelId = 'flow' | 'doubao' | 'deepseek' | 'grok' | 'chatgpt' | 'gemini' | 'yuanbao'
+export type WebChannelId = 'gemini' | 'flow' | 'doubao' | 'libtv' | 'deepseek' | 'grok' | 'chatgpt' | 'yuanbao'
 
 export type WebChannelCapability = 'image' | 'video' | 'chat'
 
@@ -50,6 +50,8 @@ export interface WebChannelSite {
   /** 已有站点驱动（webSites/*）。DeepSeek / Grok / ChatGPT / Gemini 2026-11-30 接入但未实测，默认不启用。 */
   ready: boolean
   description: string
+  /** 设置页展示的能力标签（为空时从 models.category 派生） */
+  capabilityLabels?: readonly string[]
   models: WebChannelModel[]
 }
 
@@ -57,12 +59,13 @@ export const WEB_MODEL_PREFIX = 'web:'
 export const WEB_CHANNEL_PROTOCOL_PREFIX = 'web-channel:'
 
 const SITE_VENDOR: Record<WebChannelId, WebChannelVendor> = {
+  gemini: 'google',
   flow: 'google',
   doubao: 'doubao',
+  libtv: 'google',
   deepseek: 'deepseek',
   grok: 'xai',
   chatgpt: 'openai',
-  gemini: 'google',
   yuanbao: 'tencent',
 }
 
@@ -112,6 +115,13 @@ const CAPABILITY_LABEL: Record<WebChannelCapability, string> = {
 
 export function webCapabilityLabel(cap: WebChannelCapability): string {
   return CAPABILITY_LABEL[cap]
+}
+
+const ORDERED_CAPS: readonly WebChannelCapability[] = ['chat', 'image', 'video']
+
+export function webChannelCapabilityLabels(site: Pick<WebChannelSite, 'capabilityLabels' | 'models'>): readonly string[] {
+  if (site.capabilityLabels && site.capabilityLabels.length > 0) return site.capabilityLabels
+  return ORDERED_CAPS.filter((cap) => site.models.some((m) => m.category === cap)).map(webCapabilityLabel)
 }
 
 const LEGACY_MODEL_ALIASES: Record<string, string> = {
@@ -187,24 +197,12 @@ export const FLOW_IMAGE_RATIO_HINTS: Readonly<Record<string, string>> = {
   '1:1': '头像',
 }
 
-const FLOW_THINKING_LEVELS = [
-  { value: 'low', label: '低' },
-  { value: 'medium', label: '中' },
-  { value: 'high', label: '高', hint: '深入透彻' },
-] as const
-
+const FLOW_THINKING_LEVELS = [{ value: 'low', label: '低' }, { value: 'medium', label: '中' }, { value: 'high', label: '高', hint: '深入透彻' }] as const
 const FLOW_IMAGE_SHARED = {
-  ratios: [
-    '8:1', '4:1', '21:9', '16:9', '3:2', '4:3', '5:4',
-    '1:8', '1:4', '9:16', '2:3', '3:4', '4:5', '1:1',
-  ],
+  ratios: ['8:1', '4:1', '21:9', '16:9', '3:2', '4:3', '5:4', '1:8', '1:4', '9:16', '2:3', '3:4', '4:5', '1:1'],
   ratioHints: FLOW_IMAGE_RATIO_HINTS,
   defaultRatio: '16:9',
-  resolutions: [
-    { value: '1K', label: '1K', hint: '原始尺寸' },
-    { value: '2K', label: '2K', hint: '生成后自动高清重塑并下载' },
-    { value: '4K', label: '4K', hint: '高清重塑（需账号支持）' },
-  ],
+  resolutions: [{ value: '1K', label: '1K', hint: '原始尺寸' }, { value: '2K', label: '2K', hint: '生成后自动高清重塑并下载' }, { value: '4K', label: '4K', hint: '高清重塑（需账号支持）' }],
   defaultResolution: '1K',
   counts: [1, 2, 3, 4],
   defaultCount: 1,
@@ -243,15 +241,18 @@ const DOUBAO_IMAGE_SHARED = {
 } as const
 
 export function defaultWebChannels(): WebChannelSite[] {
+  const [geminiSite, libtvSite] = chatWebChannels()
   return [
+    geminiSite!,
     {
       id: 'flow',
       name: 'Google Flow',
       shortLabel: 'Flow',
-      url: 'https://labs.google/fx/tools/flow',
+      url: 'https://flow.google.com',
       enabled: true,
       ready: true,
-      description: '使用项目浏览器里已登录的 Google Flow 会员额度在画布中直接生图、生视频，支持自动下载 2K/1080p 重塑产物。',
+      description: '使用右侧网页渠道登录的 Google Flow 账号进行对话、生图与生视频。',
+      capabilityLabels: ['对话', '图片', '视频'],
       models: [
         { id: 'nano-banana-2-lite', name: 'Nano Banana 2 Lite', category: 'image', hint: 'Flow 轻量快速生图 · 1K/2K/4K', ...FLOW_IMAGE_SHARED },
         {
@@ -288,10 +289,11 @@ export function defaultWebChannels(): WebChannelSite[] {
       id: 'doubao',
       name: '豆包',
       shortLabel: '豆包',
-      url: 'https://www.doubao.com/chat/',
+      url: 'https://www.doubao.com',
       enabled: true,
       ready: true,
-      description: '使用项目浏览器里已登录的豆包网页版进行快速/深度思考对话、Seedream 5.5–4.0 生图与 Seedance 视频生成。',
+      description: '使用右侧网页渠道登录的豆包账号进行对话、生图、生视频与音频生成。',
+      capabilityLabels: ['对话', '图片', '视频', '音频'],
       models: [
         { id: 'seedream-5.5', name: 'Seedream 5.5', category: 'image', hint: '旗舰生图', ...DOUBAO_IMAGE_SHARED },
         { id: 'seedream-5.0-pro', name: 'Seedream 5.0 Pro', category: 'image', hint: '专业出图 · 需升级', ...DOUBAO_IMAGE_SHARED },
@@ -327,7 +329,7 @@ export function defaultWebChannels(): WebChannelSite[] {
         { id: 'chat-thinking', name: '深度思考', category: 'chat', hint: '深度推理 · 复杂分镜与脚本策划' },
       ],
     },
-    ...chatWebChannels(),
+    libtvSite!,
   ]
 }
 

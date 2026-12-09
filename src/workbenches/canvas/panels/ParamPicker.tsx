@@ -183,8 +183,7 @@ export interface ParamPickerProps {
    * 自定义浮层内容（模型菜单的「API · 工作流 · CLI」标签页，对账 #1133）：传了就不画选项，
    * 定位 / 翻转 / 限高 / 点外关闭照旧。`bodyKey` 变化时重新量高度（例如切了标签）。
    */
-  body?: ReactNode
-  triggerTitle?: string
+  body?: ReactNode; triggerTitle?: string; triggerBadge?: string
   fitViewport?: boolean
   searchable?: boolean
   bodyKey?: string
@@ -594,6 +593,7 @@ export function ParamPicker(props: ParamPickerProps) {
       >
         {props.triggerIcon ?? currentIcon}
         {label !== '' && <span className={styles.chipLabel}>{label}</span>}
+        {props.triggerBadge ? <span className={styles.chipBadge} data-param-chip-badge>{props.triggerBadge}</span> : null}
       </button>
   const popup = showPopup ? (
         <div

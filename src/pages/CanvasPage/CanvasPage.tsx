@@ -1,13 +1,13 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useParams, useLocation, useNavigate } from 'react-router-dom'
 import { usePlatform } from '../../app/providers/PlatformProvider'
+import { openUrl } from '@tauri-apps/plugin-opener'
 import { openGlobalSettings } from '../../state/ui/globalSettings'
 import {
-  closeProjectBrowser,
-  getProjectBrowserState,
-  openProjectBrowser,
-  subscribeProjectBrowser,
-} from '../../state/ui/projectBrowser'
+  getChannelDockState,
+  subscribeChannelDock,
+  toggleChannelDock,
+} from '../../state/ui/channelDock'
 import { subscribeExternalWrites } from '../../app/session'
 import { useProjectWriteSafety } from '../../app/useProjectWriteSafety'
 import { lightboxSourceRectForNode } from '../../features/canvas/lightboxSourceRect'
@@ -66,11 +66,6 @@ const LogPanel = lazy(() =>
 const CanvasAgentHostBridge = lazy(() =>
   import('../../workbenches/canvas/panels/AgentPanel/CanvasAgentHost').then((module) => ({
     default: module.CanvasAgentHostBridge,
-  })),
-)
-const CanvasBrowserLayer = lazy(() =>
-  import('./browser/CanvasBrowserLayer').then((module) => ({
-    default: module.CanvasBrowserLayer,
   })),
 )
 
@@ -145,7 +140,11 @@ function CanvasProject({ projectId }: { projectId: string }) {
   const myAssetsDockRef = useRef<MyAssetsDockStore | null>(null)
   myAssetsDockRef.current ??= createMyAssetsDockStore()
   const myAssetsDock = myAssetsDockRef.current
-  const browserState = useSyncExternalStore(subscribeProjectBrowser, getProjectBrowserState, getProjectBrowserState)
+  const channelDock = useSyncExternalStore(
+    subscribeChannelDock,
+    getChannelDockState,
+    getChannelDockState,
+  )
   /**
    * 水合完成的计数（只用来**触发重跑**，值本身没意义）。
    *
@@ -491,7 +490,7 @@ function CanvasProject({ projectId }: { projectId: string }) {
             projectId={projectId}
             store={store}
             onOpenKitEditor={openContextKitsDialog}
-            onOpenBrowser={(targetUrl) => openProjectBrowser({ tabId: 'pinterest', url: targetUrl, title: 'Pinterest' })}
+            onOpenBrowser={(targetUrl) => void openUrl(targetUrl)}
           />
           <div className={styles.canvasStage} data-canvas-stage>
           {/*
@@ -528,19 +527,19 @@ function CanvasProject({ projectId }: { projectId: string }) {
             >
               默认值
             </button>
+          </div>
+          <div className={styles.topRightActions}>
             <button
               type="button"
               className={styles.topBtn}
-              data-canvas-browser-open
-              aria-pressed={browserState.open}
-              aria-label="打开项目浏览器"
-              title="打开项目浏览器"
-              onClick={() => (browserState.open ? closeProjectBrowser() : openProjectBrowser())}
+              data-canvas-channel-dock-toggle
+              aria-pressed={channelDock.open}
+              aria-label={channelDock.open ? '收起网页渠道' : '打开网页渠道'}
+              title="网页渠道"
+              onClick={toggleChannelDock}
             >
-              浏览器
+              网页渠道
             </button>
-          </div>
-          <div className={styles.topRightActions}>
             <span data-canvas-agent-toggle-slot />
             <button
               type="button"
@@ -580,14 +579,6 @@ function CanvasProject({ projectId }: { projectId: string }) {
             onCreateNode={addNodeAtCenter}
             onImportAsset={() => void importAssetAtCenter()}
           />
-          {browserState.open ? (
-            <Suspense fallback={null}>
-              <CanvasBrowserLayer
-                projectId={projectId}
-                onClose={closeProjectBrowser}
-              />
-            </Suspense>
-          ) : null}
           {/* Agent 后台浏览器遇到验证 / 登录墙时的「需要你处理一下」提示（#1088） */}
           <AgentBrowserWallPrompt />
           {/* Agent 技能按钮打开的技能库浮层：居中在画布舞台里（2026-11-12） */}

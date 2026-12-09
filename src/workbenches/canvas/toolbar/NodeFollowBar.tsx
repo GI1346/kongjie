@@ -53,6 +53,8 @@ import {
   IconUngroup,
 } from './icons'
 import { sendSelectionToAgent } from '../../../features/canvas/agentHandoff'
+import { sendNodesToChannelWebview } from '../../../features/canvas/channelWebviewActions'
+import { Globe, Icon } from '../../../ui/icon'
 import { useOverlayExit } from '../overlay/useOverlayExit'
 import { useHudMotion } from '../overlay/useHudMotion'
 import { lightboxSourceRectForNode } from '../../../features/canvas/lightboxSourceRect'
@@ -281,6 +283,10 @@ function NodeActions({
    */
   const hasAsset = !!(node.data as { assetHash?: string }).assetHash
   const assetHash = (node.data as { assetHash?: string }).assetHash
+  const assetMime = (node.data as { assetMime?: string }).assetMime
+  const nodeMode = (node.data as { mode?: string }).mode
+  const hasImageAsset =
+    hasAsset && (assetMime ? assetMime.startsWith('image/') : nodeMode !== 'video')
 
   /**
    * **有素材时，功能栏只留「跟这张素材有关」的动作**（用户 2026-10-05 第 13 条：
@@ -527,6 +533,14 @@ function NodeActions({
         机制复用同一个 `sendSelectionToAgent`（模块级单例交接：对话窗负责打开与收 chip），
         不新增第二条链路。排在「删除」之前，与多选浮层里的位置一致。
       */}
+      {hasImageAsset && (
+        <FollowButton
+          action="channel-webview"
+          icon={<Icon icon={Globe} px={16} />}
+          label="发到右侧网页"
+          onClick={() => void sendNodesToChannelWebview({ platform, store }, [node.id])}
+        />
+      )}
       <FollowButton
         action="agent"
         icon={<IconMention />}
@@ -554,7 +568,7 @@ function NodeActions({
         <FollowButton action="close" icon={<IconChevronDown />} label="关闭" onClick={onClose} />
       )}
       {hasChannelSettingsEntry(node.type) && onOpenSettings && !running && (
-        <FollowButton action="settings" icon={<IconSettings />} label="渠道设置" onClick={onOpenSettings} />
+        <FollowButton action="settings" icon={<IconSettings />} label="模型设置" onClick={onOpenSettings} />
       )}
     </div>
   )

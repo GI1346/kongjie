@@ -76,6 +76,10 @@
   background: var(--bg-hover);
 }
 
+.topBtn[aria-pressed='true'] {
+  background: var(--bg-selected);
+}
+
 /* 多标签写入提示（产品文档 §2.4） */
 .externalBanner {
   position: absolute;

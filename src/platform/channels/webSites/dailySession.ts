@@ -8,6 +8,7 @@ const rowSelectors: Record<WebChannelId, string> = {
   deepseek: 'a[href*="/a/chat/s/"],a[href*="/chat/s/"]',
   chatgpt: 'a[href*="/c/"]',
   gemini: 'a[href*="/app/"],.conversation,[data-test-id="conversation"]',
+  libtv: 'a[href*="/chat/"],a[href*="/LibTV"],[class*="session" i],[class*="history" i]',
   grok: 'a[href*="/c/"],a[href*="/chat/"],#app-sidebar button[aria-label$="的操作"],#app-sidebar button[aria-label$=" actions"]',
   yuanbao: '.yb-recent-conv-list__item,[data-conversation-id],a[href*="/chat/"],[class*="chat-list-item" i],[class*="history-item" i],[class*="session-item" i]',
 }
@@ -50,7 +51,7 @@ export function buildDailySessionRuntime(siteId: WebChannelId): string {
       if (u.origin !== location.origin) return '';
       const path = u.pathname.replace(/\/$/, '');
       const patterns = { flow: /\/project\/[^/]+$/, doubao: /\/chat\/(?!create$|new$|workbench$|cron-jobs$|drive$)[^/]+$/, deepseek: /\/chat\/s\/[^/]+$/,
-        grok: /\/(?:c|chat)\/[^/]+$/, gemini: /\/app\/[^/]+$/, chatgpt: /\/c\/[^/]+$/, yuanbao: /\/chat\/[^/]+\/[^/]+$/ };
+        grok: /\/(?:c|chat)\/[^/]+$/, gemini: /\/app\/[^/]+$/, libtv: /\/chat\/[^/]+$/, chatgpt: /\/c\/[^/]+$/, yuanbao: /\/chat\/[^/]+\/[^/]+$/ };
       return patterns[cfg.siteId].test(path) ? path : '';
     } catch { return ''; }
   };

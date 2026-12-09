@@ -7,6 +7,7 @@ const ACCOUNT_ROOTS = {
   flow: GOOGLE_ACCOUNT + ',header [data-testid="user-menu-button"],header button:has(img[alt*="profile" i])',
   gemini: GOOGLE_ACCOUNT,
   doubao: 'button:has([data-testid="chat_header_avatar_button"]),[data-testid="sidebar_user_info"],[data-testid="user_profile_button"]',
+  libtv: '[class*="user-info" i],[class*="avatar" i],header [class*="user" i]',
   deepseek: 'aside [data-testid="user-profile"],[data-testid="user-menu"],nav [class*="user-info"],[class*="sidebar" i] [class*="user-avatar" i]',
   grok: '[data-testid="user-menu-button"],[data-testid="profile-button"],[data-testid="SideNav_AccountSwitcher_Button"],nav button[aria-label*="profile" i]',
   chatgpt: '[data-testid="accounts-profile-button"],[data-testid="profile-button"],#sidebar [data-testid="user-menu"]',

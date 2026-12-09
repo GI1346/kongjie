@@ -118,7 +118,7 @@ export function FormatToolbar({
       {btn('divider', <IconDivider size={ICON} />, '分隔线', () => onAction({ kind: 'divider' }))}
       <span className={styles.divider} />
       {btn('copy', <IconCopyText size={ICON} />, '复制', () => onAction({ kind: 'copy' }))}
-      {onOpenSettings && btn('settings', <IconSettings size={ICON} />, '渠道设置', onOpenSettings)}
+      {onOpenSettings && btn('settings', <IconSettings size={ICON} />, '模型设置', onOpenSettings)}
       {onToggleFullscreen &&
         btn(
           'fullscreen',

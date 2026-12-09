@@ -13,6 +13,7 @@ import { imageAssetInputsOf } from '../../../domain/shared/execution/inputs'
 import { describeError } from '../../../shared/result'
 import { clampDuration } from '../../../domain/shared/capability'
 import { CreationPanel } from './CreationPanel'
+import { ChannelWebviewDock } from './ChannelWebviewDock'
 import { useWorkflowPanelSources } from './creation/useWorkflowPanelSources'
 import { EmotionPanel } from './EmotionPanel'
 import { promptReferenceThumb, type PanelEvent, type PanelModel, type PanelThumb, type RecipeSnapshot } from './panelModel'
@@ -163,7 +164,7 @@ const workflowSources = useWorkflowPanelSources()
       if (text.length >= 200) store.openTextEditor(selectedNode.id)
     },
   })
-  if (!visibleNode) return null
+  if (!visibleNode) return <ChannelWebviewDock />
   /**
    * 面板模型（缩略图 / 集合卡）。
    *
@@ -207,6 +208,7 @@ const workflowSources = useWorkflowPanelSources()
     (typeof window === 'undefined' ? 800 : window.innerHeight)
   const availableHeight = Math.max(220, surfaceHeight - screenY - PANEL_GAP)
   return (
+    <>
     <div
       className="panel-anchor"
       style={{
@@ -295,6 +297,8 @@ const workflowSources = useWorkflowPanelSources()
       )}
       </div>
     </div>
+    <ChannelWebviewDock />
+    </>
   )
 }
 /**

@@ -2,24 +2,29 @@ import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import type { GenerationData } from '../../../../domain/canvas/model/node'
 import { sourceSlotOf, type GenerationSource } from '../../../../domain/canvas/model/generationSource'
 import type { Channel } from '../../../../domain/project/channel'
-import { channelIdForLogical, toLogicalName } from '../../../../domain/project/modelCatalog'
+import { channelIdForLogical, selectedModelCatalog, toLogicalName } from '../../../../domain/project/modelCatalog'
+import { CLI_PROTOCOL_TOOL } from '../../../../domain/shared/cliTools'
+import { WEB_CHANNEL_PROTOCOL_PREFIX, defaultWebModelParams, webChannelVendor, webModelId } from '../../../../domain/shared/webChannels'
 import { openGlobalSettings } from '../../../../state/ui/globalSettings'
 import type { PanelEvent, RecipeSnapshot } from '../panelModel'
 import { creationSourceState } from './creationSourceState'
 import { channelIconFor, SourceModelMenu, vendorIconFor } from './SourceModelMenu'
-import { buildSourceMenu, cliProtocolOf, type SourceSettingsAction, type SourceMenuRow } from './sourceMenuModel'
-import { defaultWebModelParams, webChannelVendor, webModelId } from '../../../../domain/shared/webChannels'
+import {
+  apiProviderTabId,
+  buildSourceMenu,
+  cliProtocolOf,
+  type ApiProviderModels,
+  type SourceMenuRow,
+  type SourceSettingsAction,
+} from './sourceMenuModel'
 import { useCliPanelSources } from './useCliPanelSources'
-import { useWebChannelPanelSources } from './useWebChannelPanelSources'
 import { useOpenWorkflowsPage } from './useOpenWorkflowsPage'
 import { findWorkflowSourceRow, runninghubSiteOf, workflowSourceRows, type WorkflowPanelSources } from './workflowPanelSources'
 
 /**
- * 创作面板的「来源」装配（对账 #1133）：把节点数据 + 三份来源（API 模型 / 工作流条目 / 本机 CLI）
- * 接成模型菜单，并给出面板要的几样结论（当前来源、能不能生成、CLI 工具）。
- *
- * 单独成 hook 是为了让 `CreationPanel`（行数预算已满）只多几行：菜单怎么画在
- * `SourceModelMenu`，菜单数据怎么来在 `sourceMenuModel`，当前来源怎么判在 `creationSourceState`。
+ * 创作面板 / 并发节点的「来源」装配：
+ * - 画布节点模型选择器统一为两栏树形结构（工作流 / CLI / API ↓ 各中转站服务商），不再展示网页渠道；
+ * - 选中 API 模型后在触发胶囊展示所属中转站角标与悬停提示，打开菜单自动定位对应中转站。
  */
 export interface CreationSourceMenuInput {
   data: GenerationData
@@ -28,7 +33,6 @@ export interface CreationSourceMenuInput {
   allChannels: readonly Channel[]
   globalModelIds: readonly string[]
   wantedCategory: 'image' | 'video' | 'chat'
-  /** 模型 chip 的无障碍名（「生图模型」/「视频模型」，与原单列下拉一致） */
   categoryLabel: string
   ownedChannelId: string
   apiLabel: string
@@ -38,12 +42,19 @@ export interface CreationSourceMenuInput {
   onTogglePicker: (key: string) => void
   onClosePicker: () => void
   onEvent: (event: PanelEvent) => void
-  /** 提示词面板只选 API 对话模型，但复用同一套双栏菜单（对账 #1227） */
-  apiOnly?: boolean; apiAndWeb?: boolean
-  onSelectApiModel?: (modelName: string) => void
-  /** 是否启用来源菜单 */
+  /** 提示词面板 / 并发节点只选 API（含下属中转站树） */
+  apiOnly?: boolean
+  apiAndWeb?: boolean
+  onSelectApiModel?: (modelName: string, channelId?: string) => void
   enabledMenu: boolean
   disabled?: boolean
+}
+
+function isApiProviderChannel(channel: Channel): boolean {
+  if (!channel.enabled) return false
+  if (channel.protocol in CLI_PROTOCOL_TOOL) return false
+  if (channel.protocol.startsWith(WEB_CHANNEL_PROTOCOL_PREFIX)) return false
+  return true
 }
 
 export function useCreationSourceMenu(input: CreationSourceMenuInput) {
@@ -52,12 +63,27 @@ export function useCreationSourceMenu(input: CreationSourceMenuInput) {
   const open = input.openPicker === 'model'
   const openWorkflows = useOpenWorkflowsPage()
   const apiLabelOf = (model: string) => toLogicalName(allChannels, model)
-  const peek = creationSourceState({ data, workflowSources, channels: allChannels, cli: null, webChannels: null, wantedCategory: input.wantedCategory, apiLabelOf })
+  const peek = creationSourceState({
+    data,
+    workflowSources,
+    channels: allChannels,
+    cli: null,
+    webChannels: null,
+    wantedCategory: input.wantedCategory,
+    apiLabelOf,
+  })
   const cli = useCliPanelSources(input.enabledMenu && !apiOnly && !apiAndWeb && (open || peek.source === 'cli'))
-  const webChannels = useWebChannelPanelSources(input.enabledMenu && (open || peek.source === 'web'))
-  const state = creationSourceState({ data, workflowSources, channels: allChannels, cli, webChannels, wantedCategory: input.wantedCategory, apiLabelOf, apiDefault: input.apiLabel })
+  const state = creationSourceState({
+    data,
+    workflowSources,
+    channels: allChannels,
+    cli,
+    webChannels: null,
+    wantedCategory: input.wantedCategory,
+    apiLabelOf,
+    apiDefault: input.apiLabel,
+  })
 
-  /** 老节点补写来源：每个节点只发一次（判得准时，见 `creationSourceState.adopt`） */
   const adopted = useRef<string>('')
   const adoptKey = `${data.model}|${data.channelId}|${state.adopt ?? ''}`
   useEffect(() => {
@@ -65,6 +91,21 @@ export function useCreationSourceMenu(input: CreationSourceMenuInput) {
     adopted.current = adoptKey
     onEvent({ type: 'adoptSource', source: state.adopt })
   }, [adoptKey, apiOnly, input.enabledMenu, state.adopt, onEvent])
+
+  const apiProviders = useMemo<ApiProviderModels[]>(() => {
+    const out: ApiProviderModels[] = []
+    for (const channel of enabled) {
+      if (!isApiProviderChannel(channel)) continue
+      const models = selectedModelCatalog([channel], input.wantedCategory).map((m) => m.id)
+      if (models.length === 0) continue
+      out.push({
+        channelId: channel.id,
+        channelName: channel.name || channel.id,
+        models,
+      })
+    }
+    return out
+  }, [enabled, input.wantedCategory])
 
   const rows = workflowSourceRows(workflowSources)
   const siteOf = (channelId: string) => runninghubSiteOf(workflowSources?.channels.find((channel) => channel.id === channelId)?.baseUrl)
@@ -75,30 +116,31 @@ export function useCreationSourceMenu(input: CreationSourceMenuInput) {
           const channelId = channelIdForLogical(enabled, name) ?? ''
           return { name, channelId, channelName: enabled.find((channel) => channel.id === channelId)?.name ?? '' }
         }),
+        apiProviders,
         workflowRows: rows,
         siteOf,
         cli,
-        webChannels,
         wantedCategory: input.wantedCategory,
         apiOnly: apiOnly || apiAndWeb,
         currentModel: data.model ?? '',
         currentInstance: data.workflowInstance === 'plus' ? 'plus' : 'default',
       }),
-    /* rows / siteOf 由 workflowSources 派生，不单列依赖 */
-    [input.globalModelIds, enabled, workflowSources, cli, webChannels, input.wantedCategory, apiOnly, apiAndWeb, data.model, data.workflowInstance],
+    [input.globalModelIds, enabled, apiProviders, workflowSources, cli, input.wantedCategory, apiOnly, apiAndWeb, data.model, data.workflowInstance],
   )
 
   const pick = (row: SourceMenuRow) => {
     if (apiOnly && row.pick.source === 'api' && input.onSelectApiModel) {
-      input.onSelectApiModel(row.pick.model)
+      input.onSelectApiModel(row.pick.model, row.pick.channelId || undefined)
       return
     }
     if (row.pick.source !== 'api') {
       onEvent({ type: 'selectSource', pick: row.pick, from: state.source })
       return
     }
-    /** API：按逻辑名重新选路（优先节点原渠道），配方按切回后的 API 参数记 */
-    const provider = channelIdForLogical(enabled, row.pick.model, input.ownedChannelId) ?? input.ownedChannelId
+    const provider =
+      row.pick.channelId ||
+      channelIdForLogical(enabled, row.pick.model, input.ownedChannelId) ||
+      input.ownedChannelId
     const restored = state.source === 'api' ? {} : (sourceSlotOf(data, 'api')?.params ?? {})
     onEvent({
       type: 'selectSource',
@@ -107,15 +149,51 @@ export function useCreationSourceMenu(input: CreationSourceMenuInput) {
       recipe: { ...input.recipeFor({ ...restored, source: 'api', model: row.pick.model }), channelId: provider, model: row.pick.model },
     })
   }
+
   const current = state.source === 'workflow' ? findWorkflowSourceRow(workflowSources, data.model, data.channelId) : null
-  /** 「管理…」落在当前条目上（#1131 口径）；不在工作流来源时打开管理页首页 */
   const openSettings = (action: SourceSettingsAction) => {
     if (action === 'channels') onEvent({ type: 'openSettings' })
     else if (action === 'workflows')
       openWorkflows(current ? { channelId: current.channelId, tab: current.entry.kind === 'app' ? 'app' : 'workflow', entryId: current.entry.id } : {})
-    else if (action === 'webChannels') openGlobalSettings('webChannels')
+    else if (action === 'webChannels') openGlobalSettings('channels')
     else openGlobalSettings('cli')
   }
+
+  const resolvedApiChannelId = useMemo(() => {
+    if (state.source !== 'api') return ''
+    const direct = data.channelId || input.ownedChannelId
+    const modelName = (apiAndWeb ? data.model : data.model || input.apiLabel) || ''
+    if (direct) {
+      const directProvider = apiProviders.find((p) => p.channelId === direct)
+      if (directProvider && (!modelName || directProvider.models.includes(modelName))) {
+        return direct
+      }
+    }
+    if (modelName) {
+      const byModel = apiProviders.find((p) => p.models.includes(modelName))
+      if (byModel) return byModel.channelId
+      const routed = channelIdForLogical(enabled, modelName, direct)
+      if (routed) return routed
+    }
+    if (direct && apiProviders.some((p) => p.channelId === direct)) return direct
+    return apiProviders[0]?.channelId ?? direct ?? ''
+  }, [apiAndWeb, apiProviders, data.channelId, data.model, enabled, input.apiLabel, input.ownedChannelId, state.source])
+
+  const providerLabel = useMemo(() => {
+    if (state.source !== 'api' || !resolvedApiChannelId) return undefined
+    const ch =
+      apiProviders.find((p) => p.channelId === resolvedApiChannelId)?.channelName ??
+      allChannels.find((c) => c.id === resolvedApiChannelId)?.name
+    return ch || undefined
+  }, [allChannels, apiProviders, resolvedApiChannelId, state.source])
+
+  const activeTabId = useMemo(() => {
+    if (state.source === 'api' && resolvedApiChannelId && apiProviders.some((p) => p.channelId === resolvedApiChannelId)) {
+      return apiProviderTabId(resolvedApiChannelId)
+    }
+    return undefined
+  }, [apiProviders, resolvedApiChannelId, state.source])
+
   const label =
     state.source === 'api'
       ? input.apiLabel
@@ -137,11 +215,13 @@ export function useCreationSourceMenu(input: CreationSourceMenuInput) {
     <SourceModelMenu
       tabs={tabs}
       ariaLabel={input.categoryLabel}
-      source={state.source === 'web' ? 'web' : apiOnly ? 'api' : state.source}
-      activeTabId={state.source === 'web' ? (state.webTabId ?? undefined) : undefined}
-      selected={state.selected} modelId={state.source === 'api' ? (apiAndWeb ? data.model : input.apiLabel) || undefined : undefined}
-      label={state.source === 'web' ? label : apiOnly ? input.apiLabel : label}
-      icon={state.source === 'web' ? icon : apiOnly ? input.iconForModel(input.apiLabel) : icon}
+      source={apiOnly ? 'api' : state.source === 'web' ? 'api' : state.source}
+      activeTabId={activeTabId}
+      selected={state.selected}
+      modelId={state.source === 'api' ? (apiAndWeb ? data.model : input.apiLabel) || undefined : undefined}
+      providerLabel={providerLabel}
+      label={apiOnly ? input.apiLabel : label}
+      icon={apiOnly ? input.iconForModel(input.apiLabel) : icon}
       iconFor={(item) =>
         item.kind === 'model'
           ? input.iconForModel(item.name)
@@ -170,7 +250,7 @@ export function useCreationSourceMenu(input: CreationSourceMenuInput) {
     }
   }
 
-  const source: GenerationSource = input.enabledMenu && (!apiOnly || state.source === 'web') ? state.source : 'api'
+  const source: GenerationSource = input.enabledMenu && !apiOnly ? state.source : 'api'
   return {
     source,
     picker,
@@ -178,8 +258,8 @@ export function useCreationSourceMenu(input: CreationSourceMenuInput) {
     webSiteId: state.webSite?.id ?? null,
     webModel: state.webModel,
     webPickForMode,
-    blockedReason: input.enabledMenu && (!apiOnly || state.source === 'web') ? state.blockedReason : null,
+    blockedReason: input.enabledMenu && !apiOnly ? state.blockedReason : null,
     openCliSettings: () => openGlobalSettings('cli'),
-    openWebChannelSettings: () => openGlobalSettings('webChannels'),
+    openWebChannelSettings: () => openGlobalSettings('channels'),
   }
 }

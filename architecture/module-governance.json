@@ -12997,18 +12997,20 @@
         "cliStatusText",
         "cliCapabilityText",
         "cliProtocolOf",
+        "apiProviderTabId",
+        "apiRowValue",
         "SourceMenuTab",
         "SourceMenuRow",
         "SourceMenuGroup",
         "CliPanelSources",
         "CliPanelTool",
-        "WebChannelPanelSources",
+        "ApiProviderModels",
         "SourceSettingsAction"
       ],
       "test": [
         "src/workbenches/canvas/panels/creation/sourceMenuModel.test.ts"
       ],
-      "budget": 270
+      "budget": 320
     },
     {
       "module": "src/workbenches/canvas/panels/creation/creationSourceState.ts",
@@ -13058,7 +13060,7 @@
       "test": [
         "src/workbenches/canvas/panels/creation/SourceModelMenu.test.ts"
       ],
-      "budget": 250
+      "budget": 380
     },
     {
       "module": "src/workbenches/canvas/panels/creation/SourceModelMenu.module.css",
@@ -13094,7 +13096,7 @@
       "test": [
         "src/workbenches/canvas/panels/creation/SourceModelMenu.test.ts"
       ],
-      "budget": 240
+      "budget": 350
     },
     {
       "module": "src/workbenches/canvas/panels/creation/useCreationSourceMenu.tsx",
@@ -13117,7 +13119,7 @@
       "test": [
         "src/workbenches/canvas/panels/creation/workflowsPageEntry.test.ts"
       ],
-      "budget": 185
+      "budget": 280
     },
     {
       "module": "src/workbenches/canvas/panels/creation/useCliPanelSources.ts",
@@ -16266,6 +16268,202 @@
         "src/domain/canvas/layout/customSize.test.ts"
       ],
       "budget": 180
+    },
+    {
+      "module": "src/platform/channelWebviewBridge.ts",
+      "owner": "platform-channel-webview",
+      "responsibility": "封装右侧网页渠道子 WebView 的 Tauri IPC 命令调用、边界归一与下载完成事件订阅。",
+      "owns": [
+        "4 个网页渠道站点常量与类型定义",
+        "子 WebView 打开、布局、显隐、刷新与传图 IPC 封装",
+        "channel-webview://download-completed 事件监听封装"
+      ],
+      "doesNotOwn": [
+        "侧栏 UI 渲染与拖拽状态",
+        "画布节点创建与批次网格排布"
+      ],
+      "publicApi": [
+        "ChannelDockSite",
+        "ChannelDockSiteMeta",
+        "CHANNEL_DOCK_SITES",
+        "CHANNEL_DOWNLOAD_COMPLETED_EVENT",
+        "ChannelWebviewBounds",
+        "ChannelUploadImage",
+        "ChannelUploadResult",
+        "DownloadedMediaFile",
+        "ChannelDownloadCompletedEvent",
+        "isTauriDesktopRuntime",
+        "openChannelWebviewSite",
+        "setChannelWebviewLayout",
+        "setChannelWebviewVisible",
+        "reloadChannelWebview",
+        "setChannelWebviewZoom",
+        "uploadImagesToChannelWebview",
+        "onChannelWebviewDownloadCompleted",
+        "channelWebviewBridge"
+      ],
+      "test": [
+        "src/features/canvas/channelBatchLayout.test.ts"
+      ],
+      "budget": 220
+    },
+    {
+      "module": "src/state/ui/channelDock.ts",
+      "owner": "canvas-ui-state",
+      "responsibility": "管理右侧网页渠道侧栏的开关、当前站点、账号槽位、持久化宽度与最近发图上游节点状态。",
+      "owns": [
+        "侧栏显隐与站点/账号槽位切换状态",
+        "侧栏宽度裁剪与 localStorage 持久化",
+        "发到右侧网页时的上游节点 ID 记忆"
+      ],
+      "doesNotOwn": [
+        "原生子 WebView 布局同步",
+        "图片素材读取与画布落位"
+      ],
+      "publicApi": [
+        "CHANNEL_DOCK_WIDTH_MIN",
+        "CHANNEL_DOCK_WIDTH_MAX",
+        "CHANNEL_DOCK_WIDTH_DEFAULT",
+        "ChannelDockAccountSlot",
+        "CHANNEL_DOCK_PROFILE_SLOTS",
+        "ChannelDockState",
+        "isChannelDockSite",
+        "clampChannelDockWidth",
+        "getChannelDockState",
+        "subscribeChannelDock",
+        "syncChannelDockConfig",
+        "openChannelDock",
+        "closeChannelDock",
+        "toggleChannelDock",
+        "setChannelDockSite",
+        "setChannelDockProfile",
+        "setChannelDockWidth",
+        "resetChannelDockWidth",
+        "resetWidth",
+        "rememberChannelDockSources",
+        "clearChannelDockSources",
+        "resetChannelDockForTest"
+      ],
+      "test": [
+        "src/features/canvas/channelBatchLayout.test.ts"
+      ],
+      "budget": 320
+    },
+    {
+      "module": "src/features/canvas/channelBatchLayout.ts",
+      "owner": "canvas-channel-import",
+      "responsibility": "计算 8 秒批次窗口内网页渠道下载素材的 2x2 网格落位坐标与上游锚点。",
+      "owns": [
+        "上游节点右侧落点与视口中心兜底锚点计算",
+        "同 batchId 在 8 秒窗口内的 2x2 顺位网格排布",
+        "过期批次锚点清理"
+      ],
+      "doesNotOwn": [
+        "素材解码与落库",
+        "画布 Store 命令派发"
+      ],
+      "publicApi": [
+        "CHANNEL_BATCH_WINDOW_MS",
+        "CHANNEL_BATCH_GRID_COLS",
+        "CHANNEL_BATCH_GRID_GAP",
+        "CHANNEL_BATCH_UPSTREAM_GAP",
+        "ChannelBatchItemSize",
+        "ChannelBatchAnchor",
+        "ChannelBatchPlacement",
+        "computeChannelBatchOrigin",
+        "computeChannelBatchSlotPosition",
+        "ChannelBatchLayoutTracker",
+        "createChannelBatchLayoutTracker"
+      ],
+      "test": [
+        "src/features/canvas/channelBatchLayout.test.ts"
+      ],
+      "budget": 200
+    },
+    {
+      "module": "src/features/canvas/channelWebviewActions.ts",
+      "owner": "canvas-channel-import",
+      "responsibility": "编排画布图片发到右侧网页附件区，以及接收下载完成事件 0 延迟落画布并自动连向上游节点。",
+      "owns": [
+        "选中图片节点读取并仅传图到右侧网页附件区",
+        "下载完成事件转为素材并复用 importAsset 落库建节点",
+        "同批次 2x2 网格排布与上游连线"
+      ],
+      "doesNotOwn": [
+        "网页渠道侧栏 React 渲染",
+        "原生 WebView2 生命周期管理"
+      ],
+      "publicApi": [
+        "SendToChannelDeps",
+        "sendNodesToChannelWebview",
+        "ImportChannelDownloadDeps",
+        "importChannelDownloadToCanvas"
+      ],
+      "test": [
+        "src/features/canvas/channelBatchLayout.test.ts"
+      ],
+      "budget": 350
+    },
+    {
+      "module": "src/workbenches/canvas/panels/ChannelWebviewDock.tsx",
+      "owner": "canvas-channel-ui",
+      "responsibility": "渲染画布右侧网页渠道停靠栏，提供 4 站点切换、账号槽位、刷新关闭与左缘拖拽调宽。",
+      "owns": [
+        "Gemini/Flow/豆包/LibTV 四站点与账号槽位顶栏",
+        "左边缘 setPointerCapture 调宽与 WebView2 临时隐藏防抢事件",
+        "子 WebView 布局同步与下载完成事件挂载"
+      ],
+      "doesNotOwn": [
+        "Agent 面板渲染",
+        "批次网格坐标算法"
+      ],
+      "publicApi": [
+        "ChannelWebviewDock"
+      ],
+      "test": [
+        "src/app/uiSevenPoints.test.ts"
+      ],
+      "budget": 450
+    },
+    {
+      "module": "src/workbenches/canvas/panels/ChannelWebviewDock.module.css",
+      "owner": "canvas-channel-ui",
+      "responsibility": "右侧网页渠道停靠栏的暗灰单色令牌样式、左缘拖拽手柄与站点标签外观。",
+      "owns": [
+        "停靠栏容器、顶栏标签、控件按钮与视口占位样式",
+        "左边缘调宽手柄样式"
+      ],
+      "doesNotOwn": [
+        "全局主题色值定义"
+      ],
+      "publicApi": [
+        "CSS_MODULE: 右侧网页渠道停靠栏"
+      ],
+      "test": [
+        "src/app/uiSevenPoints.test.ts"
+      ],
+      "budget": 220
+    },
+    {
+      "module": "src/workbenches/canvas/panels/useChannelDockOcclusion.ts",
+      "owner": "canvas-channel-ui",
+      "responsibility": "通过 MutationObserver 与 elementFromPoint 五点采样检测网页渠道宿主容器是否被任意高 z-index DOM 浮层遮挡。",
+      "owns": [
+        "宿主容器五点 elementFromPoint 遮挡判定",
+        "rAF 合帧节流 MutationObserver 与窗口 resize/focus 监听"
+      ],
+      "doesNotOwn": [
+        "原生子 WebView 显隐 IPC 调用",
+        "全局设置与灯箱业务状态"
+      ],
+      "publicApi": [
+        "isViewportOccludedByDom",
+        "useViewportDomOcclusion"
+      ],
+      "test": [
+        "src/app/uiSevenPoints.test.ts"
+      ],
+      "budget": 120
     }
   ]
 }

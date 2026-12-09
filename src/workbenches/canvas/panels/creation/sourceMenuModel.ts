@@ -4,15 +4,14 @@ import {
   type SourcePick,
 } from '../../../../domain/canvas/model/generationSource'
 import { capabilityLabel, CLI_PROTOCOL_TOOL, type CliCapability, type CliTool } from '../../../../domain/shared/cliTools'
-import { defaultWebModelParams, webChannelVendor, webModelId, type WebChannelSite, type WebChannelVendor } from '../../../../domain/shared/webChannels'
+import type { WebChannelSite, WebChannelVendor } from '../../../../domain/shared/webChannels'
 import { workflowSubmitList } from './creationWorkflowMode'
 import { workflowEntryModelId, type WorkflowSourceRow } from './workflowPanelSources'
 
 /**
- * 模型菜单「API · 工作流 · CLI」三个标签的数据（对账 #1133，设计稿 work/source-mock）。
- *
- * 纯函数：只把面板手上的三份来源投影成「标签 → 分组 → 行」，不渲染、不读库；
- * 每一行带好「点了要切成什么」（`SourcePick`），菜单组件只管画和转发。
+ * 画布节点模型菜单的数据投影（工作流 / CLI / API ↓ 各中转站服务商）：
+ * - 纯函数：只把来源投影成左栏树形页签 + 右栏分组行；
+ * - 网页渠道不再进入画布节点模型选择器（仅通过右侧浏览器侧栏人工使用）。
  */
 
 export type CliToolStatus = 'checking' | 'ok' | 'missing'
@@ -38,6 +37,8 @@ export interface SourceMenuRow {
   value: string
   label: string
   hint: string
+  /** 在「全部 API」视图下展示在行右侧的所属中转站次要标签 */
+  providerBadge?: string
   icon: SourceMenuIcon
   status?: CliToolStatus
   disabled?: boolean
@@ -53,13 +54,18 @@ export interface SourceMenuGroup {
 export type SourceSettingsAction = 'channels' | 'workflows' | 'cli' | 'webChannels'
 
 export interface SourceMenuTab {
-  /** 方案 B 左侧页签唯一键（如 `web:flow`、`web:doubao`）；未设时回落 `source`。 */
+  /** 左侧页签唯一键（如 `api`、`api:<channelId>`、`workflow`、`cli`）；未设时回落 `source`。 */
   id?: string
+  /** 树形层级：`'api-root'` 可折叠/展开其子服务商；`'api-provider'` 缩进挂在 `api` 下 */
+  treeRole?: 'api-root' | 'api-provider'
+  parentId?: string
   dividerBefore?: boolean
   source: GenerationSource
   label: string
   count: number
-  /** 锁住的原因（网页版 CLI / 网页版网页渠道）；锁住的标签点不开 */
+  /** 右栏搜索框占位文案；省略时由菜单组件按 label 生成 */
+  searchPlaceholder?: string
+  /** 锁住的原因（网页版 CLI）；锁住的标签点不开 */
   locked?: string
   groups: SourceMenuGroup[]
   empty: string
@@ -68,9 +74,15 @@ export interface SourceMenuTab {
 
 export interface ApiModelOption {
   name: string
-  /** 能提供它的渠道（选路结果）；没有渠道提供时为空 */
+  /** 所属中转站/服务商 ID；没有渠道提供时为空 */
   channelId: string
   channelName: string
+}
+
+export interface ApiProviderModels {
+  channelId: string
+  channelName: string
+  models: readonly string[]
 }
 
 export interface WebChannelPanelSources {
@@ -81,15 +93,15 @@ export interface WebChannelPanelSources {
 
 export interface SourceMenuInput {
   apiModels: readonly ApiModelOption[]
+  /** 已启用且有当前类别模型的各中转站/服务商（用于左栏 API 树形子节点与跨站区分重名模型） */
+  apiProviders?: readonly ApiProviderModels[]
   workflowRows: readonly WorkflowSourceRow[]
   /** 渠道 id → 国内站 / 国际站（只有 RunningHub 两站之分） */
   siteOf: (channelId: string) => string
   cli: CliPanelSources | null
-  /** 已接入且启用的网页渠道（方案 B 在左栏分割线下方直出独立渠道 Tab，#1241）。 */
-  webChannels?: WebChannelPanelSources | null
   /** 节点要的类别：CLI 工具报不出这一类时那一行置灰 */
   wantedCategory: CliCapability
-  /** 仅展示 API 模型标签（提示词节点还保留支持对话的网页渠道，对账 #1227 / #1241） */
+  /** 仅展示 API（及下属中转站）树形标签（提示词节点 / 并发节点） */
   apiOnly?: boolean
   /** 当前工作流条目的实例规格（只用来写副标题 24G / 48G） */
   currentModel: string
@@ -102,7 +114,6 @@ export function cliStatusText(status: CliToolStatus): string {
   return STATUS_TEXT[status]
 }
 
-/** 只给它报得出的类别（Codex / Gemini 只能对话）；不另写一份能力表 */
 export function cliCapabilityText(tool: CliTool): string {
   const caps = [...new Set(tool.models.map((model) => model.category))]
   return caps.map(capabilityLabel).join(' / ') || '无'
@@ -112,35 +123,109 @@ export function cliProtocolOf(toolId: string): string {
   return Object.entries(CLI_PROTOCOL_TOOL).find(([, tool]) => tool === toolId)?.[0] ?? ''
 }
 
-function apiTab(input: SourceMenuInput): SourceMenuTab {
-  /**
-   * 平铺、按全局模型名去重，**不按渠道分组、不写渠道名**：同一模型可由多个渠道提供，
-   * 跑的时候按全局路由选渠道（#1133 目检）。顺序跟全局模型清单一致；没有渠道提供的放末尾。
-   * `pick.channelId` 留空：选哪条渠道由面板按路由补（与改动前单列下拉同一口径）。
-   */
-  const provided = new Map<string, boolean>()
-  for (const option of input.apiModels) provided.set(option.name, (provided.get(option.name) ?? false) || Boolean(option.channelId))
-  const rowOf = (name: string, ok: boolean): SourceMenuRow => ({
-    value: `api::${name}`,
-    label: name,
-    hint: ok ? '' : '还没有渠道提供',
-    icon: { kind: 'model', name },
-    pick: { source: 'api', model: name, channelId: '' },
-  })
-  const names = [...provided.keys()]
-  const ready = names.filter((name) => provided.get(name)).map((name) => rowOf(name, true))
-  const missing = names.filter((name) => !provided.get(name)).map((name) => rowOf(name, false))
-  return {
-    source: 'api',
-    label: 'API',
-    count: names.length,
-    groups: [
-      ...(ready.length ? [{ label: '', rows: ready }] : []),
-      ...(missing.length ? [{ label: '未配置', rows: missing }] : []),
-    ],
-    empty: '还没有可用的 API 模型：先去渠道设置里配好 Key 并勾选模型。',
-    settings: { label: '渠道设置', action: 'channels' },
+export function apiProviderTabId(channelId: string): string {
+  return `api:${channelId}`
+}
+
+export function apiRowValue(model: string, channelId?: string): string {
+  return channelId ? `api::${channelId}::${model}` : `api::${model}`
+}
+
+function buildApiTabs(input: SourceMenuInput): SourceMenuTab[] {
+  const providers = (input.apiProviders ?? []).filter((p) => p.models.length > 0)
+  const settings = { label: '模型设置', action: 'channels' as const }
+
+  if (providers.length > 0) {
+    const allRows: SourceMenuRow[] = []
+    const providerTabs: SourceMenuTab[] = []
+
+    for (const provider of providers) {
+      const providerRows: SourceMenuRow[] = provider.models.map((name) => ({
+        value: apiRowValue(name, provider.channelId),
+        label: name,
+        hint: '',
+        icon: { kind: 'model', name },
+        pick: { source: 'api', model: name, channelId: provider.channelId },
+      }))
+
+      for (const name of provider.models) {
+        allRows.push({
+          value: apiRowValue(name, provider.channelId),
+          label: name,
+          hint: '',
+          providerBadge: provider.channelName,
+          icon: { kind: 'model', name },
+          pick: { source: 'api', model: name, channelId: provider.channelId },
+        })
+      }
+
+      providerTabs.push({
+        id: apiProviderTabId(provider.channelId),
+        treeRole: 'api-provider',
+        parentId: 'api',
+        source: 'api',
+        label: provider.channelName,
+        count: providerRows.length,
+        searchPlaceholder: `在 ${provider.channelName} 中搜索模型...`,
+        groups: [{ label: '', rows: providerRows }],
+        empty: `「${provider.channelName}」还没有当前类别的可用模型。`,
+        settings,
+      })
+    }
+
+    const rootTab: SourceMenuTab = {
+      id: 'api',
+      treeRole: 'api-root',
+      dividerBefore: !input.apiOnly,
+      source: 'api',
+      label: 'API',
+      count: allRows.length,
+      searchPlaceholder: '搜索全部 API 模型或中转站…',
+      groups: allRows.length ? [{ label: '', rows: allRows }] : [],
+      empty: '还没有可用的 API 模型：先去模型设置里配好 Key 并勾选模型。',
+      settings,
+    }
+    return [rootTab, ...providerTabs]
   }
+
+  // 兼容未传 apiProviders 的调用方/单测：回落到 apiModels
+  const ready: SourceMenuRow[] = []
+  const missing: SourceMenuRow[] = []
+  const seen = new Set<string>()
+  for (const option of input.apiModels) {
+    const key = apiRowValue(option.name, option.channelId || undefined)
+    if (seen.has(key)) continue
+    seen.add(key)
+    const ok = Boolean(option.channelId)
+    const row: SourceMenuRow = {
+      value: key,
+      label: option.name,
+      hint: ok ? '' : '还没有渠道提供',
+      ...(ok && option.channelName ? { providerBadge: option.channelName } : {}),
+      icon: { kind: 'model', name: option.name },
+      pick: { source: 'api', model: option.name, channelId: option.channelId },
+    }
+    if (ok) ready.push(row)
+    else missing.push(row)
+  }
+
+  return [
+    {
+      id: 'api',
+      treeRole: 'api-root',
+      dividerBefore: !input.apiOnly,
+      source: 'api',
+      label: 'API',
+      count: ready.length + missing.length,
+      searchPlaceholder: '搜索全部 API 模型或中转站…',
+      groups: [
+        ...(ready.length ? [{ label: '', rows: ready }] : []),
+        ...(missing.length ? [{ label: '未配置', rows: missing }] : []),
+      ],
+      empty: '还没有可用的 API 模型：先去模型设置里配好 Key 并勾选模型。',
+      settings,
+    },
+  ]
 }
 
 function workflowTab(input: SourceMenuInput): SourceMenuTab {
@@ -170,6 +255,7 @@ function workflowTab(input: SourceMenuInput): SourceMenuTab {
   const apps = input.workflowRows.filter((row) => row.entry.kind === 'app').map(rowOf)
   const flows = input.workflowRows.filter((row) => row.entry.kind !== 'app').map(rowOf)
   return {
+    id: 'workflow',
     source: 'workflow',
     label: '工作流',
     count: apps.length + flows.length,
@@ -198,55 +284,19 @@ function cliTab(input: SourceMenuInput): SourceMenuTab {
     }
   })
   return {
+    id: 'cli',
     source: 'cli',
     label: 'CLI',
     count: rows.length,
     ...(cli?.desktop ? {} : { locked: '本机 CLI 需要桌面版：网页版没有起本机命令的能力' }),
     groups: rows.length ? [{ label: '', rows }] : [],
     empty: '还没有本机 CLI 工具：去本机 CLI 设置里装好并登录。',
-    settings: { label: 'CLI 设置', action: 'cli' },
+    settings: { label: '模型设置', action: 'channels' },
   }
 }
 
-function webTabs(input: SourceMenuInput): SourceMenuTab[] {
-  const wc = input.webChannels
-  if (!wc) return []
-  const enabledSites = wc.sites.filter((site) => site.ready && site.enabled && !wc.unavailable?.has(site.id))
-  const tabs: SourceMenuTab[] = []
-  enabledSites.forEach((site) => {
-    const matching = site.models.filter((model) => model.category === input.wantedCategory)
-    if (matching.length === 0) return
-    const rows: SourceMenuRow[] = matching.map((model) => {
-      const fullId = webModelId(site.id, model.id)
-      return {
-        value: `web::${site.id}:${model.id}`,
-        label: model.name,
-        hint: model.hint,
-        icon: { kind: 'vendor', vendor: model.vendor ?? webChannelVendor(site.id) },
-        pick: {
-          source: 'web',
-          model: fullId,
-          channelId: `web:${site.id}`,
-          defaults: defaultWebModelParams(model),
-        },
-      }
-    })
-    tabs.push({
-      id: `web:${site.id}`,
-      dividerBefore: tabs.length === 0,
-      source: 'web',
-      label: site.shortLabel,
-      count: matching.length,
-      ...(wc.desktop ? {} : { locked: '网页渠道需要桌面版共享浏览器：请在桌面应用中使用' }),
-      groups: [{ label: '', rows }],
-      empty: `请到「全局设置 → 网页渠道」登录并启用 ${site.name}。`,
-      settings: { label: '网页渠道', action: 'webChannels' },
-    })
-  })
-  return tabs
-}
-
 export function buildSourceMenu(input: SourceMenuInput): SourceMenuTab[] {
-  const base = input.apiOnly ? [apiTab(input)] : [apiTab(input), workflowTab(input), cliTab(input)]
-  return [...base, ...webTabs(input)]
+  const apiTabs = buildApiTabs(input)
+  if (input.apiOnly) return apiTabs
+  return [workflowTab(input), cliTab(input), ...apiTabs]
 }

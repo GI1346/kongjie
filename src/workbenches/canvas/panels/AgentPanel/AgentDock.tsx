@@ -9,6 +9,7 @@ import {
 import { Icon, Sparkles, ChevronLeft } from '../../../../ui/icon'
 import { createPortal } from 'react-dom'
 import { openAgentSettings } from '../../../../state/ui/globalSettings'
+import { closeChannelDock } from '../../../../state/ui/channelDock'
 import { AgentPanel } from './AgentPanel'
 import {
   AGENT_DOCK_LEGACY_STORAGE_KEY,
@@ -176,6 +177,10 @@ export function AgentDock({
       }
     }
   }, [active, dragging, hostId, portalTarget])
+
+  useLayoutEffect(() => {
+    if (active && open) closeChannelDock()
+  }, [active, open])
 
   useLayoutEffect(() => {
     if (!active || !open) {

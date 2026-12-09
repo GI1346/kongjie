@@ -11,10 +11,18 @@ import type { WebSiteDriver } from './types'
 export type { WebSiteDriver } from './types'
 export { FLOW_UNUSUAL_ACTIVITY_CODE, YUANBAO_STALE_BUNDLE_CODE } from './types'
 
+const LIBTV_DRIVER: WebSiteDriver = {
+  id: 'libtv',
+  strictTrusted: false,
+  probe: `return { loggedIn: hasEditor && !hasPw, reason: hasPw ? '尚未登录 LibTV' : '' };`,
+  runtime: `const site = { prepare: async () => {}, findEditor: () => null, applyConfig: async () => {}, attachInputs: async () => {}, snapshot: () => null, submit: async () => { throw new Error('LibTV 请直接在右侧网页渠道中操作'); }, failure: () => null, collect: () => null, onTimeout: () => null };`,
+}
+
 const DRIVERS: Record<WebChannelId, WebSiteDriver> = {
   flow: FLOW_DRIVER,
   doubao: DOUBAO_DRIVER,
   gemini: GEMINI_DRIVER,
+  libtv: LIBTV_DRIVER,
   deepseek: DEEPSEEK_DRIVER,
   grok: GROK_DRIVER,
   chatgpt: CHATGPT_DRIVER,

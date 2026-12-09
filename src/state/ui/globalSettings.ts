@@ -17,6 +17,8 @@
  * 架构 §2.1 的分层图里本来就留了 `state/ui` 这个切片，这里就落在它身上。
  */
 
+import { setChannelWebviewVisible } from '../../platform/channelWebviewBridge'
+
 export type AgentSettingsTab =
   | 'basic'
   | 'model'
@@ -156,7 +158,7 @@ export const GLOBAL_SETTINGS_SECTIONS: {
     id: 'webChannels',
     label: '网页渠道',
     group: '连接',
-    keywords: ['网页渠道', '浏览器', 'flow', 'google flow', '豆包', 'doubao', 'deepseek', 'grok', 'gpt', 'gemini', '登录', '网页生图'],
+    keywords: ['网页渠道', '浏览器', 'gemini', 'flow', 'google flow', '豆包', 'doubao', 'libtv', 'liblib', '登录', '网页生图'],
   },
   {
     id: 'hosting',
@@ -328,6 +330,7 @@ export function openGlobalSettings(
     return
   }
   state = { open: true, section: normalizedSection, agentTab: normalizedTab, channelId }
+  void setChannelWebviewVisible({ visible: false }).catch(() => undefined)
   notify()
 }
 

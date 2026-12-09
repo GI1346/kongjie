@@ -2,18 +2,17 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { usePlatform } from '../../app/providers/PlatformProvider'
 import {
   defaultWebChannels,
-  webCapabilityLabel,
+  webChannelCapabilityLabels,
   webChannelVendor,
   type WebChannelSite,
 } from '../../domain/shared/webChannels'
-import { createWebChannelStore } from '../../state/project/webChannelStore'
+import { createWebChannelStore, subscribeWebChannels } from '../../state/project/webChannelStore'
+import { Clapperboard, Icon } from '../../ui/icon'
 import { ModelIcon } from '../shared/modelIcon/ModelIcon'
 import { WebChannelAccountList } from './WebChannelAccountList'
 import styles from './WebChannelsPanel.module.css'
 
-const CAPS = ['image', 'video', 'chat'] as const
-
-/** 设置 → 网页渠道：每个站点一张卡片（开关 + 账号），说明文字尽量收进 title 提示里 */
+/** 设置 → 网页渠道：统一 4 站（Gemini / Google Flow / 豆包 / LibTV），与右侧 ChannelWebviewDock 双向同步 */
 export function WebChannelsPanel() {
   const platform = usePlatform()
   const store = useMemo(() => createWebChannelStore(platform.storage), [platform.storage])
@@ -22,22 +21,29 @@ export function WebChannelsPanel() {
 
   useEffect(() => {
     let alive = true
-    void store.load().then((loaded) => {
-      if (alive) setSites(loaded)
-    })
+    const reload = () => {
+      void store.load().then((loaded) => {
+        if (alive) setSites(loaded)
+      })
+    }
+    reload()
+    const off = subscribeWebChannels(reload)
     return () => {
       alive = false
+      off()
     }
   }, [store])
 
-  const toggle = useCallback(async (site: WebChannelSite) => {
-    if (!site.ready) return
-    const next = await store.toggleSite(site.id, !site.enabled)
-    setSites(next)
-  }, [store])
+  const toggle = useCallback(
+    async (site: WebChannelSite) => {
+      if (!site.ready) return
+      const next = await store.toggleSite(site.id, !site.enabled)
+      setSites(next)
+    },
+    [store],
+  )
 
   const readySites = sites.filter((s) => s.ready)
-  const plannedSites = sites.filter((s) => !s.ready)
 
   return (
     <div className={styles.panel} data-web-channels-panel>
@@ -45,7 +51,7 @@ export function WebChannelsPanel() {
 
       <div className={styles.list}>
         {readySites.map((site) => {
-          const caps = CAPS.filter((cap) => site.models.some((m) => m.category === cap))
+          const capLabels = webChannelCapabilityLabels(site)
           return (
             <section
               key={site.id}
@@ -54,16 +60,16 @@ export function WebChannelsPanel() {
             >
               <div className={styles.cardHead}>
                 <div className={styles.brand} title={site.description}>
-                  <ModelIcon vendor={webChannelVendor(site.id)} size={18} />
+                  {site.id === 'libtv' ? (
+                    <Icon icon={Clapperboard} px={18} />
+                  ) : (
+                    <ModelIcon vendor={webChannelVendor(site.id)} size={18} />
+                  )}
                   <strong className={styles.name}>{site.name}</strong>
                   <span className={styles.caps}>
-                    {caps.map((cap) => (
-                      <span
-                        key={cap}
-                        className={styles.cap}
-                        title={site.models.filter((m) => m.category === cap).map((m) => m.name).join(' / ')}
-                      >
-                        {webCapabilityLabel(cap)}
+                    {capLabels.map((label) => (
+                      <span key={label} className={styles.cap}>
+                        {label}
                       </span>
                     ))}
                   </span>
@@ -85,18 +91,6 @@ export function WebChannelsPanel() {
           )
         })}
       </div>
-
-      {plannedSites.length > 0 ? (
-        <p className={styles.planned}>
-          即将支持：
-          {plannedSites.map((site) => (
-            <span key={site.id} className={styles.plannedItem} title={site.description}>
-              <ModelIcon vendor={webChannelVendor(site.id)} size={14} />
-              {site.name}
-            </span>
-          ))}
-        </p>
-      ) : null}
     </div>
   )
 }

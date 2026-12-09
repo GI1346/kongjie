@@ -412,8 +412,8 @@ export function CreationPanel(props: CreationPanelProps) {
    * 若只改 `model` 不改 `channelId`，执行层仍会按模型正确选路，但日志会拿旧渠道
    * 当成“用户选择”，出现“节点选的是 ModelScope，实际发到 Comfly”的假冲突。
    */
-  const selectModel = (modelName: string) => {
-    const provider = channelIdForLogical(enabled, modelName, ownedChannelId)
+  const selectModel = (modelName: string, explicitChannelId?: string) => {
+    const provider = explicitChannelId || channelIdForLogical(enabled, modelName, ownedChannelId)
     onEvent(
       creationModelSelectionEvent({
         modelName,

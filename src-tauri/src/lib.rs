@@ -22,6 +22,7 @@ mod browser_profiles;
 mod browser_view_input;
 mod browser_view_rules;
 mod canvas_gateway;
+mod channel_webview;
 mod clipper_receiver;
 mod clipper_update;
 mod credential_vault;
@@ -318,6 +319,12 @@ pub fn run() {
             browser_view::browser_view_extract,
             browser_view::browser_view_run_async,
             browser_profiles::browser_profile_delete,
+            channel_webview::channel_webview_open_site,
+            channel_webview::channel_webview_set_layout,
+            channel_webview::channel_webview_set_visible,
+            channel_webview::channel_webview_reload,
+            channel_webview::channel_webview_set_zoom,
+            channel_webview::channel_webview_upload_images,
             agent_browser::agent_browser_load,
             agent_browser::agent_browser_snapshot,
             agent_browser::agent_browser_show,

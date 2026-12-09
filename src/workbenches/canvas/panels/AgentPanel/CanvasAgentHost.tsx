@@ -28,6 +28,11 @@ import {
 } from '../../../../features/shared/lifecycle/taskLifecycle'
 import type { CanvasStore } from '../../../../state/workbenches/canvas/store'
 import {
+  closeChannelDock,
+  getChannelDockState,
+  subscribeChannelDock,
+} from '../../../../state/ui/channelDock'
+import {
   CanvasExecutionValueProvider,
   createCanvasExecutionHostAdapter,
   useCanvasExecution,
@@ -172,7 +177,18 @@ export function CanvasAgentHostBridge({
 
   useEffect(
     () =>
+      subscribeChannelDock(() => {
+        if (getChannelDockState().open) {
+          setAgentHostOpen(hostId, false)
+        }
+      }),
+    [hostId],
+  )
+
+  useEffect(
+    () =>
       subscribeAgentHandoff(projectId, () => {
+        closeChannelDock()
         setAgentHostOpen(hostId, true)
       }),
     [hostId, projectId],
@@ -181,6 +197,7 @@ export function CanvasAgentHostBridge({
   useEffect(
     () =>
       subscribeReferenceAgentHandoff(projectId, () => {
+        closeChannelDock()
         setAgentHostOpen(hostId, true)
       }),
     [hostId, projectId],
@@ -190,6 +207,7 @@ export function CanvasAgentHostBridge({
   useEffect(
     () =>
       subscribeWebPageAgentHandoff(projectId, () => {
+        closeChannelDock()
         setAgentHostOpen(hostId, true)
       }),
     [hostId, projectId],
