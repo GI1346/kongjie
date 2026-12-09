@@ -129,5 +129,6 @@ describe('网页站点驱动（webSites/*）', () => {
     expect(parseWebChannelProbe('{"loggedIn":false,"reason":" Grok 尚未登录 "}')).toEqual({ loggedIn: false, reason: 'Grok 尚未登录' })
     expect(webChannelProbeScript('grok')).toContain('anon-paywall-sign-up-card')
     expect(webChannelProbeScript('flow')).toContain('Nano Banana 2.1')
+    expect(webChannelProbeScript('flow')).toContain('Nano Banana 3')
   })
 })

@@ -23,7 +23,7 @@ const FLOW_PROBE = `
   if (signInBtn) {
     return { loggedIn: false, reason: 'Google Flow 尚未登录，请点「在项目浏览器中打开」登录后重试。' };
   }
-  const discoveredModels = discover(['Nano Banana Pro', 'Nano Banana 2 Lite', 'Nano Banana 2.1', 'Omni 1.2 Flash', 'Omni 1.1 Flash', 'Veo 3.1']);
+  const discoveredModels = discover(['Nano Banana 2 Lite', 'Nano Banana 2.1', 'Nano Banana 3', 'Omni 1.2 Flash', 'Omni 1.1 Flash', 'Veo 3.1']);
   const hasProject = [...document.querySelectorAll('a[href*="/project/"],flow-project-card,[data-testid*="project-card"],button')].some((el) => visibleEl(el) && (el.matches('a[href*="/project/"],flow-project-card,[data-testid*="project-card"]') || /^(?:add(?:_2)?\\s*|新建\\s*)?(?:new project|create project|start a project|新建项目|新项目|创建项目)$/i.test((el.textContent || '').trim())));
   const hasGoogleAvatar = Boolean(document.querySelector('[aria-label*="Google Account" i],[aria-label*="Google 帐号"],[aria-label*="Google 账号"],header button[aria-label*="个人资料"],header img[src*="googleusercontent.com"]'));
   const loggedIn = !hasPw && (hasEditor || hasProject || path.includes('/project/') || hasGoogleAvatar);
@@ -97,7 +97,7 @@ const FLOW_RUNTIME = `
   const flowFindExact = (root, selector, labels, exclude) => {
     const want = labels.map((l) => String(l).toLowerCase());
     return [...root.querySelectorAll(selector)].filter((el) => visible(el) && el !== exclude && !(exclude && exclude.contains(el)))
-      .find((el) => want.includes(normText(el).toLowerCase())) || null;
+      .find((el) => want.includes(normText(el).replace(/^[\\u{1F300}-\\u{1FAFF}\\uFE0F\\s]+/u, '').toLowerCase())) || null;
   };
   const flowPromptSettings = () => [...document.querySelectorAll('flow-prompt-box-settings')].find(visible);
   const flowPanel = (chip) => {
@@ -233,8 +233,9 @@ const FLOW_RUNTIME = `
           await sleep(240);
         }
       }
+      if (cfg.modelId === 'nano-banana-3' && (cfg.resolution === '1K' || cfg.resolution === '2K')) await flowPick(chip, btns, [cfg.resolution]);
       if (cfg.count) await flowPick(chip, btns, ['x' + cfg.count]);
-      if (cfg.modelId === 'nano-banana-2.1' && cfg.thinkingLevel) {
+      if (cfg.thinkingLevel) {
         const map = { low: ['低', 'Low'], medium: ['中', 'Medium'], high: ['高', 'High'] };
         await flowPick(chip, btns, map[cfg.thinkingLevel] || ['高', 'High']);
       }
@@ -384,7 +385,8 @@ const FLOW_RUNTIME = `
       const picked = collectStableImages(cfg, snap, ctx);
       if (!picked) return null;
       const assets = [];
-      const needsUpscale = cfg.resolution === '2K' || cfg.resolution === '4K';
+      const nativeRes = cfg.modelId === 'nano-banana-3';
+      const needsUpscale = !nativeRes && (cfg.resolution === '2K' || cfg.resolution === '4K');
       const galleryImgs = listFlowGalleryImages();
       const projectUrl = /[/]project[/]/i.test(location.pathname || '') ? location.href : undefined;
       const upgradeFlowFifeUrl = u => {
@@ -419,7 +421,7 @@ const FLOW_RUNTIME = `
             assets.push({ url: directUrl || cardUrl, ...flowMeta, dataUrl: media.dataUrl, mime: media.mime || 'image/png', width: dims.w || img.naturalWidth || undefined, height: dims.h || img.naturalHeight || undefined });
             continue;
           }
-          assets.push({ ...(await triggerFlowDownload(img, '1K', 'image/png')), ...flowMeta });
+          assets.push({ ...(await triggerFlowDownload(img, nativeRes ? (cfg.resolution || '1K') : '1K', 'image/png')), ...flowMeta });
           continue;
         }
         assets.push({ ...(await triggerFlowDownload(img, cfg.resolution, 'image/png')), ...flowMeta });

@@ -22,6 +22,7 @@ export const FLOW_VERIFY_CONFIG = String.raw`
     if (panel) {
       if (cfg.ratio) check('比例 ' + cfg.ratio, exact(cfg.ratio),
         [chip, ...controls.filter(el => on(el) || el.matches(ratioTriggerSel))].some(el => flowRatioOf(el) === cfg.ratio));
+      if (image && cfg.modelId === 'nano-banana-3' && cfg.resolution) check('分辨率 ' + cfg.resolution, exact(cfg.resolution));
       if (cfg.thinkingLevel) check('思考等级', { low: /低|\blow\b/, medium: /中|\bmedium\b/, high: /高|\bhigh\b/ }[cfg.thinkingLevel]);
       if (!image && cfg.videoMode) check('参考模式', cfg.videoMode === 'frames' ? /帧|frames/i : /素材|ingredients/i);
       if (!image && cfg.size) check('视频基础分辨率', exact(cfg.size === '360p' ? '360p' : '720p'));

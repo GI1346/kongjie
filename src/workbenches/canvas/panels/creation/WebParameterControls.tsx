@@ -108,7 +108,7 @@ export function buildWebImageSections(
   if (model.thinkingLevels?.length) {
     sections.push({
       name: 'thinkingLevel',
-      label: '思考等级（仅 2.1 支持）',
+      label: '思考等级',
       variant: 'pill',
       options: model.thinkingLevels.map((o) => ({ value: o.value, label: o.label, title: o.hint })),
       value: thinking,

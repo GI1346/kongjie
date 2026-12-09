@@ -29,18 +29,28 @@ describe('WebParameterControls / buildWebImageSections', () => {
     expect(thinking.options.map((o) => o.label)).toEqual(['低', '中', '高'])
   })
 
-  it('Nano Banana Pro 与 2 Lite 不显示思考等级，保留 1K/2K/4K 档位', () => {
-    for (const id of ['nano-banana-pro', 'nano-banana-2-lite']) {
-      const m = findWebChannelModel(flow, id)!
-      const { label, sections } = buildWebImageSections(
-        m,
-        { ratio: '1:1', resolution: '2K', count: 1 },
-        { onSelectRatio: noop, onSelectResolution: noop, onSelectQuality: noop, onSelectCount: noop, onSelectBackground: noop },
-      )
-      expect(label).toBe('1:1 · 2K · 1 张')
-      expect(sections.map((s) => s.name)).toEqual(['ratio', 'resolution', 'count', 'custom-count'])
-      expect(sections.find((s) => s.name === 'resolution')?.options.map((o) => o.value)).toEqual(['1K', '2K', '4K'])
-    }
+  it('Nano Banana 2 Lite 不显示思考等级，Nano Banana 3 显示原生 1K/2K 与思考等级及 1–4 张', () => {
+    const lite = findWebChannelModel(flow, 'nano-banana-2-lite')!
+    const liteRes = buildWebImageSections(
+      lite,
+      { ratio: '1:1', resolution: '2K', count: 1 },
+      { onSelectRatio: noop, onSelectResolution: noop, onSelectQuality: noop, onSelectCount: noop, onSelectBackground: noop },
+    )
+    expect(liteRes.label).toBe('1:1 · 2K · 1 张')
+    expect(liteRes.sections.map((s) => s.name)).toEqual(['ratio', 'resolution', 'count', 'custom-count'])
+    expect(liteRes.sections.find((s) => s.name === 'resolution')?.options.map((o) => o.value)).toEqual(['1K', '2K', '4K'])
+
+    const nb3 = findWebChannelModel(flow, 'nano-banana-3')!
+    const nb3Res = buildWebImageSections(
+      nb3,
+      { ratio: '8:1', resolution: '2K', count: 4, quality: 'high' },
+      { onSelectRatio: noop, onSelectResolution: noop, onSelectQuality: noop, onSelectCount: noop, onSelectBackground: noop },
+    )
+    expect(nb3Res.label).toBe('8:1 · 2K · 4 张 · 高思考')
+    expect(nb3Res.sections.map((s) => s.name)).toEqual(['ratio', 'resolution', 'count', 'custom-count', 'thinkingLevel'])
+    expect(nb3Res.sections.find((s) => s.name === 'resolution')?.options.map((o) => o.value)).toEqual(['1K', '2K'])
+    expect(nb3Res.sections.find((s) => s.name === 'count')?.options.map((o) => o.value)).toEqual(['1', '2', '3', '4'])
+    expect(nb3Res.sections.find((s) => s.name === 'thinkingLevel')?.label).toBe('思考等级')
   })
 
   it('豆包 Seedream 5.5 展示真实 8 档比例与 1–4 张数量参数（无虚设分辨率后缀）', () => {

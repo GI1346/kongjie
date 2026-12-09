@@ -76,6 +76,21 @@ describe('Flow 发送前参数回读', () => {
     )).resolves.toBeUndefined()
   })
 
+  it('Nano Banana 3 原生 2K 与思考等级和 x4 回读通过', async () => {
+    const { document, verify } = load(`
+      <button data-flow-chip>Nano Banana 3 图片 x4</button>
+      <flow-prompt-box-settings>
+        <button class="selected" aria-checked="true">2K</button>
+        <button class="selected" aria-checked="true">高</button>
+        <button class="selected" aria-checked="true">x4</button>
+      </flow-prompt-box-settings>
+      <div contenteditable="true"></div>`)
+    await expect(verify(
+      { kind: 'image', modelId: 'nano-banana-3', modelLabel: 'Nano Banana 3', resolution: '2K', thinkingLevel: 'high', count: 4 },
+      document.querySelector('[contenteditable]')!,
+    )).resolves.toBeUndefined()
+  })
+
   it('网页数量漂移为 x2 时拒绝提交', async () => {
     const { document, verify } = load(`
       <button data-flow-chip>Nano Banana 2.1 图片 3:4</button>

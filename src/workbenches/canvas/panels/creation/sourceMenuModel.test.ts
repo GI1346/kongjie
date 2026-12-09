@@ -96,9 +96,9 @@ describe('标签', () => {
     const flowImgTab = imgTabs.find((t) => t.id === 'web:flow')!
     expect(flowImgTab.count).toBe(3)
     expect(flowImgTab.groups[0]!.rows.map((r) => r.label)).toEqual([
-      'Nano Banana Pro',
       'Nano Banana 2 Lite',
       'Nano Banana 2.1',
+      'Nano Banana 3',
     ])
     expect(flowImgTab.settings).toEqual({ label: '网页渠道', action: 'webChannels' })
 

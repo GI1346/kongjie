@@ -117,6 +117,7 @@ export function webCapabilityLabel(cap: WebChannelCapability): string {
 const LEGACY_MODEL_ALIASES: Record<string, string> = {
   'flow:imagen4': 'nano-banana-2.1',
   'flow:nano-banana-2': 'nano-banana-2.1',
+  'flow:nano-banana-pro': 'nano-banana-3',
   'flow:veo3': 'veo-3.1-lite',
   'doubao:seedream': 'seedream-5.5',
   'doubao:seedream-5': 'seedream-5.5',
@@ -186,6 +187,12 @@ export const FLOW_IMAGE_RATIO_HINTS: Readonly<Record<string, string>> = {
   '1:1': '头像',
 }
 
+const FLOW_THINKING_LEVELS = [
+  { value: 'low', label: '低' },
+  { value: 'medium', label: '中' },
+  { value: 'high', label: '高', hint: '深入透彻' },
+] as const
+
 const FLOW_IMAGE_SHARED = {
   ratios: [
     '8:1', '4:1', '21:9', '16:9', '3:2', '4:3', '5:4',
@@ -246,7 +253,6 @@ export function defaultWebChannels(): WebChannelSite[] {
       ready: true,
       description: '使用项目浏览器里已登录的 Google Flow 会员额度在画布中直接生图、生视频，支持自动下载 2K/1080p 重塑产物。',
       models: [
-        { id: 'nano-banana-pro', name: 'Nano Banana Pro', category: 'image', hint: 'Flow 旗舰生图 · 1K/2K/4K', ...FLOW_IMAGE_SHARED },
         { id: 'nano-banana-2-lite', name: 'Nano Banana 2 Lite', category: 'image', hint: 'Flow 轻量快速生图 · 1K/2K/4K', ...FLOW_IMAGE_SHARED },
         {
           id: 'nano-banana-2.1',
@@ -254,11 +260,21 @@ export function defaultWebChannels(): WebChannelSite[] {
           category: 'image',
           hint: 'Flow 思考生图 · 支持思考等级（低/中/高）',
           ...FLOW_IMAGE_SHARED,
-          thinkingLevels: [
-            { value: 'low', label: '低' },
-            { value: 'medium', label: '中' },
-            { value: 'high', label: '高', hint: '深入透彻' },
+          thinkingLevels: FLOW_THINKING_LEVELS,
+          defaultThinkingLevel: 'high',
+        },
+        {
+          id: 'nano-banana-3',
+          name: 'Nano Banana 3',
+          category: 'image',
+          hint: 'Flow 旗舰生图 · 原生 1K/2K 与思考等级（低/中/高）',
+          ...FLOW_IMAGE_SHARED,
+          resolutions: [
+            { value: '1K', label: '1K', hint: '原生 1K 分辨率' },
+            { value: '2K', label: '2K', hint: '原生 2K 分辨率' },
           ],
+          defaultResolution: '1K',
+          thinkingLevels: FLOW_THINKING_LEVELS,
           defaultThinkingLevel: 'high',
         },
         { id: 'omni-1.2-flash', name: 'Omni 1.2 Flash', category: 'video', hint: 'Flow 视频 · 最长 15 秒', ...FLOW_VIDEO_SHARED, durations: [4, 6, 8, 10, 12, 15], defaultDuration: 8 },
