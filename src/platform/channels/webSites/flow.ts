@@ -385,8 +385,7 @@ const FLOW_RUNTIME = `
       const picked = collectStableImages(cfg, snap, ctx);
       if (!picked) return null;
       const assets = [];
-      const nativeRes = cfg.modelId === 'nano-banana-3';
-      const needsUpscale = !nativeRes && (cfg.resolution === '2K' || cfg.resolution === '4K');
+      const needsUpscale = cfg.resolution === '2K' || cfg.resolution === '4K';
       const galleryImgs = listFlowGalleryImages();
       const projectUrl = /[/]project[/]/i.test(location.pathname || '') ? location.href : undefined;
       const upgradeFlowFifeUrl = u => {
@@ -421,7 +420,7 @@ const FLOW_RUNTIME = `
             assets.push({ url: directUrl || cardUrl, ...flowMeta, dataUrl: media.dataUrl, mime: media.mime || 'image/png', width: dims.w || img.naturalWidth || undefined, height: dims.h || img.naturalHeight || undefined });
             continue;
           }
-          assets.push({ ...(await triggerFlowDownload(img, nativeRes ? (cfg.resolution || '1K') : '1K', 'image/png')), ...flowMeta });
+          assets.push({ ...(await triggerFlowDownload(img, '1K', 'image/png')), ...flowMeta });
           continue;
         }
         assets.push({ ...(await triggerFlowDownload(img, cfg.resolution, 'image/png')), ...flowMeta });
