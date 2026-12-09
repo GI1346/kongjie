@@ -31,6 +31,8 @@ export interface SourceModelMenuProps {
   selected: Partial<Record<GenerationSource, string>>
   selectedValues?: ReadonlySet<string>
   label: string
+  /** 当前 API 模型所属中转站 ID（用于按中转站读取自定义显示名） */
+  channelId?: string
   /** 当前 API 模型所属中转站名（用于触发胶囊紧凑角标与悬停提示） */
   providerLabel?: string
   modelId?: string
@@ -49,7 +51,9 @@ const tabKeyOf = (tab: SourceMenuTab): string => tab.id ?? tab.source
 export function SourceModelMenu(props: SourceModelMenuProps) {
   const { tabs, source, open } = props
   const displayNameOf = useModelDisplayName()
-  const current = props.modelId ? modelDisplayOption(props.modelId, displayNameOf) : undefined
+  const current = props.modelId
+    ? modelDisplayOption(props.modelId, (id) => displayNameOf(id, props.channelId))
+    : undefined
   const preferredKey = props.activeTabId ?? source
   const [active, setActive] = useState<string>(preferredKey)
   const [query, setQuery] = useState('')
@@ -75,7 +79,7 @@ export function SourceModelMenu(props: SourceModelMenuProps) {
             row.hint,
             row.providerBadge ?? '',
             row.pick.model,
-            displayNameOf(row.pick.model),
+            displayNameOf(row.pick.model, row.pick.channelId),
           ),
         ),
       }))
@@ -204,7 +208,7 @@ export function SourceModelMenu(props: SourceModelMenuProps) {
                   {group.rows.map((row) => {
                     const { label, title } =
                       row.pick.source === 'api'
-                        ? modelDisplayOption(row.pick.model, displayNameOf)
+                        ? modelDisplayOption(row.pick.model, (id) => displayNameOf(id, row.pick.channelId))
                         : { label: row.label, title: row.title ?? row.pick.model }
                     const selectedKey = props.selected[tab.source]
                     const on = props.selectedValues

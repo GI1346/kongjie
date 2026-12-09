@@ -275,4 +275,91 @@ describe('CreationPanel 视图拆分', () => {
     expect(paramsCss).toMatch(/\.runCancel\s*\{[^}]*background:\s*transparent;[^}]*border:\s*none;/s)
     expect(paramsCss).toMatch(/\.runStopIcon rect\s*\{[^}]*fill:\s*currentColor;[^}]*stroke:\s*none;/s)
   })
+
+  it('参考图缩略图展示连续的 图1 / 图2 角标与悬停名称提示', () => {
+    const html = renderToStaticMarkup(
+      createElement(
+        AssetPlatformProvider,
+        { platform },
+        createElement(CreationAssetsView, {
+          assetsEmpty: false,
+          emptyHint: model.emptyHint,
+          collections: [],
+          thumbs: [
+            { owner: 'upstream', id: 'img-a', assetHash: 'h1', title: '人物参考', visible: true, removable: true },
+            promptReferenceThumb({ id: 'prompt-1', text: '氛围词', edgeId: 'e1', visible: true }),
+            { owner: 'upstream', id: 'img-b', assetHash: 'h2', title: '构图参考', visible: true, removable: true },
+          ],
+          dragIndex: null,
+          mode: 'image',
+          showCategoryToggle: true,
+          onDragStart: () => {},
+          onDrop: () => {},
+          onToggleCollection: () => {},
+          onToggleThumb: () => {},
+          onRemoveThumb: () => {},
+          onFocusThumb: () => {},
+          onBeginUpstreamPick: () => {},
+          onModeChange: () => {},
+        }),
+      ),
+    )
+
+    expect(html).toContain('title="图1 · 人物参考"')
+    expect(html).toContain('title="图2 · 构图参考"')
+    expect(html).toContain('data-thumb-badge="true">图1<')
+    expect(html).toContain('data-thumb-badge="true">图2<')
+  })
+
+  it('@ 引用弹窗渲染对齐的 图1 / 图2 编号标签', () => {
+    const promptBoxRef: MutableRefObject<HTMLDivElement | null> = { current: null }
+    const promptEditorRef: MutableRefObject<MentionEditorHandle | null> = { current: null }
+    const html = renderToStaticMarkup(
+      createElement(
+        AssetPlatformProvider,
+        { platform },
+        createElement(CreationPromptView, {
+          promptExpanded: false,
+          promptOverflow: false,
+          promptBoxRef,
+          promptEditorRef,
+          promptValue: '',
+          label: '生成提示词',
+          placeholder: '输入提示词',
+          mentionOpen: true,
+          mentionPos: { left: 10, top: 20 },
+          mentionCandidates: [
+            { id: 'img-a', label: '人物参考' },
+            { id: 'img-b', label: '构图参考' },
+          ],
+          mentionBadgeOf: new Map([
+            ['img-a', '图1'],
+            ['img-b', '图2'],
+          ]),
+          mentionHashOf: new Map([
+            ['img-a', 'h1'],
+            ['img-b', 'h2'],
+          ]),
+          mentionThumbRef: { current: new Map() },
+          mentionThumbVersion: 0,
+          mentionThumbOf: () => null,
+          promptToggle: null,
+          promptMode: false,
+          promptLength: 0,
+          onToggleExpand: () => {},
+          onPromptValueChange: () => {},
+          onMentionTrigger: () => {},
+          onChipClick: () => {},
+          onPromptBlur: () => {},
+          onInsertMention: () => {},
+          onMentionThumbLoaded: () => {},
+          onTogglePrompt: () => {},
+        }),
+      ),
+    )
+
+    expect(html).toContain('data-panel-mention-menu')
+    expect(html).toContain('data-panel-mention-badge="true">图1<')
+    expect(html).toContain('data-panel-mention-badge="true">图2<')
+  })
 })

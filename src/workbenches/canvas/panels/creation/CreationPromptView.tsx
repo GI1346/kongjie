@@ -30,6 +30,7 @@ interface CreationPromptViewProps {
   mentionOpen: boolean
   mentionPos: MentionPosition | null
   mentionCandidates: MentionCandidate[]
+  mentionBadgeOf?: ReadonlyMap<string, string>
   mentionHashOf: Map<string, string>
   mentionThumbRef: MutableRefObject<Map<string, string>>
   mentionThumbVersion: number
@@ -61,6 +62,7 @@ export function CreationPromptView({
   mentionOpen,
   mentionPos,
   mentionCandidates,
+  mentionBadgeOf,
   mentionHashOf,
   mentionThumbRef,
   mentionThumbVersion,
@@ -81,7 +83,7 @@ export function CreationPromptView({
 }: CreationPromptViewProps) {
   return (
     <section
-      className={`${styles.section} ${styles.promptSection} ${styles.promptSectionComfort}`}
+      className={`${styles.section} ${styles.promptSection} ${styles.promptSectionComfort}${mentionOpen ? ` ${styles.promptSectionMentionOpen}` : ''}`}
       data-panel-part="prompt"
       data-panel-prompt-comfort="fixed"
     >
@@ -127,20 +129,28 @@ export function CreationPromptView({
               style={mentionPos ? { left: mentionPos.left, top: mentionPos.top } : undefined}
             >
               <div className={styles.mentionHint}>引用本节点上游的素材</div>
-              {mentionCandidates.map((candidate) => (
-                <button
-                  key={candidate.id}
-                  type="button"
-                  className={styles.mentionItem}
-                  data-panel-mention={candidate.id}
-                  onClick={() => onInsertMention(candidate)}
-                >
-                  <MentionThumb hash={mentionHashOf.get(candidate.id)} />
-                  <span className={styles.mentionName} title={candidate.label}>
-                    {candidate.label}
-                  </span>
-                </button>
-              ))}
+              {mentionCandidates.map((candidate) => {
+                const badge = mentionBadgeOf?.get(candidate.id)
+                return (
+                  <button
+                    key={candidate.id}
+                    type="button"
+                    className={styles.mentionItem}
+                    data-panel-mention={candidate.id}
+                    onClick={() => onInsertMention(candidate)}
+                  >
+                    <MentionThumb hash={mentionHashOf.get(candidate.id)} />
+                    <span className={styles.mentionName} title={candidate.label}>
+                      {candidate.label}
+                    </span>
+                    {badge ? (
+                      <span className={styles.mentionIndexBadge} data-panel-mention-badge>
+                        {badge}
+                      </span>
+                    ) : null}
+                  </button>
+                )
+              })}
             </div>
           )}
         </div>

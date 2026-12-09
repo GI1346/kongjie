@@ -51,19 +51,26 @@ export function CreationAssetsView({
                   onToggle={() => onToggleCollection(collection.id)}
                 />
               ))}
-              {thumbs.map((thumb, index) => (
-                <Thumb
-                  key={`${thumb.owner}:${thumb.id}`}
-                  thumb={thumb}
-                  index={index}
-                  dragging={dragIndex === index}
-                  onDragStart={() => onDragStart(index)}
-                  onDrop={() => onDrop(index)}
-                  onToggle={() => onToggleThumb(thumb.owner, thumb.id)}
-                  onRemove={() => onRemoveThumb(thumb.owner, thumb.id)}
-                  onFocus={() => onFocusThumb(thumb.id)}
-                />
-              ))}
+              {(() => {
+                let imageSeq = 0
+                return thumbs.map((thumb, index) => {
+                  const imageIndex = thumb.kind === 'prompt' ? undefined : ++imageSeq
+                  return (
+                    <Thumb
+                      key={`${thumb.owner}:${thumb.id}`}
+                      thumb={thumb}
+                      index={index}
+                      imageIndex={imageIndex}
+                      dragging={dragIndex === index}
+                      onDragStart={() => onDragStart(index)}
+                      onDrop={() => onDrop(index)}
+                      onToggle={() => onToggleThumb(thumb.owner, thumb.id)}
+                      onRemove={() => onRemoveThumb(thumb.owner, thumb.id)}
+                      onFocus={() => onFocusThumb(thumb.id)}
+                    />
+                  )
+                })
+              })()}
             </>
           )}
           <button

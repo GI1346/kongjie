@@ -219,6 +219,7 @@ export function useCreationSourceMenu(input: CreationSourceMenuInput) {
       activeTabId={activeTabId}
       selected={state.selected}
       modelId={state.source === 'api' ? (apiAndWeb ? data.model : input.apiLabel) || undefined : undefined}
+      channelId={state.source === 'api' ? resolvedApiChannelId || undefined : undefined}
       providerLabel={providerLabel}
       label={apiOnly ? input.apiLabel : label}
       icon={apiOnly ? input.iconForModel(input.apiLabel) : icon}

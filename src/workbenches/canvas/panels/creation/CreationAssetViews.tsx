@@ -32,32 +32,24 @@ export function MentionThumbProbe({
 }
 
 export function Thumb({
-  thumb,
-  index,
-  dragging,
-  onDragStart,
-  onDrop,
-  onToggle,
-  onRemove,
-  onFocus,
+  thumb, index, imageIndex, dragging, onDragStart, onDrop, onToggle, onRemove, onFocus,
 }: {
-  thumb: PanelThumb
-  index: number
-  dragging: boolean
-  onDragStart: () => void
-  onDrop: () => void
-  onToggle: () => void
-  onRemove: () => void
-  onFocus: () => void
+  thumb: PanelThumb; index: number; imageIndex?: number; dragging: boolean
+  onDragStart: () => void; onDrop: () => void; onToggle: () => void; onRemove: () => void; onFocus: () => void
 }) {
   const url = useAsset(thumb.assetHash)
   const promptTitle = thumb.text?.trim() ? thumb.text : '空提示词'
+  const badgeText = imageIndex != null ? `图${imageIndex}` : String(index + 1)
+  const thumbTitle = imageIndex != null
+    ? (thumb.title?.trim() ? `图${imageIndex} · ${thumb.title.trim()}` : `图${imageIndex}`)
+    : undefined
   return (
     <div
       className={[styles.thumb, dragging ? styles.thumbDragging : '', thumb.visible ? '' : styles.thumbHidden]
         .filter(Boolean)
         .join(' ')}
       draggable
+      title={thumbTitle}
       onDragStart={onDragStart}
       onDragOver={(e) => e.preventDefault()}
       onDrop={onDrop}
@@ -87,7 +79,7 @@ export function Thumb({
           )}
         </span>
       )}
-      <span className={styles.badge}>{index + 1}</span>
+      <span className={styles.badge} data-thumb-badge>{badgeText}</span>
       <button
         type="button"
         className={`${styles.eye} ${styles.eyeAtBottom}`}

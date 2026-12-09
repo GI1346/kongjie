@@ -264,6 +264,11 @@ export function resolveGenerationTarget(opts: {
 
   const requestedModel = logicalModel?.trim() ?? ''
   if (requestedModel) {
+    if (channelId) {
+      const explicit = pool.find((channel) => channel.id === channelId)
+      const pinned = explicit ? directTarget(explicit, requestedModel) : null
+      if (pinned) return pinned
+    }
     const route = resolveRouteFor(
       pool.map(sourceOf),
       requestedModel,

@@ -326,8 +326,14 @@ export function CreationPanel(props: CreationPanelProps) {
     })
   }
 
+  const mentionBadgeOf = useMemo(() => {
+    let seq = 0
+    return new Map(model.thumbs.filter((t) => t.kind !== 'prompt').map((t) => [t.id, `图${++seq}`]))
+  }, [model.thumbs])
+
   /** 打出 `@`（或编辑器报「触发了引用」）时，把候选菜单落到光标下面 */
   const openMentionAtCaret = () => {
+    setOpenPicker(null)
     const sel = window.getSelection()
     openMentionAtCaretAction({
       candidateCount: mentionCandidates.length,
@@ -892,6 +898,7 @@ export function CreationPanel(props: CreationPanelProps) {
         mentionOpen={mentionOpen}
         mentionPos={mentionPos}
         mentionCandidates={mentionCandidates}
+        mentionBadgeOf={mentionBadgeOf}
         mentionHashOf={mentionHashOf}
         mentionThumbRef={mentionThumbRef}
         mentionThumbVersion={mentionThumbVersion}
@@ -924,7 +931,7 @@ export function CreationPanel(props: CreationPanelProps) {
         ) : (
         <CreationParameterControls
           noPlatform={noPlatform} platformGap={platformGap} categoryLabel={categoryLabel}
-          modelPicker={sourceMenu.picker} modelLabel={displayNameOf(shownLogicalModel || defaultModelLabel)} modelOptions={modelOptions} modelValue={shownLogicalModel}
+          modelPicker={sourceMenu.picker} modelLabel={displayNameOf(shownLogicalModel || defaultModelLabel, shownChannelId || undefined)} modelOptions={modelOptions} modelValue={shownLogicalModel}
           modelOpen={openPicker === 'model'} videoModeLabel={VIDEO_MODE_LABELS[quality.videoModeValue].label}
           promptMode={promptMode} videoMode={videoMode} quality={quality} paramSections={paramSections}
           isMj={isMj} mjSections={mjSections} openPicker={openPicker}
@@ -970,11 +977,3 @@ export function CreationPanel(props: CreationPanelProps) {
     </div>
   )
 }
-
-/**
- * `@` 候选行左边那块小缩略图。
- *
- * 与 chip 上那张图是**两条路**：chip 的图由编辑器按 `thumbOf` 就地补（它是命令式 DOM）；
- * 这里是普通 React 行，直接用 `useAsset` 拿 objectURL 就行 —— 别为了「统一」把
- * 菜单也做成命令式，那只会多一份要维护的 DOM。
- */

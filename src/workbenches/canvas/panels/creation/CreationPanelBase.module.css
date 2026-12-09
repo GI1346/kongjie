@@ -25,15 +25,11 @@
   min-height: 0;
 }
 
-/*
- * 素材行与参数行是**固定内容**，不允许被压缩：面板钉死 360px 后，若它们可收缩，
- * `flex-shrink` 会按比例把这两行也挤小（实测素材按钮从 48px 被压到 36px，
- * 「加大一倍」直接失效）。让可伸缩的只有中间的提示词区。
- */
-.assetsSection,
-.paramsSection {
-  flex: 0 0 auto;
-}
+/* `@` 候选浮层打开时提升提示词区层级到底部栏之上 */
+.promptSectionMentionOpen { position: relative; z-index: 60; }
+
+/* 素材行与参数行固定不收缩，由中间提示词区吸收剩余高度 */
+.assetsSection, .paramsSection { flex: 0 0 auto; }
 
 .outputModes {
   display: flex; flex: 0 0 auto; align-self: flex-start;

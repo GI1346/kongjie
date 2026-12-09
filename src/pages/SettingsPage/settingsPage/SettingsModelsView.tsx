@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { Icon, RotateCcw } from '../../../ui/icon'
 import {
   groupModelsByVendor,
   matchesModelSearch,
@@ -19,6 +20,7 @@ type SelectedModelGroup = {
 }
 
 export type SettingsModelsViewProps = {
+  channelId?: string
   busy: boolean
   activeGroup: ChannelCredentialGroup | null
   activeModelCache: readonly ModelCapability[]
@@ -36,9 +38,11 @@ export type SettingsModelsViewProps = {
   onDropSelectedModel: (modelId: string) => void
   onApplyDraft: () => void
   onSaveModelDisplayName?: (id: string, label: string) => Promise<void>
+  onResetChannelModelDisplayNames?: () => Promise<void>
 }
 
 export function SettingsModelsView({
+  channelId,
   busy,
   activeGroup,
   activeModelCache,
@@ -56,15 +60,36 @@ export function SettingsModelsView({
   onDropSelectedModel,
   onApplyDraft,
   onSaveModelDisplayName,
+  onResetChannelModelDisplayNames,
 }: SettingsModelsViewProps) {
-  const displayNameOf = useModelDisplayName()
+  const displayNameOf = useModelDisplayName(channelId)
   const [selectedViewMode, setSelectedViewMode] = useState<'category' | 'vendor'>('category')
   const [selectedQuery, setSelectedQuery] = useState('')
+  const [confirmResetNames, setConfirmResetNames] = useState(false)
+  const [resettingAll, setResettingAll] = useState(false)
+
+  useEffect(() => {
+    setConfirmResetNames(false)
+  }, [channelId])
 
   const allSelectedModels = useMemo(
     () => selectedGroups.flatMap((group) => group.models),
     [selectedGroups],
   )
+  const customizedCount = useMemo(
+    () => allSelectedModels.filter((model) => displayNameOf(model.id) !== model.id).length,
+    [allSelectedModels, displayNameOf],
+  )
+  const handleConfirmResetNames = async () => {
+    if (!onResetChannelModelDisplayNames || resettingAll) return
+    setResettingAll(true)
+    try {
+      await onResetChannelModelDisplayNames()
+      setConfirmResetNames(false)
+    } finally {
+      setResettingAll(false)
+    }
+  }
   const filteredCategoryGroups = useMemo(() => {
     const q = selectedQuery.trim()
     if (!q) return selectedGroups
@@ -133,6 +158,43 @@ export function SettingsModelsView({
               </button>
             </div>
           </div>
+        )}
+        {onResetChannelModelDisplayNames && (
+          confirmResetNames ? (
+            <div className={styles.resetNamesConfirm} data-reset-channel-names-confirm>
+              <span className={styles.resetNamesPrompt}>确认重置本站点 {customizedCount} 个自定义名称？</span>
+              <button
+                type="button"
+                className={styles.resetNamesConfirmBtn}
+                data-reset-channel-names-ok
+                disabled={resettingAll}
+                onClick={() => void handleConfirmResetNames()}
+              >
+                确认重置
+              </button>
+              <button
+                type="button"
+                className={styles.resetNamesCancelBtn}
+                data-reset-channel-names-cancel
+                disabled={resettingAll}
+                onClick={() => setConfirmResetNames(false)}
+              >
+                取消
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              className={`${styles.ghostBtn} ${styles.connectionActionButton} ${styles.resetNamesBtn}`}
+              data-reset-channel-names
+              disabled={busy || resettingAll || customizedCount === 0}
+              title={customizedCount > 0 ? '清空当前中转站下所有模型的自定义名称' : '当前中转站暂无自定义模型名称'}
+              onClick={() => setConfirmResetNames(true)}
+            >
+              <Icon icon={RotateCcw} px={12} />
+              <span>重置本站点名称 ({customizedCount})</span>
+            </button>
+          )
         )}
         <button className={`${styles.ghostBtn} ${styles.connectionActionButton}`} data-settings-refresh-models disabled={busy} onClick={onRefresh}>
           拉取模型

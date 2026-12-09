@@ -32,7 +32,7 @@ export function SettingsChannelQuickTest({
   channels: ChannelStore
   platform: PlatformKit
 }) {
-  const displayNameOf = useModelDisplayName()
+  const displayNameOf = useModelDisplayName(channel.id)
   const group: ChannelCredentialGroup | undefined = groupId
     ? channel.credentialGroups.find((item) => item.id === groupId)
     : undefined

@@ -30,9 +30,18 @@ const emptyModelDisplayNames: Readonly<Record<string, string>> = {}
 const noSubscription = () => () => {}
 
 /** Subscribe only to presentation preferences. Standalone previews keep the raw ID. */
-export function useModelDisplayName(): (id: string) => string {
+export function useModelDisplayName(defaultChannelId?: string): (id: string, channelId?: string) => string {
   const store = useContext(ChannelStoreContext)
   const snapshot = () => store?.getState().modelDisplayNames ?? emptyModelDisplayNames
   const names = useSyncExternalStore(store?.subscribe ?? noSubscription, snapshot, snapshot)
-  return useMemo(() => (id: string) => Object.hasOwn(names, id) ? store?.modelDisplayName(id) ?? id : id, [names, store])
+  return useMemo(
+    () => (id: string, channelId?: string) => {
+      const cid = channelId ?? defaultChannelId
+      if (!store) return id
+      const scopedKey = cid?.trim() ? `${cid.trim()}::${id.trim()}` : ''
+      if (scopedKey && Object.hasOwn(names, scopedKey)) return store.modelDisplayName(id, cid)
+      return Object.hasOwn(names, id) ? store.modelDisplayName(id, cid) : id
+    },
+    [defaultChannelId, names, store],
+  )
 }

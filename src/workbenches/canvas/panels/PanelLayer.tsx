@@ -365,6 +365,7 @@ function buildPanelModel(node: NodeSnapshot, graph: ReturnType<typeof useGraph>)
         owner: 'upstream',
         id: up.id,
         assetHash: hash,
+        title: (up.title ?? '').trim() || undefined,
         visible: !upstreamHidden.has(up.id),
         removable: true,
         edgeId: graph.edges.find((e) => e.source === up.id && e.target === node.id)?.id,
@@ -379,6 +380,7 @@ function buildPanelModel(node: NodeSnapshot, graph: ReturnType<typeof useGraph>)
       owner: 'self',
       id: node.id,
       assetHash: data.assetHash,
+      title: (node.title ?? '').trim() || undefined,
       visible: !selfHidden.has(node.id),
       removable: node.type === 'generation',
     })
@@ -389,6 +391,10 @@ function buildPanelModel(node: NodeSnapshot, graph: ReturnType<typeof useGraph>)
     const rank = new Map(inputOrder.map((id, index) => [id, index]))
     thumbs.sort((a, b) => (rank.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (rank.get(b.id) ?? Number.MAX_SAFE_INTEGER))
   }
+  const thumbRank = new Map(thumbs.map((thumb, index) => [thumb.id, index]))
+  const mentionCandidates = upstreamMentionCandidates(node, graph).sort(
+    (a, b) => (thumbRank.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (thumbRank.get(b.id) ?? Number.MAX_SAFE_INTEGER),
+  )
   return {
     thumbs,
     collections,
@@ -408,7 +414,7 @@ function buildPanelModel(node: NodeSnapshot, graph: ReturnType<typeof useGraph>)
      * 否则用户看不出当前用的是哪个技能。
      */
     selectedSkillId: node.type === 'prompt' ? ((node.data as PromptData).skillId ?? null) : null,
-    mentionCandidates: upstreamMentionCandidates(node, graph),
+    mentionCandidates,
     ...presetFieldsOf(data),
   }
 }

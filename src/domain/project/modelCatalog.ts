@@ -52,12 +52,10 @@ export function capabilityOfLogical(channels: readonly CatalogChannelLike[], mod
 }
 
 export function channelIdForLogical(channels: readonly CatalogChannelLike[], modelId: string, preferred?: string): string | undefined {
+  const prefer = preferred ? channels.find(({ id }) => id === preferred) : undefined
+  if (prefer && prefer.enabled && selectedModelCatalog([prefer]).some(({ id }) => id === modelId)) return prefer.id
   const models = selectedModelCatalog(channels).filter(({ id }) => id === modelId)
-  const primary = models[0]
-  const best = channels.find(({ id }) => id === primary?.channelId)?.priority ?? 0
-  const prefer = channels.find(({ id }) => id === preferred)
-  if (prefer && (prefer.priority ?? 0) === best && selectedModelCatalog([prefer]).some(({ id }) => id === modelId)) return prefer.id
-  return primary?.channelId
+  return models[0]?.channelId
 }
 
 export function categoryOfLogical(channels: readonly CatalogChannelLike[], modelId: string, preferred?: string): ModelCapability['category'] | undefined {

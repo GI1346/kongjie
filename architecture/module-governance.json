@@ -5975,13 +5975,17 @@
         "staleModelCachePatches",
         "tokenlessRoutableChannels",
         "buildRoutePlan",
+        "scopedModelDisplayNameKey",
+        "resolveModelDisplayName",
+        "applyScopedModelDisplayName",
+        "resetScopedModelDisplayNames",
         "protocolDefinitionRows",
         "catalogOf"
       ],
       "test": [
         "src/state/channel/channelStore/modelProjections.test.ts"
       ],
-      "budget": 325
+      "budget": 360
     },
     {
       "module": "src/state/channel/channelStore/recipeCache.ts",
@@ -7461,7 +7465,7 @@
       "test": [
         "src/pages/SettingsPage/settingsPage/SettingsPageViews.test.ts"
       ],
-      "budget": 209
+      "budget": 270
     },
     {
       "module": "src/pages/SettingsPage/settingsPage/SettingsProfileDrawerView.tsx",
@@ -15702,7 +15706,7 @@
       "test": [
         "src/pages/SettingsPage/settingsPage/SettingsModelsView.test.ts"
       ],
-      "budget": 100
+      "budget": 120
     },
     {
       "module": "src/pages/SettingsPage/settingsPage/SettingsModelPickerPanel.tsx",

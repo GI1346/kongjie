@@ -225,14 +225,106 @@ export function buildRoutePlan(
   policy: RoutePolicy,
   cursor?: number,
 ): RoutePlanResult {
+  const explicit = opts.explicitChannelId?.trim()
+  const scopedChannels = explicit
+    ? channels.filter((channel) => channel.id === explicit)
+    : channels
   return buildGenerationRoutePlan({
-    channels,
+    channels: scopedChannels,
     category: opts.category,
     logicalModel: opts.logicalModel,
     policy,
     ...(policy.strategy === 'balanced' ? { random: Math.random() } : {}),
     ...(cursor !== undefined ? { cursor } : {}),
   })
+}
+
+export function scopedModelDisplayNameKey(channelId: string, modelId: string): string {
+  return `${channelId.trim()}::${modelId.trim()}`
+}
+
+function channelContainsModel(channel: Channel, modelId: string): boolean {
+  return (
+    channel.models.some((m) => m.id === modelId) ||
+    channel.modelCache.some((m) => m.id === modelId) ||
+    channel.credentialGroups.some(
+      (g) => g.models.some((m) => m.id === modelId) || g.modelCache.some((m) => m.id === modelId),
+    )
+  )
+}
+
+export function resolveModelDisplayName(
+  names: Readonly<Record<string, string>>,
+  modelId: string,
+  channelId?: string,
+): string {
+  const cid = channelId?.trim()
+  if (cid) {
+    const scoped = scopedModelDisplayNameKey(cid, modelId)
+    if (Object.hasOwn(names, scoped)) return names[scoped]?.trim() || modelId
+  }
+  return Object.hasOwn(names, modelId) ? names[modelId]?.trim() || modelId : modelId
+}
+
+export function applyScopedModelDisplayName(
+  current: Readonly<Record<string, string>>,
+  channels: readonly Channel[],
+  modelId: string,
+  displayName: string,
+  channelId?: string,
+): Record<string, string> {
+  const next = { ...current }
+  const trimmed = displayName.trim()
+  const cid = channelId?.trim()
+  if (cid) {
+    if (Object.hasOwn(next, modelId)) {
+      const legacy = next[modelId]
+      for (const ch of channels) {
+        if (ch.id === cid || !channelContainsModel(ch, modelId)) continue
+        const otherKey = scopedModelDisplayNameKey(ch.id, modelId)
+        if (!Object.hasOwn(next, otherKey) && legacy) {
+          Object.defineProperty(next, otherKey, { value: legacy, enumerable: true, configurable: true, writable: true })
+        }
+      }
+      delete next[modelId]
+    }
+    const key = scopedModelDisplayNameKey(cid, modelId)
+    if (!trimmed || trimmed === modelId) delete next[key]
+    else Object.defineProperty(next, key, { value: trimmed, enumerable: true, configurable: true, writable: true })
+    return next
+  }
+  if (!trimmed || trimmed === modelId) delete next[modelId]
+  else Object.defineProperty(next, modelId, { value: trimmed, enumerable: true, configurable: true, writable: true })
+  return next
+}
+
+export function resetScopedModelDisplayNames(
+  current: Readonly<Record<string, string>>,
+  channels: readonly Channel[],
+  channelId: string,
+): Record<string, string> {
+  const cid = channelId.trim()
+  if (!cid) return { ...current }
+  const next = { ...current }
+  const target = channels.find((ch) => ch.id === cid)
+  for (const key of Object.keys(next)) {
+    if (key.startsWith(`${cid}::`)) {
+      delete next[key]
+      continue
+    }
+    if (!key.includes('::') && target && channelContainsModel(target, key)) {
+      const legacy = next[key]
+      for (const ch of channels) {
+        if (ch.id === cid || !channelContainsModel(ch, key)) continue
+        const otherKey = scopedModelDisplayNameKey(ch.id, key)
+        if (!Object.hasOwn(next, otherKey) && legacy) {
+          Object.defineProperty(next, otherKey, { value: legacy, enumerable: true, configurable: true, writable: true })
+        }
+      }
+      delete next[key]
+    }
+  }
+  return next
 }
 
 export function protocolDefinitionRows(

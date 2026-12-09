@@ -12,8 +12,22 @@
 .selectedRow { display: flex; align-items: flex-start; gap: var(--space-3); }
 .selectedLabel { flex: none; width: 68px; padding-top: 3px; font-size: var(--fs-label); font-weight: 500; color: var(--text-3); }
 .chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.chip { display: inline-flex; align-items: center; gap: var(--space-1); border: 1px solid transparent; border-radius: var(--radius-control); background: var(--bg-hover); padding: 2px var(--space-2); font-size: var(--fs-label); color: var(--text-1); max-width: 100%; }
+.chip { display: inline-flex; align-items: flex-start; gap: var(--space-1); border: 1px solid var(--stroke); border-radius: var(--radius-control); background: var(--bg-hover); padding: 4px var(--space-2); font-size: var(--fs-label); color: var(--text-1); max-width: 100%; }
+.modelDisplayWrap { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.modelDisplayTop { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 5px; min-width: 0; }
 .modelDisplayText { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.modelRawId { font-size: 11px; color: var(--text-3); font-family: var(--font-mono); line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 280px; }
+.modelCustomTag { flex: 0 0 auto; padding: 1px 5px; border: var(--border); border-radius: 5px; background: var(--bg-surface); color: var(--text-2); font-size: 10.5px; font-weight: 500; line-height: 1.3; white-space: nowrap; }
+.modelRestoreBtn { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; border: var(--border); border-radius: 5px; background: var(--bg-subtle); color: var(--text-2); font: inherit; font-size: 11px; line-height: 1.3; cursor: pointer; white-space: nowrap; }
+.modelRestoreBtn:hover:not(:disabled) { background: var(--bg-surface); color: var(--text-1); border-color: var(--stroke-focus); }
+.modelRestoreBtn:disabled { opacity: 0.5; cursor: not-allowed; }
+.resetNamesBtn { display: inline-flex; align-items: center; gap: 5px; }
+.resetNamesConfirm { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 2px 8px; border: var(--border); border-radius: var(--radius-control); background: var(--bg-subtle); font-size: var(--fs-chip); color: var(--text-2); }
+.resetNamesPrompt { color: var(--text-2); }
+.resetNamesConfirmBtn { border: var(--border); border-radius: 6px; background: var(--bg-selected); color: var(--text-1); padding: 2px 8px; font: inherit; font-size: var(--fs-chip); font-weight: 600; cursor: pointer; }
+.resetNamesConfirmBtn:hover:not(:disabled) { background: var(--bg-hover); border-color: var(--stroke-focus); }
+.resetNamesCancelBtn { border: none; border-radius: 6px; background: transparent; color: var(--text-3); padding: 2px 6px; font: inherit; font-size: var(--fs-chip); cursor: pointer; }
+.resetNamesCancelBtn:hover:not(:disabled) { color: var(--text-1); background: var(--bg-hover); }
 .modelDisplayInput { min-width: 0; width: min(190px, 42vw); font: inherit; color: var(--text-1); background: var(--bg-surface); border: var(--border); border-radius: var(--radius-control); padding-inline: var(--space-1); }
 .modelDisplayError { color: var(--danger); }
 .chipX { border: none; background: none; padding: 0 2px; font-size: var(--fs-label); line-height: 1; color: var(--text-3); cursor: pointer; }

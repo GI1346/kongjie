@@ -307,42 +307,92 @@ describe('channelStore', () => {
     if (!explicit.ok) return
     expect(explicit.plan.candidates.map((candidate) => candidate.channelId)).toEqual([a.id])
 
-    const fromOtherLegacyChannel = await store.planGenerationRoute({
+    const fromOtherChannel = await store.planGenerationRoute({
       category: 'image',
       logicalModel: model.id,
       explicitChannelId: b.id,
     })
-    expect(fromOtherLegacyChannel.ok).toBe(true)
-    if (fromOtherLegacyChannel.ok) {
-      expect(fromOtherLegacyChannel.plan.candidates.map((candidate) => candidate.channelId)).toEqual(
-        [a.id],
-      )
+    expect(fromOtherChannel).toEqual({ ok: false, reason: 'policy_excluded' })
+
+    const globalRoute = await store.planGenerationRoute({
+      category: 'image',
+      logicalModel: model.id,
+    })
+    expect(globalRoute.ok).toBe(true)
+    if (globalRoute.ok) {
+      expect(globalRoute.plan.candidates.map((candidate) => candidate.channelId)).toEqual([a.id])
     }
   })
 
-  it('★★ 节点遗留低优先渠道时，生成路由仍把高优先渠道排在第一位', async () => {
+  it('★★ 节点明确指定低优先渠道时，生成路由严格锁定该中转站绝不串台', async () => {
     const p = createMemoryPlatform()
     const store = createChannelStore(p, { seedBuiltins: false })
-    const soon = await store.create({ name: 'Soon', protocol: 'mock', baseUrl: '' })
-    const chat2api = await store.create({ name: 'Chat2api', protocol: 'mock', baseUrl: '' })
+    const soon = await store.create({ name: 'SoonStudio', protocol: 'mock', baseUrl: '' })
+    const task65536 = await store.create({ name: '65536 · 任务', protocol: 'mock', baseUrl: '' })
     const model: ModelCapability = {
       id: 'gpt-image-shared',
       category: 'image',
       inputTypes: ['text'],
     }
     await store.setModels(soon.id, [model])
-    await store.setModels(chat2api.id, [model])
-    await store.setRouteTuning(soon.id, { priority: 0 })
-    await store.setRouteTuning(chat2api.id, { priority: 10 })
+    await store.setModels(task65536.id, [model])
+    await store.setRouteTuning(task65536.id, { priority: 0 })
+    await store.setRouteTuning(soon.id, { priority: 10 })
 
-    const route = await store.planGenerationRoute({
+    const toTask = await store.planGenerationRoute({
+      category: 'image',
+      logicalModel: model.id,
+      explicitChannelId: task65536.id,
+    })
+    expect(toTask.ok).toBe(true)
+    if (!toTask.ok) return
+    expect(toTask.plan.candidates.map((c) => c.channelId)).toEqual([task65536.id])
+
+    const toSoon = await store.planGenerationRoute({
       category: 'image',
       logicalModel: model.id,
       explicitChannelId: soon.id,
     })
-    expect(route.ok).toBe(true)
-    if (!route.ok) return
-    expect(route.plan.candidates[0]?.channelId).toBe(chat2api.id)
+    expect(toSoon.ok).toBe(true)
+    if (!toSoon.ok) return
+    expect(toSoon.plan.candidates.map((c) => c.channelId)).toEqual([soon.id])
+  })
+
+  it('★★ 同名模型在两个中转站按 providerId::modelId 完全隔离显示名、恢复原名与单站批量重置', async () => {
+    const p = createMemoryPlatform()
+    const store = createChannelStore(p, { seedBuiltins: false })
+    const soon = await store.create({ name: 'SoonStudio', protocol: 'mock', baseUrl: '' })
+    const task65536 = await store.create({ name: '65536 · 任务', protocol: 'mock', baseUrl: '' })
+    const shared: ModelCapability = { id: 'gpt-image-2.6-sunburst', category: 'image', inputTypes: ['text'] }
+    const other: ModelCapability = { id: 'gemini-3-pro', category: 'chat', inputTypes: ['text'] }
+    await store.setModels(soon.id, [shared, other])
+    await store.setModels(task65536.id, [shared, other])
+
+    await store.setModelDisplayName(shared.id, 'Soon 专属生图', soon.id)
+    expect(store.modelDisplayName(shared.id, soon.id)).toBe('Soon 专属生图')
+    expect(store.modelDisplayName(shared.id, task65536.id)).toBe(shared.id)
+
+    await store.setModelDisplayName(shared.id, '65536 专属生图', task65536.id)
+    await store.setModelDisplayName(other.id, 'Soon 专属对话', soon.id)
+    expect(store.modelDisplayName(shared.id, soon.id)).toBe('Soon 专属生图')
+    expect(store.modelDisplayName(shared.id, task65536.id)).toBe('65536 专属生图')
+
+    // 单模型还原 Soon 站不影响 65536
+    await store.setModelDisplayName(shared.id, '', soon.id)
+    expect(store.modelDisplayName(shared.id, soon.id)).toBe(shared.id)
+    expect(store.modelDisplayName(shared.id, task65536.id)).toBe('65536 专属生图')
+
+    // 单站批量重置 Soon 站不影响 65536
+    await store.setModelDisplayName(shared.id, 'Soon 临时名', soon.id)
+    await store.resetChannelModelDisplayNames(soon.id)
+    expect(store.modelDisplayName(shared.id, soon.id)).toBe(shared.id)
+    expect(store.modelDisplayName(other.id, soon.id)).toBe(other.id)
+    expect(store.modelDisplayName(shared.id, task65536.id)).toBe('65536 专属生图')
+
+    // 停用/改分类 Soon 站模型也不影响 65536
+    await store.setModelCategory(soon.id, shared.id, 'video')
+    expect(store.getState().channels.find((c) => c.id === soon.id)?.models.find((m) => m.id === shared.id)?.category).toBe('video')
+    expect(store.getState().channels.find((c) => c.id === task65536.id)?.models.find((m) => m.id === shared.id)?.category).toBe('image')
   })
 
 

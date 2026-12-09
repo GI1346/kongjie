@@ -506,7 +506,8 @@ export function SettingsPage({ embedded = false }: { embedded?: boolean } = {}) 
                 onModelCategoryChange={(modelId, category) => void channels.setModelCategory(selected.id, modelId, category, activeGroup?.id)}
                 onDropSelectedModel={(modelId) => void dropSelectedModel(modelId)}
                 onApplyDraft={() => void applyDraft()}
-                onSaveModelDisplayName={channels.setModelDisplayName}
+                onSaveModelDisplayName={(modelId, label) => channels.setModelDisplayName(modelId, label, selected.id)}
+                onResetChannelModelDisplayNames={() => channels.resetChannelModelDisplayNames(selected.id)}
               />
 
               {/* AI 应用 / 工作流在独立页管理（#1131）：渠道页只留连接、Key 和这条入口 */}

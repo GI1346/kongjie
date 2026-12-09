@@ -71,7 +71,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
+  gap: 11px;
 }
 
 /*
@@ -141,13 +141,13 @@
 .thumb {
   position: relative;
   flex: 0 0 auto;
-  width: var(--thumb-size, 52px);
-  height: var(--thumb-size, 52px);
+  width: var(--thumb-size, 70px);
+  height: var(--thumb-size, 70px);
   box-sizing: border-box;
   overflow: visible;
   background: var(--bg-subtle);
-  /* 8px 圆角：与 40px 的方块比例协调（半径 ≈ 边长 1/5，与面板内其它小容器一致） */
-  border-radius: 8px;
+  /* 12px 设计值在 zoom:0.75 下为 9px 视觉圆角 */
+  border-radius: 12px;
   cursor: grab;
   display: flex;
   align-items: center;
@@ -156,18 +156,14 @@
 }
 
 /*
- * 缩略图**内层**：只负责裁切与描边。
- *
- * **圆角必须与外层同心**（用户 2026-09-21「要和创作面板同心圆的圆角」）：
- * 外层圆角 8px、内层贴着 1px 描边，故内层取 `8 - 1 = 7px`
- * ——与 §3.2 里 `--radius-node-inner` 的同一条口径（否则角上出现两条不同弧）。
+ * 缩略图**内层**：只负责裁切与描边（同心圆角 12px - 1px = 11px）。
  */
 .thumbFrame {
   position: absolute;
   inset: 0;
   box-sizing: border-box;
   border: 1px solid var(--stroke);
-  border-radius: 7px;
+  border-radius: 11px;
   overflow: hidden;
   display: flex;
   align-items: center;
@@ -203,49 +199,25 @@
 }
 
 /*
- * 编号角标：**中心点骑在缩略图左上角的顶点上**
- * （用户 2026-09-21 明确：「角标的中心点在缩略图的左上角的顶点」）。
- *
- * 几何：`left/top = -(角标边长 / 2)`。角标 18px ⇒ **-9px**，
- * 于是它一半压在图角（圆角已切掉的地方，不挡画面主体）、一半探出框外——
- * 这是「骑角」的标准做法，既与缩略图连成一体，又不糊在图片中间。
- *
- * 三个版本的取舍（别再退回去）：
- * ① 角内 (3,3) —— 数字落在图面上，盖住素材；
- * ② 全出角外 (-18px) —— 与缩略图脱节，像界面上的杂点；
- * ③ 定稿 = 中心骑角 (-9px) + 默认隐藏、悬停显形。
- *
- * `z-index` 高于 `.thumbFrame`：它叠在图片上，必须盖过裁切层。
+ * 参考图编号角标：左上角常显（图1 / 图2 / 图3…），极简暗灰半透明，全部走主题令牌。
+ * 面板挂 zoom:0.75，设计值 13px / padding 2px 5px / radius 5px ≈ 屏幕 10px / 2px 4px / 4px。
  */
 .badge {
   position: absolute;
-  /* 中心骑在左上角顶点：(18 / 2) = 9 */
-  left: -9px;
-  top: -9px;
+  left: 4px;
+  top: 4px;
   z-index: 2;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 3px;
+  padding: 2px 5px;
   box-sizing: border-box;
-  border-radius: 999px;
-  /* 叠在素材缩略图上：素材亮度不可控，故走「浮层」而不是 --bg-surface ——
-     深色主题下它会翻成浅底深字，压在亮图上照样读得清。 */
-  background: var(--overlay-scrim);
-  color: var(--overlay-text);
-  font-size: 10px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--control-inverse-bg) 82%, transparent);
+  color: var(--control-inverse-text);
+  font-size: 13px;
   font-weight: 600;
-  line-height: 18px;
+  line-height: 1.2;
+  white-space: nowrap;
   text-align: center;
   pointer-events: none;
-  /* 默认藏起：编号只在要看的时候出现（与「小眼睛 hover 显形」同一套交互） */
-  opacity: 0;
-  transition: opacity var(--dur-hover) var(--ease-out);
-}
-
-.thumb:hover .badge,
-.thumb:focus-visible .badge,
-.thumb:focus-within .badge {
-  opacity: 1;
 }
 
 /*
@@ -373,14 +345,14 @@
 
 
 .addUpstream {
-  width: 52px;
-  height: 52px;
-  flex: 0 0 52px;
+  width: var(--thumb-size, 70px);
+  height: var(--thumb-size, 70px);
+  flex: 0 0 var(--thumb-size, 70px);
   border: 1px dashed var(--stroke);
-  border-radius: 8px;
+  border-radius: 12px;
   background: transparent;
   color: var(--text-2);
-  font-size: 22px;
+  font-size: 26px;
   line-height: 1;
   cursor: pointer;
 }

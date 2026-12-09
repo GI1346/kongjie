@@ -167,4 +167,48 @@ describe('已勾选模型的显示名', () => {
       expect(options()).toHaveLength(100)
     } finally { act(() => renderer.unmount()) }
   })
+
+  it('常驻显示原名、已自定义标签、单模型恢复原名与单站批量重置（互不影响其他站点）', async () => {
+    const store = createChannelStore(createMemoryPlatform(), { seedBuiltins: false })
+    const soon = await store.create({ name: 'SoonStudio', protocol: 'mock', baseUrl: '' })
+    const task65536 = await store.create({ name: '65536 · 任务', protocol: 'mock', baseUrl: '' })
+    const models = [
+      { id: 'gpt-image-2.6-sunburst', category: 'image' as const, inputTypes: ['text' as const] },
+      { id: 'gemini-3-pro', category: 'chat' as const, inputTypes: ['text' as const] },
+    ]
+    await store.setModels(soon.id, models)
+    await store.setModels(task65536.id, models)
+    await store.setModelDisplayName('gpt-image-2.6-sunburst', '香蕉生图', soon.id)
+    await store.setModelDisplayName('gemini-3-pro', '双子对话', soon.id)
+    await store.setModelDisplayName('gpt-image-2.6-sunburst', '65536生图', task65536.id)
+
+    let renderer!: TestRenderer.ReactTestRenderer
+    act(() => {
+      renderer = TestRenderer.create(h(ChannelStoreContext.Provider, { value: store }, h(SettingsModelsView, {
+        channelId: soon.id,
+        busy: false, activeGroup: null, activeModelCache: models,
+        selectedGroups: [{ category: 'image', label: '图片', models }, ],
+        panelOpen: false, draftCategory: 'all', draftChecked: new Set<string>(), draftList: models,
+        onRefresh: noop, onOpenPanel: noop, onClosePanel: noop, onDraftCategoryChange: noop,
+        onToggleDraft: noop, onModelCategoryChange: noop, onDropSelectedModel: noop, onApplyDraft: noop,
+        onSaveModelDisplayName: (id, label) => store.setModelDisplayName(id, label, soon.id),
+        onResetChannelModelDisplayNames: () => store.resetChannelModelDisplayNames(soon.id),
+      })))
+    })
+    try {
+      expect(renderer.root.findByProps({ 'data-model-raw-id': 'gpt-image-2.6-sunburst' }).children.join('')).toBe('原名：gpt-image-2.6-sunburst')
+      expect(renderer.root.findByProps({ 'data-model-display-customized': 'gpt-image-2.6-sunburst' }).children.join('')).toBe('已自定义')
+      // 单模型一键恢复原名
+      await act(async () => { renderer.root.findByProps({ 'data-model-display-reset': 'gpt-image-2.6-sunburst' }).props.onClick() })
+      expect(store.modelDisplayName('gpt-image-2.6-sunburst', soon.id)).toBe('gpt-image-2.6-sunburst')
+      expect(store.modelDisplayName('gpt-image-2.6-sunburst', task65536.id)).toBe('65536生图')
+      // 单站一键批量重置（内联确认）
+      const resetBtn = renderer.root.findByProps({ 'data-reset-channel-names': true })
+      expect(resetBtn.props.disabled).toBe(false)
+      act(() => resetBtn.props.onClick())
+      await act(async () => { renderer.root.findByProps({ 'data-reset-channel-names-ok': true }).props.onClick() })
+      expect(store.modelDisplayName('gemini-3-pro', soon.id)).toBe('gemini-3-pro')
+      expect(store.modelDisplayName('gpt-image-2.6-sunburst', task65536.id)).toBe('65536生图')
+    } finally { act(() => renderer.unmount()) }
+  })
 })

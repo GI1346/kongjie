@@ -32,6 +32,7 @@ export type SettingsChannelGroupWorkspaceCardProps = {
   onDropSelectedModel: (modelId: string) => void
   onApplyDraft: () => void
   onSaveModelDisplayName?: (id: string, label: string) => Promise<void>
+  onResetChannelModelDisplayNames?: () => Promise<void>
 }
 
 /**
@@ -68,6 +69,7 @@ export function SettingsChannelGroupWorkspaceCard({
   onDropSelectedModel,
   onApplyDraft,
   onSaveModelDisplayName,
+  onResetChannelModelDisplayNames,
 }: SettingsChannelGroupWorkspaceCardProps) {
   const draftList = draftModelsFor(channel, activeModelCache, draftCategory, '')
   const selectedGroups = selectedModelGroupsFor(activeGroup?.models ?? channel.models ?? [])
@@ -86,6 +88,7 @@ export function SettingsChannelGroupWorkspaceCard({
       />
 
       <SettingsModelsView
+        channelId={channel.id}
         busy={busy}
         activeGroup={activeGroup}
         activeModelCache={activeModelCache}
@@ -103,6 +106,7 @@ export function SettingsChannelGroupWorkspaceCard({
         onDropSelectedModel={onDropSelectedModel}
         onApplyDraft={onApplyDraft}
         onSaveModelDisplayName={onSaveModelDisplayName}
+        onResetChannelModelDisplayNames={onResetChannelModelDisplayNames}
       />
     </div>
   )

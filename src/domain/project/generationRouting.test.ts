@@ -158,29 +158,40 @@ describe('resolveGenerationTarget', () => {
     })
   })
 
-  it('★★ 节点遗留低优先渠道时，逻辑模型仍走全局最高优先渠道', () => {
-    const target = resolveGenerationTarget({
-      channels: [
-        channel({
-          id: 'soon',
-          protocol: 'openai-compatible',
-          priority: 0,
-          models: [image('gpt-image-2')],
-        }),
-        channel({
-          id: 'chat2api',
-          protocol: 'openai-compatible',
-          priority: 10,
-          models: [image('gpt-image-2')],
-        }),
-      ],
+  it('★★ 节点明确指定低优先渠道时，严格锁在该中转站不串台；未指定时走全局最高优先渠道', () => {
+    const channels = [
+      channel({
+        id: 'soon',
+        protocol: 'openai-compatible',
+        priority: 0,
+        models: [image('gpt-image-2')],
+      }),
+      channel({
+        id: 'chat2api',
+        protocol: 'openai-compatible',
+        priority: 10,
+        models: [image('gpt-image-2')],
+      }),
+    ]
+    const pinned = resolveGenerationTarget({
+      channels,
       category: 'image',
       catalog: BUILTIN_CATALOG,
       logicalModel: 'gpt-image-2',
       channelId: 'soon',
     })
+    expect(pinned).toMatchObject({
+      channelId: 'soon',
+      logicalModel: 'gpt-image-2',
+    })
 
-    expect(target).toMatchObject({
+    const unpinned = resolveGenerationTarget({
+      channels,
+      category: 'image',
+      catalog: BUILTIN_CATALOG,
+      logicalModel: 'gpt-image-2',
+    })
+    expect(unpinned).toMatchObject({
       channelId: 'chat2api',
       logicalModel: 'gpt-image-2',
     })

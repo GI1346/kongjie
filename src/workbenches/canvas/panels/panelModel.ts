@@ -21,6 +21,8 @@ export interface PanelThumb {
   id: string
   /** 预览用素材 hash；提示词项没有 hash */
   assetHash?: string
+  /** 素材/节点名称（悬停缩略图时展示为 `图1 · <素材名称>`） */
+  title?: string
   /** 提示词引用用与图片同一套缩略图几何，但画 TXT 图示而不是正文摘要 */
   kind?: 'media' | 'prompt'
   /** 提示词项：显示文本摘要而非图片 */

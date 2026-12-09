@@ -109,8 +109,9 @@ export interface ChannelStoreActions {
   remove(id: string): Promise<void>
   globalModelsOf(category: ModelCapability['category']): CatalogModel[]
   globalModelOf(name: string): CatalogModel | undefined
-  modelDisplayName(modelId: string): string
-  setModelDisplayName(modelId: string, displayName: string): Promise<void>
+  modelDisplayName(modelId: string, channelId?: string): string
+  setModelDisplayName(modelId: string, displayName: string, channelId?: string): Promise<void>
+  resetChannelModelDisplayNames(channelId: string): Promise<void>
   reorder(orderedIds: string[]): Promise<void>
   saveToken(id: string, token: string, slot?: CredentialSlot): Promise<void>
   loadToken(id: string, slot?: CredentialSlot): Promise<string | null>
@@ -176,11 +177,14 @@ export interface ChannelStoreActions {
 
 export type ChannelStore = MiniStore<ChannelStoreState> & ChannelStoreActions
 import {
+  applyScopedModelDisplayName,
   buildRoutePlan,
   loadedRoutingPolicy,
   normalizedRoutingPolicy,
   projectRefreshModels,
   protocolDefinitionRows,
+  resetScopedModelDisplayNames,
+  resolveModelDisplayName,
   routeTuningPatch,
   staleModelCachePatches,
   tokenlessRoutableChannels,
@@ -363,18 +367,25 @@ export function createChannelStore(
   const globalModelsOf: ChannelStoreActions['globalModelsOf'] = (category) =>
     selectedModelCatalog(store.getState().channels, category)
 
-  const modelDisplayName: ChannelStoreActions['modelDisplayName'] = (id) => {
-    const names = store.getState().modelDisplayNames
-    return Object.hasOwn(names, id) ? names[id]?.trim() || id : id
-  }
+  const modelDisplayName: ChannelStoreActions['modelDisplayName'] = (id, channelId) =>
+    resolveModelDisplayName(store.getState().modelDisplayNames, id, channelId)
   let displayNameWrites = Promise.resolve()
-  const setModelDisplayName: ChannelStoreActions['setModelDisplayName'] = (id, name) => {
+  const setModelDisplayName: ChannelStoreActions['setModelDisplayName'] = (id, name, channelId) => {
     const write = displayNameWrites.then(async () => {
       if (!id.trim()) return
-      const names = { ...store.getState().modelDisplayNames }
-      const trimmed = name.trim()
-      if (!trimmed || trimmed === id) delete names[id]
-      else Object.defineProperty(names, id, { value: trimmed, enumerable: true, configurable: true, writable: true })
+      const s = store.getState()
+      const names = applyScopedModelDisplayName(s.modelDisplayNames, s.channels, id, name, channelId)
+      await presets.saveModelDisplayNames(names)
+      store.setState({ modelDisplayNames: names })
+    })
+    displayNameWrites = write.catch(() => {})
+    return write
+  }
+  const resetChannelModelDisplayNames: ChannelStoreActions['resetChannelModelDisplayNames'] = (channelId) => {
+    const write = displayNameWrites.then(async () => {
+      if (!channelId.trim()) return
+      const s = store.getState()
+      const names = resetScopedModelDisplayNames(s.modelDisplayNames, s.channels, channelId)
       await presets.saveModelDisplayNames(names)
       store.setState({ modelDisplayNames: names })
     })
@@ -746,6 +757,7 @@ export function createChannelStore(
     globalModelOf,
     modelDisplayName,
     setModelDisplayName,
+    resetChannelModelDisplayNames,
     reorder,
     saveToken: credentials.saveToken,
     loadToken: credentials.loadToken,

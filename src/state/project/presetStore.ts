@@ -112,7 +112,9 @@ function sanitizeModelDisplayNames(value: unknown): Record<string, string> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
   return Object.fromEntries(Object.entries(value).flatMap(([id, name]) => {
     const trimmed = typeof name === 'string' ? name.trim() : ''
-    return id.trim() && trimmed && trimmed !== id ? [[id, trimmed]] : []
+    const sep = id.indexOf('::')
+    const rawId = sep >= 0 ? id.slice(sep + 2) : id
+    return id.trim() && rawId.trim() && trimmed && trimmed !== rawId ? [[id, trimmed]] : []
   }))
 }
 
