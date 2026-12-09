@@ -85,7 +85,7 @@ function mount(overrides: Partial<SourceModelMenuProps> = {}) {
 }
 
 describe('模型菜单（两栏树形来源切换）', () => {
-  it('左栏展示 工作流 / CLI / ▾ API ↓ 各中转站，再次点击已选中的 API 可折叠/展开服务商', () => {
+  it('左栏平级顺排展示 工作流 / CLI / API / 各中转站（无折叠缩进）', () => {
     const { find } = mount()
     expect(find('data-source-tab').map((n) => n.props['data-source-tab'])).toEqual([
       'workflow',
@@ -94,8 +94,6 @@ describe('模型菜单（两栏树形来源切换）', () => {
       'api:c1',
       'api:c2',
     ])
-    act(() => find('data-source-tab', 'api')[0]!.props.onClick())
-    expect(find('data-source-tab').map((n) => n.props['data-source-tab'])).toEqual(['workflow', 'cli', 'api'])
     act(() => find('data-source-tab', 'api')[0]!.props.onClick())
     expect(find('data-source-tab').map((n) => n.props['data-source-tab'])).toEqual([
       'workflow',
@@ -127,7 +125,7 @@ describe('模型菜单（两栏树形来源切换）', () => {
   it('选中具体中转站时只列该站模型（不重复贴右侧角标），搜索占位显示该中转站名', () => {
     const { find } = mount({ activeTabId: apiProviderTabId('c2') })
     expect(find('data-source-menu')[0]!.props['data-source-menu']).toBe('api:c2')
-    expect(find('data-source-search')[0]!.props.placeholder).toBe('在 中转站 B 中搜索模型...')
+    expect(find('data-source-search')[0]!.props.placeholder).toBe('搜索 中转站 B...')
     expect(find('data-source-provider-badge')).toHaveLength(0)
     expect(find('data-source-option').map((n) => n.props['data-source-option'])).toEqual([
       apiRowValue('GPT Image 2', 'c2'),

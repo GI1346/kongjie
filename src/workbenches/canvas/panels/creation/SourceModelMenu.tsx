@@ -5,7 +5,7 @@ import type { GenerationSource } from '../../../../domain/canvas/model/generatio
 import type { PresetVendor } from '../../../../domain/project/modelVendor'
 import { ChannelIcon } from '../../../../features/shared/channelIcon/ChannelIcon'
 import { ModelIcon } from '../../../../features/shared/modelIcon/ModelIcon'
-import { ChevronDown, ChevronRight, Icon, Lock, Search, Settings } from '../../../../ui/icon'
+import { Icon, Lock, Search, Settings } from '../../../../ui/icon'
 import { ParamPicker } from '../ParamPicker'
 import picker from '../ParamPicker.module.css'
 import styles from './SourceModelMenu.module.css'
@@ -19,7 +19,7 @@ import {
 
 const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect
 
-/** 创作面板模型菜单（紧凑两栏：工作流 / CLI / API ↓ 各中转站树形结构 + 右栏单行搜索与中转站小胶囊）。 */
+/** 创作面板模型菜单（紧凑两栏：左栏平级顺排工作流 / CLI / API / 各中转站 + 右栏 14px 单行列表与中转站小胶囊）。 */
 export interface SourceModelMenuProps {
   name?: string
   size?: 'panel' | 'compact'
@@ -52,26 +52,14 @@ export function SourceModelMenu(props: SourceModelMenuProps) {
   const current = props.modelId ? modelDisplayOption(props.modelId, displayNameOf) : undefined
   const preferredKey = props.activeTabId ?? source
   const [active, setActive] = useState<string>(preferredKey)
-  const [apiExpanded, setApiExpanded] = useState(true)
   const [query, setQuery] = useState('')
-
-  const hasApiProviders = useMemo(
-    () => tabs.some((item) => item.treeRole === 'api-provider'),
-    [tabs],
-  )
 
   useIsoLayoutEffect(() => {
     if (open) {
       setActive(preferredKey)
       setQuery('')
-      if (preferredKey.startsWith('api:')) setApiExpanded(true)
     }
   }, [open, preferredKey])
-
-  const visibleTabs = useMemo(
-    () => tabs.filter((item) => item.treeRole !== 'api-provider' || apiExpanded),
-    [tabs, apiExpanded],
-  )
 
   const tab = tabs.find((item) => tabKeyOf(item) === active) ?? tabs[0]!
   const trimmed = query.trim().toLowerCase()
@@ -94,12 +82,7 @@ export function SourceModelMenu(props: SourceModelMenuProps) {
       .filter((group) => group.rows.length > 0)
   }, [displayNameOf, tab.groups, trimmed])
 
-  const selectTab = (item: SourceMenuTab) => {
-    const key = tabKeyOf(item)
-    if (item.treeRole === 'api-root' && hasApiProviders && key === active) {
-      setApiExpanded((prev) => !prev)
-      return
-    }
+  const selectTab = (key: string) => {
     setActive(key)
     setQuery('')
   }
@@ -112,7 +95,7 @@ export function SourceModelMenu(props: SourceModelMenuProps) {
     props.onSettings(action)
   }
 
-  const searchPlaceholder = tab.searchPlaceholder ?? `搜索 ${tab.label}…`
+  const searchPlaceholder = tab.searchPlaceholder ?? `搜索 ${tab.label}...`
   const footerSettings = { label: '模型设置', action: 'channels' as const }
 
   const body = (
@@ -129,47 +112,28 @@ export function SourceModelMenu(props: SourceModelMenuProps) {
           aria-label="生成来源"
           aria-orientation="vertical"
         >
-          {visibleTabs.map((item) => {
+          {tabs.map((item) => {
             const key = tabKeyOf(item)
             const isProvider = item.treeRole === 'api-provider'
-            const isApiRoot = item.treeRole === 'api-root'
-            const btnClass = [
-              styles.tab,
-              isProvider ? styles.providerTab : '',
-              key === active ? styles.tabOn : '',
-            ]
-              .filter(Boolean)
-              .join(' ')
-            const button = (
-              <button
-                type="button"
-                role="tab"
-                aria-selected={key === active}
-                aria-expanded={isApiRoot && hasApiProviders ? apiExpanded : undefined}
-                className={btnClass}
-                data-source-tab={key}
-                data-source-provider={isProvider ? 'true' : undefined}
-                data-source-tab-locked={item.locked ? 'true' : undefined}
-                disabled={Boolean(item.locked)}
-                title={item.locked ?? item.label}
-                onClick={() => selectTab(item)}
-              >
-                <span className={styles.tabLead}>
-                  {isApiRoot && hasApiProviders ? (
-                    <span className={styles.treeChevron} aria-hidden="true">
-                      <Icon icon={apiExpanded ? ChevronDown : ChevronRight} px={13} />
-                    </span>
-                  ) : null}
-                  {isProvider ? <span className={styles.providerDot} aria-hidden="true" /> : null}
-                  <span className={styles.tabLabel}>{item.label}</span>
-                </span>
-                {item.locked ? <Icon icon={Lock} px={13} /> : <span className={styles.count}>{item.count}</span>}
-              </button>
-            )
             return (
               <span key={key}>
                 {item.dividerBefore ? <div className={styles.tabDivider} role="separator" aria-hidden="true" /> : null}
-                {isProvider ? <div className={styles.providerBranch}>{button}</div> : button}
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={key === active}
+                  className={key === active ? `${styles.tab} ${styles.tabOn}` : styles.tab}
+                  data-source-tab={key}
+                  data-source-provider={isProvider ? 'true' : undefined}
+                  data-source-tab-locked={item.locked ? 'true' : undefined}
+                  disabled={Boolean(item.locked)}
+                  title={item.locked ?? item.label}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => selectTab(key)}
+                >
+                  <span className={styles.tabLabel}>{item.label}</span>
+                  {item.locked ? <Icon icon={Lock} px={13} /> : <span className={styles.count}>{item.count}</span>}
+                </button>
               </span>
             )
           })}
@@ -181,9 +145,10 @@ export function SourceModelMenu(props: SourceModelMenuProps) {
             data-source-settings={footerSettings.action}
             aria-label={footerSettings.label}
             title={footerSettings.label}
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => openSettings(footerSettings.action)}
           >
-            <Icon icon={Settings} px={14} />
+            <Icon icon={Settings} px={15} />
             <span className={styles.settingsText}>{footerSettings.label}</span>
           </button>
         </div>
@@ -193,7 +158,7 @@ export function SourceModelMenu(props: SourceModelMenuProps) {
         {tab.count > 0 && (
           <div className={styles.searchWrap}>
             <span className={styles.searchIcon} aria-hidden="true">
-              <Icon icon={Search} px={14} />
+              <Icon icon={Search} px={15} />
             </span>
             <input
               type="text"
@@ -264,9 +229,10 @@ export function SourceModelMenu(props: SourceModelMenuProps) {
                         data-source-option={row.value}
                         disabled={row.disabled}
                         title={fullTitle}
+                        onMouseDown={(e) => e.preventDefault()}
                         onClick={() => pick(row)}
                       >
-                        <span className={picker.rowIcon}>{props.iconFor(row.icon)}</span>
+                        <span className={`${picker.rowIcon} ${styles.rowIcon}`}>{props.iconFor(row.icon)}</span>
                         {row.hint ? (
                           <span className={picker.rowBody}>
                             <span className={`${picker.rowText} ${styles.modelLabel}`}>{label}</span>

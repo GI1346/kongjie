@@ -120,7 +120,7 @@ describe('标签与 API 服务商树', () => {
     ])
 
     const relayB = tabs.find((t) => t.id === apiProviderTabId('relay-b'))!
-    expect(relayB.searchPlaceholder).toBe('在 中转站 B 中搜索模型...')
+    expect(relayB.searchPlaceholder).toBe('搜索 中转站 B...')
     expect(relayB.groups[0]!.rows.map((r) => [r.value, r.label, r.providerBadge, r.pick.channelId])).toEqual([
       [apiRowValue('gpt-image-1', 'relay-b'), 'gpt-image-1', undefined, 'relay-b'],
     ])
