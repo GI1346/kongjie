@@ -4,8 +4,12 @@ import type { ClipboardPayload } from '../../domain/canvas/clipboard'
 import { clipboardFromSelection, pasteEdges, pasteNodes } from '../../domain/canvas/clipboard'
 import { screenToWorld } from '../../domain/canvas/geometry/coords'
 import type { CanvasStore } from '../../state/workbenches/canvas/store'
+import type { ChannelStore } from '../../state/channel/channelStore'
 import { createId } from '../../shared/id'
 import { isTextEntryElement } from '../shared/textTarget'
+import { createNodeWithDefaults } from './createNodeWithDefaults'
+
+const KONGJIE_CLIPBOARD_MARKER_PREFIX = 'kongjie-node-clipboard:'
 
 /**
  * 画布剪贴板的**持有者与执行入口**（产品文档 §4.2「复制与粘贴」）。
@@ -21,6 +25,7 @@ import { isTextEntryElement } from '../shared/textTarget'
  */
 
 let payload: ClipboardPayload | null = null
+let clipboardMarker: string | null = null
 
 /**
  * 最近一次指针的**屏幕坐标**。
@@ -44,6 +49,14 @@ export function hasClipboard(): boolean {
 
 export function clearClipboard(): void {
   payload = null
+  clipboardMarker = null
+}
+
+export function isInternalClipboardText(text: string): boolean {
+  if (!payload || !text) return false
+  return clipboardMarker !== null
+    ? text === clipboardMarker
+    : text.startsWith(KONGJIE_CLIPBOARD_MARKER_PREFIX)
 }
 
 /** 由画布表面（`FlowSurface`）的指针移动持续喂入；供「落位在当前鼠标位置」使用 */
@@ -66,7 +79,13 @@ export function pastePoint(store: CanvasStore): Point | null {
   const el = document.querySelector<HTMLElement>('[data-canvas-surface]')
   if (!el) return null
   const r = el.getBoundingClientRect()
-  const client = pointerClient ?? { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+  const inside =
+    pointerClient !== null &&
+    pointerClient.x >= r.left &&
+    pointerClient.x <= r.right &&
+    pointerClient.y >= r.top &&
+    pointerClient.y <= r.bottom
+  const client = inside ? pointerClient! : { x: r.left + r.width / 2, y: r.top + r.height / 2 }
   return screenToWorld(client, store.getViewport(), { x: r.left, y: r.top, w: r.width, h: r.height })
 }
 
@@ -75,6 +94,11 @@ export function copySelection(store: CanvasStore): number {
   const next = clipboardFromSelection(store.getSnapshot(), store.getSelection())
   if (!next) return 0
   payload = next
+  const marker = `${KONGJIE_CLIPBOARD_MARKER_PREFIX}${createId('clip')}`
+  clipboardMarker = marker
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    void navigator.clipboard.writeText(marker).catch(() => undefined)
+  }
   return next.nodes.length
 }
 
@@ -100,29 +124,44 @@ export function pasteClipboard(store: CanvasStore, at?: Point): string[] {
   return roots
 }
 
+export async function pasteTextAsPromptNode(opts: {
+  store: CanvasStore
+  channels: ChannelStore
+  projectId: string
+  text: string
+  at: Point
+}): Promise<string | null> {
+  const id = await createNodeWithDefaults({
+    store: opts.store,
+    channels: opts.channels,
+    projectId: opts.projectId,
+    type: 'prompt',
+    at: { x: Math.round(opts.at.x - 140), y: Math.round(opts.at.y - 90) },
+    extraData: { text: opts.text },
+  })
+  if (id) opts.store.notify('已粘贴为提示词节点')
+  return id
+}
+
 /**
- * `Ctrl/Cmd + C` / `V`（§4.2 / §6.20）。
+ * `Ctrl/Cmd + C`（§4.2 / §6.20）。
  *
- * 两条纪律（与 RunHotkeys 同口径）：
- * - **文本框内一律放行**：节点正文常驻 textarea，用户在里面按 Ctrl+C 是要复制自己写的字，
- *   不是要复制节点；`isTextEntryElement` 也覆盖了 contentEditable；
- * - **剪贴板空时不 preventDefault**：空操作不该吞掉浏览器原生行为。
+ * `Ctrl/Cmd + V` 统一交由画布 `paste` 事件按三级优先级处理（内部节点 → 外部图片/截图 → 纯文本），
+ * 避免在 `keydown` 阶段提前 `preventDefault()` 阻断系统剪贴板的图片/文本粘贴。
  */
 export function useClipboardHotkeys(store: CanvasStore): void {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return
-      if (isTextEntryElement(e.target as { tagName?: string; isContentEditable?: boolean } | null)) {
+      if (
+        isTextEntryElement(e.target as { tagName?: string; isContentEditable?: boolean } | null) ||
+        isTextEntryElement(document.activeElement as { tagName?: string; isContentEditable?: boolean } | null)
+      ) {
         return
       }
-      const key = e.key.toLowerCase()
-      if (key === 'c') {
+      if (e.key.toLowerCase() === 'c') {
         if (copySelection(store) === 0) return
         e.preventDefault()
-      } else if (key === 'v') {
-        if (!hasClipboard()) return
-        e.preventDefault()
-        pasteClipboard(store)
       }
     }
     window.addEventListener('keydown', onKey)

@@ -75,16 +75,12 @@ import { KnifeFxLayer } from './KnifeFxLayer'
 import { FlowNodeViewportCulling } from './FlowNodeViewportCulling'
 import { useViewport as useCanvasViewport } from '../../../features/canvas/useViewport'
 import { useBatchNodeDownload, useNodeDownload } from '../../../features/canvas/useNodeDownload'
-import { clipboardMediaFiles, importDroppedFiles } from '../../../features/canvas/dropImport'
+import { importDroppedFiles } from '../../../features/canvas/dropImport'
 import { hasCanvasDrop, useCanvasDrop } from '../../../features/canvas/useCanvasDrop'
 import { batchSlotOf } from '../../../features/canvas/dropReparent'
 import { useNodeDrag } from '../../../features/canvas/useNodeDrag'
-import {
-  useClipboardHotkeys,
-  rememberPointer,
-  pastePoint,
-} from '../../../features/canvas/useClipboard'
-import { isTextEntryElement } from '../../../features/shared/textTarget'
+import { useChannels } from '../../../app/providers/ChannelStoreProvider'
+import { rememberPointer, useClipboardHotkeys } from '../../../features/canvas/useClipboard'
 import { useCanvasKeyboard } from '../useCanvasKeyboard'
 import { IMPORT_ACCEPT } from '../../../features/canvas/importAsset'
 import type { Point } from '../../../domain/canvas/geometry/rect'
@@ -105,7 +101,7 @@ import {
   blockNativeNodeDrag,
   pointerWorldPointDom,
 } from './flowSurfacePointerDom'
-import { shouldPasteMediaFiles } from './flowSurfaceImport'
+import { useCanvasGlobalPaste } from './flowSurfaceImport'
 import { installCanvasDomAnchors } from './flowSurfaceDomAnchors'
 import {
   deleteFlowEdgeIds,
@@ -203,6 +199,7 @@ function FlowSurfaceInner({
   const exec = useCanvasExecution()
   const { emitNodeEvent } = useCanvasPageEvents(store, onOpenSettings)
   const platform = usePlatform()
+  const channels = useChannels()
   const { style: canvasStyle } = useCanvasStyle()
   const { resolved: theme } = useTheme()
   const customCanvasColors = canvasStyle.customCanvas[theme]
@@ -508,20 +505,7 @@ function FlowSurfaceInner({
 
   const onDropFiles = useCanvasDrop({ platform, store, projectId, importFiles, setImportHover })
 
-  /** 系统媒体粘贴：文本输入目标和非媒体剪贴板一律放行。 */
-  useEffect(() => {
-    const onPaste = (e: ClipboardEvent): void => {
-      const target = e.target as { tagName?: string; isContentEditable?: boolean } | null
-      const files = clipboardMediaFiles(e.clipboardData)
-      if (!shouldPasteMediaFiles({ files, editableTarget: isTextEntryElement(target) })) return
-      const at = pastePoint(store)
-      if (!at) return
-      e.preventDefault()
-      void importFiles(files, at)
-    }
-    window.addEventListener('paste', onPaste)
-    return () => window.removeEventListener('paste', onPaste)
-  }, [store, importFiles])
+  useCanvasGlobalPaste({ store, channels, projectId, importFiles })
 
   const onContextMenu = useCallback(
     (e: ReactMouseEvent<HTMLDivElement>) => {

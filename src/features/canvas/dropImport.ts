@@ -83,20 +83,17 @@ export function clipboardMediaFiles(data: DataTransfer | null): File[] {
     if (!file) return
     // 与拖入同一口径：类型为空时不拦，交给后续按字节判断
     if (file.type && !isImportableMedia(file.type)) return
-    /** 有的来源会在 `files` 与 `items` 里各报一遍同一个文件，按身份去重 */
-    const key = `${file.name}:${file.size}:${file.lastModified}`
+    // 不把 lastModified 纳入去重键：浏览器在 files 与 items 中对同一截图可能产生 1ms 差值
+    const key = `${file.name}:${file.size}:${file.type}`
     if (seen.has(key)) return
     seen.add(key)
     out.push(file)
   }
   for (const file of Array.from(data.files ?? [])) push(file)
-  /** 只有 `files` 一个都没取到时才看 `items`（否则同一个文件会被算两遍） */
-  /** 只有 `files` 一个都没取到时才看 `items`（否则同一个文件会被算两遍） */
-  if (out.length === 0) {
-    for (const item of Array.from(data.items ?? [])) {
-      if (item.kind !== 'file') continue
-      push(item.getAsFile())
-    }
+  for (const item of Array.from(data.items ?? [])) {
+    if (item.kind !== 'file') continue
+    if (item.type && !isImportableMedia(item.type)) continue
+    push(item.getAsFile())
   }
   return out
 }

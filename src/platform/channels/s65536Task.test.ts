@@ -130,6 +130,35 @@ describe('65536 async task adapter', () => {
     expect(native.mock.calls[1]?.[0]).toMatchObject({ method: 'GET', url: 'https://media.example/video.mp4' })
   })
 
+  it.each([
+    ['timeout', { kind: 'network', detail: 'timeout' }],
+    ['connection reset', { kind: 'network', detail: 'offline' }],
+    ['proxy 403', { kind: 'http', status: 403 }],
+    ['proxy 502', { kind: 'http', status: 502 }],
+  ] as const)('VPN \u4e0b\u7ed3\u679c\u56fe %s \u65f6\u81ea\u52a8\u5207\u6362\u539f\u751f\u4ee3\u7406/\u76f4\u8fde\u901a\u9053\u91cd\u65b0\u4e0b\u8f7d', async (_label, failure) => {
+    const native = vi.fn<NonNullable<NonNullable<ChannelDeps['remoteBytes']>['request']>>().mockImplementation(async (request): Promise<RemoteTextResponse> => request.method === 'POST'
+      ? { status: 202, headers: {}, text: JSON.stringify({ task_id: 'ticket a' }) }
+      : { status: 200, headers: { 'content-type': 'image/gif' }, text: '', bodyBase64: btoa(String.fromCharCode(...gif)) })
+    const { req, adapter } = harness({ remoteBytes: { request: native } })
+    req.mockResolvedValueOnce(json({ status: 'done', result_urls: ['https://cdn.example.cn/out.gif'] })).mockRejectedValueOnce(failure)
+    const result = adapter.generateImage(image, signal())
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(await result).toMatchObject([{ mime: 'image/gif', bytes: gif }])
+    expect(native.mock.calls[1]?.[0]).toMatchObject({ method: 'GET', url: 'https://cdn.example.cn/out.gif', publicOnly: true })
+  })
+
+  it('\u4e0d\u518d\u541e\u6389\u771f\u5b9e\u539f\u56e0\uff1a\u7f3a\u56fe\u7247\u5b57\u6bb5\u65f6\u5217\u51fa\u54cd\u5e94\u5b57\u6bb5\uff0c\u4e0b\u8f7d\u5931\u8d25\u65f6\u5e26\u4e0a host \u4e0e HTTP \u72b6\u6001', async () => {
+    const { req, adapter } = harness()
+    req.mockResolvedValueOnce(submitted()).mockResolvedValueOnce(json({ status: 'done', result: { foo: 1 }, extra: 'x' }))
+    const missing = expect(adapter.generateImage(image, signal())).rejects.toMatchObject({ appError: { detail: 'accepted', message: expect.stringMatching(/未在响应中找到图片字段.*status.*extra.*result\.foo/) } })
+    await vi.advanceTimersByTimeAsync(2_000)
+    await missing
+    req.mockResolvedValueOnce(submitted()).mockResolvedValueOnce(json({ status: 'done', result_urls: ['https://cdn.example.cn/out.png'] })).mockRejectedValueOnce({ kind: 'http', status: 502 })
+    const failed = expect(adapter.generateImage(image, signal())).rejects.toMatchObject({ appError: { detail: 'accepted', message: expect.stringContaining('下载结果图失败：cdn.example.cn HTTP 502') } })
+    await vi.advanceTimersByTimeAsync(2_000)
+    await failed
+  })
+
   it.each(['failed', 'canceled', 'cancelled', 'error'])('treats status %s inside HTTP 200 as terminal', async (status) => {
     const { req, adapter } = harness()
     req.mockResolvedValueOnce(submitted()).mockResolvedValueOnce(json({ status, error_code: 'GROUP_BUSY', error_message: 'no capacity' }))

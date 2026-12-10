@@ -213,6 +213,27 @@ describe('createFetchNetwork · 跨域回落（对账 #518）', () => {
     }
   })
 
+  it('★★ GET 产物被代理拦成 403/502 时交给壳的代理/直连双通道兜底', async () => {
+    for (const status of [403, 502]) {
+      let shellCalls = 0
+      const network = createFetchNetwork({
+        request: async () => {
+          shellCalls += 1
+          return { status: 200, headers: { 'content-type': 'image/png' }, text: '', bodyBase64: btoa('png') }
+        },
+      })
+      const original = globalThis.fetch
+      globalThis.fetch = (async () => new Response('blocked', { status })) as unknown as typeof fetch
+      try {
+        const response = await network.request({ url: 'https://cdn.example.cn/a.png' }, abort())
+        expect(response.status).toBe(200)
+        expect(shellCalls).toBe(1)
+      } finally {
+        globalThis.fetch = original
+      }
+    }
+  })
+
   it('★★ HTTP 状态码失败**不**回落（服务端真回答了，换条路也是同一个答复）', async () => {
     let shellCalls = 0
     const network = createFetchNetwork({

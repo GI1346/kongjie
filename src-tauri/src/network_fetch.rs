@@ -511,6 +511,101 @@ fn resolved_addresses_allowed(addresses: &[SocketAddr], proxied: bool) -> bool {
             .all(|address| is_public_ip(address.ip()) || (proxied && is_proxy_fake_ip(address.ip())))
 }
 
+fn should_retry_alternate_route(verb: &str, status: Option<u16>, error: Option<&str>) -> bool {
+    if verb != "GET" && verb != "HEAD" {
+        return false;
+    }
+    if let Some(msg) = error {
+        return msg != "请求已取消";
+    }
+    matches!(status, Some(403 | 502 | 503 | 504))
+}
+
+async fn fetch_public_only_once(
+    url: &str,
+    verb: &str,
+    headers: Option<&std::collections::HashMap<String, String>>,
+    timeout_ms: u64,
+    max_response_bytes: Option<u64>,
+    request_id: Option<&str>,
+    proxies: &system_proxy::ProxySettings,
+) -> Result<FetchedText, String> {
+    let mut current = url.to_string();
+    let mut response = None;
+    for _ in 0..=5 {
+        let target = if let Some(request_id) = request_id {
+            tokio::select! {
+                resolved = validate_public_url(&current, proxies) => resolved?,
+                _ = wait_for_fetch_cancel(request_id) => return Err("请求已取消".into()),
+            }
+        } else {
+            validate_public_url(&current, proxies).await?
+        };
+        let builder = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_millis(timeout_ms))
+            .redirect(reqwest::redirect::Policy::none());
+        let builder = match target.proxy.as_deref() {
+            Some(proxy_url) => builder.proxy(
+                reqwest::Proxy::all(proxy_url).map_err(|err| format!("代理地址无效：{err}"))?,
+            ),
+            None => builder
+                .no_proxy()
+                .resolve_to_addrs(&target.host, &target.addresses),
+        };
+        let hop_client = builder.build().map_err(|err| err.to_string())?;
+        let mut request = if verb == "HEAD" {
+            hop_client.head(&current)
+        } else {
+            hop_client.get(&current)
+        };
+        if let Some(map) = headers {
+            for (key, value) in map {
+                request = request.header(key, value);
+            }
+        }
+        let next = send_fetch_request(request, request_id).await?;
+        if next.status().is_redirection() {
+            let location = next
+                .headers()
+                .get(reqwest::header::LOCATION)
+                .and_then(|value| value.to_str().ok())
+                .ok_or_else(|| "公开页面重定向缺少 Location".to_string())?;
+            let base = reqwest::Url::parse(&current).map_err(|err| err.to_string())?;
+            current = base
+                .join(location)
+                .map_err(|err| err.to_string())?
+                .to_string();
+            continue;
+        }
+        response = Some(next);
+        break;
+    }
+    let response = response.ok_or_else(|| "公开页面重定向次数过多".to_string())?;
+    collect_fetched_text(response, max_response_bytes, request_id).await
+}
+
+async fn send_safe_get_or_head(
+    url: &str,
+    verb: &str,
+    headers: Option<&std::collections::HashMap<String, String>>,
+    max_response_bytes: Option<u64>,
+    request_id: Option<&str>,
+    client: reqwest::Client,
+) -> Result<FetchedText, String> {
+    let mut req = if verb == "HEAD" {
+        client.head(url)
+    } else {
+        client.get(url)
+    };
+    if let Some(map) = headers {
+        for (k, v) in map {
+            req = req.header(k, v);
+        }
+    }
+    let response = send_fetch_request(req, request_id).await?;
+    collect_fetched_text(response, max_response_bytes, request_id).await
+}
+
 #[tauri::command]
 pub(crate) async fn fetch_text(
     url: String,
@@ -533,6 +628,7 @@ pub(crate) async fn fetch_text(
     if request_id.as_deref().is_some_and(fetch_text_is_cancelled) {
         return Err("请求已取消".into());
     }
+    let total_timeout_ms = timeout_ms.unwrap_or(10000);
     let public_only = public_only.unwrap_or(false);
     if public_only && verb != "GET" && verb != "HEAD" {
         return Err("公开互联网请求只允许 GET / HEAD".into());
@@ -540,66 +636,137 @@ pub(crate) async fn fetch_text(
     if public_only {
         // 每次请求读一次代理设置（环境变量优先，其次 Windows 系统代理），用户开关代理即时生效。
         let proxies = system_proxy::current();
-        let mut current = url.clone();
-        let mut response = None;
-        for _ in 0..=5 {
-            let target = if let Some(request_id) = request_id.as_deref() {
-                tokio::select! {
-                    resolved = validate_public_url(&current, &proxies) => resolved?,
-                    _ = wait_for_fetch_cancel(request_id) => return Err("请求已取消".into()),
-                }
-            } else {
-                validate_public_url(&current, &proxies).await?
-            };
-            let builder = reqwest::Client::builder()
-                .timeout(std::time::Duration::from_millis(
-                    timeout_ms.unwrap_or(10000),
-                ))
-                .redirect(reqwest::redirect::Policy::none());
-            let builder = match target.proxy.as_deref() {
-                Some(proxy_url) => builder.proxy(
-                    reqwest::Proxy::all(proxy_url).map_err(|err| format!("代理地址无效：{err}"))?,
-                ),
-                None => builder
-                    .no_proxy()
-                    .resolve_to_addrs(&target.host, &target.addresses),
-            };
-            let hop_client = builder.build().map_err(|err| err.to_string())?;
-            let mut request = if verb == "HEAD" {
-                hop_client.head(&current)
-            } else {
-                hop_client.get(&current)
-            };
-            if let Some(map) = headers.as_ref() {
-                for (key, value) in map {
-                    request = request.header(key, value);
-                }
-            }
-            let next = send_fetch_request(request, request_id.as_deref()).await?;
-            if next.status().is_redirection() {
-                let location = next
-                    .headers()
-                    .get(reqwest::header::LOCATION)
-                    .and_then(|value| value.to_str().ok())
-                    .ok_or_else(|| "公开页面重定向缺少 Location".to_string())?;
-                let base = reqwest::Url::parse(&current).map_err(|err| err.to_string())?;
-                current = base
-                    .join(location)
-                    .map_err(|err| err.to_string())?
-                    .to_string();
-                continue;
-            }
-            response = Some(next);
-            break;
+        let can_fallback_direct = !proxies.is_empty();
+        let first_timeout = if can_fallback_direct {
+            total_timeout_ms.min(20_000)
+        } else {
+            total_timeout_ms
+        };
+        let first = fetch_public_only_once(
+            &url,
+            &verb,
+            headers.as_ref(),
+            first_timeout,
+            max_response_bytes,
+            request_id.as_deref(),
+            &proxies,
+        )
+        .await;
+        if !can_fallback_direct {
+            return first;
         }
-        let response = response.ok_or_else(|| "公开页面重定向次数过多".to_string())?;
-        return collect_fetched_text(response, max_response_bytes, request_id.as_deref()).await;
+        let should_retry = match &first {
+            Ok(res) => should_retry_alternate_route(&verb, Some(res.status), None),
+            Err(err) => should_retry_alternate_route(&verb, None, Some(err)),
+        };
+        if !should_retry {
+            return first;
+        }
+        let direct = fetch_public_only_once(
+            &url,
+            &verb,
+            headers.as_ref(),
+            total_timeout_ms,
+            max_response_bytes,
+            request_id.as_deref(),
+            &system_proxy::ProxySettings::default(),
+        )
+        .await;
+        return match (first, direct) {
+            (_, Ok(res)) if (200..300).contains(&res.status) => Ok(res),
+            (Err(_), Ok(res)) => Ok(res),
+            (Ok(res), _) => Ok(res),
+            (Err(first_err), Err(direct_err)) => {
+                Err(format!("{first_err}（直连重试仍失败：{direct_err}）"))
+            }
+        };
+    }
+
+    let has_multipart = multipart.as_ref().is_some_and(|parts| !parts.is_empty());
+    let has_binary_body = body_base64.as_ref().is_some_and(|value| !value.is_empty());
+    let has_text_body = body.as_ref().is_some_and(|value| !value.is_empty());
+    if (verb == "GET" || verb == "HEAD") && !has_multipart && !has_binary_body && !has_text_body {
+        let proxies = system_proxy::current();
+        let parsed = reqwest::Url::parse(&url).ok();
+        let primary_uses_proxy = parsed.as_ref().is_some_and(|u| {
+            u.host_str()
+                .and_then(|host| proxies.proxy_for(u.scheme(), host))
+                .is_some()
+        });
+        let alternate_proxy: Option<Option<String>> = if primary_uses_proxy {
+            Some(None) // 主通道走代理 -> 兜底切直连
+        } else if !proxies.is_empty() {
+            // 主通道直连（例如命中代理绕过列表）-> 兜底尝试系统代理
+            parsed.as_ref().and_then(|u| {
+                let candidate = match u.scheme() {
+                    "https" => proxies.https.clone(),
+                    "http" => proxies.http.clone(),
+                    _ => None,
+                };
+                candidate.map(Some)
+            })
+        } else {
+            None
+        };
+        let first_timeout = if alternate_proxy.is_some() {
+            total_timeout_ms.min(20_000)
+        } else {
+            total_timeout_ms
+        };
+        let primary_client = system_proxy::apply_to_builder(reqwest::Client::builder())
+            .timeout(std::time::Duration::from_millis(first_timeout))
+            .build()
+            .map_err(|err| err.to_string())?;
+        let first = send_safe_get_or_head(
+            &url,
+            &verb,
+            headers.as_ref(),
+            max_response_bytes,
+            request_id.as_deref(),
+            primary_client,
+        )
+        .await;
+        let Some(alt_mode) = alternate_proxy else {
+            return first;
+        };
+        let should_retry = match &first {
+            Ok(res) => should_retry_alternate_route(&verb, Some(res.status), None),
+            Err(err) => should_retry_alternate_route(&verb, None, Some(err)),
+        };
+        if !should_retry {
+            return first;
+        }
+        let alt_builder = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_millis(total_timeout_ms));
+        let alt_builder = match alt_mode.as_deref() {
+            Some(proxy_url) => alt_builder.proxy(
+                reqwest::Proxy::all(proxy_url).map_err(|err| format!("代理地址无效：{err}"))?,
+            ),
+            None => alt_builder.no_proxy(),
+        };
+        let alt_client = alt_builder.build().map_err(|err| err.to_string())?;
+        let second = send_safe_get_or_head(
+            &url,
+            &verb,
+            headers.as_ref(),
+            max_response_bytes,
+            request_id.as_deref(),
+            alt_client,
+        )
+        .await;
+        let alt_label = if alt_mode.is_none() { "直连" } else { "代理" };
+        return match (first, second) {
+            (_, Ok(res)) if (200..300).contains(&res.status) => Ok(res),
+            (Err(_), Ok(res)) => Ok(res),
+            (Ok(res), _) => Ok(res),
+            (Err(first_err), Err(second_err)) => {
+                Err(format!("{first_err}（{alt_label}重试仍失败：{second_err}）"))
+            }
+        };
     }
 
     let client = system_proxy::apply_to_builder(reqwest::Client::builder())
-        .timeout(std::time::Duration::from_millis(
-            timeout_ms.unwrap_or(10000),
-        ))
+        .timeout(std::time::Duration::from_millis(total_timeout_ms))
         .build()
         .map_err(|err| err.to_string())?;
 
@@ -611,8 +778,6 @@ pub(crate) async fn fetch_text(
         "HEAD" => client.head(&url),
         other => return Err(format!("不支持的请求方法：{other}")),
     };
-    let has_multipart = multipart.as_ref().is_some_and(|parts| !parts.is_empty());
-    let has_binary_body = body_base64.as_ref().is_some_and(|value| !value.is_empty());
     if let Some(map) = headers {
         for (k, v) in map {
             if (has_multipart || has_binary_body) && k.eq_ignore_ascii_case("content-type") {
@@ -818,6 +983,22 @@ mod fetch_text_tests {
             "PATCH",
             "GET" | "POST" | "PUT" | "DELETE" | "HEAD"
         ));
+    }
+
+    #[test]
+    fn alternate_route_retry_is_restricted_to_safe_get_head_and_proxy_sensitive_failures() {
+        assert!(super::should_retry_alternate_route("GET", None, Some("connection reset")));
+        assert!(super::should_retry_alternate_route("HEAD", None, Some("tls error")));
+        assert!(!super::should_retry_alternate_route("GET", None, Some("请求已取消")));
+        assert!(super::should_retry_alternate_route("GET", Some(403), None));
+        assert!(super::should_retry_alternate_route("GET", Some(502), None));
+        assert!(super::should_retry_alternate_route("GET", Some(503), None));
+        assert!(super::should_retry_alternate_route("GET", Some(504), None));
+        assert!(!super::should_retry_alternate_route("GET", Some(401), None));
+        assert!(!super::should_retry_alternate_route("GET", Some(404), None));
+        assert!(!super::should_retry_alternate_route("GET", Some(200), None));
+        assert!(!super::should_retry_alternate_route("POST", None, Some("connection reset")));
+        assert!(!super::should_retry_alternate_route("POST", Some(502), None));
     }
 
     #[test]

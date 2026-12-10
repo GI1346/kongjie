@@ -132,11 +132,14 @@ function canFallbackToShell(req: NetworkRequest, err: unknown): boolean {
   // POST/PUT/DELETE 可能已经到达上游；运输层再发一次就是第二笔付费请求。
   if (method !== 'GET') return false
   if (isCorsLikeNetworkError(err)) return true
-  const e = err as { kind?: string; detail?: string } | null
+  const e = err as { kind?: string; detail?: string; status?: number } | null
+  if (e?.kind === 'network' && e.detail === 'timeout') return true
+  // 开启 VPN / 系统代理时，国内 CDN 结果图常被代理节点拦成 403 / 502 / 503 / 504；
+  // 交给原生 HTTP 做代理/直连双通道兜底（401 / 404 等业务状态码仍不回落）。
   return (
-    method === 'GET' &&
-    e?.kind === 'network' &&
-    e.detail === 'timeout'
+    e?.kind === 'http' &&
+    typeof e.status === 'number' &&
+    [403, 502, 503, 504].includes(e.status)
   )
 }
 
@@ -259,7 +262,12 @@ export function createFetchNetwork(remote?: {
       const controller = new AbortController()
       const onAbort = (): void => controller.abort()
       signal.addEventListener('abort', onAbort, { once: true })
-      const timer = req.timeoutMs ? setTimeout(() => controller.abort(), req.timeoutMs) : null
+      const method = (req.method ?? 'GET').toUpperCase()
+      const fetchTimeoutMs =
+        req.timeoutMs && shellRequest && method === 'GET'
+          ? Math.min(req.timeoutMs, 20_000)
+          : req.timeoutMs
+      const timer = fetchTimeoutMs ? setTimeout(() => controller.abort(), fetchTimeoutMs) : null
 
       const { headers, body } = requestInit(req)
       try {

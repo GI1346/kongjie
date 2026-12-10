@@ -4547,14 +4547,18 @@
       ],
       "publicApi": [
         "FlowImportPorts",
+        "CanvasPasteAction",
         "shouldAcceptDraggedFiles",
         "shouldPasteMediaFiles",
+        "isEditableOrScopedPasteTarget",
+        "resolveCanvasPasteAction",
+        "useCanvasGlobalPaste",
         "importFeedback"
       ],
       "test": [
         "src/workbenches/canvas/flow/flowSurfacePublicApi.test.ts"
       ],
-      "budget": 42
+      "budget": 120
     },
     {
       "module": "src/workbenches/canvas/flow/flowSurfaceMenus.ts",
