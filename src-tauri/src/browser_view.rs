@@ -121,13 +121,22 @@ fn builder(
     let title_app = app.clone();
     let popup_app = app.clone();
     let popup_label = label.to_string();
-    // 账号池：`wa-<profileKey>` 视图各用独立数据目录，其余（含账号 1 的 `web-<site>`）用共享默认目录
+    // 4 个网页渠道统一走 `channel-profiles/<site>/<profileId>`，并与画布右侧共享完全一致的代理参数
     let (data_dir, store_id) = crate::browser_profiles::data_dir_for_label(app, label)?;
+    let channel_site = crate::browser_profiles::channel_site_and_profile_of_label(label)
+        .map(|(site, _)| site)
+        .or_else(|| crate::channel_webview::ChannelSite::from_url(&url));
     let yuanbao = compat::is_yuanbao_url(&url);
     let mut wb = WebviewBuilder::new(label, WebviewUrl::External(url))
         .data_directory(data_dir)
         .data_store_identifier(store_id)
         .initialization_script(compat::WEB_COMPAT_INIT_SCRIPT);
+    if let Some(site) = channel_site {
+        let args = crate::channel_webview::browser_args_for_site(site);
+        if !args.is_empty() {
+            wb = wb.additional_browser_args(&args);
+        }
+    }
     if yuanbao {
         wb = wb.user_agent(compat::YUANBAO_CHROME_UA);
     }

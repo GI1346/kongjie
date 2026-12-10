@@ -79,6 +79,8 @@ export function ChannelWebviewDock() {
   const viewportRef = useRef<HTMLDivElement | null>(null)
   const dragRef = useRef<ResizeDrag | null>(null)
   const [resizing, setResizing] = useState(false)
+  const [receivingText, setReceivingText] = useState<string | null>(null)
+  const receivingTimerRef = useRef<number | null>(null)
 
   // 从全局设置同步「站点启用开关」与「账号槽位池」
   useEffect(() => {
@@ -134,13 +136,21 @@ export function ChannelWebviewDock() {
   const isOccluded = settingsOpen || lightboxOpen || textEditorOpen || domOccluded
   const shouldShowNative = nativeSupported && dock.open && !resizing && !isOccluded && hasEnabledSite
 
-  // 监听原生子 WebView 下载完成事件，0 延迟落到当前画布
   useEffect(() => {
     if (!nativeSupported) return
-    return channelWebviewBridge.onDownloadCompleted((payload) => {
-      const projectId = store.getSnapshot().projectId
-      void importChannelDownloadToCanvas({ platform, store, projectId }, payload)
+    const clearReceiving = () => {
+      if (receivingTimerRef.current !== null) { window.clearTimeout(receivingTimerRef.current); receivingTimerRef.current = null }
+      setReceivingText(null)
+    }
+    const offStarted = channelWebviewBridge.onDownloadStarted(() => {
+      setReceivingText('正在接收下载图片…')
+      if (receivingTimerRef.current !== null) window.clearTimeout(receivingTimerRef.current)
+      receivingTimerRef.current = window.setTimeout(clearReceiving, 20_000)
     })
+    const offCompleted = channelWebviewBridge.onDownloadCompleted((payload) => {
+      void importChannelDownloadToCanvas({ platform, store, projectId: store.getSnapshot().projectId }, payload).finally(clearReceiving)
+    })
+    return () => { offStarted(); offCompleted(); clearReceiving() }
   }, [nativeSupported, platform, store])
 
   const syncBounds = useCallback(
@@ -423,6 +433,11 @@ export function ChannelWebviewDock() {
           </div>
         ) : null}
       </div>
+      {receivingText ? (
+        <div className={styles.downloadToast} role="status" aria-live="polite" data-channel-download-toast>
+          {receivingText}
+        </div>
+      ) : null}
     </aside>
   )
 }

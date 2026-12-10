@@ -229,18 +229,18 @@ export async function importChannelDownloadToCanvas(
 ): Promise<string[]> {
   if (!event.files || event.files.length === 0) return []
 
-  const imported: ImportedAsset[] = []
-  for (const raw of event.files) {
-    const file = await downloadedFileToFile(raw)
-    if (!file) continue
-    const asset = await importAssetFile(
-      { platform: deps.platform, store: deps.store, projectId: deps.projectId },
-      file,
-    )
-    if (asset && isImportableMedia(asset.mime)) {
-      imported.push(asset)
-    }
-  }
+  const importedList = await Promise.all(
+    event.files.map(async (raw) => {
+      const file = await downloadedFileToFile(raw)
+      if (!file) return null
+      const asset = await importAssetFile(
+        { platform: deps.platform, store: deps.store, projectId: deps.projectId },
+        file,
+      )
+      return asset && isImportableMedia(asset.mime) ? asset : null
+    }),
+  )
+  const imported = importedList.filter((item): item is ImportedAsset => item !== null)
   if (imported.length === 0) return []
 
   const dockState = getChannelDockState()

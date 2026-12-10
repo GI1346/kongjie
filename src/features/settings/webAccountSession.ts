@@ -24,8 +24,8 @@ async function observe(
     await view.open(viewId, { url: site.url, bounds: { x: 0, y: 0, width: 1280, height: 800 }, visible: false, preserveIfExists: true })
   }
   // 手动检查冷启动时等待首个明确结果。页面尚在加载、当前在别的域名时不判为退出。
-  for (let attempt = 0; attempt < 10; attempt++) {
-    await new Promise((resolve) => setTimeout(resolve, 350))
+  for (let attempt = 0; attempt < 16; attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 400))
     const result = await read().catch(() => null)
     if (result && result.status !== 'unknown') return result
   }

@@ -47,4 +47,25 @@ describe('webChannelAccountProbe', () => {
       status: 'logged-in',
     })
   })
+
+  it('LibTV 页面可见「会员中心」与算力且无登录按钮时识别为已登录；出现「登录/注册」按钮时识别为未登录', () => {
+    const loggedInDoc = context('<header><div class="member-center">会员中心</div><span class="credit">1280</span></header>').document
+    for (const el of loggedInDoc.querySelectorAll('div, span')) {
+      el.getBoundingClientRect = () => ({ width: 80, height: 28, top: 10, left: 10, right: 90, bottom: 38 }) as DOMRect
+    }
+    const script = new Function('document', 'location', 'return ' + webChannelProbeScript('libtv', 'https://www.liblib.tv/LibTV'))
+    expect(parseWebChannelProbe(script(loggedInDoc, { hostname: 'www.liblib.tv', pathname: '/LibTV' }))).toMatchObject({
+      loggedIn: true,
+      status: 'logged-in',
+    })
+
+    const loggedOutDoc = context('<header><button id="login">登录/注册</button></header>').document
+    for (const el of loggedOutDoc.querySelectorAll('#login')) {
+      el.getBoundingClientRect = () => ({ width: 80, height: 28, top: 10, left: 10, right: 90, bottom: 38 }) as DOMRect
+    }
+    expect(parseWebChannelProbe(script(loggedOutDoc, { hostname: 'www.liblib.tv', pathname: '/LibTV' }))).toMatchObject({
+      loggedIn: false,
+      status: 'logged-out',
+    })
+  })
 })

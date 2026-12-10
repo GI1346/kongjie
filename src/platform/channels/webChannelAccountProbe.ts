@@ -21,7 +21,7 @@ export function webAccountIdentityExpression(siteId: WebChannelId): string {
     const email = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/i;
     const phone = /^(?:\\+?\\d{1,3}[- ]?)?(?:1[3-9][\\d*]{9}|\\(?\\d{3}\\)?[- ]?\\d{3}[- ]?\\d{4})$/;
     const maskedPhone = /^[+]?[\\d*() -]{7,}$/;
-    const labels = /^(?:open (?:profile|account) menu|(?:user |google )?(?:avatar|account|profile)(?: menu| picture| photo)?|头像|个人资料|账号|账户|帐号|个人中心|设置|免费|账号菜单|账号管理|打开个人资料菜单|未登录|登录|log in|sign in|free|plus|pro|business|team|升级|套餐)$/i;
+    const labels = /^(?:open (?:profile|account) menu|(?:user |google )?(?:avatar|account|profile)(?: menu| picture| photo)?|头像|个人资料|账号|账户|帐号|个人中心|会员中心|我的作品|算力|设置|免费|账号菜单|账号管理|打开个人资料菜单|未登录|登录|注册|登录\\/注册|log in|sign in|free|plus|pro|business|team|升级|套餐)$/i;
     const inspect = (v) => {
       for (let line of String(v || '').split(/[\\n\\r]+/)) {
         line = line.trim().replace(/^(?:(?:Google\\s*)?(?:Account|账号|帐号|账户)|用户名|昵称|用户名称|Username|Profile|Email|邮箱|手机号|Phone)\\s*[:：]\\s*/i, '');

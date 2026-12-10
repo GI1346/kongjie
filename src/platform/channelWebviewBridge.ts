@@ -16,6 +16,7 @@ export const CHANNEL_DOCK_SITES: readonly ChannelDockSiteMeta[] = [
   { id: 'libtv', label: 'LibTV', url: 'https://www.liblib.tv/LibTV' },
 ] as const
 
+export const CHANNEL_DOWNLOAD_STARTED_EVENT = 'channel-webview://download-started'
 export const CHANNEL_DOWNLOAD_COMPLETED_EVENT = 'channel-webview://download-completed'
 
 export interface ChannelWebviewBounds {
@@ -44,6 +45,12 @@ export interface DownloadedMediaFile {
   path: string
   size: number
   base64?: string
+}
+
+export interface ChannelDownloadStartedEvent {
+  site: ChannelDockSite
+  profileId: string
+  fileName: string
 }
 
 export interface ChannelDownloadCompletedEvent {
@@ -157,6 +164,24 @@ export async function uploadImagesToChannelWebview(params: {
   })
 }
 
+export function onChannelWebviewDownloadStarted(
+  listener: (payload: ChannelDownloadStartedEvent) => void,
+): () => void {
+  if (!isTauriDesktopRuntime()) return () => {}
+  let disposed = false
+  let unlisten: UnlistenFn | null = null
+  void listen<ChannelDownloadStartedEvent>(CHANNEL_DOWNLOAD_STARTED_EVENT, (event) => {
+    listener(event.payload)
+  }).then((fn) => {
+    if (disposed) fn()
+    else unlisten = fn
+  })
+  return () => {
+    disposed = true
+    unlisten?.()
+  }
+}
+
 export function onChannelWebviewDownloadCompleted(
   listener: (payload: ChannelDownloadCompletedEvent) => void,
 ): () => void {
@@ -183,5 +208,6 @@ export const channelWebviewBridge = {
   reload: reloadChannelWebview,
   setZoom: setChannelWebviewZoom,
   uploadImages: uploadImagesToChannelWebview,
+  onDownloadStarted: onChannelWebviewDownloadStarted,
   onDownloadCompleted: onChannelWebviewDownloadCompleted,
 }

@@ -20,10 +20,10 @@ use tauri::{
 };
 use tauri_plugin_fs::FsExt;
 
+pub const DOWNLOAD_STARTED_EVENT: &str = "channel-webview://download-started";
 pub const DOWNLOAD_COMPLETED_EVENT: &str = "channel-webview://download-completed";
 const LABEL_PREFIX: &str = "channel-dock-";
 const BATCH_WINDOW: Duration = Duration::from_secs(8);
-const INLINE_BASE64_MAX_BYTES: u64 = 40 * 1024 * 1024;
 const MIN_CHANNEL_ZOOM: f64 = 0.5;
 const MAX_CHANNEL_ZOOM: f64 = 2.0;
 
@@ -39,6 +39,31 @@ pub enum ChannelSite {
 }
 
 impl ChannelSite {
+    pub fn from_str_id(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "gemini" => Some(Self::Gemini),
+            "flow" => Some(Self::Flow),
+            "doubao" => Some(Self::Doubao),
+            "libtv" => Some(Self::Libtv),
+            _ => None,
+        }
+    }
+
+    pub fn from_url(url: &Url) -> Option<Self> {
+        let host = url.host_str()?.to_ascii_lowercase();
+        if host == "www.liblib.tv" || host == "liblib.tv" || host.ends_with(".liblib.tv") {
+            Some(Self::Libtv)
+        } else if host == "www.doubao.com" || host == "doubao.com" || host.ends_with(".doubao.com") {
+            Some(Self::Doubao)
+        } else if host == "gemini.google.com" || host.ends_with(".gemini.google.com") {
+            Some(Self::Gemini)
+        } else if host == "flow.google.com" || host.ends_with(".flow.google.com") || host == "labs.google" {
+            Some(Self::Flow)
+        } else {
+            None
+        }
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Gemini => "gemini",
@@ -111,6 +136,14 @@ pub struct DownloadedMediaFile {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ChannelDownloadStartedEventPayload {
+    pub site: ChannelSite,
+    pub profile_id: String,
+    pub file_name: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ChannelDownloadEventPayload {
     pub site: ChannelSite,
     pub profile_id: String,
@@ -135,7 +168,7 @@ struct ChannelRegistry {
 static REGISTRY: LazyLock<Mutex<ChannelRegistry>> =
     LazyLock::new(|| Mutex::new(ChannelRegistry::default()));
 
-fn sanitize_profile_id(raw: Option<&str>) -> String {
+pub(crate) fn sanitize_profile_id(raw: Option<&str>) -> String {
     let trimmed = raw.unwrap_or("default").trim();
     if trimmed.is_empty() {
         return "default".to_string();
@@ -188,7 +221,7 @@ fn next_batch_slot(site: ChannelSite, count: u32) -> (String, u32) {
     (batch_id, 0)
 }
 
-fn profile_data_dir(
+pub(crate) fn profile_data_dir(
     app: &AppHandle,
     site: ChannelSite,
     profile_id: &str,
@@ -216,7 +249,7 @@ fn profile_data_dir(
     Ok(dir)
 }
 
-fn mac_store_id(site: ChannelSite, profile_id: &str) -> [u8; 16] {
+pub(crate) fn mac_store_id(site: ChannelSite, profile_id: &str) -> [u8; 16] {
     use sha2::{Digest, Sha256};
     let mut hasher = Sha256::new();
     hasher.update(b"kongjie-channel-dock:");
@@ -239,7 +272,7 @@ fn download_staging_dir(app: &AppHandle, site: ChannelSite) -> PathBuf {
     dir
 }
 
-fn browser_args_for_site(site: ChannelSite) -> String {
+pub(crate) fn browser_args_for_site(site: ChannelSite) -> String {
     if site.uses_overseas_proxy() {
         let mut args = vec!["--disable-quic".to_string()];
         let proxy = crate::system_proxy::current();
@@ -301,19 +334,13 @@ fn build_media_file(app: &AppHandle, path: &Path, mime: &str) -> Option<Download
         .and_then(|n| n.to_str())
         .unwrap_or("download")
         .to_string();
-    let base64 = if meta.len() <= INLINE_BASE64_MAX_BYTES {
-        std::fs::read(path)
-            .ok()
-            .map(|bytes| crate::base64_encode(&bytes))
-    } else {
-        None
-    };
+    // 直接传本地路径由前端 plugin-fs 二进制直读，避免几十 MB 图片经 Base64 + JSON IPC 阻塞主线程
     Some(DownloadedMediaFile {
         file_name,
         mime_type: mime.to_string(),
         path: path.to_string_lossy().into_owned(),
         size: meta.len(),
-        base64,
+        base64: None,
     })
 }
 
@@ -487,13 +514,23 @@ fn build_channel_webview(
                 let orig = destination
                     .file_name()
                     .and_then(|n| n.to_str())
-                    .unwrap_or("download.bin");
+                    .unwrap_or("download.bin")
+                    .to_string();
                 let unique = format!(
                     "{}-{}-{orig}",
                     now_millis(),
                     SEQ.fetch_add(1, Ordering::Relaxed)
                 );
                 *destination = stage.join(unique);
+                let _ = dl_app.emit_to(
+                    "main",
+                    DOWNLOAD_STARTED_EVENT,
+                    ChannelDownloadStartedEventPayload {
+                        site,
+                        profile_id: dl_profile.clone(),
+                        file_name: orig,
+                    },
+                );
                 true
             }
             DownloadEvent::Finished { path, success, .. } => {

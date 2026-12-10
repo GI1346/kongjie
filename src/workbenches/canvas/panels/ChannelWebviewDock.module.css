@@ -60,9 +60,9 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-2);
+  gap: 6px;
   min-height: 44px;
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-2);
   border-bottom: var(--border);
   border-radius: var(--radius-node) var(--radius-node) 0 0;
   background: var(--bg-surface);
@@ -71,20 +71,23 @@
 .siteTabs {
   display: flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: 2px;
   min-width: 0;
+  flex: 1 1 auto;
   overflow-x: auto;
+  scrollbar-width: none;
 }
-
+.siteTabs::-webkit-scrollbar { display: none; }
 .siteTab {
+  flex-shrink: 0;
   height: 28px;
-  padding: 0 var(--space-2);
+  padding: 0 7px;
   border: 1px solid transparent;
   border-radius: var(--radius-control);
   background: transparent;
   color: var(--text-2);
   font-family: var(--font-sans);
-  font-size: var(--fs-label);
+  font-size: var(--fs-chip);
   font-weight: var(--fw-title);
   white-space: nowrap;
   cursor: pointer;
@@ -113,7 +116,8 @@
 
 .profileSelect {
   height: 28px;
-  padding: 0 var(--space-2);
+  max-width: 96px;
+  padding: 0 6px;
   border: var(--border);
   border-radius: var(--radius-control);
   background: var(--bg-subtle);
@@ -199,15 +203,6 @@
   color: var(--text-2);
 }
 
-.placeholderTitle {
-  margin: 0;
-  font-size: var(--fs-title);
-  font-weight: var(--fw-panel-title);
-  color: var(--text-1);
-}
-
-.placeholderHint {
-  margin: 0;
-  font-size: var(--fs-label);
-  color: var(--text-3);
-}
+.placeholderTitle { margin: 0; font-size: var(--fs-title); font-weight: var(--fw-panel-title); color: var(--text-1); }
+.placeholderHint { margin: 0; font-size: var(--fs-label); color: var(--text-3); }
+.downloadToast { position: absolute; right: calc(100% + 12px); bottom: 12px; z-index: 45; padding: 6px 12px; border: var(--border); border-radius: var(--radius-control); background: var(--bg-surface); color: var(--text-1); font-size: var(--fs-chip); white-space: nowrap; box-shadow: var(--shadow-float); pointer-events: none; }

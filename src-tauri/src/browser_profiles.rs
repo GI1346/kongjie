@@ -17,6 +17,7 @@
 
 use crate::browser_view::{profile_dir, MAC_DATA_STORE_ID};
 use crate::browser_view_rules::view_id_of_label;
+use crate::channel_webview::{self, ChannelSite};
 use std::path::PathBuf;
 use std::time::Duration;
 use tauri::{AppHandle, Manager};
@@ -71,12 +72,34 @@ fn profiles_root(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(base.join(PROFILES_DIR))
 }
 
+/// 若视图 label 属于 4 个网页渠道（`web-<site>` 或 `wa-<site>-<8位>`），解析出对应的 `(ChannelSite, profileId)`，
+/// 确保与画布右侧 `channel_webview.rs` 共用完全相同的持久化 Profile 目录与代理策略。
+pub(crate) fn channel_site_and_profile_of_label(label: &str) -> Option<(ChannelSite, String)> {
+    let view_id = view_id_of_label(label)?;
+    if let Some(key) = profile_key_of_view_id(view_id) {
+        let (site_str, _) = key.split_once('-')?;
+        let site = ChannelSite::from_str_id(site_str)?;
+        return Some((site, channel_webview::sanitize_profile_id(Some(key))));
+    }
+    if let Some(site_str) = view_id.strip_prefix("web-") {
+        let site = ChannelSite::from_str_id(site_str)?;
+        return Some((site, channel_webview::sanitize_profile_id(Some("default"))));
+    }
+    None
+}
+
 /// 给 `browser_view::builder` 用：按视图 label 决定数据目录与 macOS 数据仓库 id。
-/// 普通视图（画布浏览器、`web-flow` 等账号 1）继续用共享的默认目录。
+/// 4 个网页渠道（gemini / flow / doubao / libtv）统一走 `channel-profiles/<site>/<profileId>`；
+/// 其他普通视图继续用共享的默认目录。
 pub(crate) fn data_dir_for_label(
     app: &AppHandle,
     label: &str,
 ) -> Result<(PathBuf, [u8; 16]), String> {
+    if let Some((site, profile_id)) = channel_site_and_profile_of_label(label) {
+        let dir = channel_webview::profile_data_dir(app, site, &profile_id)?;
+        let store_id = channel_webview::mac_store_id(site, &profile_id);
+        return Ok((dir, store_id));
+    }
     match profile_key_of_label(label) {
         Some(key) => {
             let dir = profiles_root(app)?.join(key);
@@ -114,9 +137,23 @@ pub async fn browser_profile_delete(app: AppHandle, profile_key: String) -> Resu
         tokio::time::sleep(Duration::from_millis(300)).await;
         let _ = app.remove_data_store(mac_store_id(&profile_key)).await;
     }
-    let root = profiles_root(&app)?;
+    let (root, dir) = if let Some((site_str, _)) = profile_key.split_once('-') {
+        if let Some(site) = ChannelSite::from_str_id(site_str) {
+            let clean_id = channel_webview::sanitize_profile_id(Some(&profile_key));
+            let target = channel_webview::profile_data_dir(&app, site, &clean_id)?;
+            let parent = target.parent().map(PathBuf::from).unwrap_or_else(|| target.clone());
+            (parent, target)
+        } else {
+            let r = profiles_root(&app)?;
+            let d = r.join(&profile_key);
+            (r, d)
+        }
+    } else {
+        let r = profiles_root(&app)?;
+        let d = r.join(&profile_key);
+        (r, d)
+    };
     purge_trash(&root);
-    let dir = root.join(&profile_key);
     if !dir.exists() {
         return Ok(());
     }
