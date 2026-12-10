@@ -139,6 +139,7 @@ export function AssetsPage() {
     historyLoadingMore,
     historyNextOffset,
     historyTotalRuns,
+    historyTotalAll,
   } = state
   const total = state.assets.length
   const historyTotal = state.history.length
@@ -531,8 +532,10 @@ export function AssetsPage() {
             >
               <span className={styles.railItemLabel}>{item.label}</span>
               <span className={styles.railItemCount} data-assets-quick-count={item.id}>
-                {counts[item.id === 'all' ? 'all' : item.id]}
-                {historyHasMore && item.id !== 'saved' ? '+' : ''}
+                {item.id === 'all' && historyTotalAll != null
+                  ? historyTotalAll
+                  : counts[item.id === 'all' ? 'all' : item.id]}
+                {historyHasMore && item.id !== 'saved' && !(item.id === 'all' && historyTotalAll != null) ? '+' : ''}
               </span>
             </button>
           ))}

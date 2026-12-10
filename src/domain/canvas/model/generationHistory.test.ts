@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { recordGenerationVersion, selectGenerationVersion, MAX_GENERATION_HISTORY } from './generationHistory'
+import {
+  clearGenerationAssetPatch,
+  MAX_GENERATION_HISTORY,
+  recordGenerationVersion,
+  removeCurrentGenerationVersion,
+  selectGenerationVersion,
+} from './generationHistory'
 import { retireCanvasDispatchers, type GraphSnapshot } from './graph'
 import type { GenerationData, NodeSnapshot } from './node'
 
@@ -25,6 +31,54 @@ describe('generation history', () => {
     expect(restored.patch).not.toHaveProperty('model')
     expect(restored.size.w).toBeGreaterThan(restored.size.h)
     expect(selectGenerationVersion(data, 9)).toBeNull()
+  })
+
+  it('removes only the current version and switches to an adjacent image when history has > 1 item', () => {
+    const data: GenerationData = {
+      ...base,
+      assetHash: 'media2',
+      assetMime: 'image/png',
+      assetOrigin: 'generated',
+      generationHistory: [version(1), version(2), version(3), version(4)],
+      activeHistoryIndex: 1,
+    }
+    const next = removeCurrentGenerationVersion(data)
+    expect(next.patch.generationHistory?.map((item) => item.id)).toEqual(['v1', 'v3', 'v4'])
+    expect(next.patch.activeHistoryIndex).toBe(1)
+    expect(next.patch.assetHash).toBe('media3')
+
+    const removingLast = removeCurrentGenerationVersion({
+      ...data,
+      generationHistory: next.patch.generationHistory,
+      activeHistoryIndex: 2,
+      assetHash: 'media4',
+    })
+    expect(removingLast.patch.generationHistory?.map((item) => item.id)).toEqual(['v1', 'v3'])
+    expect(removingLast.patch.activeHistoryIndex).toBe(1)
+    expect(removingLast.patch.assetHash).toBe('media3')
+  })
+
+  it('clears both current display and all in-node history cleanly without leaving a badge', () => {
+    const cleared = clearGenerationAssetPatch()
+    expect(cleared.patch).toEqual({
+      assetHash: undefined,
+      assetMime: undefined,
+      naturalSize: undefined,
+      thumbOrder: undefined,
+      assetOrigin: undefined,
+      generationHistory: undefined,
+      activeHistoryIndex: undefined,
+    })
+
+    const single = removeCurrentGenerationVersion({
+      ...base,
+      assetHash: 'media1',
+      generationHistory: [version(1)],
+      activeHistoryIndex: 0,
+    })
+    expect(single.patch.assetHash).toBeUndefined()
+    expect(single.patch.generationHistory).toBeUndefined()
+    expect(single.patch.activeHistoryIndex).toBeUndefined()
   })
 })
 

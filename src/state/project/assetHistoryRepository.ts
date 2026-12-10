@@ -28,6 +28,7 @@ export interface AssetHistoryRepository {
     hasMore: boolean
     totalRuns: number
   }>
+  countVisibleAll?(): Promise<number>
 }
 
 /**
@@ -37,7 +38,42 @@ export interface AssetHistoryRepository {
 const SCAN_BATCH = 128
 
 const TABLES: TableName[] = ['runRecords', 'assets', 'assetLibrary', 'projects']
+const HIDDEN_RECORDS_KEY = 'assetRecordsHidden:v1'
 export const ASSET_HISTORY_PAGE_SIZE = 30
+
+/**
+ * 统计「生成历史 → 全部素材」真实可见总数（与左侧导航栏角标及 buildHistory/countAssets 完全同源）：
+ * （生成记录有效输出 ∪ 收藏库），排除已软删隐藏记录，按 hash 去重；不扫描原始 assets 二进制表。
+ */
+export async function countVisibleHistoryAssets(storage: StoragePort): Promise<number> {
+  const [runs, library, hiddenRows] = await Promise.all([
+    storage.query('runRecords', {}, { includePayload: false, fields: ['outputHashes'] }),
+    storage.query('assetLibrary', {}, { includePayload: false, fields: ['id', 'hash'] }),
+    storage.query('presets', { id: HIDDEN_RECORDS_KEY }),
+  ])
+  const rawHidden = (hiddenRows[0] as { hashes?: unknown } | undefined)?.hashes
+  const hidden = new Set(
+    Array.isArray(rawHidden)
+      ? rawHidden.filter((hash): hash is string => typeof hash === 'string' && hash.length > 0)
+      : [],
+  )
+  const visible = new Set<string>()
+  for (const run of runs) {
+    const outputs = (run as { outputHashes?: unknown }).outputHashes
+    if (!Array.isArray(outputs)) continue
+    for (const raw of outputs) {
+      const hash = normalizeMetaString(raw)
+      if (hash && !hidden.has(hash)) visible.add(hash)
+    }
+  }
+  for (const row of library) {
+    const hash = normalizeMetaString(
+      (row as { hash?: unknown; id?: unknown }).hash ?? (row as { id?: unknown }).id,
+    )
+    if (hash && !hidden.has(hash)) visible.add(hash)
+  }
+  return visible.size
+}
 
 const RUN_FIELDS = [
   'id',
@@ -287,6 +323,9 @@ export function createAssetHistoryRepository(storage: StoragePort): AssetHistory
         hasMore: nextOffset < totalRuns,
         totalRuns,
       }
+    },
+    countVisibleAll() {
+      return countVisibleHistoryAssets(storage)
     },
   }
 }

@@ -27,6 +27,7 @@ import {
   subscribeGlobalSettings,
 } from '../state/ui/globalSettings'
 import { requestNewProjectChoice } from '../state/ui/newProjectChoice'
+import { countVisibleHistoryAssets } from '../state/project/assetHistoryRepository'
 import styles from './AppSidebar.module.css'
 import { ProjectTree } from './ProjectTree'
 import {
@@ -142,7 +143,7 @@ export function AppSidebar() {
     if (!open) return
     let alive = true
     const countProjects = storage.queryPage ? storage.queryPage('projects', {}, { missingFields: ['deletedAt'], limit: 1 }).then(p => p.total) : storage.query('projects', {}).then(rows => rows.filter(p => !p.deletedAt).length)
-    const countAssets = storage.queryPage ? storage.queryPage('assets', {}, { limit: 1 }).then(p => p.total) : storage.query('assets', {}).then(rows => rows.length)
+    const countAssets = countVisibleHistoryAssets(storage)
     void Promise.all([countProjects, countAssets]).then(([projects, assets]) => { if (alive) setCounts({ projects, assets }) }).catch(() => {})
     return () => { alive = false }
   }, [storage, revision, location.pathname, open])

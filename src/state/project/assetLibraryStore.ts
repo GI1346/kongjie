@@ -73,6 +73,8 @@ export interface AssetLibraryState {
   historyNextOffset: number
   /** runRecords 的原始总数，用于提示还有多少历史没有加载。 */
   historyTotalRuns: number
+  /** 「全部素材」真实可见去重总数（与侧栏「生成历史」角标完全同源）；未提供时回落 counts.all。 */
+  historyTotalAll: number | null
   /** 分组视图（日期 / 模型 / 不分组） */
   groups: HistoryGroup[]
   /** 顶部那排数字与左侧"快速筛选"的计数（对全量算） */
@@ -270,6 +272,7 @@ export function createAssetLibraryStore(
     historyLoadingMore: false,
     historyNextOffset: 0,
     historyTotalRuns: 0,
+    historyTotalAll: null,
     groups: [],
     counts: { all: 0, image: 0, video: 0, audio: 0, other: 0, saved: 0, recent: 0, failed: 0 },
     models: [],
@@ -291,7 +294,7 @@ export function createAssetLibraryStore(
     const before = store.getState()
     if (before.loading || before.loaded) return
     store.setState({ loading: true })
-    const [rawAssets, historyPage, hidden] = await Promise.all([
+    const [rawAssets, historyPage, hidden, visibleTotalAll] = await Promise.all([
       repo.list(),
       historyRepo
         ? historyRepo.listPage()
@@ -302,6 +305,7 @@ export function createAssetLibraryStore(
             totalRuns: 0,
           }),
       repo.listHidden(),
+      historyRepo?.countVisibleAll ? historyRepo.countVisibleAll() : Promise.resolve(null),
     ])
     const tagMap = new Map(
       rawAssets
@@ -324,6 +328,7 @@ export function createAssetLibraryStore(
       historyLoadingMore: false,
       historyNextOffset: historyPage.nextOffset,
       historyTotalRuns: historyPage.totalRuns,
+      historyTotalAll: visibleTotalAll,
       now,
       loading: false,
       loaded: true,
@@ -429,6 +434,11 @@ export function createAssetLibraryStore(
     if (asset.tags) await repo.setTags(asset.hash, asset.tags)
     store.setState((s) => {
       const next = sortLibraryAssets([...s.assets.filter((a) => a.hash !== asset.hash), asset])
+      const alreadyCounted =
+        s.assets.some((a) => a.hash === asset.hash) ||
+        s.history.some((item) => item.kind === 'output' && item.hash === asset.hash)
+      const historyTotalAll =
+        s.historyTotalAll != null ? s.historyTotalAll + (alreadyCounted ? 0 : 1) : null
       /**
        * 收藏状态**同时**反映到历史上（那张卡片的星标要立刻点亮）：
        * 不去重读四张表（收藏这一下只改关系表），只在内存里把 `saved` 置上。
@@ -438,7 +448,7 @@ export function createAssetLibraryStore(
           ? { ...item, saved: true, tags: asset.tags ?? [] }
           : item,
       )
-      return { assets: next, history, ...derive({ ...s, assets: next, history }) }
+      return { assets: next, history, historyTotalAll, ...derive({ ...s, assets: next, history }) }
     })
   }
 
@@ -472,20 +482,29 @@ export function createAssetLibraryStore(
     const snapshot = {
       assets: store.getState().assets,
       history: store.getState().history,
+      historyTotalAll: store.getState().historyTotalAll,
     }
     store.setState((s) => {
       const assets = s.assets.filter((asset) => !targets.has(asset.hash))
       const history = s.history.filter(
         (item) => item.kind !== 'output' || !targets.has(item.hash),
       )
-      return { assets, history, ...derive({ ...s, assets, history }) }
+      const historyTotalAll =
+        s.historyTotalAll != null ? Math.max(0, s.historyTotalAll - targets.size) : null
+      return { assets, history, historyTotalAll, ...derive({ ...s, assets, history }) }
     })
     try {
-      return await repo.removeMany([...targets])
+      const removed = await repo.removeMany([...targets])
+      if (historyRepo?.countVisibleAll) {
+        const refreshed = await historyRepo.countVisibleAll().catch(() => null)
+        if (refreshed != null) store.setState({ historyTotalAll: refreshed })
+      }
+      return removed
     } catch {
       store.setState((s) => ({
         assets: snapshot.assets,
         history: snapshot.history,
+        historyTotalAll: snapshot.historyTotalAll,
         ...derive({ ...s, assets: snapshot.assets, history: snapshot.history }),
       }))
       throw new Error('移除素材记录失败')

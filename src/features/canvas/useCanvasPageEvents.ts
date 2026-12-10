@@ -4,7 +4,11 @@ import type { CanvasStore } from '../../state/workbenches/canvas/store'
 import type { NodeViewEvent } from '../../workbenches/canvas/nodes/registry'
 import { importAssetFile } from './importAsset'
 import { assetNodeSize } from '../../domain/canvas/layout/assetNodeSize'
-import { selectGenerationVersion } from '../../domain/canvas/model/generationHistory'
+import {
+  clearGenerationAssetPatch,
+  removeCurrentGenerationVersion,
+  selectGenerationVersion,
+} from '../../domain/canvas/model/generationHistory'
 import type { GenerationData } from '../../domain/canvas/model/node'
 import { openNodeLightbox } from './lightboxOpen'
 
@@ -74,13 +78,19 @@ export function useCanvasPageEvents(store: CanvasStore, onOpenSettings?: () => v
           if (selected) store.dispatch({ kind: 'node.updateData', id: nodeId, ...selected, transient: false })
           break
         }
+        case 'removeCurrentGenerationVersion': {
+          const node = store.getSnapshot().nodes.find((item) => item.id === nodeId)
+          if (node?.type !== 'generation') break
+          const next = removeCurrentGenerationVersion(node.data as GenerationData)
+          store.dispatch({ kind: 'node.updateData', id: nodeId, ...next, transient: false })
+          break
+        }
         case 'removeOwnAsset':
-          // 删掉节点自身内容（§6.6「节点自身内容 → 删除」）。
-          // 置 undefined 而非删键：全站判断都走真值，且落库时 JSON 会自然丢弃。
+          // 仅清空当前画布节点自身的展示画面与节点内历史，绝不动全局生成历史或磁盘文件。
           store.dispatch({
             kind: 'node.updateData',
             id: nodeId,
-            patch: { assetHash: undefined, assetMime: undefined, activeHistoryIndex: undefined, assetOrigin: undefined },
+            ...clearGenerationAssetPatch(),
             transient: false,
           })
           break

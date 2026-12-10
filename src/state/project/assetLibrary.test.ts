@@ -4,7 +4,10 @@ import type { Row, TableName } from '../../platform/ports'
 import type { LibraryAsset } from '../../domain/shared/assetLibrary'
 import { createAssetLibraryRepository } from './assetLibraryRepository'
 import { createAssetLibraryStore } from './assetLibraryStore'
-import { createAssetHistoryRepository } from './assetHistoryRepository'
+import {
+  countVisibleHistoryAssets,
+  createAssetHistoryRepository,
+} from './assetHistoryRepository'
 
 function seedStorage(rows: Partial<Record<TableName, Row[]>>) {
   const storage = createMemoryStorage({ rows })
@@ -486,5 +489,39 @@ describe('素材标签', () => {
     store.setTag('客户A')
     expect(store.getState().quick).toBe('saved')
     expect(store.getState().visible.map((asset) => asset.hash)).toEqual(['i1'])
+  })
+
+  it('侧栏「生成历史」计数与列表页「全部素材」过滤口径完全一致（排除上传参考图、软删隐藏与孤儿记录）', async () => {
+    const storage = createMemoryStorage()
+    const repo = createAssetLibraryRepository(storage)
+    const historyRepo = createAssetHistoryRepository(storage)
+    // 1. 有效生成记录产物（g1, g2）
+    await storage.put('assets', { id: 'g1', mime: 'image/png', bytes: new Uint8Array(10), width: 100, height: 100 })
+    await storage.put('assets', { id: 'g2', mime: 'image/png', bytes: new Uint8Array(10), width: 100, height: 100 })
+    // 2. 本地上传参考图 & 孤儿文件（无生成记录且未收藏）—— 不应计入生成历史
+    await storage.put('assets', { id: 'upload-ref-1', mime: 'image/png', bytes: new Uint8Array(10), width: 100, height: 100 })
+    await storage.put('assets', { id: 'orphan-blob-1', mime: 'image/png', bytes: new Uint8Array(10), width: 100, height: 100 })
+    // 3. 软删除隐藏的生成记录产物（hidden-1）—— 不应计入生成历史
+    await storage.put('assets', { id: 'hidden-1', mime: 'image/png', bytes: new Uint8Array(10), width: 100, height: 100 })
+    // 4. 收藏库单独保存的一张素材（saved-only）+ 同时在生成历史和收藏库的 g1（去重）
+    await storage.put('assets', { id: 'saved-only', mime: 'image/png', bytes: new Uint8Array(10), width: 100, height: 100 })
+    await repo.save({ hash: 'saved-only', mime: 'image/png', bytes: 10, savedAt: 100 })
+    await repo.save({ hash: 'g1', mime: 'image/png', bytes: 10, savedAt: 200 })
+
+    await storage.put('runRecords', {
+      id: 'run-1', projectId: 'p1', nodeId: 'n1', version: 1, createdAt: 1000, status: 'succeeded',
+      inputs: [], params: {}, outputHashes: ['g1', 'g2', 'hidden-1'], fingerprint: 'fp1', taskId: 't1', durationMs: 10,
+    })
+    // 模拟在生成历史页移除 hidden-1（写入软删列表）
+    await storage.put('presets', { id: 'assetRecordsHidden:v1', hashes: ['hidden-1'] })
+
+    const sidebarCount = await countVisibleHistoryAssets(storage)
+    const store = createAssetLibraryStore(repo, historyRepo)
+    await store.load()
+
+    // 有效可见全部素材仅应为 { g1, g2, saved-only } 共 3 条，而非 assets 表的 6 行
+    expect(sidebarCount).toBe(3)
+    expect(store.getState().historyTotalAll).toBe(3)
+    expect(store.getState().counts.all).toBe(3)
   })
 })

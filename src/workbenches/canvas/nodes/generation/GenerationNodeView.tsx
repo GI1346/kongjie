@@ -306,22 +306,48 @@ export function GenerationNodeView(props: NodeViewProps) {
           {menuOpen && (
             <AssetMenu
               onClose={() => setMenuOpen(false)}
-              items={[
-                {
-                  id: 'clear',
-                  label: '清除',
-                  hint: '清掉这张素材，节点回到空态',
-                  icon: 'clear',
-                  onSelect: () => props.emit({ type: 'removeOwnAsset' }),
-                },
-                {
-                  id: 'replace',
-                  label: '替换',
-                  hint: '换一张素材',
-                  icon: 'replace',
-                  onSelect: () => props.emit({ type: 'requestUpload' }),
-                },
-              ]}
+              items={
+                Array.isArray(data.generationHistory) && data.generationHistory.length > 1
+                  ? [
+                      {
+                        id: 'removeCurrent',
+                        label: '删除当前图',
+                        hint: '仅移除当前展示的这一条节点历史并切换到相邻图片',
+                        icon: 'clear',
+                        onSelect: () => props.emit({ type: 'removeCurrentGenerationVersion' }),
+                      },
+                      {
+                        id: 'clear',
+                        label: '清空全部（含历史）',
+                        hint: '清空当前画面与该节点的全部节点历史，回到空白态',
+                        icon: 'clear',
+                        onSelect: () => props.emit({ type: 'removeOwnAsset' }),
+                      },
+                      {
+                        id: 'replace',
+                        label: '替换',
+                        hint: '换一张素材',
+                        icon: 'replace',
+                        onSelect: () => props.emit({ type: 'requestUpload' }),
+                      },
+                    ]
+                  : [
+                      {
+                        id: 'clear',
+                        label: '清除',
+                        hint: '清掉当前图与节点历史，节点回到空白态',
+                        icon: 'clear',
+                        onSelect: () => props.emit({ type: 'removeOwnAsset' }),
+                      },
+                      {
+                        id: 'replace',
+                        label: '替换',
+                        hint: '换一张素材',
+                        icon: 'replace',
+                        onSelect: () => props.emit({ type: 'requestUpload' }),
+                      },
+                    ]
+              }
             />
           )}
         </div>
