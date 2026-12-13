@@ -94,6 +94,8 @@ describe('node media history and generation state', () => {
     const failed = render(baseProps({ node: historyNode(), error: 'failed' }))
     expect(failed).not.toContain('data-generation-blurred')
     expect(failed).toContain('data-node-asset-loading')
+    const multiResult = genNode({ data: { ...generationSpec.createDefaultData(), assetHash: 'second-image', activeHistoryIndex: 1, generationHistory: versions, __multiResult: true } as never })
+    expect(render(baseProps({ node: multiResult }))).not.toContain('data-generation-history-toggle')
   })
 
   it('lists most recent first and sends the selected index without touching other data', () => {

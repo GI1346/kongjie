@@ -2,7 +2,7 @@
 import { clampDuration, type ModelCapability } from '../../../../domain/shared/capability'
 import type { GenerationData } from '../../../../domain/canvas/model/node'
 import { VIDEO_MODE_LABELS, type VideoModeId } from '../../../../domain/canvas/layout/videoParams'
-import type { ImageParamSpec } from '../../../../domain/shared/modelParams/imageParams'
+import type { ImageParamSpec, ImageThinkingLevel } from '../../../../domain/shared/modelParams/imageParams'
 import type { VideoParamSpec } from '../../../../domain/storyboard/videoParams'
 import {
   COUNT_OPTIONS,
@@ -31,6 +31,10 @@ export interface CreationQualityParams {
   countChoices: readonly number[]
   qualityChoices: readonly string[]
   backgroundChoices: readonly string[]
+  thinkingLevels: readonly ImageThinkingLevel[]
+  thinkingLevel: ImageThinkingLevel | ''
+  showIncludeThoughts: boolean
+  includeThoughts: boolean
   paramsLabel: string
   canCustomSize: boolean
   customResolutionOn: boolean
@@ -100,6 +104,14 @@ export function deriveCreationQualityParams(input: CreationQualityInput): Creati
   const countChoices: readonly number[] = apiImage ? [1,2,4,6,9] : imageSpec ? imageSpec.counts : COUNT_OPTIONS
   const qualityChoices = imageSpec ? imageSpec.qualities : QUALITY_OPTIONS.map((option) => option.value)
   const backgroundChoices: readonly string[] = imageSpec ? imageSpec.backgrounds : []
+  const thinkingLevels: readonly ImageThinkingLevel[] = imageSpec?.thinkingLevels ?? []
+  const thinkingLevel: ImageThinkingLevel | '' = thinkingLevels.length > 0
+    ? (thinkingLevels.find((level) => level === data.thinkingLevel) ??
+      imageSpec?.defaultThinkingLevel ??
+      thinkingLevels[0])
+    : ''
+  const showIncludeThoughts = imageSpec?.supportsIncludeThoughts === true
+  const includeThoughts = Boolean(data.includeThoughts)
   const paramsLabel = [
     resolutions.length > 0 ? resolutionLabel(data.resolution ?? 'auto') : '',
     qualityChoices.length > 0 ? qualityLabel(data.quality ?? 'auto') : '',
@@ -178,6 +190,10 @@ export function deriveCreationQualityParams(input: CreationQualityInput): Creati
     countChoices,
     qualityChoices,
     backgroundChoices,
+    thinkingLevels,
+    thinkingLevel,
+    showIncludeThoughts,
+    includeThoughts,
     paramsLabel,
     canCustomSize,
     customResolutionOn,

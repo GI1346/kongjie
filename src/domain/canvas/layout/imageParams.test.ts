@@ -155,6 +155,24 @@ describe('imageParamsFor · 图片模型各自的参数能力', () => {
     }
   })
 
+  it('★★ gemini-nano-banana-3 及其常见变体：gemini 方言、1K/2K/4K（默认 2K）、14 档比例、14 张参考图、单次 n=1', () => {
+    const variants = ['gemini-nano-banana-3', 'Gemini-Nano-Banana-3', 'nano-banana-3', 'nano_banana_3', 'nanobanana-3', 'NanoBanana3', 'gemini-nano-banana-3-preview', 'Nano Banana 3']
+    for (const name of variants) {
+      const spec = imageParamsFor(name)
+      expect(spec?.dialect, name).toBe('gemini')
+      expect(spec?.sizes).toEqual(['1K', '2K', '4K'])
+      expect(spec?.defaultSize).toBe('2K')
+      expect(spec?.ratios).toEqual(['1:1', '1:4', '1:8', '2:3', '3:2', '3:4', '4:1', '4:3', '4:5', '5:4', '8:1', '9:16', '16:9', '21:9'])
+      expect(spec?.maxReferenceImages).toBe(14)
+      expect(spec?.maxPerRequest).toBe(1)
+    }
+    /** 不影响既有 2 / 2.1 规则，也不误吞 3.x 之类的其他编号 */
+    expect(imageParamsFor('gemini-nano-banana-2.1')?.maxReferenceImages).toBe(0)
+    expect(imageParamsFor('gemini-nano-banana-2.1')?.maxPerRequest).toBeUndefined()
+    expect(imageParamsFor('nano-banana-30')).toBeUndefined()
+    expect(imageParamsFor('nano-banana-3.5')).toBeUndefined()
+  })
+
   /**
    * ★★ **GPT Image 三档 = 用户图一那份面板**（用户 2026-10-03：
    * 「我不想用具体的像素标志，我想要比例那种档位，和香蕉模型一样那种……而且我还想要
@@ -214,5 +232,66 @@ describe('imageParamsFor · 图片模型各自的参数能力', () => {
       expect(spec?.backgrounds).toEqual([])
       expect(spec?.counts).toEqual([1, 2, 4])
     }
+  })
+
+  it('★★ SoonStudio 8 款绘图模型规格矩阵与 65535 4 款模型隔离', () => {
+    const soon = { protocol: 'soonstudio' }
+    const s26 = imageParamsFor('gpt-image-2.6-flare', soon)
+    expect(s26?.sizes).toEqual(['1K', '2K', '4K'])
+    expect(s26?.ratios).toContain('auto')
+    expect(s26?.ratios).not.toContain('5:4')
+    expect(s26?.qualities).toEqual(['auto', 'low', 'medium', 'high', 'xhigh', 'max'])
+    expect(s26?.maxPerRequest).toBe(10)
+    expect(s26?.maxReferenceImages).toBe(16)
+
+    const s261k = imageParamsFor('gpt-image-2.6-1k', soon)
+    expect(s261k?.sizes).toEqual(['1K'])
+    expect(s261k?.qualities).toEqual(['auto', 'low'])
+    expect(s261k?.maxPerRequest).toBe(1)
+    expect(s261k?.maxReferenceImages).toBe(16)
+
+    const s251k = imageParamsFor('gpt-image-2.5-1k', soon)
+    expect(s251k?.sizes).toEqual(['1K'])
+    expect(s251k?.qualities).toEqual(['auto', 'low', 'medium', 'high'])
+    expect(s251k?.maxPerRequest).toBe(4)
+    expect(s251k?.maxReferenceImages).toBe(5)
+
+    const sb3 = imageParamsFor('gemini-nano-banana-3', soon)
+    expect(sb3?.ratios).toHaveLength(10)
+    expect(sb3?.ratios).not.toContain('1:4')
+    expect(sb3?.maxPerRequest).toBe(1)
+    expect(sb3?.maxReferenceImages).toBe(14)
+    expect(sb3?.maxReferenceImageBytes).toBe(35 * 1024 * 1024)
+
+    const sb21 = imageParamsFor('gemini-nano-banana-2.1', soon)
+    expect(sb21?.ratios[0]).toBe('auto')
+    expect(sb21?.ratios).toHaveLength(11)
+    expect(sb21?.ratios).not.toContain('8:1')
+    expect(sb21?.maxReferenceImages).toBe(14)
+
+    const s65 = { protocol: '65536-task', baseUrl: 'https://my.65535.space' }
+    expect(imageParamsFor('gemini-3-pro-image', s65)).toMatchObject({
+      thinkingLevels: ['high'],
+      defaultThinkingLevel: 'high',
+      backgrounds: [],
+    })
+    expect(imageParamsFor('gemini-3.1-flash-image', s65)).toMatchObject({
+      thinkingLevels: ['minimal', 'high'],
+      defaultThinkingLevel: 'minimal',
+      backgrounds: [],
+    })
+    expect(imageParamsFor('gemini-nano-banana-2.1', s65)).toMatchObject({
+      thinkingLevels: ['minimal', 'medium', 'high'],
+      defaultThinkingLevel: 'medium',
+      backgrounds: [],
+    })
+    expect(imageParamsFor('gemini-nano-banana-3', s65)).toMatchObject({
+      thinkingLevels: ['minimal', 'medium', 'high'],
+      defaultThinkingLevel: 'medium',
+      backgrounds: ['auto', 'transparent'],
+    })
+    // 非 65535 渠道不暴露思考预算与 banana-3 透明底
+    expect(imageParamsFor('gemini-nano-banana-3', soon)?.thinkingLevels).toBeUndefined()
+    expect(imageParamsFor('gemini-nano-banana-3', soon)?.backgrounds).toEqual([])
   })
 })

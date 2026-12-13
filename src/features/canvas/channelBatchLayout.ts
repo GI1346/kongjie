@@ -12,27 +12,9 @@ export const CHANNEL_BATCH_GRID_GAP = 24
 /** 有上游参考节点时，新批次相对上游包围盒右缘的水平间距 */
 export const CHANNEL_BATCH_UPSTREAM_GAP = 80
 
-export interface ChannelBatchItemSize {
-  w: number
-  h: number
-}
-
-export interface ChannelBatchAnchor {
-  batchId: string
-  originX: number
-  originY: number
-  cellW: number
-  cellH: number
-  updatedAt: number
-}
-
-export interface ChannelBatchPlacement {
-  batchId: string
-  slotIndex: number
-  col: number
-  row: number
-  at: Point
-}
+export interface ChannelBatchItemSize { w: number; h: number }
+export interface ChannelBatchAnchor { batchId: string; originX: number; originY: number; cellW: number; cellH: number; updatedAt: number }
+export interface ChannelBatchPlacement { batchId: string; slotIndex: number; col: number; row: number; at: Point }
 
 /**
  * 计算同一批次起点：
@@ -170,5 +152,40 @@ export function createChannelBatchLayoutTracker(options?: {
     place,
     prune,
     clear: () => anchors.clear(),
+  }
+}
+
+export const CHANNEL_DOWNLOAD_BURST_WINDOW_MS = 3_000, CHANNEL_DOWNLOAD_DEDUPE_WINDOW_MS = 500, CHANNEL_DOWNLOAD_ROW_GAP = 24, CHANNEL_DOWNLOAD_MAX_PER_ROW = 4
+export interface ChannelDownloadDedupeFile { fileName: string; path: string; size: number }
+export interface ChannelDownloadPlacementTracker {
+  dedupeFiles<T extends ChannelDownloadDedupeFile>(files: readonly T[], now?: number): T[]
+  placeNext(sizes: readonly { w: number; h: number }[], center: Point, now?: number): Point[]
+  reset(): void
+}
+export function visibleLeftCanvasCenterScreen(surfaceRect: { left: number; top: number; width: number; height: number }, dockWidth: number): Point {
+  return { x: surfaceRect.left + Math.max(1, surfaceRect.width - Math.max(0, dockWidth)) / 2, y: surfaceRect.top + surfaceRect.height / 2 }
+}
+export function createChannelDownloadPlacementTracker(): ChannelDownloadPlacementTracker {
+  const seen = new Map<string, number>()
+  let burst: { lastAt: number; count: number; rowStartX: number; rowTopY: number; nextX: number; rowMaxH: number } | null = null
+  const keyOf = (f: ChannelDownloadDedupeFile) => f.path.trim() ? f.path.trim().toLowerCase() : `${f.fileName.trim().toLowerCase()}:${f.size}`
+  return {
+    dedupeFiles(files, now = Date.now()) {
+      for (const [k, ts] of seen) if (now - ts >= CHANNEL_DOWNLOAD_DEDUPE_WINDOW_MS) seen.delete(k)
+      return files.filter((file) => { const key = keyOf(file), prev = seen.get(key); if (prev !== undefined && now - prev < CHANNEL_DOWNLOAD_DEDUPE_WINDOW_MS) return false; seen.set(key, now); return true })
+    },
+    placeNext(sizes, center, now = Date.now()) {
+      if (!sizes.length) return []
+      if (!burst || now - burst.lastAt > CHANNEL_DOWNLOAD_BURST_WINDOW_MS) burst = null
+      return sizes.map((s) => {
+        if (!burst) { const x = Math.round(center.x - s.w / 2), y = Math.round(center.y - s.h / 2); burst = { lastAt: now, count: 1, rowStartX: x, rowTopY: y, nextX: x + s.w + CHANNEL_DOWNLOAD_ROW_GAP, rowMaxH: s.h }; return { x, y } }
+        const newRow = burst.count % CHANNEL_DOWNLOAD_MAX_PER_ROW === 0
+        if (newRow) burst.rowTopY += burst.rowMaxH + CHANNEL_DOWNLOAD_ROW_GAP
+        const x = newRow ? burst.rowStartX : burst.nextX, y = burst.rowTopY
+        burst.nextX = x + s.w + CHANNEL_DOWNLOAD_ROW_GAP; burst.rowMaxH = newRow ? s.h : Math.max(burst.rowMaxH, s.h); burst.count += 1; burst.lastAt = now
+        return { x, y }
+      })
+    },
+    reset() { seen.clear(); burst = null },
   }
 }

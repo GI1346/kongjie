@@ -29,6 +29,14 @@
  * 认不出来的模型**仍然没有规格**（按渠道上报的能力渲染）—— 凭空按第三方文档写一套
  * 等于把「猜的档位」钉进代码，那正是这个项目反复踩过的坑。
  */
+export type ImageThinkingLevel = 'minimal' | 'medium' | 'high'
+
+export interface ImageParamContext {
+  protocol?: string
+  providerId?: string
+  baseUrl?: string
+}
+
 export interface ImageParamSpec {
   /**
    * **清晰度档**（用户 2026-10-03 图一/图二那份：`1K` / `2K` / `4K`）。
@@ -82,6 +90,18 @@ export interface ImageParamSpec {
    *   （`--stylize` / `--weird` / `--chaos` / `--p`）单独一张表，见 `mjParams.ts`。
    */
   dialect: 'tier' | 'pixel' | 'openai-images' | 'chat' | 'gemini' | 'midjourney'
+  /** 未选清晰度时传输层下发的默认档（缺省 = `sizes[0]`） */
+  defaultSize?: string
+  /** 单次 API 请求允许的 `n` 上限（缺省 = 不额外限制；多张由画布并发多次 n=1） */
+  maxPerRequest?: number
+  /** 单张参考图允许的最大字节数（缺省 = 不额外拦截） */
+  maxReferenceImageBytes?: number
+  /** 支持的思考预算档位（仅声明支持的站点/模型展示并下发） */
+  thinkingLevels?: readonly ImageThinkingLevel[]
+  /** 思考预算默认档位 */
+  defaultThinkingLevel?: ImageThinkingLevel
+  /** 是否支持思考过程回传开关（includeThoughts / include_thoughts） */
+  supportsIncludeThoughts?: boolean
 }
 
 /** Agnes 2.1 / 2.5 支持的 8 档画幅（官方尺寸表逐行都在） */
@@ -126,7 +146,7 @@ const GEMINI_FLASH_RATIOS = [
   '21:9',
 ] as const
 
-/** `3.1 Pro Image` 的那 10 档（就是上面那张表去掉四个长条） */
+/** `3.1 Pro Image` 及 SoonStudio Nano Banana 的 10 档常规比例（不含 `1:4 / 1:8 / 4:1 / 8:1`） */
 const GEMINI_PRO_RATIOS = [
   '1:1',
   '2:3',
@@ -139,6 +159,12 @@ const GEMINI_PRO_RATIOS = [
   '16:9',
   '21:9',
 ] as const
+
+/** SoonStudio `gemini-nano-banana-2.1`：`auto` + 10 档常规比例 */
+const SOONSTUDIO_BANANA_21_RATIOS = ['auto', ...GEMINI_PRO_RATIOS] as const
+
+/** SoonStudio `gemini-nano-banana-3` 单张参考图字节上限（35MB） */
+export const SOONSTUDIO_BANANA_3_MAX_REF_BYTES = 35 * 1024 * 1024
 
 /**
  * **GPT Image 的面板档位**（用户 2026-10-03 图一）：
@@ -171,24 +197,41 @@ const OPENAI_IMAGE_RATIOS = [
   '21:9',
   '9:21',
 ] as const
-/**
- * **GPT Image 的画质档 —— 按官方规范逐模型切**（2026-10-16 复读 `openai-openapi`
- * 的 `CreateImageRequest.quality` 描述）：
- *
- * > The GPT image models support `low`, `medium`, and `high`.
- * > `gpt-image-2.5-sunburst` and `gpt-image-2.5-flare`, including their
- * > `2026-09-08` snapshots, also support `xhigh` and `max`. Defaults to `auto`.
- *
- * 用户 2026-10-16 两条口径由此对上：「gpt2 只有高中低」对 **gpt-image-2**，
- * 「gpt2.5 官方是有更多的选择」对 **2.5 那两档**。
- *
- * ⚠️ `auto` **两边都不摆**：官方虽把它列为默认值，但它在传输层等于
- * 「不下发 quality」= 与「没选」同一件事，摆在面板上就是多一格点了没差别的格子。
- * 面板未设置时一格不高亮，摘要里仍读「自动」（那是「交给模型定」，不是「这格被选中」）。
- */
+/** `gpt-image-2.6-flare` / `gpt-image-2.6-sunburst` 支持的比例（含 `auto`，不含 `5:4/4:5`） */
+const OPENAI_IMAGE_26_RATIOS = [
+  'auto',
+  '1:1',
+  '3:2',
+  '2:3',
+  '4:3',
+  '3:4',
+  '16:9',
+  '9:16',
+  '2:1',
+  '1:2',
+  '21:9',
+  '9:21',
+] as const
+/** `gpt-image-2.6-1k` 支持的 11 档比例 */
+const OPENAI_IMAGE_26_1K_RATIOS = [
+  '1:1',
+  '3:2',
+  '2:3',
+  '4:3',
+  '3:4',
+  '5:4',
+  '4:5',
+  '16:9',
+  '9:16',
+  '21:9',
+  '9:21',
+] as const
 const OPENAI_IMAGE_QUALITIES = ['low', 'medium', 'high'] as const
 /** 2.5 那两档多出来的两级（官方原文见上） */
 const OPENAI_IMAGE_QUALITIES_25 = [...OPENAI_IMAGE_QUALITIES, 'xhigh', 'max'] as const
+const OPENAI_IMAGE_QUALITIES_WITH_AUTO = ['auto', ...OPENAI_IMAGE_QUALITIES] as const
+const OPENAI_IMAGE_QUALITIES_25_WITH_AUTO = ['auto', ...OPENAI_IMAGE_QUALITIES_25] as const
+const OPENAI_IMAGE_QUALITIES_26_1K = ['auto', 'low'] as const
 /**
  * 背景 **只有两档**（用户 2026-10-15：「背景不需要三个了，直接就两个，默认和透明底」）。
  *
@@ -258,28 +301,77 @@ export const IMAGE_PARAM_SPECS: Record<string, ImageParamSpec> = {
    *   `OPENAI_IMAGE_QUALITIES` 的说明）；
    * - `n`：**1–10**（面板给 1 / 2 / 4 / 9，都在范围内）。
    */
-  ...Object.fromEntries(
-    (
-      [
-        /** 基础三档 */
-        ['gpt-image-2', OPENAI_IMAGE_QUALITIES],
-        /** 2.5 那两档多 `xhigh` / `max`（官方规范点名） */
-        ['gpt-image-2.5-flare', OPENAI_IMAGE_QUALITIES_25],
-        ['gpt-image-2.5-sunburst', OPENAI_IMAGE_QUALITIES_25],
-      ] as const
-    ).map(([id, qualities]) => [
-      id,
-      {
-        sizes: OPENAI_IMAGE_TIERS,
-        ratios: OPENAI_IMAGE_RATIOS,
-        qualities,
-        backgrounds: OPENAI_IMAGE_BACKGROUNDS,
-        counts: IMAGE_COUNTS,
-        maxReferenceImages: 4,
-        dialect: 'openai-images' as const,
-      },
-    ]),
-  ),
+  'gpt-image-2': {
+    sizes: OPENAI_IMAGE_TIERS,
+    ratios: OPENAI_IMAGE_RATIOS,
+    qualities: OPENAI_IMAGE_QUALITIES,
+    backgrounds: OPENAI_IMAGE_BACKGROUNDS,
+    counts: IMAGE_COUNTS,
+    maxReferenceImages: 4,
+    dialect: 'openai-images',
+  },
+  'gpt-image-2.5-1k': {
+    sizes: ['1K'],
+    defaultSize: '1K',
+    ratios: OPENAI_IMAGE_RATIOS,
+    qualities: OPENAI_IMAGE_QUALITIES_WITH_AUTO,
+    backgrounds: OPENAI_IMAGE_BACKGROUNDS,
+    counts: IMAGE_COUNTS,
+    maxPerRequest: 4,
+    maxReferenceImages: 5,
+    dialect: 'openai-images',
+  },
+  'gpt-image-2.5-flare': {
+    sizes: OPENAI_IMAGE_TIERS,
+    ratios: OPENAI_IMAGE_RATIOS,
+    qualities: OPENAI_IMAGE_QUALITIES_25,
+    backgrounds: OPENAI_IMAGE_BACKGROUNDS,
+    counts: IMAGE_COUNTS,
+    maxPerRequest: 4,
+    maxReferenceImages: 5,
+    dialect: 'openai-images',
+  },
+  'gpt-image-2.5-sunburst': {
+    sizes: OPENAI_IMAGE_TIERS,
+    ratios: OPENAI_IMAGE_RATIOS,
+    qualities: OPENAI_IMAGE_QUALITIES_25,
+    backgrounds: OPENAI_IMAGE_BACKGROUNDS,
+    counts: IMAGE_COUNTS,
+    maxPerRequest: 4,
+    maxReferenceImages: 5,
+    dialect: 'openai-images',
+  },
+  'gpt-image-2.6-1k': {
+    sizes: ['1K'],
+    defaultSize: '1K',
+    ratios: OPENAI_IMAGE_26_1K_RATIOS,
+    qualities: OPENAI_IMAGE_QUALITIES_26_1K,
+    backgrounds: OPENAI_IMAGE_BACKGROUNDS,
+    counts: [1],
+    maxPerRequest: 1,
+    maxReferenceImages: 16,
+    dialect: 'openai-images',
+  },
+  'gpt-image-2.6-flare': {
+    sizes: OPENAI_IMAGE_TIERS,
+    ratios: OPENAI_IMAGE_26_RATIOS,
+    qualities: OPENAI_IMAGE_QUALITIES_25_WITH_AUTO,
+    backgrounds: OPENAI_IMAGE_BACKGROUNDS,
+    counts: IMAGE_COUNTS,
+    maxPerRequest: 10,
+    maxReferenceImages: 16,
+    dialect: 'openai-images',
+  },
+  'gpt-image-2.6-sunburst': {
+    sizes: OPENAI_IMAGE_TIERS,
+    ratios: OPENAI_IMAGE_26_RATIOS,
+    qualities: OPENAI_IMAGE_QUALITIES_25_WITH_AUTO,
+    backgrounds: OPENAI_IMAGE_BACKGROUNDS,
+    counts: IMAGE_COUNTS,
+    maxPerRequest: 10,
+    maxReferenceImages: 16,
+    dialect: 'openai-images',
+  },
   /**
    * **Nano Banana Pro（`gemini-3-pro-image`）** —— 参数全部来自 Google 官方文档
    * 《图片生成》（2026-10-16 复读官方尺寸表）：宽高比 **10 档**、
@@ -311,6 +403,22 @@ export const IMAGE_PARAM_SPECS: Record<string, ImageParamSpec> = {
     backgrounds: [],
     counts: IMAGE_COUNTS,
     maxReferenceImages: 0,
+    dialect: 'gemini',
+  },
+  /**
+   * **Nano Banana 3（`gemini-nano-banana-3`）**：`gemini` 方言（`aspect_ratio` + `image_size`），
+   * `1K / 2K / 4K`（默认 2K）、完整 14 档比例（含 `4:1 / 1:4 / 8:1 / 1:8`）、
+   * 最多 14 张参考图；单次请求固定 `n = 1`（上游拒收 `n > 1`）。
+   */
+  'gemini-nano-banana-3': {
+    sizes: ['1K', '2K', '4K'],
+    defaultSize: '2K',
+    ratios: GEMINI_FLASH_RATIOS,
+    qualities: [],
+    backgrounds: [],
+    counts: IMAGE_COUNTS,
+    maxReferenceImages: 14,
+    maxPerRequest: 1,
     dialect: 'gemini',
   },
   /**
@@ -363,33 +471,118 @@ const ALIASES: Record<string, string> = {
   'Agnes Image 2.1 Flash': 'agnes-image-2.1-flash',
   'Agnes Image 2.5 Flash': 'agnes-image-2.5-flash',
   'GPT Image 2': 'gpt-image-2',
+  'GPT Image 2.5 1K': 'gpt-image-2.5-1k',
   'GPT Image 2.5 Flare': 'gpt-image-2.5-flare',
   'GPT Image 2.5 Sunburst': 'gpt-image-2.5-sunburst',
+  'GPT Image 2.6 1K': 'gpt-image-2.6-1k',
+  'GPT Image 2.6 Flare': 'gpt-image-2.6-flare',
+  'GPT Image 2.6 Sunburst': 'gpt-image-2.6-sunburst',
   'Nano Banana Pro': 'gemini-3-pro-image',
   'Nano Banana 2.1': 'gemini-nano-banana-2.1',
+  'Nano Banana 3': 'gemini-nano-banana-3',
   'Nano Banana 2': 'gemini-3.1-flash-image',
   /** 前端显示名 → 上游 ID：中转站那边就叫 `midjourney`（小写） */
   Midjourney: 'midjourney',
 }
 
-/** 按模型名取规格；认不出来返回 `undefined` ⇒ 面板退回「按渠道上报的能力渲染」 */
-export function imageParamsFor(model: string): ImageParamSpec | undefined {
+export function isSoonStudioProvider(context?: ImageParamContext): boolean {
+  if (!context) return false
+  if (context.protocol?.toLowerCase() === 'soonstudio') return true
+  if (context.providerId && /soonstudio/i.test(context.providerId)) return true
+  if (context.baseUrl && /(?:^|\/\/|\.)soonstudio\.ai(?:[:/]|$)/i.test(context.baseUrl)) return true
+  return false
+}
+
+export function is65535Provider(context?: ImageParamContext): boolean {
+  if (!context) return false
+  const protocol = context.protocol?.toLowerCase() ?? ''
+  if (protocol === '65536-task' || protocol === '65536-chat' || protocol === '65535') return true
+  if (context.providerId && /6553[56]/i.test(context.providerId)) return true
+  if (context.baseUrl && /(?:^|\/\/|\.)6553[56]\.space(?:[:/]|$)/i.test(context.baseUrl)) return true
+  return false
+}
+
+function canonicalImageModelId(model: string): string | undefined {
   const name = String(model ?? '').trim()
   if (!name) return undefined
-  const direct = IMAGE_PARAM_SPECS[name] ?? IMAGE_PARAM_SPECS[ALIASES[name] ?? '']
-  if (direct) return direct
-  /**
-   * 中转站对同一个 Gemini 图片模型有一串变体 ID（`-2k` / `-4k` / `-preview`…
-   * 见用户渠道里那 50 个缓存模型），它们**参数口径一样**，按前缀归一即可 ——
-   * 逐个列举迟早漏，漏了就退回通用档位、又变成「通用设置」。
-   */
-  if (/^gemini-3-pro-image/.test(name)) return IMAGE_PARAM_SPECS['gemini-3-pro-image']
-  if (/^nano-banana-pro(?:-|$)/.test(name)) {
-    return IMAGE_PARAM_SPECS['gemini-3-pro-image']
+  if (IMAGE_PARAM_SPECS[name]) return name
+  const aliased = ALIASES[name]
+  if (aliased && IMAGE_PARAM_SPECS[aliased]) return aliased
+  const lower = name.toLowerCase()
+  if (IMAGE_PARAM_SPECS[lower]) return lower
+  if (/^gemini-3-pro-image/.test(lower)) return 'gemini-3-pro-image'
+  if (/^nano-banana-pro(?:-|$)/.test(lower)) return 'gemini-3-pro-image'
+  if (/^gemini-nano-banana-2\.1/.test(lower)) return 'gemini-nano-banana-2.1'
+  if (/^gemini-3\.1-flash-image/.test(lower)) return 'gemini-3.1-flash-image'
+  if (/^(?:gemini[-_ ]?)?nano[-_ ]?banana[-_ ]?3(?:$|[-_ ])/i.test(name)) {
+    return 'gemini-nano-banana-3'
   }
-  if (/^gemini-nano-banana-2\.1/.test(name)) {
-    return IMAGE_PARAM_SPECS['gemini-nano-banana-2.1']
-  }
-  if (/^gemini-3\.1-flash-image/.test(name)) return IMAGE_PARAM_SPECS['gemini-3.1-flash-image']
   return undefined
+}
+
+const S65535_GEMINI_OVERRIDES: Partial<Record<string, Partial<ImageParamSpec>>> = {
+  'gemini-3-pro-image': {
+    thinkingLevels: ['high'],
+    defaultThinkingLevel: 'high',
+    supportsIncludeThoughts: true,
+    backgrounds: [],
+  },
+  'gemini-3.1-flash-image': {
+    thinkingLevels: ['minimal', 'high'],
+    defaultThinkingLevel: 'minimal',
+    supportsIncludeThoughts: true,
+    backgrounds: [],
+  },
+  'gemini-nano-banana-2.1': {
+    thinkingLevels: ['minimal', 'medium', 'high'],
+    defaultThinkingLevel: 'medium',
+    supportsIncludeThoughts: true,
+    backgrounds: [],
+  },
+  'gemini-nano-banana-3': {
+    thinkingLevels: ['minimal', 'medium', 'high'],
+    defaultThinkingLevel: 'medium',
+    supportsIncludeThoughts: true,
+    backgrounds: OPENAI_IMAGE_BACKGROUNDS,
+  },
+}
+
+const SOONSTUDIO_OVERRIDES: Partial<Record<string, Partial<ImageParamSpec>>> = {
+  'gpt-image-2.5-flare': {
+    qualities: OPENAI_IMAGE_QUALITIES_25_WITH_AUTO,
+  },
+  'gpt-image-2.5-sunburst': {
+    qualities: OPENAI_IMAGE_QUALITIES_25_WITH_AUTO,
+  },
+  'gemini-nano-banana-3': {
+    ratios: GEMINI_PRO_RATIOS,
+    counts: [1],
+    maxPerRequest: 1,
+    maxReferenceImages: 14,
+    maxReferenceImageBytes: SOONSTUDIO_BANANA_3_MAX_REF_BYTES,
+  },
+  'gemini-nano-banana-2.1': {
+    ratios: SOONSTUDIO_BANANA_21_RATIOS,
+    maxReferenceImages: 14,
+  },
+}
+
+/** 按模型名（及可选站点上下文）取规格；认不出来返回 `undefined` ⇒ 面板退回「按渠道上报的能力渲染」 */
+export function imageParamsFor(
+  model: string,
+  context?: ImageParamContext,
+): ImageParamSpec | undefined {
+  const canonical = canonicalImageModelId(model)
+  if (!canonical) return undefined
+  const base = IMAGE_PARAM_SPECS[canonical]
+  if (!base) return undefined
+  if (isSoonStudioProvider(context)) {
+    const patch = SOONSTUDIO_OVERRIDES[canonical]
+    return patch ? { ...base, ...patch } : base
+  }
+  if (is65535Provider(context)) {
+    const patch = S65535_GEMINI_OVERRIDES[canonical]
+    return patch ? { ...base, ...patch } : base
+  }
+  return base
 }

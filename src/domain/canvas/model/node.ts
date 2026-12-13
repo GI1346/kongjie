@@ -202,7 +202,11 @@ export interface GenerationData extends WebChatParams {
    * 逼着调用方到处 `as`（那正是「类型骗人」的开始）。
    */
   resolution?: string
-  quality?: 'auto' | 'low' | 'medium' | 'high'
+  quality?: 'auto' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+  /** 思考预算档位（仅 65535 等声明支持的模型使用） */
+  thinkingLevel?: 'minimal' | 'medium' | 'high'
+  /** 是否回传思考过程 */
+  includeThoughts?: boolean
   /** Topaz 等超分类模型的放大倍数（2x / 4x / 6x） */
   scale?: string
   /**

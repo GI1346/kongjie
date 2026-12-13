@@ -1200,3 +1200,43 @@ it('custom 5-image plan forwards explicit pixels, keeps the original, and assign
   expect(one.tasks[0]?.slot).toEqual({kind:'reuse',nodeId:genId})
   expect(one.tasks[0]?.request.params.ratio).toBe('5:7')
 })
+
+it('★★ n === 1 保留节点内历史，n >= 2 右侧平铺结果节点跳过节点内历史写入', async () => {
+  registerAllSpecs()
+  let seq = 0
+  const oneAssetChannel: ChannelAdapter = {
+    protocol: 'stub',
+    verify: async () => ({ ok: true, models: [] }),
+    listModels: async () => [],
+    generateImage: async () => [{ hash: `asset_${++seq}`, bytes: new Uint8Array([1, 2, 3]), mime: 'image/png', width: 512, height: 512 }],
+    generateVideo: async () => [],
+    completeText: async () => ({ text: '' }),
+  }
+  const single = setup()
+  single.store.dispatch({
+    kind: 'node.updateData',
+    id: single.genId,
+    patch: { count: 1, assetOrigin: 'generated', assetHash: 'prev-hash', assetMime: 'image/png' },
+  })
+  const plan1 = buildRunPlan('node', { originNodeId: single.genId }, single.store.getSnapshot(), 'single')
+  single.store.beginPlan('single-history', '单图生成')
+  await runEngine(plan1, deps(single.store, oneAssetChannel))
+  single.store.endPlan()
+  expect((dataOf(single.store, single.genId).generationHistory as unknown[] | undefined)?.length).toBe(2)
+
+  const multi = setup()
+  multi.store.dispatch({ kind: 'node.updateData', id: multi.genId, patch: { count: 2 } })
+  const plan2 = buildRunPlan('node', { originNodeId: multi.genId }, multi.store.getSnapshot(), 'single')
+  multi.store.beginPlan('multi-no-history', '多图平铺生成')
+  await runEngine(plan2, deps(multi.store, oneAssetChannel))
+  multi.store.endPlan()
+  const snap = multi.store.getSnapshot()
+  const tiled = snap.nodes.filter((n) => n.id !== multi.genId && (n.data as Record<string, unknown>).__carrierOf === multi.genId)
+  expect(tiled).toHaveLength(2)
+  for (const node of tiled) {
+    const data = node.data as Record<string, unknown>
+    expect(data.generationHistory).toBeUndefined()
+    expect(data.activeHistoryIndex).toBeUndefined()
+    expect(data.__multiResult).toBe(true)
+  }
+})

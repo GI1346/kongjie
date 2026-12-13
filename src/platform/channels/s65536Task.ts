@@ -83,26 +83,27 @@ async function references(deps: ChannelDeps, request: ImageRunRequest | VideoRun
   return refs
 }
 
-async function imageInput(deps: ChannelDeps, request: ImageRunRequest, signal: AbortSignal) {
-  const id = request.model.toLowerCase()
-  const nano = id === 'gpt-image-2-n'
-  const upscale = id === 'seedvr2-7b'
-  const economy = /^gpt-image-.*-eco2?$/.test(id)
+async function imageInput(config: ResolvedChannelConfig, deps: ChannelDeps, request: ImageRunRequest, signal: AbortSignal) {
+  const id = request.model.toLowerCase(), nano = id === 'gpt-image-2-n', upscale = id === 'seedvr2-7b', economy = /^gpt-image-.*-eco2?$/.test(id)
   const params = request.params
   const pixel = customImageSize(params.size) ?? customImageSize(params.resolution)
   if (parseCustomSize(params.size ?? params.resolution) && !pixel) throw new ChannelError({kind:'validation',field:'自定义像素',reason:'尺寸不符合范围、比例或 16 倍数要求'})
-  const spec = imageParamsFor(request.model)
+  const spec = imageParamsFor(request.model, { protocol: config.protocol, providerId: config.id, baseUrl: config.baseUrl })
   const tier = nano || spec?.dialect==='gemini' || spec?.dialect==='tier'
   const size = pixel ? tier ? ratioOfPixels(pixel) : pixel : setting(params.size || params.ratio)
-  const resolution = pixel ? tier ? pixelResolutionTier(pixel,nano?['1k','2k']:spec?.sizes) : '' : setting(params.resolution).toLowerCase()
-  const quality = setting(params.quality)
-  const n = positiveInteger(params.count)
-  const refs = await references(deps, request, upscale ? 1 : 16, signal)
+  const resolution = pixel ? tier ? pixelResolutionTier(pixel,nano?['1k','2k']:spec?.sizes) : '' : (setting(params.resolution) || spec?.defaultSize || '').toLowerCase()
+  const quality = setting(params.quality), n = spec?.maxPerRequest === 1 ? undefined : positiveInteger(params.count)
+  const refs = await references(deps, request, upscale ? 1 : (spec?.maxReferenceImages ?? 0) > 4 ? Math.min(16, spec!.maxReferenceImages) : 16, signal)
+  const background = typeof params.background === 'string' && params.background.trim().toLowerCase() === 'transparent' && spec?.backgrounds.includes('transparent') ? 'transparent' : ''
+  const rawThinking = typeof params.thinkingLevel === 'string' ? params.thinkingLevel.trim().toLowerCase() : ''
+  const thinkingLevel = spec?.thinkingLevels?.length ? (spec.thinkingLevels.find((l) => l === rawThinking) ?? spec.defaultThinkingLevel ?? spec.thinkingLevels[0]) : undefined
   return {
     prompt: request.prompt, response_format: 'url',
     ...(size ? { size } : {}),
     ...(resolution && !(nano && resolution === '4k') ? { resolution } : {}),
     ...(quality && !nano && !upscale ? { quality } : {}),
+    ...(background ? { background } : {}),
+    ...(thinkingLevel ? { thinking_level: thinkingLevel, include_thoughts: Boolean(params.includeThoughts) } : {}),
     ...(n && !nano && !economy && !upscale ? { n } : {}),
     ...(refs.length === 1 ? { image: refs[0] } : refs.length > 1 ? { image_urls: refs } : {}),
   }
@@ -293,7 +294,7 @@ export function createS65536TaskAdapter(config: ResolvedChannelConfig, deps: Cha
   async function run(request: ImageRunRequest | VideoRunRequest, signal: AbortSignal): Promise<GeneratedAsset[]> {
     abortIfNeeded(signal)
     if (!config.apiKey?.trim()) throw new ChannelError({ kind: 'channel', detail: 'missingKey' })
-    const input = request.kind === 'image' ? await imageInput(deps, request, signal) : await videoInput(deps, request, signal)
+    const input = request.kind === 'image' ? await imageInput(config, deps, request, signal) : await videoInput(deps, request, signal)
     abortIfNeeded(signal)
     let res
     try {

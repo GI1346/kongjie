@@ -521,11 +521,10 @@ export function CreationPanel(props: CreationPanelProps) {
   const activeModel =
     models.find((m) => m.id === shownModel) ??
     capabilityOfLogical(allChannels, shownLogicalModel, shownChannelId || undefined)
-  /** 未声明 maxCount 表示不设限；图片参数有规格时只渲染模型真实支持的档位。 */
-  const imageSpec =
-    !promptMode && !videoMode
-      ? imageParamsFor(shownLogicalModel || String(data.model ?? ''))
-      : undefined
+  const specChannel = activeChannel ?? allChannels.find((c) => c.id === shownChannelId)
+  const imageSpec = !promptMode && !videoMode
+    ? imageParamsFor(shownLogicalModel || String(data.model ?? ''), { protocol: specChannel?.protocol, providerId: specChannel?.id, baseUrl: specChannel?.baseUrl })
+    : undefined
 
   /** 视频参数有模型规格时只渲染真实能力，否则退回通用档位。 */
   const videoSpec = videoMode
@@ -545,9 +544,7 @@ export function CreationPanel(props: CreationPanelProps) {
     ratios,
     shownRatio,
     resolutions,
-    qualityChoices,
-    backgroundChoices,
-    canCustomSize,
+    qualityChoices, backgroundChoices, thinkingLevels, thinkingLevel, showIncludeThoughts, includeThoughts, canCustomSize,
     customResolutionOn,
     resolutionPillValue,
     customSizeHint: customSizeHintValue,
@@ -601,30 +598,14 @@ export function CreationPanel(props: CreationPanelProps) {
     customResolutionOn,
     storedResolution,
     customSizeHint,
-    qualityChoices,
-    backgroundChoices,
-    ratios,
-    shownRatio,
+    qualityChoices, backgroundChoices, thinkingLevels, thinkingLevel, showIncludeThoughts, includeThoughts, ratios, shownRatio,
     onCustomMode: (on) => setCustomMode({ nodeId, on }),
     onDimensions: (value) => onEvent({ type: 'setDimensions', ...value, recipe: recipeSnapshot(value) }),
-    onResolution: (value) =>
-      onEvent({
-        type: 'setResolution',
-        resolution: value,
-        recipe: recipeSnapshot({ resolution: value }),
-      }),
-    onQuality: (quality) =>
-      onEvent({
-        type: 'setQuality',
-        quality,
-        recipe: recipeSnapshot({ quality: quality as NonNullable<GenerationData['quality']> }),
-      }),
-    onBackground: (background) =>
-      onEvent({
-        type: 'setBackground',
-        background,
-        recipe: recipeSnapshot({ background }),
-      }),
+    onResolution: (value) => onEvent({ type: 'setResolution', resolution: value, recipe: recipeSnapshot({ resolution: value }) }),
+    onQuality: (quality) => onEvent({ type: 'setQuality', quality, recipe: recipeSnapshot({ quality: quality as NonNullable<GenerationData['quality']> }) }),
+    onBackground: (background) => onEvent({ type: 'setBackground', background, recipe: recipeSnapshot({ background }) }),
+    onThinkingLevel: (value) => onEvent({ type: 'setThinkingLevel', thinkingLevel: value as NonNullable<GenerationData['thinkingLevel']>, recipe: recipeSnapshot({ thinkingLevel: value as NonNullable<GenerationData['thinkingLevel']> }) }),
+    onIncludeThoughts: (value) => onEvent({ type: 'setIncludeThoughts', includeThoughts: value, recipe: recipeSnapshot({ includeThoughts: value }) }),
     onRatio: (ratio) =>
       onEvent({ type: 'setRatio', ratio, recipe: recipeSnapshot({ ratio }) }),
   })

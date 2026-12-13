@@ -38,6 +38,12 @@ export const BACKGROUND_LABELS: Record<string, string> = {
   transparent: '透明底',
 }
 
+export const THINKING_LEVEL_LABELS: Record<string, string> = {
+  minimal: '极简',
+  medium: '适中',
+  high: '深度',
+}
+
 export function resolutionsOf(cap?: ModelCapability): string[] {
   void cap
   return RESOLUTION_OPTIONS.map((option) => option.value)
@@ -67,6 +73,10 @@ export function qualityLabelOf(value: string): string {
 
 export function backgroundLabelOf(value: string): string {
   return BACKGROUND_LABELS[value] ?? value
+}
+
+export function thinkingLevelLabelOf(value: string): string {
+  return THINKING_LEVEL_LABELS[value] ?? value
 }
 
 export function resolutionValueOf(size: string): string {

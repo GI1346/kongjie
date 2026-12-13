@@ -161,6 +161,8 @@ export type PanelEvent =
   /** 图片「背景」（2026-10-15 起两档）：`auto`（默认）/ `transparent`（透明底） */
   | { type: 'setWebChatParams'; params: WebChatParams }
   | { type: 'setBackground'; background: string; recipe?: RecipeSnapshot }
+  | { type: 'setThinkingLevel'; thinkingLevel: 'minimal' | 'medium' | 'high'; recipe?: RecipeSnapshot }
+  | { type: 'setIncludeThoughts'; includeThoughts: boolean; recipe?: RecipeSnapshot }
   | { type: 'setCount'; count: number; recipe?: RecipeSnapshot }
   /**
    * 功能类别切换（§6.8「右上角为图片 / 视频功能类别切换」）。

@@ -3,6 +3,7 @@ import {
   type GenerationSource,
   type SourcePick,
 } from '../../../../domain/canvas/model/generationSource'
+import { modelVendorGroupKey, modelVendorGroupRank } from '../../../../domain/project/modelVendor'
 import { capabilityLabel, CLI_PROTOCOL_TOOL, type CliCapability, type CliTool } from '../../../../domain/shared/cliTools'
 import type { WebChannelSite, WebChannelVendor } from '../../../../domain/shared/webChannels'
 import { workflowSubmitList } from './creationWorkflowMode'
@@ -131,6 +132,16 @@ export function apiRowValue(model: string, channelId?: string): string {
   return channelId ? `api::${channelId}::${model}` : `api::${model}`
 }
 
+const naturalVersionCollator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' })
+
+/** 按现有厂商图标识别逻辑稳定归组排序，同厂商内按自然版本序排列。 */
+export function sortApiModelRowsByVendor(rows: readonly SourceMenuRow[]): SourceMenuRow[] {
+  return rows
+    .map((row, index) => ({ row, index, rank: modelVendorGroupRank(modelVendorGroupKey(row.pick.model || row.label)) }))
+    .sort((a, b) => a.rank - b.rank || naturalVersionCollator.compare(a.row.pick.model || a.row.label, b.row.pick.model || b.row.label) || a.index - b.index)
+    .map((entry) => entry.row)
+}
+
 function buildApiTabs(input: SourceMenuInput): SourceMenuTab[] {
   const providers = (input.apiProviders ?? []).filter((p) => p.models.length > 0)
   const settings = { label: '模型设置', action: 'channels' as const }
@@ -140,13 +151,15 @@ function buildApiTabs(input: SourceMenuInput): SourceMenuTab[] {
     const providerTabs: SourceMenuTab[] = []
 
     for (const provider of providers) {
-      const providerRows: SourceMenuRow[] = provider.models.map((name) => ({
-        value: apiRowValue(name, provider.channelId),
-        label: name,
-        hint: '',
-        icon: { kind: 'model', name },
-        pick: { source: 'api', model: name, channelId: provider.channelId },
-      }))
+      const providerRows = sortApiModelRowsByVendor(
+        provider.models.map((name) => ({
+          value: apiRowValue(name, provider.channelId),
+          label: name,
+          hint: '',
+          icon: { kind: 'model' as const, name },
+          pick: { source: 'api' as const, model: name, channelId: provider.channelId },
+        })),
+      )
 
       for (const name of provider.models) {
         allRows.push({
@@ -173,15 +186,16 @@ function buildApiTabs(input: SourceMenuInput): SourceMenuTab[] {
       })
     }
 
+    const sortedAllRows = sortApiModelRowsByVendor(allRows)
     const rootTab: SourceMenuTab = {
       id: 'api',
       treeRole: 'api-root',
       dividerBefore: !input.apiOnly,
       source: 'api',
       label: 'API',
-      count: allRows.length,
+      count: sortedAllRows.length,
       searchPlaceholder: '搜索全部 API...',
-      groups: allRows.length ? [{ label: '', rows: allRows }] : [],
+      groups: sortedAllRows.length ? [{ label: '', rows: sortedAllRows }] : [],
       empty: '还没有可用的 API 模型：先去模型设置里配好 Key 并勾选模型。',
       settings,
     }
@@ -209,6 +223,9 @@ function buildApiTabs(input: SourceMenuInput): SourceMenuTab[] {
     else missing.push(row)
   }
 
+  const sortedReady = sortApiModelRowsByVendor(ready)
+  const sortedMissing = sortApiModelRowsByVendor(missing)
+
   return [
     {
       id: 'api',
@@ -216,11 +233,11 @@ function buildApiTabs(input: SourceMenuInput): SourceMenuTab[] {
       dividerBefore: !input.apiOnly,
       source: 'api',
       label: 'API',
-      count: ready.length + missing.length,
+      count: sortedReady.length + sortedMissing.length,
       searchPlaceholder: '搜索全部 API...',
       groups: [
-        ...(ready.length ? [{ label: '', rows: ready }] : []),
-        ...(missing.length ? [{ label: '未配置', rows: missing }] : []),
+        ...(sortedReady.length ? [{ label: '', rows: sortedReady }] : []),
+        ...(sortedMissing.length ? [{ label: '未配置', rows: sortedMissing }] : []),
       ],
       empty: '还没有可用的 API 模型：先去模型设置里配好 Key 并勾选模型。',
       settings,

@@ -63,6 +63,49 @@ describe('65536 async task adapter', () => {
     expect(read).toHaveBeenCalledTimes(model === 'seedvr2-7b' ? 1 : 0)
   })
 
+  it('gemini-nano-banana-3：按 gemini 档位传比例与分辨率（默认 2k），不下发 n，参考图上限 14', async () => {
+    const { req, adapter, read } = harness()
+    req.mockResolvedValueOnce(submitted()).mockResolvedValueOnce(readyImage())
+    const result = adapter.generateImage({ ...image, model: 'gemini-nano-banana-3', params: { count: 4, ratio: '21:9' }, inputs: Array.from({ length: 18 }, (_, index) => ref(index)) }, signal())
+    await vi.advanceTimersByTimeAsync(2_000)
+    await result
+    const input = (req.mock.calls[0]?.[0].body as { input: Record<string, unknown> }).input
+    expect(input).toMatchObject({ size: '21:9', resolution: '2k', thinking_level: 'medium', include_thoughts: false })
+    expect(input).not.toHaveProperty('n')
+    expect(input).not.toHaveProperty('background')
+    expect(input.image_urls).toHaveLength(14)
+    expect(read).toHaveBeenCalledTimes(14)
+  })
+
+  it('65535 /v1/tasks：4 款 Gemini 图像模型的 thinking_level / include_thoughts 与透明底隔离', async () => {
+    const { req, adapter } = harness()
+    req.mockResolvedValueOnce(submitted()).mockResolvedValueOnce(readyImage())
+    const run3 = adapter.generateImage({
+      ...image,
+      model: 'gemini-nano-banana-3',
+      params: { thinkingLevel: 'high', includeThoughts: true, background: 'transparent' },
+    }, signal())
+    await vi.advanceTimersByTimeAsync(2_000)
+    await run3
+    expect((req.mock.calls[0]?.[0].body as { input: Record<string, unknown> }).input).toMatchObject({
+      thinking_level: 'high',
+      include_thoughts: true,
+      background: 'transparent',
+    })
+
+    req.mockResolvedValueOnce(submitted()).mockResolvedValueOnce(readyImage())
+    const run21 = adapter.generateImage({
+      ...image,
+      model: 'gemini-nano-banana-2.1',
+      params: { thinkingLevel: 'minimal', includeThoughts: false, background: 'transparent' },
+    }, signal())
+    await vi.advanceTimersByTimeAsync(2_000)
+    await run21
+    const input21 = (req.mock.calls[2]?.[0].body as { input: Record<string, unknown> }).input
+    expect(input21).toMatchObject({ thinking_level: 'minimal', include_thoughts: false })
+    expect(input21).not.toHaveProperty('background')
+  })
+
   it('sends explicit custom pixels ahead of the ratio and tier; custom ratio is forwarded unchanged', async()=>{
     const {req,adapter}=harness()
     req.mockResolvedValueOnce(submitted()).mockResolvedValueOnce(readyImage()).mockResolvedValueOnce(submitted()).mockResolvedValueOnce(readyImage())

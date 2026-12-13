@@ -106,6 +106,8 @@ export function createCanvasPlacement(getProjectId: () => string, dataOf?: (id: 
       delete data.generationHistory
       delete data.activeHistoryIndex
       delete data.assetOrigin
+      const plannedCount = Number((task.request.kind !== 'text' ? task.request.params?.count : undefined) ?? (task.sourceData as Partial<GenerationData> | undefined)?.count ?? 1)
+      if (ctx.slotCount >= 2 || (Number.isFinite(plannedCount) && plannedCount >= 2)) data.__multiResult = true
       data.prompt = actualPromptOf(task, task.request)
       delete data.assetHash
       delete data.naturalSize
@@ -182,6 +184,8 @@ export function createCanvasPlacement(getProjectId: () => string, dataOf?: (id: 
         )
       }
       const splitMulti = task.dynamicMultiOutput === true && assets.length > 1
+      const requestedCount = Number((task.request.kind !== 'text' ? task.request.params?.count : undefined) ?? (task.sourceData as Partial<GenerationData> | undefined)?.count ?? 1)
+      const isMultiGeneration = Number.isFinite(requestedCount) && requestedCount >= 2
       const natural =
         first && first.width && first.height ? { width: first.width, height: first.height } : undefined
       const promptText = actualPromptOf(task, task.request)
@@ -193,10 +197,17 @@ export function createCanvasPlacement(getProjectId: () => string, dataOf?: (id: 
         ...(task.slot.kind === 'reuse' && task.nodeId === targetId ? {} : { prompt: promptText }),
         lastRunPrompt: promptText,
         assetOrigin: 'generated',
-        ...(first && task.slot.kind === 'reuse' && task.nodeId === targetId ? recordGenerationVersion(
-          dataOf?.(targetId) ?? task.sourceData as GenerationData,
-          { id: createId('version'), assetHash: first.hash, assetMime: first.mime, naturalSize: natural, prompt: promptText, model: task.request.model, createdAt: Date.now() },
-        ) : {}),
+        ...(isMultiGeneration && task.slot.kind === 'new'
+          ? { generationHistory: undefined, activeHistoryIndex: undefined, __multiResult: true }
+          : first && task.slot.kind === 'reuse' && task.nodeId === targetId
+            ? {
+                __multiResult: undefined,
+                ...recordGenerationVersion(
+                  dataOf?.(targetId) ?? task.sourceData as GenerationData,
+                  { id: createId('version'), assetHash: first.hash, assetMime: first.mime, naturalSize: natural, prompt: promptText, model: task.request.model, createdAt: Date.now() },
+                ),
+              }
+            : {}),
       }
       /**
        * **一律按产物真实比例定尺寸**（用户 2026-09-17 报「白框」）。
@@ -467,6 +478,7 @@ function expandDynamicMultiNodes(
     data.lastRunPrompt = promptText
     delete data.generationHistory
     delete data.activeHistoryIndex
+    data.__multiResult = true
     data.assetOrigin = 'generated'
     data.assetHash = asset.hash
     data.assetMime = asset.mime

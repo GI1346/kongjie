@@ -140,6 +140,47 @@ describe('标签与 API 服务商树', () => {
     expect(tabs[0]!.count).toBe(2)
   })
 
+  it('中转站/API 右侧列表按厂商稳定归组，且同厂商内按自然版本排序', () => {
+    const tabs = buildSourceMenu(
+      input({
+        apiProviders: [
+          {
+            channelId: 'soon',
+            channelName: 'SoonStudio',
+            models: [
+              'custom-unknown-model',
+              'wan2.6-i2v',
+              'gemini-nano-banana-3',
+              'gpt-image-2.6-sunburst',
+              'kling-v2',
+              'seedream-4.0',
+              'gpt-image-2.5-1k',
+              'gemini-nano-banana-2.1',
+              'gpt-image-2.6-1k',
+              'qwen-image',
+              'gpt-image-2.5-flare',
+            ],
+          },
+        ],
+      }),
+    )
+    const providerTab = tabs.find((tab) => tab.id === apiProviderTabId('soon'))!
+    const labels = providerTab.groups[0]!.rows.map((row) => row.label)
+    expect(labels).toEqual([
+      'gpt-image-2.5-1k',
+      'gpt-image-2.5-flare',
+      'gpt-image-2.6-1k',
+      'gpt-image-2.6-sunburst',
+      'gemini-nano-banana-2.1',
+      'gemini-nano-banana-3',
+      'seedream-4.0',
+      'qwen-image',
+      'wan2.6-i2v',
+      'kling-v2',
+      'custom-unknown-model',
+    ])
+  })
+
   it('空标签：计数 0、无分组，给一句话（菜单据此画「去设置」）', () => {
     const tabs = buildSourceMenu(input({ apiModels: [], apiProviders: [], workflowRows: [], cli: { desktop: true, tools: [] } }))
     for (const tab of tabs) {

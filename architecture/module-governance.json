@@ -4646,6 +4646,34 @@
       "budget": 43
     },
     {
+      "module": "src/workbenches/canvas/flow/flowViewportPersistence.ts",
+      "owner": "canvas-flow-ui",
+      "responsibility": "按 projectId 持久化与恢复画布视口（localStorage 同步兜底与项目记录写入，不修改 updatedAt）。",
+      "owns": [
+        "项目视口校验与序列化",
+        "防抖保存与离开刷盘"
+      ],
+      "doesNotOwn": [
+        "画布节点状态存储",
+        "ReactFlow 渲染层"
+      ],
+      "publicApi": [
+        "VIEWPORT_STORAGE_PREFIX",
+        "VIEWPORT_SAVE_DEBOUNCE_MS",
+        "viewportStorageKey",
+        "parseSavedViewport",
+        "readLocalSavedViewport",
+        "writeLocalSavedViewport",
+        "readProjectSavedViewport",
+        "writeProjectSavedViewport",
+        "createDebouncedViewportSaver"
+      ],
+      "test": [
+        "src/workbenches/canvas/flow/flowSurfaceViewport.test.ts"
+      ],
+      "budget": 150
+    },
+    {
       "module": "src/workbenches/canvas/lightbox/lightboxCatalog.tsx",
       "owner": "canvas-lightbox-ui",
       "responsibility": "声明灯箱编辑手柄位置、编辑模式和标注工具栏的静态目录。",

@@ -278,7 +278,7 @@ export function GenerationNodeView(props: NodeViewProps) {
         「替换」是重复的。常显而不做 hover 才浮现：这是换图 / 清图的唯一入口，
         藏起来等于没有（上一版在创作面板缩略图上就是这么消失的）。
       */}
-      {Array.isArray(data.generationHistory) && <GenerationHistoryMenu
+      {Array.isArray(data.generationHistory) && !(data as { __multiResult?: boolean }).__multiResult && <GenerationHistoryMenu
         history={data.generationHistory} active={data.assetHash && data.assetOrigin !== 'upload' ? data.activeHistoryIndex : -1} running={running}
         onSelect={(index) => props.emit({ type: 'selectGenerationVersion', index })}
       />}
@@ -307,7 +307,7 @@ export function GenerationNodeView(props: NodeViewProps) {
             <AssetMenu
               onClose={() => setMenuOpen(false)}
               items={
-                Array.isArray(data.generationHistory) && data.generationHistory.length > 1
+                Array.isArray(data.generationHistory) && data.generationHistory.length > 1 && !(data as { __multiResult?: boolean }).__multiResult
                   ? [
                       {
                         id: 'removeCurrent',

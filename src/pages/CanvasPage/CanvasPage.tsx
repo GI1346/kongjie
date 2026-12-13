@@ -16,6 +16,8 @@ import { canvasStoreFor } from '../../state/workbenches/canvas/storeCache'
 import { CanvasStoreProvider } from '../../workbenches/canvas/storeContext'
 import { FlowSurface } from '../../workbenches/canvas/flow/FlowSurface'
 import { fitCanvasView, focusCanvasNode } from '../../workbenches/canvas/surface/fitView'
+import { readLocalSavedViewport, readProjectSavedViewport } from '../../workbenches/canvas/flow/flowViewportPersistence'
+import { flowViewportToStore } from '../../workbenches/canvas/flow/viewportBridge'
 import { CanvasExecutionProvider } from '../../workbenches/canvas/execution/CanvasExecutionProvider'
 import { CanvasGatewayBridge } from '../../workbenches/canvas/agent/CanvasGatewayBridge'
 import { CanvasToolbar } from '../../workbenches/canvas/toolbar/CanvasToolbar'
@@ -177,9 +179,14 @@ function CanvasProject({ projectId }: { projectId: string }) {
    * 同一个项目复用同一个 store 实例 —— 缓存与理由收在
    * `state/workbenches/canvas/storeCache.ts`（电商页共用同一份，见对账 #411）。
    */
-  const cached = canvasStoreFor(projectId, () =>
-    createStore({ workbench: 'canvas', platform, projectId }),
-  )
+  const cached = canvasStoreFor(projectId, () => {
+    const created = createStore({ workbench: 'canvas', platform, projectId })
+    if (!focusId) {
+      const localSaved = readLocalSavedViewport(projectId)
+      if (localSaved) created.setViewport(flowViewportToStore(localSaved))
+    }
+    return created
+  })
   const store = cached.store
   const channels = useChannels()
   const { style: canvasStyle } = useCanvasStyle()
@@ -224,9 +231,10 @@ function CanvasProject({ projectId }: { projectId: string }) {
     let cancelled = false
     void (async () => {
       await platform.storage.open()
-      const [n, e] = await Promise.all([
+      const [n, e, savedViewport] = await Promise.all([
         platform.storage.query('nodes', { projectId }),
         platform.storage.query('edges', { projectId }),
+        focusId ? Promise.resolve(null) : readProjectSavedViewport(platform.storage, projectId),
       ])
       if (cancelled) return
       const migration = migrateLegacyGeneratedTitles(n as unknown as NodeSnapshot[])
@@ -236,6 +244,9 @@ function CanvasProject({ projectId }: { projectId: string }) {
         nodes: migration.nodes,
         edges: e as unknown as Edge[],
       })
+      if (!focusId && savedViewport) {
+        store.setViewport(flowViewportToStore(savedViewport))
+      }
       if (migration.updates.length > 0) {
         const byId = new Map(n.map((row) => [String(row.id), row]))
         try {
@@ -264,10 +275,11 @@ function CanvasProject({ projectId }: { projectId: string }) {
       if (template && !seededRef.current && n.length === 0 && e.length === 0) {
         seededRef.current = true
         seedTemplate(store, template)
-        // 模板节点落在世界原点，而底部工具栏是**悬浮**浮层——不适配视图的话
-        // 第一排节点会连同它浮在节点外的标题一起被浮层压住。等一帧（画布挂载 + 节点落位）再适配。
-        // 带 `?focus=` 时不适配"全部"：两件事会互相盖掉，而聚焦是用户明确要的那件。
-        if (!focusId) requestAnimationFrame(() => requestAnimationFrame(() => fitCanvasView(store)))
+        if (!focusId && !savedViewport) {
+          requestAnimationFrame(() => requestAnimationFrame(() => fitCanvasView(store)))
+        }
+      } else if (!focusId && !savedViewport && n.length > 0) {
+        requestAnimationFrame(() => requestAnimationFrame(() => fitCanvasView(store)))
       }
     })()
     return () => {

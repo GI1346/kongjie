@@ -27,18 +27,25 @@ export function concurrentVideoSections(q: CreationQualityParams, set: Patch): P
   ]
 }
 
-export function ConcurrentApiParameters({ data, activeModel, hasSourceImage, video, picker, toggle, close, disabled, set }: {
-  data: GenerationData; activeModel?: ModelCapability; hasSourceImage: boolean; video: boolean; picker: string | null;
+export function ConcurrentApiParameters({ data, activeModel, channel, hasSourceImage, video, picker, toggle, close, disabled, set }: {
+  data: GenerationData; activeModel?: ModelCapability; channel?: { id?: string; protocol?: string; baseUrl?: string }; hasSourceImage: boolean; video: boolean; picker: string | null;
   toggle(id: string): void; close(): void; disabled: boolean; set: Patch;
 }) {
   const [customModeOn, setCustomMode] = useState(false)
-  const imageSpec = video ? undefined : imageParamsFor(data.model)
+  const imageSpec = video ? undefined : imageParamsFor(data.model, {
+    protocol: channel?.protocol,
+    providerId: channel?.id,
+    baseUrl: channel?.baseUrl,
+  })
   const quality = deriveCreationQualityParams({ data, activeModel, imageSpec, videoSpec: video ? videoParamsFor(data.model) : undefined,
     hasSourceImage, customModeOn })
   const sections = video ? concurrentVideoSections(quality, set) : [
     ...creationParamSections({ ...quality, data, storedResolution: data.resolution ?? '', onCustomMode: setCustomMode,
       onDimensions: set, onResolution: (resolution) => set({ resolution }), onQuality: (value) => set({ quality: value as GenerationData['quality'] }),
-      onBackground: (background) => set({ background: background as GenerationData['background'] }), onRatio: (ratio) => set({ ratio }) }),
+      onBackground: (background) => set({ background: background as GenerationData['background'] }),
+      onThinkingLevel: (value) => set({ thinkingLevel: value as GenerationData['thinkingLevel'] }),
+      onIncludeThoughts: (includeThoughts) => set({ includeThoughts }),
+      onRatio: (ratio) => set({ ratio }) }),
     ...mjParamSections({ enabled: imageSpec?.dialect === 'midjourney', settings: mjSettingsOf({
       stylize: data.mjStylize, weird: data.mjWeird, chaos: data.mjChaos, personalize: data.mjPersonalize,
     }), onPersonalize: (mjPersonalize) => set({ mjPersonalize }), onSlider: (key, value) => {

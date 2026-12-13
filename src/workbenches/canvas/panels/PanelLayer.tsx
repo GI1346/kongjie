@@ -636,6 +636,14 @@ function handlePanelEvent(
       patch({ background: event.background })
       remember(event.type, event.recipe)
       break
+    case 'setThinkingLevel':
+      patch({ thinkingLevel: event.thinkingLevel })
+      remember(event.type, event.recipe)
+      break
+    case 'setIncludeThoughts':
+      patch({ includeThoughts: event.includeThoughts })
+      remember(event.type, event.recipe)
+      break
     case 'setCount':
       patch({ count: event.count })
       remember(event.type, event.recipe)

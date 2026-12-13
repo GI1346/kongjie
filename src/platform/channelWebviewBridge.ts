@@ -171,7 +171,7 @@ export function onChannelWebviewDownloadStarted(
   let disposed = false
   let unlisten: UnlistenFn | null = null
   void listen<ChannelDownloadStartedEvent>(CHANNEL_DOWNLOAD_STARTED_EVENT, (event) => {
-    listener(event.payload)
+    if (!disposed) listener(event.payload)
   }).then((fn) => {
     if (disposed) fn()
     else unlisten = fn
@@ -189,7 +189,7 @@ export function onChannelWebviewDownloadCompleted(
   let disposed = false
   let unlisten: UnlistenFn | null = null
   void listen<ChannelDownloadCompletedEvent>(CHANNEL_DOWNLOAD_COMPLETED_EVENT, (event) => {
-    listener(event.payload)
+    if (!disposed) listener(event.payload)
   }).then((fn) => {
     if (disposed) fn()
     else unlisten = fn

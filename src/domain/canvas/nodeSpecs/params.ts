@@ -78,6 +78,8 @@ export function generationParams(data: GenerationData): Record<string, unknown> 
     ...(data.scale ? { scale: data.scale } : {}),
     /** 「背景」：同样地，`auto` = 不指定，不下发 */
     background: data.background && data.background !== 'auto' ? data.background : null,
+    ...(data.thinkingLevel ? { thinkingLevel: data.thinkingLevel } : {}),
+    ...(typeof data.includeThoughts === 'boolean' ? { includeThoughts: data.includeThoughts } : {}),
     /**
      * **Midjourney 独有的风格参数**（用户 2026-10-03 图二那份「高级设置」）。
      *

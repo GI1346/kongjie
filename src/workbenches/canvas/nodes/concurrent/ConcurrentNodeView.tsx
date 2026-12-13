@@ -67,6 +67,8 @@ export function ConcurrentNodeView({ node, emit }: NodeViewProps) {
       case 'setResolution': set({ resolution: e.resolution }); break
       case 'setQuality': set({ quality: e.quality as GenerationData['quality'] }); break
       case 'setBackground': set({ background: e.background }); break
+      case 'setThinkingLevel': set({ thinkingLevel: e.thinkingLevel }); break
+      case 'setIncludeThoughts': set({ includeThoughts: e.includeThoughts }); break
       case 'setCount': set({ count: e.count }); break
       case 'setSize': set({ size: e.size }); break
       case 'setDurationSec': set({ durationSec: e.sec }); break
@@ -123,6 +125,7 @@ export function ConcurrentNodeView({ node, emit }: NodeViewProps) {
         blockedReason={source.blockedReason} openPicker={picker} onTogglePicker={toggle} onClosePicker={close} onEvent={onEvent} disabled={disabled} singlePerRun /></div>}
       {source.source === 'api' && data.mode !== 'text' && config.model && <div className={concurrent.pickerSlot}>
         <ConcurrentApiParameters key={config.model} data={config} activeModel={capabilityOfLogical(allChannels, config.model, config.channelId)}
+          channel={allChannels.find((c) => c.id === config.channelId)}
           hasSourceImage={rows.some(row => row.inputs.some(input => input.kind === 'asset' && input.mime.startsWith('image/')))}
           video={video} picker={picker} toggle={toggle} close={close} disabled={disabled} set={set} />
       </div>}

@@ -108,65 +108,53 @@ function soonStudioStatusIn(value: unknown): string {
   return String(root.status ?? data?.status ?? '').trim().toUpperCase()
 }
 
+export interface SoonStudioRoute { useAsyncQuery: boolean; multipartField: 'image' | 'images'; preserveOriginalFiles: boolean }
+
+export function soonStudioHeaders(apiKey: string | null | undefined, model: string, extra?: Record<string, string>): Record<string, string> {
+  return { ...authHeader(apiKey ?? null), 'x-studio-channel-group': 'default', 'x-studio-request-model': model, ...extra }
+}
+
+export function soonStudioRouteFor(model: string, hasFiles: boolean): SoonStudioRoute {
+  const lower = String(model ?? '').trim().toLowerCase()
+  if (/^gpt-image-2\.[56]-(?:1k|flare|sunburst)$/.test(lower)) return { useAsyncQuery: false, multipartField: 'images', preserveOriginalFiles: true }
+  if (/^(?:gemini[-_ ]?)?nano[-_ ]?banana[-_ ]?3(?:$|[-_ ])/.test(lower)) return { useAsyncQuery: false, multipartField: 'image', preserveOriginalFiles: false }
+  if (/^gemini-nano-banana-2\.1(?:$|-)/.test(lower)) return { useAsyncQuery: !hasFiles, multipartField: 'image', preserveOriginalFiles: false }
+  return { useAsyncQuery: true, multipartField: 'image', preserveOriginalFiles: false }
+}
+
 export function soonStudioSubmitRequest(
   core: Pick<OpenAiImagesCore, 'config' | 'imagesUrl' | 'editsUrl'>,
   input: SoonStudioSubmissionInput,
 ) {
   const { request, count, size, quality, background, spec, files } = input
-  const resolution =
-    typeof request.params.resolution === 'string' ? request.params.resolution.trim() : ''
+  const route = soonStudioRouteFor(request.model, files.length > 0)
+  const resolution = typeof request.params.resolution === 'string' ? request.params.resolution.trim() : ''
   const isGemini = spec?.dialect === 'gemini'
-  const ratio =
-    isGemini && typeof request.params.ratio === 'string'
-      ? request.params.ratio.trim()
-      : ''
-  const imageSize =
-    isGemini && typeof request.params.resolution === 'string'
-      ? request.params.resolution.trim().toUpperCase()
-      : ''
-  const geminiFields = {
-    ...(ratio ? { aspect_ratio: ratio } : {}),
-    ...(imageSize ? { image_size: imageSize } : {}),
-  }
+  const rawRatio = isGemini && typeof request.params.ratio === 'string' ? request.params.ratio.trim() : ''
+  const ratio = rawRatio && (!spec || spec.ratios.includes(rawRatio)) ? rawRatio : ''
+  const imageSize = isGemini ? (size || (typeof request.params.resolution === 'string' ? request.params.resolution : '')).trim().toUpperCase() : ''
+  const geminiFields = { ...(ratio ? { aspect_ratio: ratio } : {}), ...(imageSize ? { image_size: imageSize } : {}) }
   const form = files.length > 0 ? new FormData() : null
   if (form) {
-    form.append('model', request.model)
-    form.append('prompt', request.prompt)
-    form.append('n', String(count))
-    form.append('response_format', 'url')
+    form.append('model', request.model); form.append('prompt', request.prompt); form.append('n', String(count)); form.append('response_format', 'url')
     if (size && !isGemini) form.append('size', size)
     if (quality) form.append('quality', quality)
     if (background) form.append('background', background)
     for (const [key, value] of Object.entries(geminiFields)) form.append(key, value)
-    for (const file of files) form.append('image', file.blob, file.name)
+    for (const file of files) form.append(route.multipartField, file.blob, file.name)
   }
+  const asyncHeader: Record<string, string> | undefined = route.useAsyncQuery ? { Prefer: 'respond-async' } : undefined
   return {
     resolution,
-    requested: sizeToDimensions(
-      size ?? customImageSize(resolution) ?? openAiImageSize(request.params.ratio, resolution),
-    ),
+    requested: sizeToDimensions(size ?? customImageSize(resolution) ?? openAiImageSize(request.params.ratio, resolution)),
     request: {
-      url: `${form ? core.editsUrl : core.imagesUrl}?async=true`,
+      url: `${form ? core.editsUrl : core.imagesUrl}${route.useAsyncQuery ? '?async=true' : ''}`,
       method: 'POST' as const,
-      headers: form
-        ? { Prefer: 'respond-async', ...authHeader(core.config.apiKey) }
-        : {
-            'Content-Type': 'application/json',
-            Prefer: 'respond-async',
-            ...authHeader(core.config.apiKey),
-          },
-      body:
-        form ??
-        ({
-          model: request.model,
-          prompt: request.prompt,
-          n: count,
-          response_format: 'url',
-          ...(size && !isGemini ? { size } : {}),
-          ...(quality ? { quality } : {}),
-          ...(background ? { background } : {}),
-          ...geminiFields,
-        } satisfies Record<string, unknown>),
+      headers: soonStudioHeaders(core.config.apiKey, request.model, form ? asyncHeader : { 'Content-Type': 'application/json', ...asyncHeader }),
+      body: form ?? ({
+        model: request.model, prompt: request.prompt, n: count, response_format: 'url',
+        ...(size && !isGemini ? { size } : {}), ...(quality ? { quality } : {}), ...(background ? { background } : {}), ...geminiFields,
+      } satisfies Record<string, unknown>),
       timeoutMs: IMAGE_GENERATE_TIMEOUT_MS,
     },
   }
@@ -249,7 +237,7 @@ export async function generateSoonStudioImage(
         {
           url: pollUrl,
           method: 'GET',
-          headers: authHeader(core.config.apiKey),
+          headers: soonStudioHeaders(core.config.apiKey, request.model),
           timeoutMs: IMAGE_TASK_POLL_TIMEOUT_MS,
         },
         signal,

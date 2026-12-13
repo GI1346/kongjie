@@ -1,6 +1,6 @@
 import { readFile } from '@tauri-apps/plugin-fs'
 import { screenToWorld } from '../../domain/canvas/geometry/coords'
-import type { Point, Rect } from '../../domain/canvas/geometry/rect'
+import type { Point } from '../../domain/canvas/geometry/rect'
 import { assetNodeSize } from '../../domain/canvas/layout/assetNodeSize'
 import {
   channelWebviewBridge,
@@ -16,9 +16,23 @@ import {
 } from '../../state/ui/channelDock'
 import type { CanvasStore } from '../../state/workbenches/canvas/store'
 import {
-  createChannelBatchLayoutTracker,
-  type ChannelBatchLayoutTracker,
+  CHANNEL_DOWNLOAD_BURST_WINDOW_MS,
+  CHANNEL_DOWNLOAD_DEDUPE_WINDOW_MS,
+  CHANNEL_DOWNLOAD_MAX_PER_ROW,
+  CHANNEL_DOWNLOAD_ROW_GAP,
+  createChannelDownloadPlacementTracker,
+  visibleLeftCanvasCenterScreen,
+  type ChannelDownloadPlacementTracker,
 } from './channelBatchLayout'
+export {
+  CHANNEL_DOWNLOAD_BURST_WINDOW_MS,
+  CHANNEL_DOWNLOAD_DEDUPE_WINDOW_MS,
+  CHANNEL_DOWNLOAD_MAX_PER_ROW,
+  CHANNEL_DOWNLOAD_ROW_GAP,
+  createChannelDownloadPlacementTracker,
+  visibleLeftCanvasCenterScreen,
+  type ChannelDownloadPlacementTracker,
+}
 import {
   createAssetNode,
   importAssetFile,
@@ -190,47 +204,87 @@ async function downloadedFileToFile(file: DownloadedMediaFile): Promise<File | n
   }
 }
 
-function viewportCenterWorld(store: CanvasStore): Point {
+function resolveDockWidthForSurface(surfaceRight: number): number {
+  if (typeof document !== 'undefined') {
+    const dockEl = document.querySelector<HTMLElement>('[data-channel-webview-dock]')
+    if (dockEl) {
+      const dockRect = dockEl.getBoundingClientRect()
+      if (dockRect.width > 0) {
+        return Math.max(0, Math.min(dockRect.width, surfaceRight - dockRect.left))
+      }
+    }
+  }
+  const dock = getChannelDockState()
+  return dock.open ? dock.width : 0
+}
+
+function visibleLeftCanvasCenterWorld(
+  store: CanvasStore,
+  screenToFlowPosition?: (point: Point) => Point,
+  dockWidthOverride?: number,
+): Point {
   if (typeof document !== 'undefined') {
     const surface = document.querySelector<HTMLElement>('[data-canvas-surface]')
     if (surface) {
       const r = surface.getBoundingClientRect()
       if (r.width > 0 && r.height > 0) {
-        return screenToWorld(
-          { x: r.left + r.width / 2, y: r.top + r.height / 2 },
-          store.getViewport(),
-          { x: r.left, y: r.top, w: r.width, h: r.height },
-        )
+        const dockWidth = dockWidthOverride ?? resolveDockWidthForSurface(r.right)
+        const screenCenter = visibleLeftCanvasCenterScreen(r, dockWidth)
+        if (screenToFlowPosition) return screenToFlowPosition(screenCenter)
+        return screenToWorld(screenCenter, store.getViewport(), {
+          x: r.left,
+          y: r.top,
+          w: r.width,
+          h: r.height,
+        })
       }
     }
   }
   const vp = store.getViewport()
+  if (screenToFlowPosition) {
+    const fallbackWidth = typeof window !== 'undefined' ? window.innerWidth : 1280
+    const fallbackHeight = typeof window !== 'undefined' ? window.innerHeight : 800
+    const dockWidth = dockWidthOverride ?? (getChannelDockState().open ? getChannelDockState().width : 0)
+    return screenToFlowPosition(
+      visibleLeftCanvasCenterScreen(
+        { left: 0, top: 0, width: fallbackWidth, height: fallbackHeight },
+        dockWidth,
+      ),
+    )
+  }
   return { x: vp.x + 320, y: vp.y + 200 }
 }
 
-const defaultBatchTracker = createChannelBatchLayoutTracker()
+const defaultDownloadTracker = createChannelDownloadPlacementTracker()
 
 export interface ImportChannelDownloadDeps {
   platform: PlatformKit
   store: CanvasStore
   projectId: string
-  tracker?: ChannelBatchLayoutTracker
+  tracker?: ChannelDownloadPlacementTracker
+  screenToFlowPosition?: (point: Point) => Point
+  dockWidth?: number
+  now?: () => number
 }
 
 /**
- * 接收 `channel-webview://download-completed` 事件并 0 延迟落画布：
- * - 复用 `importAssetFile` / `createAssetNode` 落库与建节点；
- * - 8 秒内同 `batchId` 通过 `channelBatchLayout` 顺位排成 2×2 网格；
- * - 若有「发到右侧网页」记录的上游节点，自动连线 `edge.connect`。
+ * 接收 `channel-webview://download-completed` 事件并独立纯净地落画布：
+ * - 严禁自动连线：忽略当前画布选中节点与历史发送记录，不创建任何 edge；
+ * - 固定落在左侧可见画布正中间（扣除右侧网页栏宽度，经坐标换算居中放置）；
+ * - 3 秒内连下按行水平间隔 24px、每行最多 4 张换行；同路径 500ms 去重。
  */
 export async function importChannelDownloadToCanvas(
   deps: ImportChannelDownloadDeps,
   event: ChannelDownloadCompletedEvent,
 ): Promise<string[]> {
   if (!event.files || event.files.length === 0) return []
+  const now = deps.now?.() ?? Date.now()
+  const tracker = deps.tracker ?? defaultDownloadTracker
+  const uniqueFiles = tracker.dedupeFiles(event.files, now)
+  if (uniqueFiles.length === 0) return []
 
   const importedList = await Promise.all(
-    event.files.map(async (raw) => {
+    uniqueFiles.map(async (raw) => {
       const file = await downloadedFileToFile(raw)
       if (!file) return null
       const asset = await importAssetFile(
@@ -243,54 +297,30 @@ export async function importChannelDownloadToCanvas(
   const imported = importedList.filter((item): item is ImportedAsset => item !== null)
   if (imported.length === 0) return []
 
-  const dockState = getChannelDockState()
-  const graph = deps.store.getSnapshot()
-  const upstreamNodes =
-    dockState.sourceProjectId === deps.projectId
-      ? dockState.sourceNodeIds
-          .map((id) => graph.nodes.find((n) => n.id === id))
-          .filter((n): n is NonNullable<typeof n> => Boolean(n))
-      : []
-  const upstreamRects: Rect[] = upstreamNodes.map((n) => ({
-    x: n.x,
-    y: n.y,
-    w: n.w,
-    h: n.h,
-  }))
-
   const itemSizes = imported.map((asset) =>
     assetNodeSize({ width: asset.width, height: asset.height }),
   )
-  const tracker = deps.tracker ?? defaultBatchTracker
-  const placements = tracker.place({
-    batchId: event.batchId,
-    batchIndex: event.batchIndex,
-    itemSizes,
-    upstreamRects,
-    fallbackCenter: viewportCenterWorld(deps.store),
-  })
+  const center = visibleLeftCanvasCenterWorld(
+    deps.store,
+    deps.screenToFlowPosition,
+    deps.dockWidth,
+  )
+  const positions = tracker.placeNext(itemSizes, center, deps.now?.() ?? now)
 
   const createdIds: string[] = []
   deps.store.beginPlan(`channel-dl:${event.batchId}:${event.batchIndex}`, '导入网页渠道素材')
   try {
     for (let i = 0; i < imported.length; i += 1) {
       const asset = imported[i]!
-      const placement = placements[i]
+      const at = positions[i]
       const nodeId = createAssetNode(
         { platform: deps.platform, store: deps.store, projectId: deps.projectId },
         asset,
-        placement?.at,
+        at,
         false,
       )
       if (!nodeId) continue
       createdIds.push(nodeId)
-      for (const up of upstreamNodes) {
-        deps.store.dispatch({
-          kind: 'edge.connect',
-          source: up.id,
-          target: nodeId,
-        })
-      }
     }
   } finally {
     deps.store.endPlan()

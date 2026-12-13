@@ -14,6 +14,8 @@ import {
 import {
   geminiImageSize,
   geminiRequestOptions,
+  imageParamContextOf,
+  perRequestCountOf,
   postEdits,
   postGenerations,
   postSpecGenerations,
@@ -32,15 +34,12 @@ export async function generateImage(
 ): Promise<GeneratedAsset[]> {
   const pixel = request.params.size ?? request.params.resolution
   if (parseCustomSize(pixel) && !customImageSize(pixel)) throw new ChannelError({kind:'validation',field:'自定义像素',reason:'尺寸不符合范围、比例或 16 倍数要求'})
-  const spec = imageParamsFor(request.model)
+  const spec = imageParamsFor(request.model, imageParamContextOf(core.config))
   if (spec?.dialect === 'gemini') {
     const options = geminiRequestOptions(spec, request)
     if (core.config.protocol === 'soonstudio') {
-      const files = await readImageFiles(core, request)
-      const count = Math.min(
-        Math.max(...spec.counts),
-        Math.max(1, typeof request.params.count === 'number' ? request.params.count : 1),
-      )
+      const files = await readImageFiles(core, request, { spec })
+      const count = perRequestCountOf(spec, request.params.count)
       const input: SoonStudioSubmissionInput = {
         request,
         count,
@@ -70,7 +69,8 @@ export async function generateImage(
   }
 
   const prepared = await prepareImageRequest(core, request, true)
-  if (core.config.protocol === 'soonstudio' && prepared.files.length === 0) {
+  /** SoonStudio 文生图与图生图都走异步任务（图生图交 `/images/edits?async=true`），绝不落入同步 postEdits。 */
+  if (core.config.protocol === 'soonstudio') {
     return generateSoonStudioImage(
       core,
       assets,

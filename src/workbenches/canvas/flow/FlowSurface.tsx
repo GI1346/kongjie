@@ -93,6 +93,7 @@ import { Minimap } from '../surface/Minimap'
 import { UndoBar } from '../surface/UndoBar'
 import { FlowViewportBackground } from './FlowViewportBackground'
 import { VIEWPORT_EPSILON } from './flowSurfaceViewport'
+import { createDebouncedViewportSaver, writeProjectSavedViewport } from './flowViewportPersistence'
 import {
   FLOATING_SELECTORS,
   marqueeBetween,
@@ -199,6 +200,8 @@ function FlowSurfaceInner({
   const exec = useCanvasExecution()
   const { emitNodeEvent } = useCanvasPageEvents(store, onOpenSettings)
   const platform = usePlatform()
+  const viewportSaver = useMemo(() => createDebouncedViewportSaver((vp) => { void writeProjectSavedViewport(platform.storage, store.getSnapshot().projectId, vp) }), [platform.storage, store])
+  useEffect(() => () => viewportSaver.cancel(), [viewportSaver])
   const channels = useChannels()
   const { style: canvasStyle } = useCanvasStyle()
   const { resolved: theme } = useTheme()
@@ -1053,9 +1056,10 @@ function FlowSurfaceInner({
           if (store.getUpstreamPick()) store.endUpstreamPick()
         }}
         defaultViewport={initialFlowViewport}
+        onInit={(instance) => { void instance.setViewport(storeViewportToFlow(store.getViewport()), { duration: 0 }) }}
         onMoveStart={gesture.beginMove}
         onMove={gesture.move}
-        onMoveEnd={gesture.endMove}
+        onMoveEnd={(_event, viewport) => { gesture.endMove(); viewportSaver.schedule(viewport) }}
         onViewportChange={handleViewportChange}
         onNodesChange={onNodesChange}
         onNodeDragStart={onNodeDragStart}

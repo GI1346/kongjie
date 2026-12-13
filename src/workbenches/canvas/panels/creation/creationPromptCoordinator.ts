@@ -18,6 +18,7 @@ import {
   qualityLabelOf,
   resolutionLabelOf,
   resolutionValueOf,
+  thinkingLevelLabelOf,
 } from './creationCatalog'
 
 const PROMPT_COMMIT_DELAY_MS = 300
@@ -259,12 +260,18 @@ export interface CreationParamSectionsInput {
   customSizeHint?: { text: string; tone: 'muted' | 'error' }
   qualityChoices: readonly string[]
   backgroundChoices: readonly string[]
+  thinkingLevels?: readonly string[]
+  thinkingLevel?: string
+  showIncludeThoughts?: boolean
+  includeThoughts?: boolean
   ratios: readonly string[]
   shownRatio: string
   onCustomMode: (on: boolean) => void
   onResolution: (value: string) => void
   onQuality: (value: string) => void
   onBackground: (value: string) => void
+  onThinkingLevel?: (value: string) => void
+  onIncludeThoughts?: (value: boolean) => void
   onRatio: (value: string) => void; onDimensions?: (value: {ratio:string;resolution:string}) => void
 }
 
@@ -322,21 +329,9 @@ export function creationParamSections(input: CreationParamSectionsInput): ParamS
           },
         ]
       : []),
-    ...(input.backgroundChoices.length > 0
-      ? [
-          {
-            name: 'background',
-            label: '背景',
-            variant: 'pill' as const,
-            options: input.backgroundChoices.map((value) => ({
-              value,
-              label: backgroundLabelOf(value),
-            })),
-            value: input.data.background ?? 'auto',
-            onSelect: input.onBackground,
-          },
-        ]
-      : []),
+    ...(input.backgroundChoices.length > 0 ? [{ name: 'background', label: '背景', variant: 'pill' as const, options: input.backgroundChoices.map((value) => ({ value, label: backgroundLabelOf(value) })), value: input.data.background ?? 'auto', onSelect: input.onBackground }] : []),
+    ...(input.thinkingLevels?.length && input.onThinkingLevel ? [{ name: 'thinkingLevel', label: '思考预算', variant: 'pill' as const, options: input.thinkingLevels.map((value) => ({ value, label: thinkingLevelLabelOf(value) })), value: input.thinkingLevel ?? input.thinkingLevels[0] ?? '', onSelect: input.onThinkingLevel }] : []),
+    ...(input.showIncludeThoughts && input.onIncludeThoughts ? [{ name: 'includeThoughts', label: '思考回传', variant: 'pill' as const, options: [{ value: 'false', label: '关闭' }, { value: 'true', label: '开启' }], value: String(Boolean(input.includeThoughts)), onSelect: (value: string) => input.onIncludeThoughts?.(value === 'true') }] : []),
     ...(input.ratios.length > 0
       ? [
           {

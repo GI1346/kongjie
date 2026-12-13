@@ -9,7 +9,7 @@ export type PresetVendor =
 export type ModelVendorGroupKey = PresetVendor | 'other'
 
 const vendors: readonly [RegExp, PresetVendor][] = [
-  [/(?:openai|codex|(?:^|[-/:])gpt(?:[-_.]|$)|dall[-_.]?e|^o[1-9](?:-|$)|sora|whisper|(?:^|[-/:])tts[-_]?1)/, 'openai'],
+  [/(?:openai|codex|(?:^|[-/: ])gpt(?:[-_. ]|$)|dall[-_.]?e|^o[1-9](?:-|$)|sora|whisper|(?:^|[-/:])tts[-_]?1)/, 'openai'],
   [/(?:google|gemini|imagen|(?:^|[-/:])veo|banana)/, 'google'],
   [/anthropic|claude/, 'anthropic'], [/deepseek/, 'deepseek'],
   [/qwen|wanx|^wan[-2.]|alibaba/, 'alibaba'], [/midjourney|^mj[-_]/, 'midjourney'],

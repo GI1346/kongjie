@@ -295,9 +295,9 @@ describe('openaiImages adapter / 基础契约', () => {
     expect(assets[0]!.bytes).toEqual(tiny)
   })
 
-  it('SoonStudio Gemini 带参考图时走异步 edits 任务，不调用原生 generateContent', async () => {
+  it('SoonStudio Gemini 2.1 带参考图时走同步 /v1/images/edits（无 ?async=true），返回 task_id 自动轮询', async () => {
     const tiny = solidPng(4, 3, [0x22, 0x33, 0x44])
-    const calls: { url: string; method: string; body: unknown }[] = []
+    const calls: { url: string; method: string; headers?: Record<string, string>; body: unknown }[] = []
     const soonCfg: ResolvedChannelConfig = {
       ...cfg,
       protocol: 'soonstudio',
@@ -305,8 +305,8 @@ describe('openaiImages adapter / 基础契约', () => {
     }
     const net = createMemoryNetwork({
       handler: async (req) => {
-        calls.push({ url: req.url, method: req.method ?? 'GET', body: req.body })
-        if (req.url === 'https://soonstudio.ai/v1/images/edits?async=true') {
+        calls.push({ url: req.url, method: req.method ?? 'GET', headers: req.headers, body: req.body })
+        if (req.url === 'https://soonstudio.ai/v1/images/edits') {
           return resp(200, { task_id: 'task_edit_123' })
         }
         if (req.url === 'https://soonstudio.ai/v1/images/tasks/task_edit_123') {
@@ -361,8 +361,12 @@ describe('openaiImages adapter / 基础契约', () => {
     expect(calls.map((call) => call.url)).not.toContain(
       'https://soonstudio.ai/v1beta/models/gemini-nano-banana-2.1:generateContent',
     )
-    expect(calls[0]!.url).toBe('https://soonstudio.ai/v1/images/edits?async=true')
+    expect(calls[0]!.url).toBe('https://soonstudio.ai/v1/images/edits')
     expect(calls[0]!.method).toBe('POST')
+    expect(calls[0]!.headers).toMatchObject({
+      'x-studio-channel-group': 'default',
+      'x-studio-request-model': 'gemini-nano-banana-2.1',
+    })
     expect(calls[0]!.body).toBeInstanceOf(FormData)
     const form = calls[0]!.body as FormData
     expect(form.get('model')).toBe('gemini-nano-banana-2.1')
@@ -370,6 +374,11 @@ describe('openaiImages adapter / 基础契约', () => {
     expect(form.get('image_size')).toBe('4K')
     expect(form.getAll('image')).toHaveLength(2)
     expect(calls[1]!.url).toBe('https://soonstudio.ai/v1/images/tasks/task_edit_123')
+    expect(calls[1]!.headers).toMatchObject({
+      'x-studio-channel-group': 'default',
+      'x-studio-request-model': 'gemini-nano-banana-2.1',
+    })
+    expect(calls[1]!.headers?.['Content-Type']).toBeUndefined()
     expect(assets[0]!.bytes).toEqual(tiny)
   })
 
@@ -546,7 +555,7 @@ describe('openaiImages adapter / 基础契约', () => {
       network: createMemoryNetwork({
         handler: async (req) => {
           calls.push(req.url)
-          if (req.url === 'https://soonstudio.ai/v1/images/generations?async=true') {
+          if (req.url === 'https://soonstudio.ai/v1/images/generations') {
             return resp(200, {
               studioAsync: true,
               jobId: 'outer_job_direct',
@@ -606,7 +615,7 @@ describe('openaiImages adapter / 基础契约', () => {
     )
 
     expect(calls).toEqual([
-      'https://soonstudio.ai/v1/images/generations?async=true',
+      'https://soonstudio.ai/v1/images/generations',
       'https://soonstudio.ai/api/studio/async-responses/outer_job_direct',
       directUrl,
     ])
@@ -1076,15 +1085,15 @@ describe('openaiImages adapter / 基础契约', () => {
     expect(appError?.message).toContain('upstream account pool exhausted')
   })
 
-  it('★★ SoonStudio 图生图表单同样请求 URL 产物', async () => {
-    const calls: { url: string; body: unknown }[] = []
+  it('★★ SoonStudio 图生图（同步直出）同样走 edits?async=true 并请求 URL 产物', async () => {
+    const calls: { url: string; body: unknown; headers?: Record<string, string> }[] = []
     const platform = platformWithAssets([{ id: 'h1', bytes: new Uint8Array([1, 2, 3]), mime: 'image/png' }])
     const soonCfg: ResolvedChannelConfig = { ...cfg, protocol: 'soonstudio', baseUrl: 'https://soonstudio.ai' }
     const a = createOpenAiImagesAdapter(soonCfg, {
       network: createMemoryNetwork({
         handler: async (req) => {
-          calls.push({ url: req.url, body: req.body })
-          if (req.url === 'https://soonstudio.ai/v1/images/edits') {
+          calls.push({ url: req.url, body: req.body, headers: req.headers })
+          if (req.url === 'https://soonstudio.ai/v1/images/edits?async=true') {
             return resp(200, { data: [{ b64_json: btoa('fakepng') }] })
           }
           return resp(404, {})
@@ -1093,14 +1102,214 @@ describe('openaiImages adapter / 基础契约', () => {
       assets: platform.assets,
     })
 
-    await a.generateImage(
+    const assets = await a.generateImage(
       request([{ kind: 'asset', nodeId: 'up', assetHash: 'h1', mime: 'image/png' }]),
       signal,
     )
 
     const form = calls[0]!.body as FormData
-    expect(calls[0]!.url).toBe('https://soonstudio.ai/v1/images/edits')
+    expect(calls).toHaveLength(1)
+    expect(calls[0]!.url).toBe('https://soonstudio.ai/v1/images/edits?async=true')
+    expect(calls[0]!.headers).toMatchObject({ Prefer: 'respond-async' })
     expect(form.get('response_format')).toBe('url')
+    expect(new TextDecoder().decode(assets[0]!.bytes)).toBe('fakepng')
+  })
+
+  it.each([1, 3])('★★ SoonStudio OpenAI 绘图模型带 %i 张参考图：FormData + Prefer: respond-async 提交 edits 并轮询出图', async (refCount) => {
+    const tiny = solidPng(4, 3, [0x55, 0x66, 0x77])
+    const calls: { url: string; method: string; body: unknown; headers?: Record<string, string> }[] = []
+    const ids = Array.from({ length: refCount }, (_, index) => `ref_${index}`)
+    const platform = platformWithAssets(ids.map((id, index) => ({ id, bytes: solidPng(3, 3, [index, 2, 3]), mime: 'image/png' })))
+    const soonCfg: ResolvedChannelConfig = { ...cfg, protocol: 'soonstudio', baseUrl: 'https://soonstudio.ai' }
+    const a = createOpenAiImagesAdapter(soonCfg, {
+      network: createMemoryNetwork({
+        handler: async (req) => {
+          calls.push({ url: req.url, method: req.method ?? 'GET', body: req.body, headers: req.headers })
+          if (req.url === 'https://soonstudio.ai/v1/images/edits?async=true') return resp(200, { task_id: 'task_gpt_edit' })
+          if (req.url === 'https://soonstudio.ai/v1/images/tasks/task_gpt_edit') {
+            return resp(200, { data: { status: 'SUCCESS', data: { url: ['https://cdn.example/gpt-edit.png'] } } })
+          }
+          if (req.url === 'https://cdn.example/gpt-edit.png') {
+            const bytes = new Uint8Array(tiny)
+            return { ...resp(200, {}), headers: { 'content-type': 'image/png' }, async arrayBuffer() { return bytes.buffer.slice(0) as ArrayBuffer } }
+          }
+          return resp(404, {})
+        },
+      }),
+      assets: platform.assets,
+    })
+
+    const assets = await a.generateImage(
+      request(ids.map((id) => ({ kind: 'asset' as const, nodeId: id, assetHash: id, mime: 'image/png' })), 1, { ratio: '1:1', resolution: '1K', quality: 'high' }),
+      signal,
+    )
+
+    expect(calls.map((call) => call.url)).not.toContain('https://soonstudio.ai/v1/images/edits')
+    expect(calls[0]!.url).toBe('https://soonstudio.ai/v1/images/edits?async=true')
+    expect(calls[0]!.method).toBe('POST')
+    expect(calls[0]!.headers).toMatchObject({ Prefer: 'respond-async', Authorization: 'Bearer k' })
+    const form = calls[0]!.body as FormData
+    expect(form).toBeInstanceOf(FormData)
+    expect(form.get('model')).toBe('gpt-image-2')
+    expect(form.get('n')).toBe('1')
+    expect(form.get('response_format')).toBe('url')
+    expect(form.get('size')).toBe('1024x1024')
+    expect(form.get('aspect_ratio')).toBeNull()
+    expect(form.getAll('image')).toHaveLength(refCount)
+    expect(calls[1]!.url).toBe('https://soonstudio.ai/v1/images/tasks/task_gpt_edit')
+    expect(assets[0]!.bytes).toEqual(tiny)
+  })
+
+  it('★★ gemini-nano-banana-3 在 SoonStudio 下不带 ?async=true、禁用长条比例、14 张参考图（≤35MB）、n 固定 1 且携带统一头', async () => {
+    const ids = Array.from({ length: 16 }, (_, index) => `nb3_${index}`)
+    const calls: { url: string; headers?: Record<string, string>; body: unknown }[] = []
+    const platform = platformWithAssets(ids.map((id, index) => ({ id, bytes: solidPng(3, 3, [index, 9, 9]), mime: 'image/png' })))
+    const soonCfg: ResolvedChannelConfig = { ...cfg, protocol: 'soonstudio', baseUrl: 'https://soonstudio.ai' }
+    const a = createOpenAiImagesAdapter(soonCfg, {
+      network: createMemoryNetwork({
+        handler: async (req) => {
+          calls.push({ url: req.url, headers: req.headers, body: req.body })
+          return resp(200, { data: [{ b64_json: btoa('fakepng') }] })
+        },
+      }),
+      assets: platform.assets,
+    })
+    await a.generateImage(
+      { ...request(ids.map((id) => ({ kind: 'asset' as const, nodeId: id, assetHash: id, mime: 'image/png' })), 4, { ratio: '8:1' }), model: 'gemini-nano-banana-3' },
+      signal,
+    )
+    const form = calls[0]!.body as FormData
+    expect(calls[0]!.url).toBe('https://soonstudio.ai/v1/images/edits')
+    expect(calls[0]!.headers).toMatchObject({
+      'x-studio-channel-group': 'default',
+      'x-studio-request-model': 'gemini-nano-banana-3',
+    })
+    expect(form.get('aspect_ratio')).toBeNull()
+    expect(form.get('image_size')).toBe('2K')
+    expect(form.get('n')).toBe('1')
+    expect(form.get('size')).toBeNull()
+    expect(form.getAll('image')).toHaveLength(14)
+
+    calls.length = 0
+    await a.generateImage({ ...request([], 2, { ratio: '16:9', resolution: '4k' }), model: 'gemini-nano-banana-3' }, signal)
+    expect(calls[0]!.url).toBe('https://soonstudio.ai/v1/images/generations')
+    expect(calls[0]!.body).toMatchObject({ model: 'gemini-nano-banana-3', n: 1, aspect_ratio: '16:9', image_size: '4K' })
+  })
+
+  it('★★ SoonStudio gpt-image-2.5/2.6 严禁 ?async=true、图生图字段名为 images、锁定 1K / n 上限与不发 image_size', async () => {
+    const ids = Array.from({ length: 18 }, (_, index) => `gpt_ref_${index}`)
+    const calls: { url: string; headers?: Record<string, string>; body: unknown }[] = []
+    const platform = platformWithAssets(ids.map((id, index) => ({ id, bytes: solidPng(3, 3, [index, 1, 2]), mime: 'image/png' })))
+    const soonCfg: ResolvedChannelConfig = { ...cfg, protocol: 'soonstudio', baseUrl: 'https://soonstudio.ai' }
+    const a = createOpenAiImagesAdapter(soonCfg, {
+      network: createMemoryNetwork({
+        handler: async (req) => {
+          calls.push({ url: req.url, headers: req.headers, body: req.body })
+          return resp(200, { data: [{ b64_json: btoa('fakepng') }] })
+        },
+      }),
+      assets: platform.assets,
+    })
+
+    // 2.5-1k: 锁定 1K，最多 5 张参考图，字段名 images，无 ?async=true
+    await a.generateImage(
+      { ...request(ids.map((id) => ({ kind: 'asset' as const, nodeId: id, assetHash: id, mime: 'image/png' })), 6, { ratio: '1:1', resolution: '4K', quality: 'xhigh' }), model: 'gpt-image-2.5-1k' },
+      signal,
+    )
+    expect(calls[0]!.url).toBe('https://soonstudio.ai/v1/images/edits')
+    expect(calls[0]!.headers).toMatchObject({
+      'x-studio-channel-group': 'default',
+      'x-studio-request-model': 'gpt-image-2.5-1k',
+    })
+    const form25 = calls[0]!.body as FormData
+    expect(form25.get('size')).toBe('1024x1024')
+    expect(form25.get('image_size')).toBeNull()
+    expect(form25.get('n')).toBe('4')
+    expect(form25.get('quality')).toBeNull()
+    expect(form25.getAll('images')).toHaveLength(5)
+    expect(form25.getAll('image')).toHaveLength(0)
+
+    // 2.6-1k: 锁定 1K 与 n=1，最多 16 张参考图，quality 仅允许 low/auto
+    calls.length = 0
+    await a.generateImage(
+      { ...request(ids.map((id) => ({ kind: 'asset' as const, nodeId: id, assetHash: id, mime: 'image/png' })), 8, { ratio: '1:1', resolution: '4K', quality: 'high' }), model: 'gpt-image-2.6-1k' },
+      signal,
+    )
+    expect(calls[0]!.url).toBe('https://soonstudio.ai/v1/images/edits')
+    const form26 = calls[0]!.body as FormData
+    expect(form26.get('size')).toBe('1024x1024')
+    expect(form26.get('n')).toBe('1')
+    expect(form26.get('quality')).toBeNull()
+    expect(form26.getAll('images')).toHaveLength(16)
+
+    // 2.6-flare: n 支持到 10，支持 xhigh，无 ?async=true，不发 image_size
+    calls.length = 0
+    await a.generateImage(
+      { ...request([], 10, { ratio: '16:9', resolution: '2K', quality: 'xhigh' }), model: 'gpt-image-2.6-flare' },
+      signal,
+    )
+    expect(calls[0]!.url).toBe('https://soonstudio.ai/v1/images/generations')
+    expect(calls[0]!.body).toMatchObject({ model: 'gpt-image-2.6-flare', n: 10, quality: 'xhigh' })
+    expect(calls[0]!.body).not.toHaveProperty('image_size')
+  })
+
+  it('★★ 65535 Gemini 原生协议：thinkingConfig + 仅 banana-3 支持透明底 + 跳过 thought:true 段落', async () => {
+    const tiny = solidPng(4, 4, [0xaa, 0xbb, 0xcc])
+    const tinyB64 = btoa(String.fromCharCode(...tiny))
+    const calls: { url: string; body: Record<string, unknown> }[] = []
+    const s65535Cfg: ResolvedChannelConfig = {
+      ...cfg,
+      id: 'ch_builtin_65536_chat',
+      protocol: 'openai',
+      baseUrl: 'https://my.65535.space/v1',
+    }
+    const a = createOpenAiImagesAdapter(s65535Cfg, {
+      network: createMemoryNetwork({
+        handler: async (req) => {
+          calls.push({ url: req.url, body: req.body as Record<string, unknown> })
+          return resp(200, {
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    { thought: true, text: '思考草稿，包含误导链接 https://bad.example/ignore.png' },
+                    { inlineData: { mimeType: 'image/png', data: tinyB64 } },
+                  ],
+                },
+              },
+            ],
+          })
+        },
+      }),
+      assets: platformWithAssets([]).assets,
+    })
+
+    // banana-3 开启透明底 + 思考预算
+    const res3 = await a.generateImage(
+      {
+        ...request([], 1, { ratio: '1:1', resolution: '2K', background: 'transparent', thinkingLevel: 'high', includeThoughts: true }),
+        model: 'gemini-nano-banana-3',
+      },
+      signal,
+    )
+    expect(res3).toHaveLength(1)
+    expect(calls[0]!.body.generationConfig).toMatchObject({
+      imageConfig: { aspectRatio: '1:1', imageSize: '2K', background: 'transparent' },
+      thinkingConfig: { thinkingLevel: 'high', includeThoughts: true },
+    })
+
+    // banana-2.1 不支持透明底：即使传了 background=transparent 也严禁下发
+    calls.length = 0
+    await a.generateImage(
+      {
+        ...request([], 1, { ratio: '1:1', resolution: '2K', background: 'transparent', thinkingLevel: 'minimal', includeThoughts: false }),
+        model: 'gemini-nano-banana-2.1',
+      },
+      signal,
+    )
+    const genCfg21 = calls[0]!.body.generationConfig as { imageConfig?: Record<string, unknown>; thinkingConfig?: Record<string, unknown> }
+    expect(genCfg21.imageConfig).not.toHaveProperty('background')
+    expect(genCfg21.thinkingConfig).toEqual({ thinkingLevel: 'minimal', includeThoughts: false })
   })
 })
 

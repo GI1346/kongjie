@@ -38,12 +38,14 @@ export function findGeminiImage(body: unknown): GeminiImagePayload | null {
     for (const part of contentPartsOf(candidate)) {
       if (!part || typeof part !== 'object') continue
       const p = part as {
+        thought?: unknown
         inlineData?: { data?: unknown; mimeType?: unknown }
         inline_data?: { data?: unknown; mime_type?: unknown }
         fileData?: { fileUri?: unknown; mimeType?: unknown }
         file_data?: { file_uri?: unknown; mime_type?: unknown }
         text?: unknown
       }
+      if (p.thought === true) continue
       const data = p.inlineData?.data ?? p.inline_data?.data
       const mimeType =
         p.inlineData?.mimeType ??
@@ -121,7 +123,7 @@ export function geminiNoImageReason(body: unknown): string {
   const parts = candidates.flatMap(contentPartsOf)
   const text = parts
     .map((part) =>
-      part && typeof part === 'object'
+      part && typeof part === 'object' && (part as { thought?: unknown }).thought !== true
         ? stringAt((part as { text?: unknown }).text)
         : null,
     )

@@ -1,5 +1,5 @@
-import { imageInputsOf } from '../../../domain/shared/execution/inputs'
-import type { ImageParamSpec } from '../../../domain/canvas/layout/imageParams'
+import { imageInputsOf, MAX_IMAGE_INPUTS } from '../../../domain/shared/execution/inputs'
+import type { ImageParamContext, ImageParamSpec, ImageThinkingLevel } from '../../../domain/canvas/layout/imageParams'
 import { imageParamsFor } from '../../../domain/canvas/layout/imageParams'
 import { mjFlags } from '../../../domain/canvas/layout/mjParams'
 import { customImageSize, normalizeCustomRatio, declaredRatio, ratioOfPixels, pixelResolutionTier, parseCustomSize } from '../../../domain/canvas/layout/customSize'
@@ -17,6 +17,7 @@ import type {
   OpenAiImagesCore,
 } from './contracts'
 import { GEMINI_DEFAULT_RATIO, openAiImageQuality, openAiImageSize, specImageSize } from './imageParams'
+import { soonStudioHeaders, soonStudioRouteFor } from './soonStudioPolling'
 
 export interface PreparedImageRequest {
   request: ImageRunRequest
@@ -37,23 +38,40 @@ export interface GeminiNativeRequestShape {
   timeoutMs: number
 }
 
+export function imageParamContextOf(config?: Partial<Pick<OpenAiImagesCore['config'], 'id' | 'protocol' | 'baseUrl'>>): ImageParamContext | undefined {
+  return config ? { protocol: config.protocol, providerId: config.id, baseUrl: config.baseUrl } : undefined
+}
+
+export function referenceImageLimitOf(model: string, context?: ImageParamContext): number {
+  return Math.max(MAX_IMAGE_INPUTS, imageParamsFor(model, context)?.maxReferenceImages ?? 0)
+}
+
+export function perRequestCountOf(spec: ImageParamSpec | null | undefined, wanted: unknown): number {
+  const maxCount = spec ? (spec.maxPerRequest ?? Math.max(...spec.counts)) : Number.POSITIVE_INFINITY
+  return Math.min(maxCount, Math.max(1, typeof wanted === 'number' ? wanted : 1))
+}
+
 export async function readImageFiles(
-  core: Pick<OpenAiImagesCore, 'deps'>,
+  core: Pick<OpenAiImagesCore, 'deps'> & Partial<Pick<OpenAiImagesCore, 'config'>>,
   request: ImageRunRequest,
+  options?: { preserveOriginal?: boolean; spec?: ImageParamSpec | null },
 ): Promise<ImageFile[]> {
-  const wanted = imageInputsOf(request.inputs)
+  const context = imageParamContextOf(core.config)
+  const spec = options?.spec ?? imageParamsFor(request.model, context) ?? null
+  const wanted = imageInputsOf(request.inputs, referenceImageLimitOf(request.model, context))
   if (wanted.length === 0) return []
   const files: ImageFile[] = []
   for (const item of wanted) {
     const payload = await core.deps.assets.read(item.assetHash)
     if (!payload) continue
-    const prepared = await prepareModelImageInput({
-      bytes: payload.bytes,
-      mime: payload.mime,
-    })
-    const copy = new Uint8Array(prepared.bytes)
+    if (spec?.maxReferenceImageBytes && payload.bytes.byteLength > spec.maxReferenceImageBytes) {
+      throw new ChannelError({ kind: 'validation', field: '参考图', reason: `单张参考图不能超过 ${Math.round(spec.maxReferenceImageBytes / (1024 * 1024))}MB` })
+    }
+    const prepared = options?.preserveOriginal
+      ? { bytes: payload.bytes, mime: payload.mime || item.mime || 'image/png' }
+      : await prepareModelImageInput({ bytes: payload.bytes, mime: payload.mime })
     files.push({
-      blob: new Blob([copy as BlobPart], { type: prepared.mime }),
+      blob: new Blob([new Uint8Array(prepared.bytes) as BlobPart], { type: prepared.mime }),
       name: `${item.assetHash.slice(0, 12)}.${fileExtensionOf(prepared.mime)}`,
     })
   }
@@ -169,7 +187,7 @@ export async function toDataUris(
   request: ImageRunRequest,
 ): Promise<string[]> {
   const out: string[] = []
-  for (const item of imageInputsOf(request.inputs)) {
+  for (const item of imageInputsOf(request.inputs, referenceImageLimitOf(request.model))) {
     const payload = await core.deps.assets.read(item.assetHash).catch(() => null)
     if (!payload || payload.bytes.length === 0) continue
     const prepared = await prepareModelImageInput({
@@ -190,7 +208,7 @@ export async function toInlineImages(
    * 就会静默变成「只按提示词重画」，且耗时更短，极难从 UI 发现。
    */
   const out: InlineImage[] = []
-  for (const item of imageInputsOf(request.inputs)) {
+  for (const item of imageInputsOf(request.inputs, referenceImageLimitOf(request.model))) {
     const payload = await core.deps.assets.read(item.assetHash).catch(() => null)
     if (!payload || payload.bytes.length === 0) continue
     const prepared = await prepareModelImageInput({
@@ -202,45 +220,34 @@ export async function toInlineImages(
   return out
 }
 
-export function geminiNativeRequestShape(
-  core: Pick<OpenAiImagesCore, 'base' | 'config'>,
-  request: ImageRunRequest,
-  spec: ImageParamSpec,
-  inlineImages: readonly InlineImage[],
-): GeminiNativeRequestShape {
+export function geminiThinkingConfigOf(spec: ImageParamSpec, request: ImageRunRequest): { thinkingLevel: ImageThinkingLevel; includeThoughts: boolean } | null {
+  if (!spec.thinkingLevels?.length) return null
+  const raw = typeof request.params.thinkingLevel === 'string' ? request.params.thinkingLevel.trim().toLowerCase() : ''
+  const thinkingLevel = (spec.thinkingLevels.find((l) => l === raw) ?? spec.defaultThinkingLevel ?? spec.thinkingLevels[0]) as ImageThinkingLevel
+  return { thinkingLevel, includeThoughts: Boolean(request.params.includeThoughts) }
+}
+
+export function geminiNativeRequestShape(core: Pick<OpenAiImagesCore, 'base' | 'config'>, request: ImageRunRequest, spec: ImageParamSpec, inlineImages: readonly InlineImage[]): GeminiNativeRequestShape {
   const wantedRatio = ratioOfPixels(request.params.size ?? request.params.resolution) ?? (typeof request.params.ratio === 'string' ? request.params.ratio : '')
   const ratio = declaredRatio(wantedRatio,spec.ratios) ?? GEMINI_DEFAULT_RATIO
   const sendRatio = ratio === GEMINI_DEFAULT_RATIO ? null : ratio
   const wantedSize = String(parseCustomSize(request.params.size ?? request.params.resolution) ? pixelResolutionTier(request.params.size ?? request.params.resolution,spec.sizes) : request.params.resolution ?? '').toUpperCase()
-  const imageSize =
-    spec.sizes.find((candidate) => candidate.toUpperCase() === wantedSize) ??
-    spec.sizes[0]
+  const imageSize = spec.sizes.find((candidate) => candidate.toUpperCase() === wantedSize) ?? spec.defaultSize ?? spec.sizes[0]
+  const transparentBackground = typeof request.params.background === 'string' && request.params.background.trim().toLowerCase() === 'transparent' && spec.backgrounds.includes('transparent') ? 'transparent' : null
+  const thinkingConfig = geminiThinkingConfigOf(spec, request)
   const root = core.base.replace(/\/v1$/, '')
+  const headers = core.config.protocol === 'soonstudio'
+    ? soonStudioHeaders(core.config.apiKey, request.model, { 'Content-Type': 'application/json' })
+    : { 'Content-Type': 'application/json', ...authHeader(core.config.apiKey) }
   return {
     url: `${root}/v1beta/models/${encodeURIComponent(request.model)}:generateContent`,
-    headers: {
-      'Content-Type': 'application/json',
-      ...authHeader(core.config.apiKey),
-    },
+    headers,
     body: {
-      contents: [
-        {
-          parts: [
-            { text: request.prompt },
-            ...inlineImages.map((image) => ({ inlineData: image })),
-          ],
-        },
-      ],
+      contents: [{ parts: [{ text: request.prompt }, ...inlineImages.map((image) => ({ inlineData: image }))] }],
       generationConfig: {
         responseModalities: ['TEXT', 'IMAGE'],
-        ...(sendRatio || imageSize
-          ? {
-              imageConfig: {
-                ...(sendRatio ? { aspectRatio: sendRatio } : {}),
-                ...(imageSize ? { imageSize } : {}),
-              },
-            }
-          : {}),
+        ...(sendRatio || imageSize || transparentBackground ? { imageConfig: { ...(sendRatio ? { aspectRatio: sendRatio } : {}), ...(imageSize ? { imageSize } : {}), ...(transparentBackground ? { background: transparentBackground } : {}) } } : {}),
+        ...(thinkingConfig ? { thinkingConfig } : {}),
       },
     },
     timeoutMs: IMAGE_GENERATE_TIMEOUT_MS,
@@ -249,7 +256,7 @@ export function geminiNativeRequestShape(
 
 export function geminiImageSize(spec: ImageParamSpec, request: ImageRunRequest): string {
   const wantedSize = String(parseCustomSize(request.params.size ?? request.params.resolution) ? pixelResolutionTier(request.params.size ?? request.params.resolution,spec.sizes) : request.params.resolution ?? '').toUpperCase()
-  return spec.sizes.find((candidate) => candidate.toUpperCase() === wantedSize) ?? spec.sizes[0]
+  return spec.sizes.find((candidate) => candidate.toUpperCase() === wantedSize) ?? spec.defaultSize ?? spec.sizes[0]
 }
 
 export function geminiRequestOptions(
@@ -287,16 +294,15 @@ export async function prepareImageRequest(
   request: ImageRunRequest,
   readFiles: boolean,
 ): Promise<PreparedImageRequest> {
-  const spec = imageParamsFor(request.model) ?? null
+  const context = imageParamContextOf(core.config)
+  const spec = imageParamsFor(request.model, context) ?? null
   const openAiStyle =
     !spec || spec.dialect === 'openai-images' || spec.dialect === 'midjourney'
-  const maxCount = spec ? Math.max(...spec.counts) : Number.POSITIVE_INFINITY
-  const count = Math.min(
-    maxCount,
-    Math.max(1, typeof request.params.count === 'number' ? request.params.count : 1),
-  )
-  const pixel = customImageSize(request.params.size) ?? customImageSize(request.params.resolution)
-  const effectiveResolution = pixel ? pixelResolutionTier(pixel,spec?.sizes) : request.params.resolution
+  const count = perRequestCountOf(spec, request.params.count)
+  const lockedSingleTier = spec?.dialect === 'openai-images' && spec.sizes.length === 1 ? spec.sizes[0] : null
+  const pixel = lockedSingleTier ? null : (customImageSize(request.params.size) ?? customImageSize(request.params.resolution))
+  const effectiveResolution = lockedSingleTier
+    ?? (pixel ? pixelResolutionTier(pixel, spec?.sizes) : request.params.resolution)
   const specSize = spec && spec.dialect !== 'openai-images'
     ? spec.dialect === 'pixel' ? pixel ?? (normalizeCustomRatio(request.params.ratio) ? openAiImageSize(request.params.ratio,effectiveResolution,4) : null) ?? specImageSize(effectiveResolution,spec)
       : specImageSize(effectiveResolution,spec)
@@ -318,7 +324,13 @@ export async function prepareImageRequest(
   const outbound: ImageRunRequest = mjSuffix
     ? { ...request, prompt: `${request.prompt} ${mjSuffix}`.trim() }
     : request
-  const files = readFiles && openAiStyle ? await readImageFiles(core, request) : []
+  const preserveOriginal =
+    core.config.protocol === 'soonstudio' &&
+    soonStudioRouteFor(request.model, true).preserveOriginalFiles
+  const files =
+    readFiles && openAiStyle
+      ? await readImageFiles(core, request, { preserveOriginal, spec })
+      : []
   return {
     request: outbound,
     spec,
