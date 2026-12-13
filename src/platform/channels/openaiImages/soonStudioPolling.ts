@@ -1,6 +1,6 @@
 import type { ImageParamSpec } from '../../../domain/canvas/layout/imageParams'
 import { customImageSize } from '../../../domain/canvas/layout/customSize'
-import { errorTextOf } from '../../../shared/result'
+import { asAppError, errorTextOf } from '../../../shared/result'
 import {
   authHeader,
   IMAGE_GENERATE_TIMEOUT_MS,
@@ -116,18 +116,27 @@ export function soonStudioHeaders(apiKey: string | null | undefined, model: stri
 
 export function soonStudioRouteFor(model: string, hasFiles: boolean): SoonStudioRoute {
   const lower = String(model ?? '').trim().toLowerCase()
-  if (/^gpt-image-2\.[56]-(?:1k|flare|sunburst)$/.test(lower)) return { useAsyncQuery: false, multipartField: 'images', preserveOriginalFiles: true }
+  if (/^gpt-image-2\.6-(?:1k|flare|sunburst)$/.test(lower)) return { useAsyncQuery: false, multipartField: 'image', preserveOriginalFiles: true }
+  if (/^gpt-image-2\.5-(?:1k|flare|sunburst)$/.test(lower)) return { useAsyncQuery: false, multipartField: 'images', preserveOriginalFiles: true }
   if (/^(?:gemini[-_ ]?)?nano[-_ ]?banana[-_ ]?3(?:$|[-_ ])/.test(lower)) return { useAsyncQuery: false, multipartField: 'image', preserveOriginalFiles: false }
   if (/^gemini-nano-banana-2\.1(?:$|-)/.test(lower)) return { useAsyncQuery: !hasFiles, multipartField: 'image', preserveOriginalFiles: false }
   return { useAsyncQuery: true, multipartField: 'image', preserveOriginalFiles: false }
 }
 
+function alternateSoonStudioEditField(detail: string, current: 'image' | 'images'): 'image' | 'images' | null {
+  if (current === 'images' && /does not support the field:\s*images\b|image file is required|missing.*field.*\bimage\b/i.test(detail)) return 'image'
+  if (current === 'image' && /does not support the field:\s*image\b|images.*is required|missing.*field.*\bimages\b/i.test(detail)) return 'images'
+  return null
+}
+
 export function soonStudioSubmitRequest(
   core: Pick<OpenAiImagesCore, 'config' | 'imagesUrl' | 'editsUrl'>,
   input: SoonStudioSubmissionInput,
+  fieldOverride?: 'image' | 'images',
 ) {
   const { request, count, size, quality, background, spec, files } = input
   const route = soonStudioRouteFor(request.model, files.length > 0)
+  const multipartField = fieldOverride ?? route.multipartField
   const resolution = typeof request.params.resolution === 'string' ? request.params.resolution.trim() : ''
   const isGemini = spec?.dialect === 'gemini'
   const rawRatio = isGemini && typeof request.params.ratio === 'string' ? request.params.ratio.trim() : ''
@@ -141,11 +150,12 @@ export function soonStudioSubmitRequest(
     if (quality) form.append('quality', quality)
     if (background) form.append('background', background)
     for (const [key, value] of Object.entries(geminiFields)) form.append(key, value)
-    for (const file of files) form.append(route.multipartField, file.blob, file.name)
+    for (const file of files) form.append(multipartField, file.blob, file.name)
   }
   const asyncHeader: Record<string, string> | undefined = route.useAsyncQuery ? { Prefer: 'respond-async' } : undefined
   return {
     resolution,
+    multipartField,
     requested: sizeToDimensions(size ?? customImageSize(resolution) ?? openAiImageSize(request.params.ratio, resolution)),
     request: {
       url: `${form ? core.editsUrl : core.imagesUrl}${route.useAsyncQuery ? '?async=true' : ''}`,
@@ -167,29 +177,36 @@ export async function generateSoonStudioImage(
   input: SoonStudioSubmissionInput,
   signal: AbortSignal,
 ): Promise<GeneratedAsset[]> {
-  const submission = soonStudioSubmitRequest(core, input)
+  let submission = soonStudioSubmitRequest(core, input)
   const request = input.request
   const spec = input.spec
   const isGemini = spec?.dialect === 'gemini'
   let res
-  try {
-    res = await core.deps.network.request(submission.request, signal)
-  } catch (e) {
-    if (signal.aborted) throw e
-    throw acceptedAfterSubmit(`生图提交结果未知：${errorTextOf(e)}`)
-  }
-  if (res.status < 200 || res.status >= 300) {
-    const detail = await res.text().catch(() => '')
-    if (res.status === 408 || res.status === 429 || res.status >= 500) {
-      throw acceptedAfterSubmit(`生图提交结果未知：HTTP ${res.status} ${detail}`)
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      res = await core.deps.network.request(submission.request, signal)
+    } catch (e) {
+      if (signal.aborted) throw e
+      const app = asAppError(e)
+      if (app?.kind === 'http' && app.status !== 408 && app.status !== 429 && app.status < 500) {
+        const alt = attempt === 0 && input.files.length > 0 ? alternateSoonStudioEditField(app.body ?? '', submission.multipartField) : null
+        if (alt) { submission = soonStudioSubmitRequest(core, input, alt); continue }
+        throw new ChannelError(app)
+      }
+      throw acceptedAfterSubmit(`生图提交结果未知：${errorTextOf(e)}`)
     }
-    throw new ChannelError({
-      kind: 'http',
-      status: res.status,
-      body: detail,
-      verbatim: true,
-    })
+    if (res.status < 200 || res.status >= 300) {
+      const detail = await res.text().catch(() => '')
+      const alt = attempt === 0 && input.files.length > 0 && (res.status === 400 || res.status === 422) ? alternateSoonStudioEditField(detail, submission.multipartField) : null
+      if (alt) { submission = soonStudioSubmitRequest(core, input, alt); continue }
+      if (res.status === 408 || res.status === 429 || res.status >= 500) {
+        throw acceptedAfterSubmit(`生图提交结果未知：HTTP ${res.status} ${detail}`)
+      }
+      throw new ChannelError({ kind: 'http', status: res.status, body: detail, verbatim: true })
+    }
+    break
   }
+  if (!res) throw acceptedAfterSubmit('生图提交结果未知：无响应')
   const createdRaw = await res.text()
   let created: unknown
   try {

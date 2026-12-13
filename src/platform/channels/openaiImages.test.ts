@@ -1229,7 +1229,7 @@ describe('openaiImages adapter / 基础契约', () => {
     expect(form25.getAll('images')).toHaveLength(5)
     expect(form25.getAll('image')).toHaveLength(0)
 
-    // 2.6-1k: 锁定 1K 与 n=1，最多 16 张参考图，quality 仅允许 low/auto
+    // 2.6-1k: 锁定 1K 与 n=1，最多 16 张参考图，quality 仅允许 low/auto，图生图字段名为 image
     calls.length = 0
     await a.generateImage(
       { ...request(ids.map((id) => ({ kind: 'asset' as const, nodeId: id, assetHash: id, mime: 'image/png' })), 8, { ratio: '1:1', resolution: '4K', quality: 'high' }), model: 'gpt-image-2.6-1k' },
@@ -1240,7 +1240,43 @@ describe('openaiImages adapter / 基础契约', () => {
     expect(form26.get('size')).toBe('1024x1024')
     expect(form26.get('n')).toBe('1')
     expect(form26.get('quality')).toBeNull()
-    expect(form26.getAll('images')).toHaveLength(16)
+    expect(form26.getAll('image')).toHaveLength(16)
+    expect(form26.getAll('images')).toHaveLength(0)
+
+    // 2.5-flare 若上游返回 400 image file is required，自动改用 image 字段重试一次
+    const retryCalls: FormData[] = []
+    const retryAdapter = createOpenAiImagesAdapter(soonCfg, {
+      network: createMemoryNetwork({
+        handler: async (req) => {
+          const fd = req.body as FormData
+          retryCalls.push(fd)
+          if (fd.getAll('images').length > 0) {
+            return resp(400, { error: 'image file is required' })
+          }
+          return resp(200, { data: [{ b64_json: btoa('fakepng') }] })
+        },
+      }),
+      assets: platform.assets,
+    })
+    await retryAdapter.generateImage(
+      { ...request([{ kind: 'asset', nodeId: 'r1', assetHash: ids[0]!, mime: 'image/png' }], 1, { ratio: '1:1', resolution: '1K' }), model: 'gpt-image-2.5-flare' },
+      signal,
+    )
+    expect(retryCalls).toHaveLength(2)
+    expect(retryCalls[0]!.getAll('images')).toHaveLength(1)
+    expect(retryCalls[1]!.getAll('image')).toHaveLength(1)
+
+    // 2.6-flare / 2.6-sunburst 图生图直接走 image 字段
+    for (const model26 of ['gpt-image-2.6-flare', 'gpt-image-2.6-sunburst']) {
+      calls.length = 0
+      await a.generateImage(
+        { ...request([{ kind: 'asset', nodeId: 'r1', assetHash: ids[0]!, mime: 'image/png' }], 1, { ratio: '1:1', resolution: '2K' }), model: model26 },
+        signal,
+      )
+      const fd = calls[0]!.body as FormData
+      expect(fd.getAll('image')).toHaveLength(1)
+      expect(fd.getAll('images')).toHaveLength(0)
+    }
 
     // 2.6-flare: n 支持到 10，支持 xhigh，无 ?async=true，不发 image_size
     calls.length = 0
