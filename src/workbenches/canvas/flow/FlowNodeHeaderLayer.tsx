@@ -138,6 +138,14 @@ const HeaderLabel = memo(function HeaderLabel({
     event.stopPropagation()
     const selection = store.getSelection()
     const additive = event.shiftKey || event.ctrlKey || event.metaKey
+    if (
+      !additive &&
+      selection.length === 1 &&
+      selection[0] === label.id &&
+      store.getSelectionMode() === 'single'
+    ) {
+      return
+    }
     const next = additive
       ? selection.includes(label.id)
         ? selection.filter((id) => id !== label.id)
@@ -187,6 +195,9 @@ const HeaderLabel = memo(function HeaderLabel({
           onChange={(event) => setDraft(event.target.value)}
           onBlur={commit}
           onPointerDown={(event) => event.stopPropagation()}
+          onMouseDown={(event) => event.stopPropagation()}
+          onClick={(event) => event.stopPropagation()}
+          onDoubleClick={(event) => event.stopPropagation()}
           onKeyDown={(event) => {
             if (event.key === 'Enter') commit()
             else if (event.key === 'Escape') cancel()
@@ -198,6 +209,8 @@ const HeaderLabel = memo(function HeaderLabel({
           className={styles.title}
           data-node-title
           onPointerDown={select}
+          onMouseDown={(event) => event.stopPropagation()}
+          onClick={(event) => event.stopPropagation()}
           onDoubleClick={(event) => {
             event.stopPropagation()
             store.beginRename(label.id)
