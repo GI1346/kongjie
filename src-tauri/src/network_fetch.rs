@@ -584,6 +584,41 @@ async fn fetch_public_only_once(
     collect_fetched_text(response, max_response_bytes, request_id).await
 }
 
+const BODY_DECODE_MAX_RETRIES: usize = 3;
+const BODY_DECODE_BACKOFF_BASE_MS: u64 = 300;
+
+fn is_retryable_body_decode_error(err: &str) -> bool {
+    let lower = err.to_ascii_lowercase();
+    if err.contains("请求已取消") || lower.contains("canceled") || lower.contains("cancelled") {
+        return false;
+    }
+    lower.contains("error decoding response body")
+        || lower.contains("unexpected eof")
+        || lower.contains("early eof")
+        || lower.contains("incomplete message")
+        || lower.contains("connection reset")
+        || lower.contains("connection closed before message completed")
+        || lower.contains("broken pipe")
+        || lower.contains("stream closed")
+}
+
+fn body_decode_backoff_ms(retry_index: usize) -> u64 {
+    BODY_DECODE_BACKOFF_BASE_MS.saturating_mul(1u64 << retry_index.min(4))
+}
+
+async fn wait_with_fetch_cancel(ms: u64, request_id: Option<&str>) -> Result<(), String> {
+    let sleep = tokio::time::sleep(Duration::from_millis(ms));
+    if let Some(id) = request_id {
+        tokio::select! {
+            _ = sleep => Ok(()),
+            _ = wait_for_fetch_cancel(id) => Err("请求已取消".into()),
+        }
+    } else {
+        sleep.await;
+        Ok(())
+    }
+}
+
 async fn send_safe_get_or_head(
     url: &str,
     verb: &str,
@@ -591,6 +626,7 @@ async fn send_safe_get_or_head(
     max_response_bytes: Option<u64>,
     request_id: Option<&str>,
     client: reqwest::Client,
+    force_identity_close: bool,
 ) -> Result<FetchedText, String> {
     let mut req = if verb == "HEAD" {
         client.head(url)
@@ -599,11 +635,59 @@ async fn send_safe_get_or_head(
     };
     if let Some(map) = headers {
         for (k, v) in map {
+            if force_identity_close
+                && (k.eq_ignore_ascii_case("accept-encoding")
+                    || k.eq_ignore_ascii_case("connection"))
+            {
+                continue;
+            }
             req = req.header(k, v);
         }
     }
+    if force_identity_close {
+        req = req
+            .header(reqwest::header::ACCEPT_ENCODING, "identity")
+            .header(reqwest::header::CONNECTION, "close");
+    }
     let response = send_fetch_request(req, request_id).await?;
     collect_fetched_text(response, max_response_bytes, request_id).await
+}
+
+async fn send_safe_get_or_head_with_retry<F>(
+    url: &str,
+    verb: &str,
+    headers: Option<&std::collections::HashMap<String, String>>,
+    max_response_bytes: Option<u64>,
+    request_id: Option<&str>,
+    build_client: F,
+) -> Result<FetchedText, String>
+where
+    F: Fn(bool) -> Result<reqwest::Client, String>,
+{
+    for attempt in 0..=BODY_DECODE_MAX_RETRIES {
+        let retry = attempt > 0;
+        let client = build_client(retry)?;
+        match send_safe_get_or_head(
+            url,
+            verb,
+            headers,
+            max_response_bytes,
+            request_id,
+            client,
+            retry,
+        )
+        .await
+        {
+            Ok(res) => return Ok(res),
+            Err(err)
+                if attempt < BODY_DECODE_MAX_RETRIES && is_retryable_body_decode_error(&err) =>
+            {
+                wait_with_fetch_cancel(body_decode_backoff_ms(attempt), request_id).await?;
+            }
+            Err(err) => return Err(err),
+        }
+    }
+    unreachable!("loop always returns on final attempt")
 }
 
 #[tauri::command]
@@ -713,17 +797,20 @@ pub(crate) async fn fetch_text(
         } else {
             total_timeout_ms
         };
-        let primary_client = system_proxy::apply_to_builder(reqwest::Client::builder())
-            .timeout(std::time::Duration::from_millis(first_timeout))
-            .build()
-            .map_err(|err| err.to_string())?;
-        let first = send_safe_get_or_head(
+        let first = send_safe_get_or_head_with_retry(
             &url,
             &verb,
             headers.as_ref(),
             max_response_bytes,
             request_id.as_deref(),
-            primary_client,
+            |force_fresh_http1| {
+                let mut builder = system_proxy::apply_to_builder(reqwest::Client::builder())
+                    .timeout(std::time::Duration::from_millis(first_timeout));
+                if force_fresh_http1 {
+                    builder = builder.http1_only().pool_max_idle_per_host(0);
+                }
+                builder.build().map_err(|err| err.to_string())
+            },
         )
         .await;
         let Some(alt_mode) = alternate_proxy else {
@@ -736,22 +823,27 @@ pub(crate) async fn fetch_text(
         if !should_retry {
             return first;
         }
-        let alt_builder = reqwest::Client::builder()
-            .timeout(std::time::Duration::from_millis(total_timeout_ms));
-        let alt_builder = match alt_mode.as_deref() {
-            Some(proxy_url) => alt_builder.proxy(
-                reqwest::Proxy::all(proxy_url).map_err(|err| format!("代理地址无效：{err}"))?,
-            ),
-            None => alt_builder.no_proxy(),
-        };
-        let alt_client = alt_builder.build().map_err(|err| err.to_string())?;
-        let second = send_safe_get_or_head(
+        let second = send_safe_get_or_head_with_retry(
             &url,
             &verb,
             headers.as_ref(),
             max_response_bytes,
             request_id.as_deref(),
-            alt_client,
+            |force_fresh_http1| {
+                let mut alt_builder = reqwest::Client::builder()
+                    .timeout(std::time::Duration::from_millis(total_timeout_ms));
+                if force_fresh_http1 {
+                    alt_builder = alt_builder.http1_only().pool_max_idle_per_host(0);
+                }
+                let alt_builder = match alt_mode.as_deref() {
+                    Some(proxy_url) => alt_builder.proxy(
+                        reqwest::Proxy::all(proxy_url)
+                            .map_err(|err| format!("代理地址无效：{err}"))?,
+                    ),
+                    None => alt_builder.no_proxy(),
+                };
+                alt_builder.build().map_err(|err| err.to_string())
+            },
         )
         .await;
         let alt_label = if alt_mode.is_none() { "直连" } else { "代理" };
@@ -999,6 +1091,23 @@ mod fetch_text_tests {
         assert!(!super::should_retry_alternate_route("GET", Some(200), None));
         assert!(!super::should_retry_alternate_route("POST", None, Some("connection reset")));
         assert!(!super::should_retry_alternate_route("POST", Some(502), None));
+    }
+
+    #[test]
+    fn body_decode_error_retry_classifier_and_backoff() {
+        assert!(super::is_retryable_body_decode_error(
+            "error decoding response body"
+        ));
+        assert!(super::is_retryable_body_decode_error(
+            "error decoding response body: unexpected EOF"
+        ));
+        assert!(super::is_retryable_body_decode_error("connection reset by peer"));
+        assert!(super::is_retryable_body_decode_error("incomplete message"));
+        assert!(!super::is_retryable_body_decode_error("请求已取消"));
+        assert!(!super::is_retryable_body_decode_error("404 Not Found"));
+        assert_eq!(super::body_decode_backoff_ms(0), 300);
+        assert_eq!(super::body_decode_backoff_ms(1), 600);
+        assert_eq!(super::body_decode_backoff_ms(2), 1200);
     }
 
     #[test]

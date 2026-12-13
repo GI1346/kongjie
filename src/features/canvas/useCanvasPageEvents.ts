@@ -11,6 +11,7 @@ import {
 } from '../../domain/canvas/model/generationHistory'
 import type { GenerationData } from '../../domain/canvas/model/node'
 import { openNodeLightbox } from './lightboxOpen'
+import { redownloadCanvasFailedNode } from '../assets/redownloadArtifact'
 
 
 /**
@@ -70,6 +71,21 @@ export function useCanvasPageEvents(store: CanvasStore, onOpenSettings?: () => v
         // 上传素材（§6.8 状态 A）：取文件 / 算哈希 / 落库三件事都在宿主侧
         case 'requestUpload':
           void handleUpload(nodeId, event.file)
+          break
+        case 'redownloadOutput':
+          void (async () => {
+            try {
+              const res = await redownloadCanvasFailedNode({
+                platform,
+                store,
+                nodeId,
+                errorText: event.errorText,
+              })
+              if (!res.ok) store.notify(res.error, 'error')
+            } finally {
+              event.onDone?.()
+            }
+          })()
           break
         case 'selectGenerationVersion': {
           const node = store.getSnapshot().nodes.find((item) => item.id === nodeId)

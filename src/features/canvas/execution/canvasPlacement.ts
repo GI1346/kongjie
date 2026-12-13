@@ -197,6 +197,9 @@ export function createCanvasPlacement(getProjectId: () => string, dataOf?: (id: 
         ...(task.slot.kind === 'reuse' && task.nodeId === targetId ? {} : { prompt: promptText }),
         lastRunPrompt: promptText,
         assetOrigin: 'generated',
+        retryableOutputUrls: undefined,
+        retryableOutputError: undefined,
+        retryableOutputRunId: undefined,
         ...(isMultiGeneration && task.slot.kind === 'new'
           ? { generationHistory: undefined, activeHistoryIndex: undefined, __multiResult: true }
           : first && task.slot.kind === 'reuse' && task.nodeId === targetId
@@ -293,6 +296,22 @@ export function createCanvasPlacement(getProjectId: () => string, dataOf?: (id: 
           transient: true,
         },
         ...extraCommands,
+      ]
+    },
+
+    fail(_task, targetId, record) {
+      if (!record.retryableOutputUrls?.length) return []
+      return [
+        {
+          kind: 'node.updateData',
+          id: targetId,
+          patch: {
+            retryableOutputUrls: record.retryableOutputUrls,
+            retryableOutputError: record.errorText,
+            retryableOutputRunId: record.id,
+          },
+          transient: true,
+        },
       ]
     },
 

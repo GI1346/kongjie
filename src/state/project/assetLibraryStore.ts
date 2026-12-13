@@ -125,6 +125,11 @@ export interface AssetLibraryActions {
   remove: (hash: string) => Promise<void>
   /** 从素材页移除一条或多条记录；只隐藏记录并删收藏关系，不动资产字节。 */
   removeMany: (hashes: readonly string[]) => Promise<number>
+  /** 重新下载失败记录成功后，把该失败条目就地更新为成功产物条目。 */
+  replaceFailedWithOutput: (
+    recordId: string,
+    asset: { hash: string; mime: string; bytes: number; width?: number; height?: number },
+  ) => void
 }
 
 export type AssetLibraryStore = MiniStore<AssetLibraryState> & AssetLibraryActions
@@ -511,6 +516,44 @@ export function createAssetLibraryStore(
     }
   }
 
+  const replaceFailedWithOutput: AssetLibraryActions['replaceFailedWithOutput'] = (
+    recordId,
+    asset,
+  ) => {
+    store.setState((s) => {
+      const target = s.history.find((item) => item.kind === 'failed' && item.id === recordId)
+      if (!target || target.kind !== 'failed') return s
+      const saved = s.assets.some((item) => item.hash === asset.hash)
+      const replacement: HistoryItem = {
+        kind: 'output',
+        hash: asset.hash,
+        mime: asset.mime,
+        bytes: asset.bytes,
+        ...(asset.width && asset.height ? { width: asset.width, height: asset.height } : {}),
+        createdAt: target.createdAt,
+        saved,
+        prompt: target.prompt,
+        model: target.model,
+        channelId: target.channelId,
+        ratio: target.ratio,
+        quality: target.quality,
+        projectId: target.projectId,
+        projectName: target.projectName,
+      }
+      const nextHistory = s.history.filter(
+        (item) =>
+          !(item.kind === 'failed' && item.id === recordId) &&
+          !(item.kind === 'output' && item.hash === asset.hash),
+      )
+      nextHistory.push(replacement)
+      nextHistory.sort((a, b) => b.createdAt - a.createdAt)
+      return {
+        history: nextHistory,
+        ...derive({ ...s, history: nextHistory }),
+      }
+    })
+  }
+
   return {
     ...store,
     load,
@@ -527,5 +570,6 @@ export function createAssetLibraryStore(
     setView,
     remove,
     removeMany,
+    replaceFailedWithOutput,
   }
 }

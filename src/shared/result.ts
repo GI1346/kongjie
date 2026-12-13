@@ -32,7 +32,7 @@ export type AppError =
    * 这类错误**不可重试整个生成**：再次调用会重新提交一笔付费任务。调用方应展示
    * 任务 id / 服务端原因，并让用户稍后查询或手动决定。
    */
-  | { kind: 'execution'; detail: 'accepted'; message?: string }
+  | { kind: 'execution'; detail: 'accepted'; message?: string; retryableUrls?: string[] }
   /**
    * **本机命令行**（对账 #308）：桌面壳里真的起了一条 CLI 进程，它不认账时用这个。
    *

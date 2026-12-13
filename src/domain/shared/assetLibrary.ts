@@ -178,6 +178,8 @@ export interface LibraryAssetRowLike {
 
 /** 生成记录里与素材快照有关的最小结构（避免领域共享层反向依赖画布模型） */
 export interface SnapshotRunRecordLike {
+  id?: unknown
+  nodeId?: unknown
   status?: unknown
   projectId?: unknown
   createdAt?: unknown
@@ -188,6 +190,8 @@ export interface SnapshotRunRecordLike {
   sentModel?: unknown
   outputWidth?: unknown
   outputHeight?: unknown
+  errorText?: unknown
+  retryableOutputUrls?: unknown
 }
 
 /** 持有素材的节点里与快照有关的最小结构 */

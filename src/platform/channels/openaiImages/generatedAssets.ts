@@ -53,6 +53,7 @@ export function createGeneratedAssetFactory(core: AssetCore): AssetWriter {
   ): Promise<GeneratedAsset[]> => {
     const assets: GeneratedAsset[] = []
     const failures: string[] = []
+    const failedUrls: string[] = []
     for (const item of items) {
       const inlineB64 = item.b64_json ?? item.fallbackB64
       const candidates = [item.url, ...(item.fallbackUrls ?? [])].filter(
@@ -83,6 +84,7 @@ export function createGeneratedAssetFactory(core: AssetCore): AssetWriter {
           break
         } catch (error) {
           if (signal.aborted) throw error
+          if (/^https?:\/\//i.test(url)) failedUrls.push(url)
           failures.push(
             `${/^data:image\//i.test(url) ? 'data URI' : url.slice(0, 180)}：${transportTextOf(error)}`,
           )
@@ -100,6 +102,7 @@ export function createGeneratedAssetFactory(core: AssetCore): AssetWriter {
     if (assets.length === 0 && failures.length > 0) {
       throw acceptedAfterSubmit(
         `图片已生成，但产物下载失败：${failures.slice(0, 3).join('；')}`,
+        failedUrls,
       )
     }
     if (assets.length > 0 && failures.length > 0) {

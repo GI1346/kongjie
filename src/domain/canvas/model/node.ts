@@ -157,6 +157,11 @@ export interface GenerationData extends WebChatParams {
    * 日志、结果卡展示与排查都读它，避免每层各自重拼。
    */
   lastRunPrompt?: string
+  /** 上游已返回产物 URL 但下载落盘失败时的待重试地址列表（绝不重调生图） */
+  retryableOutputUrls?: string[]
+  /** 最近一次下载失败的持久报错文案与关联运行记录 ID */
+  retryableOutputError?: string
+  retryableOutputRunId?: string
   /**
    * 批量运行时投影给内部生成子项的最近一张结果缩略图。
    * 只用于展示，不覆盖子项自己的 assetHash（它仍可能是下一次生成的输入图）。

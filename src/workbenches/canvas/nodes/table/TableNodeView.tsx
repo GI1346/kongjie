@@ -128,7 +128,17 @@ export function TableNodeView({ node, emit }: NodeViewProps) {
     <div className={styles.footer} data-table-footer>
       <button type="button" className="nodrag" onClick={() => action.edit(addTableRow, true)}><Icon icon={Plus} size="sm" /> 数据行</button>
       <span />
-      <button type="button" className={styles.primary + ' nodrag'} onClick={action.connect}>连接并发节点（同步 {data.selectedRows.length} 行）</button>
+      <button
+        type="button"
+        className={styles.primary + ' nodrag'}
+        data-table-connect-concurrent
+        onPointerDown={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation()
+          action.connect()
+        }}
+      >连接并发节点（同步 {data.selectedRows.length} 行）</button>
     </div>
   </div>
 }

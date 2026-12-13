@@ -149,6 +149,7 @@ compareWith?: string
    * 节点视图拿不到 AssetPort / FilePort，也不该拿（架构 §4.7）。
    */
   | { type: 'downloadOwnAsset' }
+  | { type: 'redownloadOutput'; errorText?: string; onDone?: () => void }
   | { type: 'toggleUpstream'; upstreamId: string }
   | { type: 'removeOwnAsset' }
   | { type: 'removeCurrentGenerationVersion' }

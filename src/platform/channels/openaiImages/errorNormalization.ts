@@ -71,12 +71,17 @@ export function transportTextOf(error: unknown): string {
   }
 }
 
-export function acceptedAfterSubmit(message: string): ChannelError {
+export function acceptedAfterSubmit(
+  message: string,
+  retryableUrls?: readonly string[],
+): ChannelError {
   /** 付费 POST 已提交后，超时 / 取消 / 轮询失败都不可重发整笔任务。 */
+  const urls = retryableUrls?.filter((url) => typeof url === 'string' && url.trim().length > 0)
   return new ChannelError({
     kind: 'execution',
     detail: 'accepted',
     message,
+    ...(urls && urls.length > 0 ? { retryableUrls: [...new Set(urls)] } : {}),
   })
 }
 

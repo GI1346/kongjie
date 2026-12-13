@@ -4,9 +4,11 @@ import { useChannels } from '../../../app/providers/ChannelStoreProvider'
 import { useCanvasStore } from '../storeContext'
 import { useAsset } from '../../../features/shared/assets/index'
 import { openThumbnailLightbox } from '../../../features/canvas/lightboxOpen'
+import { redownloadHistoryFailure } from '../../../features/assets/redownloadArtifact'
 import { subscribeRunRecordChanged } from '../execution/runRecordEvents'
 import type { RunRecord } from '../../../domain/canvas/model/runRecord'
 import { LOCAL_RUN_CHANNEL_ID } from '../../../domain/canvas/model/runRecord'
+import { normalizeRetryableArtifactUrls } from '../../../domain/shared/execution/retryableArtifactUrls'
 import {
   pixelSummaryOf,
   routeAttemptSummaryOf as routeAttemptSummary,
@@ -84,6 +86,7 @@ export function LogPanel({ onClose }: { onClose: () => void }) {
   )
   const [hasMore, setHasMore] = useState(initialCache?.hasMore ?? false)
   const [copiedId, setCopiedId] = useState<string | null>(null)
+  const [redownloadingIds, setRedownloadingIds] = useState<Set<string>>(() => new Set())
   const listRef = useRef<HTMLDivElement | null>(null)
   const candidateOffsetRef = useRef(initialCache?.nextOffset ?? 0)
   const loadingMoreRef = useRef(false)
@@ -226,6 +229,37 @@ export function LogPanel({ onClose }: { onClose: () => void }) {
     }
   }
 
+  const handleRedownload = useCallback(
+    async (rec: RunRecord) => {
+      if (redownloadingIds.has(rec.id)) return
+      setRedownloadingIds((prev) => new Set(prev).add(rec.id))
+      try {
+        const params = rec.params as GenerationData | undefined
+        const result = await redownloadHistoryFailure({
+          platform,
+          recordId: rec.id,
+          projectId: rec.projectId,
+          nodeId: rec.nodeId,
+          urls: rec.retryableOutputUrls,
+          errorText: rec.errorText,
+          fallbackMode: params?.mode,
+        })
+        if (!result.ok) {
+          store.notify(result.error, 'error')
+          return
+        }
+        await reload()
+      } finally {
+        setRedownloadingIds((prev) => {
+          const next = new Set(prev)
+          next.delete(rec.id)
+          return next
+        })
+      }
+    },
+    [platform, redownloadingIds, reload, store],
+  )
+
   /** 在当前视口中心生成一个图片节点并填充内容与提示词（§6.18「发送到画布」） */
   const sendToCanvas = (rec: RunRecord) => {
     const params = rec.params as GenerationData
@@ -316,8 +350,10 @@ export function LogPanel({ onClose }: { onClose: () => void }) {
                 )}
                 intendedChannelName={channelName((r.params as GenerationData).channelId)}
                 copied={copiedId === r.id}
+                redownloading={redownloadingIds.has(r.id)}
                 onCopy={() => void copy(r.id, (r.params as GenerationData).prompt ?? '')}
                 onSend={() => sendToCanvas(r)}
+                onRedownload={() => void handleRedownload(r)}
                 onOpenThumb={(host) => {
                   const hash = r.outputHashes[0]
                   if (hash) openThumbnailLightbox(store, host, hash)
@@ -336,21 +372,28 @@ function LogRow({
   channelName,
   intendedChannelName,
   copied,
+  redownloading,
   onCopy,
   onSend,
+  onRedownload,
   onOpenThumb,
 }: {
   record: RunRecord
   channelName: string
   intendedChannelName: string
   copied: boolean
+  redownloading: boolean
   onCopy: () => void
   onSend: () => void
+  onRedownload: () => void
   onOpenThumb: (host: HTMLElement) => void
 }) {
   const params = record.params as GenerationData
   const thumbUrl = useAsset(record.outputHashes[0] ?? '')
   const ok = record.status === 'succeeded'
+  const canRedownload =
+    record.status === 'failed' &&
+    normalizeRetryableArtifactUrls(record.retryableOutputUrls, record.errorText).length > 0
   const seconds = (record.durationMs / 1000).toFixed(1)
   // §6.18「请求1024x1024  实际1024x1024」：未知即不显示（不显示 0x0、也不拿一侧顶另一侧）
   const pixels = pixelSummaryOf(record)
@@ -443,9 +486,21 @@ function LogRow({
             <img src={thumbUrl} alt="" />
           </button>
         )}
-        <button className={styles.sendBtn} onClick={onSend} disabled={record.outputHashes.length === 0}>
-          发送到画布
-        </button>
+        {canRedownload ? (
+          <button
+            type="button"
+            className={styles.sendBtn}
+            data-log-redownload={record.id}
+            onClick={onRedownload}
+            disabled={redownloading}
+          >
+            {redownloading ? '下载中…' : '重新下载'}
+          </button>
+        ) : (
+          <button className={styles.sendBtn} onClick={onSend} disabled={record.outputHashes.length === 0}>
+            发送到画布
+          </button>
+        )}
       </div>
     </div>
   )

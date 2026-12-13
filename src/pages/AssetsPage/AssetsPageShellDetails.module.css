@@ -262,3 +262,13 @@
 .dangerGhost {
   color: var(--danger);
 }
+
+.failedHeader { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.failedRedownloadBtn {
+  height: 22px; padding: 0 var(--space-2); border: var(--border); border-radius: var(--radius-pill);
+  background: var(--bg-app); color: var(--text-1); font-family: var(--font-sans);
+  font-size: var(--fs-chip); font-weight: var(--fw-chip); line-height: 1; white-space: nowrap;
+  cursor: pointer; transition: background var(--dur-hover) var(--ease-out), opacity var(--dur-hover) var(--ease-out);
+}
+.failedRedownloadBtn:hover:not(:disabled) { background: var(--bg-hover); }
+.failedRedownloadBtn:disabled { opacity: 0.6; cursor: progress; }

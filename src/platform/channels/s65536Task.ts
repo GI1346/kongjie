@@ -56,7 +56,8 @@ function responseFieldSummary(task: TaskResult): string {
   return [...top, ...nested].join(', ') || '空响应'
 }
 
-const accepted = (message: string) => new ChannelError({ kind: 'execution', detail: 'accepted', message })
+const accepted = (message: string, retryableUrls?: readonly string[]) =>
+  new ChannelError({ kind: 'execution', detail: 'accepted', message, ...(retryableUrls?.length ? { retryableUrls: [...new Set(retryableUrls)] } : {}) })
 const unsupported = () => new ChannelError({ kind: 'channel', detail: 'unsupported' })
 const setting = (value: unknown) => typeof value === 'string' && value.trim().toLowerCase() !== 'auto' ? value.trim() : ''
 const positiveInteger = (value: unknown) => {
@@ -185,8 +186,7 @@ export function createS65536TaskAdapter(config: ResolvedChannelConfig, deps: Cha
       : Array.isArray(task.result?.urls) && task.result.urls.length ? task.result.urls
       : [task.image_url, task.result?.url, task.url].filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
     const items = Array.isArray(task.result?.data) ? task.result.data : []
-    const assets: GeneratedAsset[] = []
-    const failures: string[] = []
+    const assets: GeneratedAsset[] = [], failures: string[] = [], failedUrls: string[] = []
     const length = Math.max(urls.length, items.length)
     if (length === 0) {
       throw accepted(`图片任务已完成，但未在响应中找到图片字段（响应字段：${responseFieldSummary(task)}）`)
@@ -216,14 +216,14 @@ export function createS65536TaskAdapter(config: ResolvedChannelConfig, deps: Cha
         const { bytes } = payload
         assets.push({ hash: await fingerprintBytes(bytes), bytes, mime, ...imageSizeFromHeader(bytes) })
       } catch (error) {
-        abortIfNeeded(signal)
+        abortIfNeeded(signal); if (currentUrl) failedUrls.push(currentUrl.href)
         const reason = describeDownloadError(error)
         failures.push(currentUrl ? `下载结果图失败：${currentUrl.host} ${reason}` : `第 ${index + 1} 张图片无法识别：${reason}`)
       }
     }
     if (!assets[0]) {
       const detail = failures.slice(0, 2).join('；')
-      throw accepted(detail ? `图片任务已完成，但未取得可识别的产物（${detail}）` : '图片任务已完成，但未取得可识别的产物')
+      throw accepted(detail ? `图片任务已完成，但未取得可识别的产物（${detail}）` : '图片任务已完成，但未取得可识别的产物', failedUrls)
     }
     if (failures.length) assets[0].materialization = { requested: length, materialized: assets.length, failedItems: failures }
     return assets
@@ -231,8 +231,7 @@ export function createS65536TaskAdapter(config: ResolvedChannelConfig, deps: Cha
 
   async function videoResults(task: TaskResult, signal: AbortSignal): Promise<GeneratedAsset[]> {
     const result = Array.isArray(task.result_urls) ? task.result_urls[0] : undefined
-    let playable: URL | undefined
-    const failures: string[] = []
+    let playable: URL | undefined; const failures: string[] = [], failedUrls: string[] = []
     for (const [raw, protectedDownload] of [[task.video_url, false], [result, false], [task.download_url, true]] as const) {
       abortIfNeeded(signal)
       const url = mediaUrl(raw, root)
@@ -242,17 +241,17 @@ export function createS65536TaskAdapter(config: ResolvedChannelConfig, deps: Cha
         if (bytes.length && (mime.startsWith('video/') || !mime || mime === 'application/octet-stream')) {
           return [{ hash: await fingerprintBytes(bytes), bytes, mime: mime.startsWith('video/') ? mime : 'video/mp4' }]
         }
-        failures.push(`下载结果视频失败：${url.host} 返回非视频格式(${mime || '空'})`)
+        failedUrls.push(url.href); failures.push(`下载结果视频失败：${url.host} 返回非视频格式(${mime || '空'})`)
       } catch (error) {
         abortIfNeeded(signal)
         const app = asAppError(error)
         if (!protectedDownload && app?.kind === 'network' && ['cors', 'dns'].includes(app.detail)) playable ??= url
-        failures.push(`下载结果视频失败：${url.host} ${describeDownloadError(error)}`)
+        failedUrls.push(url.href); failures.push(`下载结果视频失败：${url.host} ${describeDownloadError(error)}`)
       }
     }
     if (!playable) {
       const detail = failures.length ? failures.slice(0, 2).join('；') : `未找到视频地址（响应字段：${responseFieldSummary(task)}）`
-      throw accepted(`视频任务已完成，但无法下载产物（${detail}）`)
+      throw accepted(`视频任务已完成，但无法下载产物（${detail}）`, failedUrls)
     }
     const url = playable.href
     return [{ hash: await fingerprintBytes(new TextEncoder().encode(url)), bytes: new Uint8Array(), mime: 'video/mp4', url }]

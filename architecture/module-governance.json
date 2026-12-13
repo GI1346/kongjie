@@ -16500,6 +16500,73 @@
         "src/app/uiSevenPoints.test.ts"
       ],
       "budget": 120
+    },
+    {
+      "module": "src/domain/shared/execution/retryableArtifactUrls.ts",
+      "owner": "execution-core",
+      "responsibility": "提取并规范化产物下载失败时可重试的 HTTP(S) 媒体地址，兼容旧失败文案兜底提取。",
+      "owns": [
+        "下载失败文案中的 HTTP(S) 媒体链接提取与标点清理",
+        "显式 retryableOutputUrls 与报错文本的统一去重规范化"
+      ],
+      "doesNotOwn": [
+        "网络请求与重试下载",
+        "画布节点与历史记录持久化"
+      ],
+      "publicApi": [
+        "extractHttpMediaUrls",
+        "normalizeRetryableArtifactUrls"
+      ],
+      "test": [
+        "src/features/assets/redownloadArtifact.test.ts"
+      ],
+      "budget": 80
+    },
+    {
+      "module": "src/features/assets/redownloadArtifact.ts",
+      "owner": "asset-history-features",
+      "responsibility": "对上游已返回但下载失败的产物 URL 执行原地重新下载，同步将画布失败节点转成品图并将生成历史翻绿。",
+      "owns": [
+        "仅走 HTTP GET 的产物重新下载与本地 assets 落盘",
+        "画布失败节点原地回填并保留位置与连线",
+        "对应 RunRecord 状态翻绿与事件通知"
+      ],
+      "doesNotOwn": [
+        "重新调用上游生图接口",
+        "生成历史列表 UI 渲染"
+      ],
+      "publicApi": [
+        "RedownloadedAsset",
+        "RedownloadArtifactResult",
+        "AuthHeaderResolver",
+        "downloadRetryableArtifact",
+        "redownloadCanvasFailedNode",
+        "redownloadHistoryFailure"
+      ],
+      "test": [
+        "src/features/assets/redownloadArtifact.test.ts"
+      ],
+      "budget": 350
+    },
+    {
+      "module": "src/pages/AssetsPage/FailedHistoryCard.tsx",
+      "owner": "assets-page-ui",
+      "responsibility": "渲染生成历史页的失败卡片，并在存在可重试产物 URL 时在右上角提供重新下载按钮。",
+      "owns": [
+        "失败历史卡片头部状态徽标与右上角重新下载按钮渲染",
+        "失败卡片提示词与元信息展示"
+      ],
+      "doesNotOwn": [
+        "产物网络下载与落盘逻辑",
+        "素材库 store 状态管理"
+      ],
+      "publicApi": [
+        "FailedHistoryCard"
+      ],
+      "test": [
+        "src/features/assets/redownloadArtifact.test.ts"
+      ],
+      "budget": 100
     }
   ]
 }

@@ -6,6 +6,7 @@ import {
   type LibraryAssetRowLike,
   type SnapshotRunRecordLike,
 } from './assetLibrary'
+import { normalizeRetryableArtifactUrls } from './execution/retryableArtifactUrls'
 
 /**
  * 「我的素材」页的**全部生成历史**（用户 2026-10-06 第 8 条 + 同日答复）。
@@ -64,6 +65,11 @@ export interface HistoryFailure {
   createdAt: number
   prompt?: string
   model?: string
+  channelId?: string
+  nodeId?: string
+  mode?: 'image' | 'video'
+  errorText?: string
+  retryableOutputUrls?: string[]
   ratio?: string
   quality?: string
   projectId?: string
@@ -167,12 +173,24 @@ export function buildHistory(args: BuildHistoryArgs): HistoryItem[] {
     if (hashes.length === 0) {
       if (args.includeFailures === false) continue
       /** 没有产物 = 失败（或还没回来的排队记录；两者对用户是同一件事：这次没出图） */
+      const errorText = normalizeMetaString(run.errorText)
+      const rawRetryable = Array.isArray(run.retryableOutputUrls)
+        ? run.retryableOutputUrls.filter((value): value is string => typeof value === 'string')
+        : undefined
+      const retryableOutputUrls = normalizeRetryableArtifactUrls(rawRetryable, errorText)
+      const nodeId = normalizeMetaString(run.nodeId)
+      const mode = params?.mode === 'video' ? 'video' : params?.mode === 'image' ? 'image' : undefined
       failures.push({
         kind: 'failed',
         id: normalizeMetaString(asRecord(run)?.id) ?? `${createdAt}`,
         createdAt,
         prompt,
         model,
+        channelId,
+        nodeId,
+        mode,
+        errorText,
+        ...(retryableOutputUrls.length > 0 ? { retryableOutputUrls } : {}),
         ratio,
         quality,
         projectId,

@@ -56,6 +56,8 @@ export interface ExecutionPlacement<TTask extends RunTask, TCommand> {
   ): PlacementTarget<TCommand>
   /** 成功写回：把产物挂到目标上（canvas：assetHash + 缩略图顺序） */
   commit(task: TTask, targetId: string, assets: GeneratedAsset[]): TCommand[]
+  /** 失败写回（可选）：当上游已返回产物 URL 但下载落盘失败时，将待重试地址写入目标节点。 */
+  fail?(task: TTask, targetId: string, record: RunRecord): TCommand[]
   /**
    * 是否把本次产物计入「计划末尾的聚合落位」（`finalize`）。
    * canvas：生图成功即入结果组；comic：产物已由 commit 直接写回格，不再聚合。

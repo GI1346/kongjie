@@ -104,6 +104,8 @@ export interface RunRecord<TParams = unknown> {
   requestedOutputs?: number
   materializedOutputs?: number
   failedOutputItems?: string[]
+  /** 上游已返回产物 URL 但下载落盘失败时的待重试地址列表。 */
+  retryableOutputUrls?: string[]
   fingerprint: string
   taskId: string
   durationMs: number
@@ -195,6 +197,7 @@ export function createRunRecord<TParams>(args: {
   requestedWidth?: number
   requestedHeight?: number
   errorText?: string
+  retryableOutputUrls?: string[]
   outputWidth?: number
   outputHeight?: number
   scope: RunRecordScope

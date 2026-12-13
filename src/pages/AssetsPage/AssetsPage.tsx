@@ -28,6 +28,7 @@ import { activeCanvasId } from '../../state/project/activeCanvas'
  * 不可达的套件状态，也不再让其他一级页面反向依赖本页内部组件。
  */
 import { AssetCard } from './AssetCard'
+import { FailedHistoryCard } from './FailedHistoryCard'
 import { AssetPreview } from './AssetPreview'
 import { MasonryGrid } from './MasonryGrid'
 import { cardAssetOf, timeLabelOf } from './assetCardProjection'
@@ -800,17 +801,14 @@ export function AssetsPage() {
                   {(!group.label || !collapsedGroups.has(group.key)) && <CardsLayout view={view}>
                     {group.items.map((item) =>
                       item.kind === 'failed' ? (
-                        <div className={styles.failedCard} key={item.id} data-history-failed={item.id}>
-                          <span className={styles.failedBadge}>生成失败</span>
-                          <p className={styles.failedPrompt}>
-                            {item.prompt?.trim() ? item.prompt : '（这一条没有留下提示词）'}
-                          </p>
-                          <p className={styles.failedMeta}>
-                            {[item.model, item.projectName, timeLabelOf(item.createdAt)]
-                              .filter(Boolean)
-                              .join(' · ')}
-                          </p>
-                        </div>
+                        <FailedHistoryCard
+                          key={item.id}
+                          item={item}
+                          timeLabel={timeLabelOf(item.createdAt)}
+                          platform={platform}
+                          store={store}
+                          onStatus={setStatus}
+                        />
                       ) : (
                         <AssetCard
                           key={item.hash}

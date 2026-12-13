@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { GenerationData } from '../../../../domain/canvas/model/node'
 import { assetBoxCorrection } from '../../../../domain/canvas/layout/assetBoxCorrection'
+import { normalizeRetryableArtifactUrls } from '../../../../domain/shared/execution/retryableArtifactUrls'
 import type { NodeViewProps } from '../registry'
 import { useAssetThumb } from '../../../../features/shared/assets/index'
 import { GenerationHistoryMenu } from './GenerationHistoryMenu'
@@ -54,6 +55,7 @@ export function GenerationNodeView(props: NodeViewProps) {
    * 本体才是「这张图属于谁」的直观对象，换图 / 清图在这里做最顺手。
    */
   const [menuOpen, setMenuOpen] = useState(false)
+  const [redownloading, setRedownloading] = useState(false)
 
   /**
    * 媒体**真实像素到手之后**纠正节点框（对账 #266）。
@@ -96,7 +98,13 @@ export function GenerationNodeView(props: NodeViewProps) {
    * 用户看到的是「我没让它生成，它却在生成」。
    * 节点是否在跑，只认 `props.running`（由执行宿主按 nodeId 反查，见 画布表面）。
    */
-  const overlay = props.error
+  const displayError =
+    props.error || (!data.assetHash ? data.retryableOutputError ?? null : null)
+  const retryableUrls = normalizeRetryableArtifactUrls(
+    data.retryableOutputUrls,
+    displayError,
+  )
+  const overlay = displayError
     ? 'error'
     : props.queued
       ? 'queued'
@@ -244,9 +252,33 @@ export function GenerationNodeView(props: NodeViewProps) {
       {overlay && (
         <div className={styles.overlay} data-node-status={overlay}>
           {overlay === 'error' ? (
-            <span className={styles.errorText} data-node-error>
-              {props.error}
-            </span>
+            <div className={styles.errorBox}>
+              <span className={styles.errorText} data-node-error>
+                {displayError}
+              </span>
+              {retryableUrls.length > 0 && (
+                <button
+                  type="button"
+                  className={`${styles.redownloadBtn} nodrag`}
+                  data-node-redownload
+                  disabled={redownloading}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    if (redownloading) return
+                    setRedownloading(true)
+                    props.emit({
+                      type: 'redownloadOutput',
+                      errorText: displayError ?? undefined,
+                      onDone: () => setRedownloading(false),
+                    })
+                  }}
+                >
+                  {redownloading ? '下载中…' : '重新下载'}
+                </button>
+              )}
+            </div>
           ) : overlay === 'queued' ? (
             <div className={styles.queued} data-node-queued>
               <span className={styles.queuedDots} aria-hidden="true">

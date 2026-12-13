@@ -11,6 +11,7 @@ import {
   type RunRecordScope,
   type ScopedRunRecord,
 } from '../../../domain/shared/execution/runRecord'
+import { normalizeRetryableArtifactUrls } from '../../../domain/shared/execution/retryableArtifactUrls'
 import type { TransactionBoundary } from '../../../state/shared/types'
 import { describeError, type AppError } from '../../../shared/result'
 import type { ChannelAdapter, GeneratedAsset } from '../../../platform/channels/types'
@@ -561,6 +562,14 @@ export async function runEngine<TTask extends RunTask, TCommand>(
       }
     }
     const finishedAt = now()
+    const errorText = state.kind === 'failed' ? describeError(state.error) : undefined
+    const retryableOutputUrls =
+      state.kind === 'failed'
+        ? normalizeRetryableArtifactUrls(
+            state.error.kind === 'execution' ? state.error.retryableUrls : undefined,
+            errorText,
+          )
+        : []
     const record = makeRecord(
       task,
       targetId,
@@ -570,10 +579,15 @@ export async function runEngine<TTask extends RunTask, TCommand>(
       status,
       state.kind === 'succeeded' ? assets : [],
       finishedAt - startedAt,
-      state.kind === 'failed' ? describeError(state.error) : undefined,
+      errorText,
       task.request.routePlanId ?? plan.id,
       attempts,
+      retryableOutputUrls,
     )
+    if (state.kind === 'failed' && placement.fail) {
+      const failCmds = placement.fail(task, targetId, record)
+      if (failCmds.length > 0) write(failCmds)
+    }
     const recordCommand = placement.record(task, targetId, record)
     if (recordCommand !== null) write([recordCommand])
 
@@ -750,6 +764,7 @@ function makeRecord(
   errorText?: string,
   routePlanId?: string,
   attempts: RunAttemptRecord[] = [],
+  retryableOutputUrls: string[] = [],
 ): ScopedRunRecord {
   const lastAttempt = attempts.at(-1)
   const actualPrompt = actualPromptOf(task, task.request)
@@ -792,6 +807,7 @@ function makeRecord(
     taskId: task.id,
     durationMs,
     ...(errorText ? { errorText } : {}),
+    ...(retryableOutputUrls.length > 0 ? { retryableOutputUrls } : {}),
     ...pixelFieldsOf(assets),
     scope,
   })

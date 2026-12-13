@@ -33,7 +33,9 @@
 .thumb { composes: thumb from './AssetsPageCards.module.css'; }
 .media { composes: media from './AssetsPageCards.module.css'; }
 .failedPrompt { composes: failedPrompt from './AssetsPageShell.module.css'; }
+.failedHeader { composes: failedHeader from './AssetsPageShellDetails.module.css'; }
 .failedBadge { composes: failedBadge from './AssetsPageShell.module.css'; }
+.failedRedownloadBtn { composes: failedRedownloadBtn from './AssetsPageShellDetails.module.css'; }
 .failedMeta { composes: failedMeta from './AssetsPageShell.module.css'; }
 .main { composes: main from './AssetsPageShell.module.css'; }
 .section { composes: section from './AssetsPageShell.module.css'; }
