@@ -10,7 +10,7 @@ function HistoryThumbnail({ version }: { version: GenerationHistoryItem }) {
   if (!url) return <span aria-hidden="true" className={styles.historyThumb} />
   return (mime ?? version.assetMime)?.startsWith('video/')
     ? <video className={styles.historyThumb} src={url} preload="metadata" muted playsInline aria-hidden="true" />
-    : <img className={styles.historyThumb} src={url} alt="" draggable={false} />
+    : <img className={styles.historyThumb} src={url} alt="" draggable={false} decoding="async" loading="lazy" />
 }
 
 export function GenerationHistoryMenu({ history, active, running, onSelect }: {

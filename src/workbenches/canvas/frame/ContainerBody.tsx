@@ -132,7 +132,7 @@ function ResultThumb({ hash }: { hash: string }) {
   const url = useAssetThumbUrl(hash)
   return (
     <span className={styles.resultThumb} data-batch-result-thumb={hash}>
-      {url ? <img src={url} alt="" draggable={false} /> : null}
+      {url ? <img src={url} alt="" draggable={false} decoding="async" loading="lazy" /> : null}
     </span>
   )
 }

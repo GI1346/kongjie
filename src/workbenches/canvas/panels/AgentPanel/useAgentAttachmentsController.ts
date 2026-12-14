@@ -339,8 +339,14 @@ export function useAgentAttachmentsController(
         if (thumbCacheRef.current.has(ref.id)) continue
         const hash = input.nodeHashes.get(ref.id)
         if (!hash) continue
-        const meta = await loadAssetUrl(input.platform, hash)
-        if (!alive || !meta.url) continue
+        const meta = await loadAssetUrl(input.platform, hash, { preferThumb: true })
+        if (!alive) {
+          if (meta.url?.startsWith('blob:')) URL.revokeObjectURL(meta.url)
+          return
+        }
+        if (!meta.url) continue
+        const prev = thumbCacheRef.current.get(ref.id)
+        if (prev && prev !== meta.url && prev.startsWith('blob:')) URL.revokeObjectURL(prev)
         thumbCacheRef.current.set(ref.id, meta.url)
         added = true
       }
@@ -350,14 +356,21 @@ export function useAgentAttachmentsController(
       if (missingReferenceIds.length > 0) {
         const repository = createReferenceLedgerRepository(input.platform.storage)
         const items = await repository.listItems(input.projectId)
+        if (!alive) return
         const byId = new Map(items.map((item) => [item.id, item]))
         for (const id of missingReferenceIds) {
           const item = byId.get(id)
           if (item?.kind !== 'image') continue
           const hash = item?.assetHash ?? item?.assets?.[0]?.hash
           if (!hash) continue
-          const meta = await loadAssetUrl(input.platform, hash)
-          if (!alive || !meta.url) continue
+          const meta = await loadAssetUrl(input.platform, hash, { preferThumb: true })
+          if (!alive) {
+            if (meta.url?.startsWith('blob:')) URL.revokeObjectURL(meta.url)
+            return
+          }
+          if (!meta.url) continue
+          const prev = referenceThumbCacheRef.current.get(id)
+          if (prev && prev !== meta.url && prev.startsWith('blob:')) URL.revokeObjectURL(prev)
           referenceThumbCacheRef.current.set(id, meta.url)
           added = true
         }
@@ -380,15 +393,15 @@ export function useAgentAttachmentsController(
   useEffect(
     () => () => {
       for (const url of thumbCacheRef.current.values()) {
-        URL.revokeObjectURL(url)
+        if (url.startsWith('blob:')) URL.revokeObjectURL(url)
       }
       for (const url of referenceThumbCacheRef.current.values()) {
-        URL.revokeObjectURL(url)
+        if (url.startsWith('blob:')) URL.revokeObjectURL(url)
       }
       thumbCacheRef.current.clear()
       referenceThumbCacheRef.current.clear()
     },
-    [],
+    [input.projectId],
   )
 
   return {

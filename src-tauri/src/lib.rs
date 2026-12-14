@@ -295,6 +295,7 @@ pub fn run() {
             credential_vault::credential_protect,
             credential_vault::credential_unprotect,
             window_lifecycle::ui_heartbeat,
+            window_lifecycle::restart_app,
             canvas_gateway::canvas_gateway_info,
             canvas_gateway::canvas_gateway_respond,
             clipper_receiver::clipper_receiver_info,

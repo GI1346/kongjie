@@ -11,23 +11,37 @@ import { createId } from '../shared/id'
 const TAB_ID = createId('tab')
 const CHANNEL = 'flow-cross-tab'
 
+const INDEXED_DB_HEALTH_TIMEOUT_MS = 3000
+
 /** 启动校验：IndexedDB 是否可用。非浏览器环境（SSR / 单测）视为可用，不阻断渲染 */
-export function checkIndexedDbAvailable(): Promise<boolean> {
+export function checkIndexedDbAvailable(timeoutMs = INDEXED_DB_HEALTH_TIMEOUT_MS): Promise<boolean> {
   // 判据必须是 window 而不是 indexedDB：浏览器里 indexedDB 缺失（隐私模式 / 企业策略禁用）
   // 恰恰是「不可用」的真实场景，不能当成 SSR 直接放行，否则会静默丢数据。
   if (typeof window === 'undefined') return Promise.resolve(true)
   if (typeof indexedDB === 'undefined') return Promise.resolve(false)
   return new Promise((resolve) => {
+    let settled = false
+    const finish = (ok: boolean) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      resolve(ok)
+    }
+    const timer = setTimeout(() => finish(false), timeoutMs)
     try {
       const req = indexedDB.open('__flow_health__', 1)
       req.onsuccess = () => {
-        req.result.close()
-        resolve(true)
+        try {
+          req.result.close()
+        } catch {
+          /* ignore */
+        }
+        finish(true)
       }
-      req.onerror = () => resolve(false)
-      req.onblocked = () => resolve(false)
+      req.onerror = () => finish(false)
+      req.onblocked = () => finish(false)
     } catch {
-      resolve(false)
+      finish(false)
     }
   })
 }

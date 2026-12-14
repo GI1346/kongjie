@@ -16567,6 +16567,33 @@
         "src/features/assets/redownloadArtifact.test.ts"
       ],
       "budget": 100
+    },
+    {
+      "module": "src/pages/HomePage/homeDataLoader.ts",
+      "owner": "home-page-data",
+      "responsibility": "为首页项目列表、渠道、网页账号与存储占用查询提供超时保护、自动重连与死锁判定。",
+      "owns": [
+        "首页核心存储查询的 3000ms 超时与最多 2 次自动重连调度",
+        "首页各区块 loading/ready/error 与 storageDeadlocked 状态聚合"
+      ],
+      "doesNotOwn": [
+        "首页 React 组件与恢复提示条 UI 渲染",
+        "底层 Dexie 或共享存储驱动实现"
+      ],
+      "publicApi": [
+        "HOME_QUERY_TIMEOUT_MS",
+        "HOME_MAX_RETRIES",
+        "HomeLoadStatus",
+        "HomeDashboardData",
+        "HomeQueryTimeoutError",
+        "withQueryTimeout",
+        "runHomeQueryWithReconnect",
+        "loadHomeDashboardData"
+      ],
+      "test": [
+        "src/pages/HomePage/HomePage.test.ts"
+      ],
+      "budget": 200
     }
   ]
 }

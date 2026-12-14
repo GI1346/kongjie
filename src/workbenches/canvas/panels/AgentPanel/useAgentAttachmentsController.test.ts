@@ -459,7 +459,7 @@ describe('useAgentAttachmentsController', () => {
     expect(query).toHaveBeenCalledWith('referenceItems', {
       projectId: 'project-1',
     })
-    expect(loadAssetUrl).toHaveBeenCalledWith(expect.anything(), 'hash-ref-1')
+    expect(loadAssetUrl).toHaveBeenCalledWith(expect.anything(), 'hash-ref-1', { preferThumb: true })
 
     act(() => renderer.unmount())
     expect(revoke).toHaveBeenCalledWith('blob:reference-image')

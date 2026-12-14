@@ -47,6 +47,7 @@ import {
   type MyAssetsDockStore,
 } from './myAssetsDockStore'
 import { CanvasSkillLibraryHost } from './CanvasSkillLibraryHost'
+import { clearFreshAssets } from '../../platform/freshAssets'
 import styles from './CanvasPage.module.css'
 
 const loadLightboxLayer = () => import('../../workbenches/canvas/lightbox/LightboxLayer')
@@ -222,6 +223,9 @@ function CanvasProject({ projectId }: { projectId: string }) {
   useEffect(() => {
     store.setNodeScale(nodeDensityFactor(canvasStyle.density))
   }, [store, canvasStyle.density])
+
+  // 切出画布项目时释放刚导入素材的内存直通缓存，避免 48MB 原图常驻堆内
+  useEffect(() => () => { clearFreshAssets() }, [projectId])
 
   // 从 shared-store 读回图数据（demo 不需要）；读回后若是模板新建的项目，套用模板预置节点
   useEffect(() => {

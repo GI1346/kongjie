@@ -46,5 +46,8 @@ export function createTauriStorageAdmin(): StorageAdminPort {
     clearCache: () => invoke<number>('clear_cache'),
     profileBackupInfo: () =>
       invoke<{ dir: string; keep: number }>('profile_backup_info'),
+    restartApp: async () => {
+      await invoke('restart_app')
+    },
   }
 }

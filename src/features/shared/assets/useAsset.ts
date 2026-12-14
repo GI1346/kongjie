@@ -82,7 +82,10 @@ export function useAssetMeta(
         }
         return
       }
-      if (!alive) return
+      if (!alive) {
+        if (meta.url?.startsWith('blob:')) URL.revokeObjectURL(meta.url)
+        return
+      }
       if (!meta.url) {
         if (attempt < MAX_ATTEMPTS) {
           // 素材尚未落库：退避重试，最多约 20s
@@ -97,7 +100,10 @@ export function useAssetMeta(
         }
         return
       }
-      created = meta.url
+      if (created && created !== meta.url && created.startsWith('blob:')) {
+        URL.revokeObjectURL(created)
+      }
+      created = meta.url.startsWith('blob:') ? meta.url : null
       setMeta(meta)
     }
     void load(0)

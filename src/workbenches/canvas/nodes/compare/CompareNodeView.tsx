@@ -100,6 +100,8 @@ export function CompareNodeView(props: NodeViewProps) {
               src={leftUrl}
               alt=""
               draggable={false}
+              decoding="async"
+              loading="lazy"
               onLoad={(e) => reportNatural(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)}
             />
           ) : (
@@ -111,7 +113,7 @@ export function CompareNodeView(props: NodeViewProps) {
             className={styles.overlay}
             style={{ clipPath: `inset(0 0 0 ${(ratio * 100).toFixed(3)}%)` }}
           >
-            <img src={rightUrl} alt="" draggable={false} />
+            <img src={rightUrl} alt="" draggable={false} decoding="async" loading="lazy" />
           </div>
         )}
         {bothReady && (

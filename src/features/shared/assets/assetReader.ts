@@ -134,42 +134,55 @@ export async function loadAssetUrl(
   }
   const preferThumb = opts.preferThumb === true
   const preferPreview = opts.preferPreview === true
+  const hasFolder = Boolean(platform.assetFolder?.current())
   const directThumbUrl = preferThumb ? platform.assets.thumbUrl?.(hash) : null
   if (directThumbUrl) {
     const [metadata] = await platform.storage.query('assets', { id: hash }, {
       includePayload: false,
-      fields: ['id', 'mime', 'thumbLength'],
+      fields: ['id', 'mime', 'url', 'thumbLength', 'bytesLength'],
     })
-    if (Number((metadata as { thumbLength?: unknown } | undefined)?.thumbLength) > 0) {
+    const meta = metadata as
+      | { mime?: string; url?: string; thumbLength?: unknown; bytesLength?: unknown }
+      | undefined
+    const mime = meta?.mime ?? null
+    const expectedPath = expectedAssetPath(platform.assetFolder?.current()?.name, hash, mime)
+    if (Number(meta?.thumbLength) > 0) {
       return {
         url: directThumbUrl,
-        mime: (metadata as { mime?: string } | undefined)?.mime ?? null,
-        expectedPath: expectedAssetPath(
-          platform.assetFolder?.current()?.name,
-          hash,
-          (metadata as { mime?: string } | undefined)?.mime ?? null,
-        ),
+        mime,
+        expectedPath,
         thumb: true,
       }
+    }
+    if (meta?.url) return { url: meta.url, mime, expectedPath }
+    const fallbackSource = !hasFolder ? platform.assets.sourceUrl?.(hash) : null
+    if (fallbackSource && Number(meta?.bytesLength) > 0) {
+      return { url: fallbackSource, mime, expectedPath }
     }
   }
   const directPreviewUrl = preferPreview ? platform.assets.previewUrl?.(hash) : null
   if (directPreviewUrl) {
     const [metadata] = await platform.storage.query('assets', { id: hash }, {
       includePayload: false,
-      fields: ['id', 'mime', 'previewLength'],
+      fields: ['id', 'mime', 'url', 'previewLength', 'bytesLength'],
     })
-    if (Number((metadata as { previewLength?: unknown } | undefined)?.previewLength) > 0) {
+    const meta = metadata as
+      | { mime?: string; url?: string; previewLength?: unknown; bytesLength?: unknown }
+      | undefined
+    const mime = meta?.mime ?? null
+    const expectedPath = expectedAssetPath(platform.assetFolder?.current()?.name, hash, mime)
+    if (Number(meta?.previewLength) > 0) {
       return {
         url: directPreviewUrl,
-        mime: (metadata as { mime?: string } | undefined)?.mime ?? null,
-        expectedPath: expectedAssetPath(
-          platform.assetFolder?.current()?.name,
-          hash,
-          (metadata as { mime?: string } | undefined)?.mime ?? null,
-        ),
+        mime,
+        expectedPath,
         preview: true,
       }
+    }
+    if (meta?.url) return { url: meta.url, mime, expectedPath }
+    const fallbackSource = !hasFolder ? platform.assets.sourceUrl?.(hash) : null
+    if (fallbackSource && Number(meta?.bytesLength) > 0) {
+      return { url: fallbackSource, mime, expectedPath }
     }
   }
   const rows = await platform.storage.query('assets', { id: hash }, {

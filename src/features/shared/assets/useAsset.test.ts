@@ -210,4 +210,27 @@ describe('preferSource：原图直出', () => {
     const meta = await loadAssetUrl(kit, 'big', { preferSource: true })
     expect(meta.url).not.toBe('http://store/asset/big')
   })
+
+  it('preferThumb without thumb falls back to direct sourceUrl instead of JSON+base64 payload', async () => {
+    const folder = createMemoryAssetFolder()
+    const kit = kitWithFolder(folder)
+    const queries: unknown[] = []
+    kit.storage.query = (async (_table: string, filter: { id?: string }, options?: unknown) => {
+      queries.push(options)
+      return filter.id === 'vid1'
+        ? [{ id: 'vid1', mime: 'video/mp4', thumbLength: 0, bytesLength: 12_000_000 }]
+        : []
+    }) as PlatformKit['storage']['query']
+    kit.assets = {
+      ...kit.assets,
+      thumbUrl: (hash: string) => `http://store/thumb/${hash}`,
+      sourceUrl: (hash: string) => `http://store/asset/${hash}`,
+    }
+    const meta = await loadAssetUrl(kit, 'vid1', { preferThumb: true })
+    expect(meta.url).toBe('http://store/asset/vid1')
+    expect(meta.mime).toBe('video/mp4')
+    expect(meta.thumb).toBeFalsy()
+    expect(queries).toHaveLength(1)
+    expect(queries[0]).toMatchObject({ includePayload: false })
+  })
 })

@@ -217,7 +217,7 @@ function Pane({
       onDoubleClick={openable ? () => onOpen?.(hash as string) : undefined}
     >
       {url ? (
-        <img className={styles.paneImg} src={url} alt="" draggable={false} />
+        <img className={styles.paneImg} src={url} alt="" draggable={false} decoding="async" loading="lazy" />
       ) : (
         <span className={styles.paneEmpty} aria-label={`${label}未连接`}>
           <IconImage />
@@ -254,7 +254,7 @@ function PatchPane({
       onDoubleClick={() => onOpen(hash)}
     >
       {url ? (
-        <img className={styles.paneImg} src={url} alt="" draggable={false} />
+        <img className={styles.paneImg} src={url} alt="" draggable={false} decoding="async" loading="lazy" />
       ) : (
         <span className={styles.paneEmpty} />
       )}

@@ -48,6 +48,6 @@ function RowMedia({ hash, mime, selectable, onOpen }: { hash: string; mime: stri
   const video = mime.startsWith('video/')
   return <button type="button" className={concurrent.thumb + ' nodrag'} aria-label="预览行参考素材"
     onClick={(event) => { if (selectable) return; event.stopPropagation(); onOpen() }}>
-    {url && (!video || thumb) ? <img src={url} alt="" draggable={false} /> : <Icon icon={video ? Clapperboard : Image} size="sm" />}
+    {url && (!video || thumb) ? <img src={url} alt="" draggable={false} decoding="async" loading="lazy" /> : <Icon icon={video ? Clapperboard : Image} size="sm" />}
   </button>
 }

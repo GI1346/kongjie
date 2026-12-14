@@ -177,6 +177,8 @@ export interface StoragePort {
   /** Atomic reference-aware project cleanup in the authoritative store. Inspect never mutates. */
   projectCleanup?(ids: readonly string[], inspect: boolean): Promise<ProjectCleanupStats>
   open(): Promise<void>
+  /** 主动关闭并重连底层存储连接（用于 WebView2 崩溃恢复后解除挂死/死锁）。 */
+  reconnect?(): Promise<void>
   transaction<T>(tables: TableName[], fn: (tx: StoragePort) => Promise<T>): Promise<T>
   put<K extends TableName>(table: K, row: RowOf<K>): Promise<void>
   bulkPut<K extends TableName>(table: K, rows: RowOf<K>[]): Promise<void>
@@ -544,6 +546,8 @@ export interface StorageAdminPort {
    * 浏览器端没有这一项；调用方必须把 optional 当正常状态，而不是故障。
    */
   profileBackupInfo?(): Promise<{ dir: string; keep: number }>
+  /** 桌面壳整进程安全重启（用于 WebView2 崩溃重载后本地存储死锁的一键恢复）。 */
+  restartApp?(): Promise<void>
 }
 
 export type StorageRootKind = 'v1' | 'v2' | 'empty' | 'partial' | 'unknown'

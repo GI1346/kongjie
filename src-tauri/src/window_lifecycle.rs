@@ -245,6 +245,12 @@ pub(crate) fn ui_heartbeat(health: State<UiHealth>) {
     health.reloads.store(0, Ordering::Relaxed);
 }
 
+/// 前端在检测到本地存储/WebView2 崩溃恢复后死锁时触发整进程安全重启。
+#[tauri::command]
+pub(crate) fn restart_app(app: tauri::AppHandle) {
+    app.restart();
+}
+
 /// 托盘：左键恢复窗口；菜单提供打开 / 重新加载 / 退出。
 pub(crate) fn setup_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "tray_open", "打开空界", true, None::<&str>)?;

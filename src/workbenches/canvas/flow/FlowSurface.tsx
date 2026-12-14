@@ -1070,10 +1070,11 @@ function FlowSurfaceInner({
          * 我一度自己加了一条无条件清空 —— 结果**点节点也会被它清掉**（选中立刻变 0，创作面板打不开）。
          * 教训：默认行为已经对时，多余的"显式"实现只会引入偏差。
          *
-         * ⚠️ `onlyRenderVisibleElements` **暂不开**：开着时"生成 4 张"这类**刚创建、落在视口外**的节点
-         * 不进 DOM，G9 实测当场只画 2 个（数据是对的、刷新后 4 个都在）。老表面的裁剪带 280px 预热，
-         * 语义上更接近"都挂上"。等 P5 收口、冒烟全部按 RF 面改写之后再作为规模优化单独评估。
+         * 开启 `onlyRenderVisibleElements`：所有节点在 `flowNodesFor` 中均携带显式 `width`/`height`，
+         * 视口外节点直接卸载 React 子树与 DOM，释放 `blob:` URL 与 GPU 解码纹理，避免 470+ 节点大画布
+         * 常驻内存撑爆 WebView2 渲染进程导致 OOM 崩溃。
          */
+        onlyRenderVisibleElements
         /**
          * ⚠️ 这一键**不再交给 RF**（`deleteKeyCode={null}`）：RF 只认它自己的节点，
          * 而容器里的子节点不是 RF 节点 ⇒ 选中子节点按 Del 会"什么都不发生"

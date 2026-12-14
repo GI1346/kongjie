@@ -175,6 +175,8 @@ export function GenerationNodeView(props: NodeViewProps) {
               src={url}
               alt=""
               draggable={false}
+              decoding="async"
+              loading="lazy"
               data-node-asset
               onLoad={(e) => reportNatural(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)}
               onDoubleClick={running ? undefined : () => props.emit({ type: 'openLightbox', assetHash: data.assetHash! })}

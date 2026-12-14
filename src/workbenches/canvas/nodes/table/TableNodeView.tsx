@@ -18,7 +18,7 @@ function Thumbnail({ asset, number, onOpen, onDelete, onDrag, onDrop, onDragEnd 
   return <span className={styles.media} onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
     <button type="button" className={styles.thumb + ' nodrag'} draggable onDragStart={onDrag} onDragEnd={onDragEnd}
       title={asset.title} aria-label={'预览 ' + asset.title} onClick={onOpen}>
-      {url && (!video || thumb) ? <img src={url} alt="" draggable={false} /> : <Icon icon={video ? Clapperboard : Image} size="sm" />}
+      {url && (!video || thumb) ? <img src={url} alt="" draggable={false} decoding="async" loading="lazy" /> : <Icon icon={video ? Clapperboard : Image} size="sm" />}
       {number !== undefined && <span className={styles.imageNumber}>{number}</span>}
     </button>
     {onDelete && <button type="button" className="nodrag" aria-label={'删除 ' + asset.title} onClick={onDelete}>×</button>}

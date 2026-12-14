@@ -292,8 +292,76 @@ function matchesPageQuery(
   return true
 }
 
-export function createIndexedDbStorage(dbName?: string): StoragePort {
-  const db = new QinghuaDB(dbName)
+export const INDEXED_DB_TIMEOUT_MS = 3000
+export const INDEXED_DB_MAX_RETRIES = 2
+
+export class IndexedDbTimeoutError extends Error {
+  readonly operation: string
+  readonly timeoutMs: number
+
+  constructor(operation: string, timeoutMs: number) {
+    super(`[storage] IndexedDB 操作超时（${timeoutMs}ms）：${operation}`)
+    this.name = 'IndexedDbTimeoutError'
+    this.operation = operation
+    this.timeoutMs = timeoutMs
+  }
+}
+
+export class IndexedDbDeadlockError extends Error {
+  readonly attempts: number
+  readonly causeError: unknown
+
+  constructor(operation: string, attempts: number, causeError: unknown) {
+    super(
+      `[storage] IndexedDB 重连 ${attempts} 次后仍不可用（可能处于崩溃恢复死锁态）：${operation}`,
+    )
+    this.name = 'IndexedDbDeadlockError'
+    this.attempts = attempts
+    this.causeError = causeError
+  }
+}
+
+export interface IndexedDbLike {
+  isOpen(): boolean
+  open(): Promise<unknown>
+  close(): void
+  transaction: QinghuaDB['transaction']
+}
+
+export interface IndexedDbStorageOptions {
+  /** 单次 open/查询超时上限（毫秒），默认 3000ms */
+  timeoutMs?: number
+  /** 超时或抛错后自动 close + reopen 重试次数，默认 2 次 */
+  maxRetries?: number
+  /** 单测注入替身库实例 */
+  db?: IndexedDbLike
+}
+
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number, operation: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new IndexedDbTimeoutError(operation, timeoutMs))
+    }, timeoutMs)
+    promise.then(
+      (value) => {
+        clearTimeout(timer)
+        resolve(value)
+      },
+      (error) => {
+        clearTimeout(timer)
+        reject(error)
+      },
+    )
+  })
+}
+
+export function createIndexedDbStorage(
+  dbName?: string,
+  options: IndexedDbStorageOptions = {},
+): StoragePort {
+  const db: IndexedDbLike = options.db ?? new QinghuaDB(dbName)
+  const timeoutMs = options.timeoutMs ?? INDEXED_DB_TIMEOUT_MS
+  const maxRetries = options.maxRetries ?? INDEXED_DB_MAX_RETRIES
 
   const tableOf = (table: TableName): Table<Row, string> => {
     const t = (db as unknown as Record<string, Table<Row, string>>)[table]
@@ -301,104 +369,193 @@ export function createIndexedDbStorage(dbName?: string): StoragePort {
     return t
   }
 
-  /**
-   * 事务安全打开：已打开时**完全不 await**（连 async 函数都不调用）。
-   * 在 db.transaction 回调里，任何 microtask 让出都会让 Dexie 丢失事务上下文，
-   * 导致事务提前提交并抛 PrematureCommitError。因此这里只在真正需要时 await，
-   * 且必须内联成同步判断，不能抽成 async 函数（抽函数本身就会引入一次 await）。
-   */
-  const needsOpen = () => !db.isOpen()
+  const safeClose = () => {
+    try {
+      db.close()
+    } catch {
+      /* 忽略关闭时的次生异常，确保后续可重试 open */
+    }
+  }
 
-  const port: StoragePort = {
+  /**
+   * 带超时保护与自动重连的打开逻辑：
+   * WebView2 渲染进程崩溃自动重载后，IndexedDB 句柄可能永久挂起。
+   * 每次 open 限时 `timeoutMs`（默认 3000ms），超时或报错时先 `db.close()` 再重试，
+   * 最多重连 `maxRetries` 次（默认 2 次，总计 3 次尝试），仍失败则抛出死锁错误供上层引导重启。
+   */
+  const openWithReconnect = async (forceReopen = false): Promise<void> => {
+    if (!forceReopen && db.isOpen()) return
+    if (forceReopen) safeClose()
+    let lastError: unknown = null
+    const totalAttempts = maxRetries + 1
+    for (let attempt = 1; attempt <= totalAttempts; attempt += 1) {
+      try {
+        await withTimeout(Promise.resolve(db.open()), timeoutMs, 'db.open()')
+        return
+      } catch (error) {
+        lastError = error
+        safeClose()
+      }
+    }
+    throw new IndexedDbDeadlockError('db.open()', totalAttempts, lastError)
+  }
+
+  const runWithReconnect = async <T>(
+    operation: string,
+    work: () => Promise<T>,
+  ): Promise<T> => {
+    let lastError: unknown = null
+    const totalAttempts = maxRetries + 1
+    for (let attempt = 1; attempt <= totalAttempts; attempt += 1) {
+      try {
+        if (!db.isOpen()) await openWithReconnect()
+        return await withTimeout(work(), timeoutMs, operation)
+      } catch (error) {
+        lastError = error
+        if (error instanceof IndexedDbDeadlockError) throw error
+        safeClose()
+        if (attempt < totalAttempts) {
+          await openWithReconnect(true)
+        }
+      }
+    }
+    throw new IndexedDbDeadlockError(operation, totalAttempts, lastError)
+  }
+
+  /**
+   * 事务内专用端口：严禁在 `db.transaction` 回调内插入非 Dexie Promise 或 `setTimeout`，
+   * 否则会丢失 Dexie 事务上下文导致 PrematureCommitError。
+   */
+  const txPort: StoragePort = {
     async open() {
-      if (needsOpen()) await db.open()
+      if (!db.isOpen()) await openWithReconnect()
+    },
+    async reconnect() {
+      await openWithReconnect(true)
     },
     async transaction(tables, fn) {
-      if (needsOpen()) await db.open()
-      return db.transaction('rw', tables.map(tableOf), () => fn(port))
+      return db.transaction('rw', tables.map(tableOf), () => fn(txPort))
     },
     async put(table, row) {
-      if (needsOpen()) await db.open()
       await tableOf(table).put({ ...row })
     },
     async bulkPut(table, rows) {
-      if (needsOpen()) await db.open()
       await tableOf(table).bulkPut(rows.map((r) => ({ ...r })))
     },
     async delete(table, id) {
-      if (needsOpen()) await db.open()
       await tableOf(table).delete(id)
     },
     async query(table, filter) {
-      if (needsOpen()) await db.open()
       const entries = Object.entries(filter).filter(([, v]) => v !== undefined)
       if (entries.length === 0) return tableOf(table).toArray()
       return tableOf(table).where(entries[0]![0]).equals(entries[0]![1] as never).toArray()
     },
-    async queryPage(table, filter, options = {}) {
-      if (needsOpen()) await db.open()
-      const target = tableOf(table)
-      const createdRange = options.ranges?.find((range) => range.field === 'createdAt')
-      const offset = Math.max(0, options.offset ?? 0)
-      const limit = Math.max(0, options.limit ?? 200)
-      let collection: Collection<Row, string>
+    async estimateUsage() {
+      const estimate = navigator.storage?.estimate
+        ? await withTimeout(navigator.storage.estimate(), timeoutMs, 'storage.estimate')
+        : { usage: 0, quota: 0 }
+      return { used: estimate.usage ?? 0, quota: estimate.quota ?? 0 }
+    },
+  }
 
-      if (
-        options.orderBy?.field === 'sequence' &&
-        filter.sessionId !== undefined
-      ) {
-        collection = target
-          .where('[sessionId+sequence]')
-          .between(
-            [filter.sessionId, Dexie.minKey],
-            [filter.sessionId, Dexie.maxKey],
-          )
-      } else if (
-        options.orderBy?.field === 'createdAt' &&
-        filter.projectId !== undefined &&
-        filter.workbench !== undefined
-      ) {
-        collection = target
-          .where('[projectId+workbench+createdAt]')
-          .between(
-            [filter.projectId, filter.workbench, createdRange?.from ?? Dexie.minKey],
-            [filter.projectId, filter.workbench, createdRange?.to ?? Dexie.maxKey],
-          )
-      } else if (options.orderBy?.field === 'createdAt' && filter.projectId !== undefined) {
-        collection = target
-          .where('[projectId+createdAt]')
-          .between(
-            [filter.projectId, createdRange?.from ?? Dexie.minKey],
-            [filter.projectId, createdRange?.to ?? Dexie.maxKey],
-          )
-      } else if (options.orderBy) {
-        collection = target.orderBy(options.orderBy.field)
-      } else if (filter.projectId !== undefined) {
-        collection = target.where('projectId').equals(filter.projectId as never)
-      } else {
-        collection = target.toCollection()
-      }
-
-      collection = collection.filter((row) =>
-        matchesPageQuery(row, filter, options),
+  const port: StoragePort = {
+    async open() {
+      await openWithReconnect()
+    },
+    async reconnect() {
+      await openWithReconnect(true)
+    },
+    async transaction(tables, fn) {
+      if (!db.isOpen()) await openWithReconnect()
+      return db.transaction('rw', tables.map(tableOf), () => fn(txPort))
+    },
+    async put(table, row) {
+      await runWithReconnect(`put(${table})`, () => tableOf(table).put({ ...row }))
+    },
+    async bulkPut(table, rows) {
+      await runWithReconnect(`bulkPut(${table})`, () =>
+        tableOf(table).bulkPut(rows.map((r) => ({ ...r }))),
       )
-      if (options.orderBy?.direction === 'desc') collection = collection.reverse()
-      const total = await collection.count()
-      const rows = await collection.offset(offset).limit(limit).toArray()
-      return { rows, total }
+    },
+    async delete(table, id) {
+      await runWithReconnect(`delete(${table})`, () => tableOf(table).delete(id))
+    },
+    async query(table, filter) {
+      return runWithReconnect(`query(${table})`, () => {
+        const entries = Object.entries(filter).filter(([, v]) => v !== undefined)
+        if (entries.length === 0) return tableOf(table).toArray()
+        return tableOf(table).where(entries[0]![0]).equals(entries[0]![1] as never).toArray()
+      })
+    },
+    async queryPage(table, filter, queryOptions = {}) {
+      return runWithReconnect(`queryPage(${table})`, async () => {
+        const target = tableOf(table)
+        const createdRange = queryOptions.ranges?.find((range) => range.field === 'createdAt')
+        const offset = Math.max(0, queryOptions.offset ?? 0)
+        const limit = Math.max(0, queryOptions.limit ?? 200)
+        let collection: Collection<Row, string>
+
+        if (
+          queryOptions.orderBy?.field === 'sequence' &&
+          filter.sessionId !== undefined
+        ) {
+          collection = target
+            .where('[sessionId+sequence]')
+            .between(
+              [filter.sessionId, Dexie.minKey],
+              [filter.sessionId, Dexie.maxKey],
+            )
+        } else if (
+          queryOptions.orderBy?.field === 'createdAt' &&
+          filter.projectId !== undefined &&
+          filter.workbench !== undefined
+        ) {
+          collection = target
+            .where('[projectId+workbench+createdAt]')
+            .between(
+              [filter.projectId, filter.workbench, createdRange?.from ?? Dexie.minKey],
+              [filter.projectId, filter.workbench, createdRange?.to ?? Dexie.maxKey],
+            )
+        } else if (queryOptions.orderBy?.field === 'createdAt' && filter.projectId !== undefined) {
+          collection = target
+            .where('[projectId+createdAt]')
+            .between(
+              [filter.projectId, createdRange?.from ?? Dexie.minKey],
+              [filter.projectId, createdRange?.to ?? Dexie.maxKey],
+            )
+        } else if (queryOptions.orderBy) {
+          collection = target.orderBy(queryOptions.orderBy.field)
+        } else if (filter.projectId !== undefined) {
+          collection = target.where('projectId').equals(filter.projectId as never)
+        } else {
+          collection = target.toCollection()
+        }
+
+        collection = collection.filter((row) =>
+          matchesPageQuery(row, filter, queryOptions),
+        )
+        if (queryOptions.orderBy?.direction === 'desc') collection = collection.reverse()
+        const total = await collection.count()
+        const rows = await collection.offset(offset).limit(limit).toArray()
+        return { rows, total }
+      })
     },
     async scan(table, batchSize, onBatch) {
-      if (needsOpen()) await db.open()
+      if (!db.isOpen()) await openWithReconnect()
       const t = tableOf(table)
       /**
        * 先要**总数**（进度要分母）：`count()` 走 IDB 的计数，只过键、**不反序列化值** ——
        * 这正是它与 `toArray()` 的差别，大表上差的就是"崩不崩"。
        */
-      const total = await t.count()
+      const total = await withTimeout(t.count(), timeoutMs, `scan.count(${table})`)
       let offset = 0
       while (offset < total) {
         // 一次只把这一批反序列化进内存（`offset/limit` 走 IDB 游标，不是先全查再切片）
-        const rows = await t.offset(offset).limit(batchSize).toArray()
+        const rows = await withTimeout(
+          t.offset(offset).limit(batchSize).toArray(),
+          timeoutMs,
+          `scan.batch(${table})`,
+        )
         if (rows.length === 0) break
         offset += rows.length
         await onBatch(rows, { total })
@@ -407,7 +564,7 @@ export function createIndexedDbStorage(dbName?: string): StoragePort {
     },
     async estimateUsage() {
       const estimate = navigator.storage?.estimate
-        ? await navigator.storage.estimate()
+        ? await withTimeout(navigator.storage.estimate(), timeoutMs, 'storage.estimate')
         : { usage: 0, quota: 0 }
       return { used: estimate.usage ?? 0, quota: estimate.quota ?? 0 }
     },
