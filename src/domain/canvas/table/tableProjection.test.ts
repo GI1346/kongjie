@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { addTableInput, emptyTable, pasteTableTsv, removeTableInput, updateTableCell } from './tableModel'
-import { projectTable, reorderTableInput } from './tableProjection'
+import { projectTable, reorderTableInput, rowsForTable } from './tableProjection'
 import { concurrentRows, unfinishedRowPositions, type ConcurrentData } from './concurrentModel'
 import type { GraphSnapshot } from '../model/graph'
 import { generationSpec } from '../nodeSpecs/generation'
@@ -51,4 +51,65 @@ it('independent selection and retries respect stable row identities and skip suc
   ])
   expect([...incomplete.keys()]).toEqual(['row-2', 'row-3'])
   expect(concurrentRows(rows, data, [], new Set(incomplete.keys())).map(({ id }) => id)).toEqual(['row-2'])
+})
+
+it('orders auto-row upstream grid nodes by visual reading order with row Y jitter tolerance and updates after rearrange', () => {
+  const makeCard = (id: string, x: number, y: number) => ({
+    id,
+    projectId: 'p',
+    type: 'generation' as const,
+    parentId: null,
+    x,
+    y,
+    w: 240,
+    h: 192,
+    title: id,
+    disabled: false,
+    data: { ...generationSpec.createDefaultData(), assetHash: 'hash-' + id },
+  })
+  // 2 行 3 列网格，同行存在 1~3px 纵向微偏差，且连线顺序故意打乱
+  const gridNodes = [
+    makeCard('r2c3', 640, 332),
+    makeCard('r1c2', 370, 102),
+    makeCard('r2c1', 100, 330),
+    makeCard('r1c3', 640, 99),
+    makeCard('r2c2', 370, 328),
+    makeCard('r1c1', 100, 100),
+  ]
+  const gridGraph: GraphSnapshot = {
+    projectId: 'p',
+    nodes: gridNodes,
+    edges: gridNodes.map((n) => ({
+      id: 'edge-' + n.id,
+      projectId: 'p',
+      source: n.id,
+      target: 'table',
+      targetPort: 'input',
+    })),
+  }
+
+  const data = emptyTable()
+  const projected = projectTable(data, gridGraph, 'table')
+  const expectedOrder = ['r1c1', 'r1c2', 'r1c3', 'r2c1', 'r2c2', 'r2c3']
+  expect(projected.inputColumns[0]?.cells.map(({ media }) => media[0]?.title)).toEqual(expectedOrder)
+  expect(rowsForTable(data, gridGraph, 'table').map(({ inputs }) => inputs[0]?.nodeId)).toEqual(expectedOrder)
+
+  // 拖动/整理后（把 r2c3 移到左上角成为新 #1，r1c1 移到右下角），多维表格与并发输入行实时 1:1 同步
+  const rearrangedGraph: GraphSnapshot = {
+    ...gridGraph,
+    nodes: gridNodes.map((n) =>
+      n.id === 'r2c3'
+        ? { ...n, x: 100, y: 100 }
+        : n.id === 'r1c1'
+          ? { ...n, x: 640, y: 332 }
+          : n,
+    ),
+  }
+  const rearrangedExpected = ['r2c3', 'r1c2', 'r1c3', 'r2c1', 'r2c2', 'r1c1']
+  expect(
+    projectTable(data, rearrangedGraph, 'table').inputColumns[0]?.cells.map(({ media }) => media[0]?.title),
+  ).toEqual(rearrangedExpected)
+  expect(rowsForTable(data, rearrangedGraph, 'table').map(({ inputs }) => inputs[0]?.nodeId)).toEqual(
+    rearrangedExpected,
+  )
 })

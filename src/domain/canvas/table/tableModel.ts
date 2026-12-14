@@ -1,3 +1,4 @@
+import { sortNodesInReadingOrder } from '../layout/arrangeModes'
 import { targetPortOf } from '../model/edge'
 import type { GraphSnapshot } from '../model/graph'
 import type { GenerationData, NodeSnapshot, PromptData } from '../model/node'
@@ -129,7 +130,12 @@ export function tableInputItems(graph: GraphSnapshot, tableId: string, channelId
     if (node.type === 'group') {
       const ids = (node.data as { childIds?: string[] }).childIds ?? []
       const children = graph.nodes.filter((item) => item.parentId === node.id)
-      return [...ids.map((id) => children.find((item) => item.id === id)), ...children].flatMap(walk)
+      const ordered = [
+        ...ids.map((id) => children.find((item) => item.id === id)).filter((item): item is NodeSnapshot => Boolean(item)),
+        ...children.filter((item) => !ids.includes(item.id)),
+      ]
+      const hasDistinctPos = ordered.some((item) => item.x !== ordered[0]!.x || item.y !== ordered[0]!.y)
+      return (hasDistinctPos ? sortNodesInReadingOrder(ordered, graph) : ordered).flatMap(walk)
     }
     if (node.type === 'prompt') {
       const text = (node.data as PromptData).text?.trim()
@@ -140,7 +146,14 @@ export function tableInputItems(graph: GraphSnapshot, tableId: string, channelId
     return data.assetHash ? [{ kind: 'asset', nodeId: node.id, assetHash: data.assetHash,
       mime: data.assetMime ?? (data.mode === 'video' ? 'video/mp4' : 'image/png'), naturalSize: data.naturalSize }] : []
   }
-  return graph.edges.filter((edge) => edge.target === tableId && targetPortOf(edge) === channelId).flatMap((edge) => walk(nodes.get(edge.source)))
+  const upstream = sortNodesInReadingOrder(
+    graph.edges
+      .filter((edge) => edge.target === tableId && targetPortOf(edge) === channelId)
+      .map((edge) => nodes.get(edge.source))
+      .filter((node): node is NodeSnapshot => Boolean(node)),
+    graph,
+  )
+  return upstream.flatMap(walk)
 }
 
 /** Strict structure for file imports. Only asset references are kept, never inline bytes or URLs. */
