@@ -87,16 +87,94 @@ export function customImageSize(value: unknown): string | null {
   return r.ok ? r.text : null
 }
 
-/** Ratio mode is independent of the pixel protocol's stricter 3:1 aspect limit. */
+/** 比例归约（最大公约数约分）：不再硬编码 4:1 上限拦截，任意正整数比例均按最简比例返回。 */
 export function normalizeCustomRatio(value: unknown): string | null {
   if (typeof value !== 'string') return null
   const m = /^(\d+)\s*:\s*(\d+)$/.exec(value.trim())
   if (!m) return null
-  const w=Number(m[1]), h=Number(m[2])
-  if (!Number.isSafeInteger(w) || !Number.isSafeInteger(h) || w<=0 || h<=0 || Math.max(w/h,h/w)>4) return null
-  let a=w,b=h
-  while(b) [a,b]=[b,a%b]
-  return (w/a)+':'+(h/a)
+  const w = Number(m[1])
+  const h = Number(m[2])
+  if (!Number.isSafeInteger(w) || !Number.isSafeInteger(h) || w <= 0 || h <= 0) return null
+  let a = w
+  let b = h
+  while (b) [a, b] = [b, a % b]
+  return `${w / a}:${h / a}`
+}
+
+export type CustomDimensionTier = 'original' | '1k' | '2k' | '4k'
+
+export interface SnappedCustomSize extends CustomSize {
+  changed: boolean
+}
+
+function clampSnapEdge(value: number, minEdge: number, maxEdge: number): number {
+  const minSnapped = Math.max(CUSTOM_SIZE_SNAP, Math.ceil(minEdge / CUSTOM_SIZE_SNAP) * CUSTOM_SIZE_SNAP)
+  const maxSnapped = Math.max(minSnapped, Math.floor(maxEdge / CUSTOM_SIZE_SNAP) * CUSTOM_SIZE_SNAP)
+  const snapped = Math.round(value / CUSTOM_SIZE_SNAP) * CUSTOM_SIZE_SNAP
+  return Math.min(maxSnapped, Math.max(minSnapped, snapped))
+}
+
+/**
+ * 计算最接近的合法 16 倍数建议值，并夹紧在允许的最小/最大边长范围内。
+ */
+export function suggestSnappedSize(
+  w: number,
+  h: number,
+  opts: { minEdge?: number; maxEdge?: number } = {},
+): SnappedCustomSize | null {
+  if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return null
+  const minEdge = opts.minEdge ?? CUSTOM_SIZE_SNAP
+  const maxEdge = opts.maxEdge ?? 4096
+  const snappedW = clampSnapEdge(w, minEdge, maxEdge)
+  const snappedH = clampSnapEdge(h, minEdge, maxEdge)
+  return {
+    w: snappedW,
+    h: snappedH,
+    changed: snappedW !== w || snappedH !== h,
+  }
+}
+
+const TIER_LONG_EDGE: Record<Exclude<CustomDimensionTier, 'original'>, number> = {
+  '1k': 1024,
+  '2k': 2048,
+  '4k': 4096,
+}
+
+/**
+ * 按输出清晰度档位（原尺寸 / 1K / 2K / 4K）保持长宽比等比缩放并对齐到 16 的倍数，
+ * 同时不超出当前模型最大边长限制。
+ */
+export function scaleDimensionsToTier(
+  w: number,
+  h: number,
+  tier: CustomDimensionTier,
+  opts: { minEdge?: number; maxEdge?: number } = {},
+): CustomSize | null {
+  if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return null
+  const minEdge = opts.minEdge ?? CUSTOM_SIZE_SNAP
+  const maxEdge = opts.maxEdge ?? 4096
+  if (tier === 'original') {
+    const snapped = suggestSnappedSize(w, h, { minEdge, maxEdge })
+    return snapped ? { w: snapped.w, h: snapped.h } : null
+  }
+  const targetLong = Math.min(TIER_LONG_EDGE[tier], maxEdge)
+  const longEdge = clampSnapEdge(targetLong, minEdge, maxEdge)
+  if (w >= h) {
+    const scaledH = clampSnapEdge(longEdge * (h / w), minEdge, longEdge)
+    return { w: longEdge, h: scaledH }
+  }
+  const scaledW = clampSnapEdge(longEdge * (w / h), minEdge, longEdge)
+  return { w: scaledW, h: longEdge }
+}
+
+/** 将超出建议比例上限的宽高按方向贴近到 `maxAspect:1` 或 `1:maxAspect`。 */
+export function clampRatioToMaxAspect(
+  w: number,
+  h: number,
+  maxAspect: number,
+): CustomSize | null {
+  if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0 || maxAspect <= 0) return null
+  return w >= h ? { w: maxAspect, h: 1 } : { w: 1, h: maxAspect }
 }
 
 export function ratioOfPixels(value: unknown): string | null {

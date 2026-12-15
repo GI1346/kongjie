@@ -1,4 +1,13 @@
-import { customDimensionsPatch, declaredRatio, normalizeCustomRatio, imageTaskCount, pixelResolutionTier } from './customSize'
+import {
+  clampRatioToMaxAspect,
+  customDimensionsPatch,
+  declaredRatio,
+  normalizeCustomRatio,
+  imageTaskCount,
+  pixelResolutionTier,
+  scaleDimensionsToTier,
+  suggestSnappedSize,
+} from './customSize'
 import { describe, it, expect } from 'vitest'
 import {
   customImageSize,
@@ -82,8 +91,37 @@ it('validates and normalizes both custom modes without losing the intended ratio
   expect(customDimensionsPatch('pixels','1281','1920')).toBeNull()
   expect(customDimensionsPatch('ratio','10','14','1280x1920')).toEqual({ratio:'5:7',resolution:'2k'})
   expect(normalizeCustomRatio('21:9')).toBe('7:3')
+  expect(normalizeCustomRatio('12:3')).toBe('4:1')
+  expect(normalizeCustomRatio('5:1')).toBe('5:1')
   expect(declaredRatio('7:3',['21:9'])).toBe('21:9')
-  expect(normalizeCustomRatio('5:1')).toBeNull()
   expect(pixelResolutionTier('1280x1920',['1K'])).toBe('1k')
   expect(imageTaskCount(5)).toBe(5);expect(imageTaskCount(20)).toBe(20);expect(imageTaskCount(21)).toBe(20)
+})
+
+describe('自定义像素 16 倍数建议、1K/2K/4K 等比放大与比例贴近', () => {
+  it('非 16 倍数自动计算最接近的合法 16 倍数建议值并夹紧边长', () => {
+    expect(suggestSnappedSize(950, 317)).toEqual({ w: 944, h: 320, changed: true })
+    expect(suggestSnappedSize(917, 347)).toEqual({ w: 912, h: 352, changed: true })
+    expect(suggestSnappedSize(1024, 1536)).toEqual({ w: 1024, h: 1536, changed: false })
+    expect(suggestSnappedSize(5, 5000, { minEdge: 64, maxEdge: 3840 })).toEqual({
+      w: 64,
+      h: 3840,
+      changed: true,
+    })
+  })
+
+  it('按 1K / 2K / 4K 等比放大并对齐到 16 的倍数，且不超出模型最大边长', () => {
+    expect(scaleDimensionsToTier(944, 320, 'original')).toEqual({ w: 944, h: 320 })
+    expect(scaleDimensionsToTier(944, 320, '1k')).toEqual({ w: 1024, h: 352 })
+    expect(scaleDimensionsToTier(944, 320, '2k')).toEqual({ w: 2048, h: 688 })
+    expect(scaleDimensionsToTier(944, 320, '4k')).toEqual({ w: 4096, h: 1392 })
+    expect(scaleDimensionsToTier(944, 320, '4k', { maxEdge: 3840 })).toEqual({ w: 3840, h: 1296 })
+    // 竖图保持高为长边
+    expect(scaleDimensionsToTier(320, 944, '4k')).toEqual({ w: 1392, h: 4096 })
+  })
+
+  it('按建议上限贴近比例时保持横竖方向', () => {
+    expect(clampRatioToMaxAspect(12, 3, 3)).toEqual({ w: 3, h: 1 })
+    expect(clampRatioToMaxAspect(1, 5, 3)).toEqual({ w: 1, h: 3 })
+  })
 })
