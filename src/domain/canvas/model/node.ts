@@ -478,12 +478,21 @@ export function isGeneratableType(type: NodeType): boolean {
 }
 
 /**
- * 判断提示词节点是否具备独立执行能力（已配置文本模型且未禁用）。
- * 未配置模型的纯静态提示词节点返回 false，仅作为被动上游文本输入使用。
+ * 判断提示词节点是否具备独立执行能力（与 CanvasExecutionProvider 单节点执行口径一致）：
+ * 1. 未禁用；
+ * 2. 满足以下之一：绑定技能（skillId）、正文为空且草稿非空（待 AI 撰写）、或处于拆表模式（llmOutputMode === 'list'）；
+ * 3. 已配置可用的文本模型。
+ *
+ * 凡是纯静态手写正文（text 非空且无 skillId、非 list 模式）或完全空白的节点一律返回 false，
+ * 整组运行时仅作为被动上游文本输入，绝不误触发 AI 撰写。
  */
 export function isExecutablePromptNode(node: NodeSnapshot): boolean {
   if (node.type !== 'prompt' || node.disabled) return false
   const data = node.data as Partial<PromptData>
+  const hasSkill = Boolean(data.skillId?.trim())
+  const hasPendingDraft = !(data.text ?? '').trim() && Boolean((data.draft ?? '').trim())
+  const isListMode = data.llmOutputMode === 'list'
+  if (!hasSkill && !hasPendingDraft && !isListMode) return false
   const model = typeof data.model === 'string' ? data.model.trim() : ''
   if (!model) return false
   const channelId = typeof data.channelId === 'string' ? data.channelId.trim() : ''

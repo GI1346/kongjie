@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { registerAllSpecs } from '../../../domain/canvas/nodeSpecs'
 import { createMemoryPlatform } from '../../../platform/memory'
+import { createMockChannel } from '../../../platform/channels/mock'
 import {
   createCanvasStore,
   type CanvasStore,
 } from '../../../state/workbenches/canvas/store'
+import { runEngine } from '../../shared/execution/runEngine'
+import { createCanvasPlacement } from './canvasPlacement'
 import { buildGroupRunPlan } from './groupRunPlan'
 
 beforeEach(() => registerAllSpecs())
@@ -179,5 +182,109 @@ describe('buildGroupRunPlan', () => {
     expect(promptTask.dependsOn).toEqual([])
     expect(promptTask.request.kind).toBe('text')
     expect(promptTask.request.inputs.some((i) => i.kind === 'asset' && i.assetHash === 'hash-outside-img')).toBe(true)
+  })
+
+  it('skips pure static handwritten prompts (even with model configured) and blank prompts, and runs group nodes strictly in-place', async () => {
+    const store = setup()
+    const staticWithModel = add(store, 'prompt', {
+      text: '一只猫在阳台晒太阳',
+      channelId: 'ch-llm',
+      model: 'gpt-4o',
+    })
+    const blankWithModel = add(store, 'prompt', {
+      text: '',
+      draft: '',
+      channelId: 'ch-llm',
+      model: 'gpt-4o',
+    })
+    const skillPrompt = add(store, 'prompt', {
+      text: '原始文案',
+      skillId: 'skill-1',
+      channelId: 'ch-llm',
+      model: 'gpt-4o',
+    })
+    const draftPrompt = add(store, 'prompt', {
+      text: '',
+      draft: '扩写科技感海报文案',
+      channelId: 'ch-llm',
+      model: 'gpt-4o',
+    })
+    const genNode = add(store, 'generation', {
+      mode: 'image',
+      prompt: '',
+      channelId: 'ch-img',
+      model: 'img-1',
+    })
+    store.dispatch({ kind: 'edge.connect', source: staticWithModel, target: genNode })
+    const group = add(store, 'group', { childIds: [] })
+    for (const id of [staticWithModel, blankWithModel, skillPrompt, draftPrompt, genNode]) {
+      store.dispatch({ kind: 'node.reparent', id, toParent: group })
+    }
+
+    const snap = store.getSnapshot()
+    const plan = buildGroupRunPlan(snap, [
+      group,
+      staticWithModel,
+      blankWithModel,
+      skillPrompt,
+      draftPrompt,
+      genNode,
+    ])
+
+    // 仅 skillPrompt + draftPrompt + genNode 共 3 个可执行任务；静态正文与空白提示词均被跳过
+    expect(plan.tasks).toHaveLength(3)
+    expect(new Set(plan.tasks.map((t) => t.nodeId))).toEqual(
+      new Set([skillPrompt, draftPrompt, genNode]),
+    )
+    expect(plan.tasks.every((t) => t.dependsOn.length === 0)).toBe(true)
+    expect(plan.tasks.every((t) => t.slot.kind === 'reuse' && t.slot.nodeId === t.nodeId)).toBe(true)
+
+    // 真正运行 runEngine：两类节点同时并发启动，且运行前后组内节点总数完全不变（不新建多余节点）
+    const startedKinds: string[] = []
+    const mock = createMockChannel()
+    let releaseAll!: () => void
+    const gate = new Promise<void>((resolve) => {
+      releaseAll = resolve
+    })
+    const adapter = {
+      ...mock,
+      async generateImage(req: Parameters<typeof mock.generateImage>[0], signal: AbortSignal) {
+        startedKinds.push(`image:${req.model}`)
+        await gate
+        return mock.generateImage(req, signal)
+      },
+      async completeText(req: Parameters<typeof mock.completeText>[0], signal: AbortSignal) {
+        startedKinds.push(`text:${req.model}`)
+        await gate
+        return mock.completeText(req, signal)
+      },
+    }
+
+    const beforeCount = store.getSnapshot().nodes.length
+    const runPromise = runEngine(plan, {
+      signal: new AbortController().signal,
+      writeBack: (commands, tx) => {
+        for (const cmd of commands) store.dispatch(cmd, tx)
+      },
+      channelResolver: () => adapter,
+      projectId: 'p1',
+      placement: createCanvasPlacement(() => 'p1'),
+      recordScope: (_p, _t, targetId) => ({
+        scopeVersion: 1,
+        workbench: 'canvas',
+        scopeId: `node:${targetId}`,
+        subjectId: targetId,
+        operationId: `op:${targetId}`,
+      }),
+    })
+
+    await Promise.resolve()
+    // 3 个任务在放行前就已经全部同时发出（非串行等待）
+    expect(startedKinds).toHaveLength(3)
+    releaseAll()
+    const summary = await runPromise
+    expect(summary.succeeded).toBe(3)
+    // 组内节点总数不变，没有凭空新建承载节点
+    expect(store.getSnapshot().nodes).toHaveLength(beforeCount)
   })
 })

@@ -105,7 +105,7 @@ export function GroupBody({ node, children = [], renderChild }: GroupBodyProps) 
   const progressText = groupProgress
     ? `并发中 ${groupProgress.running > 0 ? groupProgress.running : groupProgress.done}/${groupProgress.total}`
     : activeChildIds.length > 0
-      ? `并发中 ${activeChildIds.length}/${children.length}`
+      ? `并发中 ${activeChildIds.length}/${activeChildIds.length}`
       : null
 
   const handleRunGroup = (e: ReactMouseEvent<HTMLButtonElement>) => {

@@ -1002,8 +1002,8 @@ describe('runEngine · mock 渠道出图', () => {  it('完整跑通一次：结
      * 若退回 `reuse` 自己，产物会被写回容器内那个节点——而容器运行是新的一次生成，
      * 旧产物属于上一版，覆盖掉等于「重跑把历史抹了」。故这里锁的是**净增 1 个新节点**。
      */
-    expect(store.getSnapshot().nodes).toHaveLength(before + 1)
-    const made = store.getSnapshot().nodes[store.getSnapshot().nodes.length - 1]!
+    expect(store.getSnapshot().nodes).toHaveLength(before)
+    const made = store.getSnapshot().nodes.find((n) => n.id === genId)!
     expect((made.data as unknown as Record<string, unknown>).assetHash).toBeTruthy()
   })
 

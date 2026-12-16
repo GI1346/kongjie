@@ -1,6 +1,7 @@
 import { createId } from '../../shared/id'
 import type { CanvasStore } from '../../state/workbenches/canvas/store'
 import { isContainerType } from '../../domain/canvas/model/node'
+import { canReparent } from '../../domain/canvas/graph/reparent'
 import { CONTAINER_PADDING, GROUP_PADDING_TOP } from '../../domain/canvas/layout/constants'
 import { sortNodesInReadingOrder } from '../../domain/canvas/layout/arrangeModes'
 
@@ -39,8 +40,24 @@ export function wrapSelection(
 ): WrapOutcome {
   const graph = store.getSnapshot()
   const wanted = new Set(ids)
+  const containerId = createId('node')
+  const probeGroup = {
+    id: containerId,
+    type,
+    parentId: null,
+    x: 0,
+    y: 0,
+    w: 0,
+    h: 0,
+  }
   const tops = sortNodesInReadingOrder(
-    graph.nodes.filter((n) => wanted.has(n.id) && !n.parentId && !isContainerType(n.type)),
+    graph.nodes.filter(
+      (n) =>
+        wanted.has(n.id) &&
+        !n.parentId &&
+        !isContainerType(n.type) &&
+        canReparent(n, probeGroup, graph).ok,
+    ),
     graph,
   )
   if (tops.length === 0) {
@@ -56,7 +73,6 @@ export function wrapSelection(
 
   const size = { w: maxX - minX, h: maxY - minY }
 
-  const containerId = createId('node')
   store.beginPlan(containerId, label)
   try {
     store.dispatch({
@@ -67,7 +83,13 @@ export function wrapSelection(
       at: { x: minX, y: minY },
       size,
     })
-    for (const n of tops) store.dispatch({ kind: 'node.reparent', id: n.id, toParent: containerId })
+    for (const n of tops) {
+      const current = store.getSnapshot()
+      const targetNode = current.nodes.find((item) => item.id === n.id)
+      const targetGroup = current.nodes.find((item) => item.id === containerId) ?? null
+      if (!targetNode || !targetGroup || !canReparent(targetNode, targetGroup, current).ok) continue
+      store.dispatch({ kind: 'node.reparent', id: n.id, toParent: containerId })
+    }
     /** 选中的是**新容器**：紧接着的拖动 / 删除都作用在它上，而不是里面某个节点 */
     store.setSelection([containerId])
   } finally {

@@ -45,7 +45,14 @@ describe('分组规格（§6.11）', () => {
     expect(spec.generate).toBeUndefined()
     /** 不接上游：要让组内节点吃到上游，直接连到那个成员上（规则 4 已按新口径放宽） */
     expect(spec.accepts.upstream).toEqual([])
-    expect(spec.accepts.children).toEqual(['prompt', 'generation'])
+    expect(spec.accepts.children).toEqual([
+      'prompt',
+      'generation',
+      'compare',
+      'fusion',
+      'table',
+      'concurrent',
+    ])
   })
 
   it('★ collectInputs 如实返回空数组（组自己什么都不吃）', () => {

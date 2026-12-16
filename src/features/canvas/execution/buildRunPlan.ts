@@ -414,6 +414,7 @@ export function buildRunPlan(
       for (let c = 0; c < count; c += 1) {
         // Do not change group placement or the explicit replacement path of other workbenches.
         const inContainer = (containerKindOf(node, fullIndex) ?? subContainer) !== null
+        const isGroupRun = subContainer === 'group' && mode === 'rerunAll'
         const isPromptTask = node.type === 'prompt'
         const draft = node.data as GenerationData
         const direct = node.type === 'generation' && node.id === originNodeId && scope === 'node' && !opts.legacyPlacement && !inContainer && singleRun
@@ -423,9 +424,9 @@ export function buildRunPlan(
         const uploadSource = direct && uploadOrigin && Boolean(draft.assetHash) &&
           !graph.edges.some((edge) => edge.target === node.id)
         const multi = plannedCalls > 1 || (draft.count ?? 1) > 1
-        const inPlaceSelf = isPromptTask || (!uploadSource && (opts.reuseOriginNode === true && node.id === originNodeId && plannedCalls === 1 ||
+        const inPlaceSelf = isPromptTask || isGroupRun || (!uploadSource && (opts.reuseOriginNode === true && node.id === originNodeId && plannedCalls === 1 ||
           direct && !newDownstream && (!multi || dynamicMultiOutput)))
-        const slot: SlotPlan = isPromptTask
+        const slot: SlotPlan = isPromptTask || isGroupRun
           ? { kind: 'reuse', nodeId: node.id }
           : uploadSource || direct && multi && !dynamicMultiOutput && !inPlaceSelf
             ? { kind: 'new', title: `${node.title}的输出`, connectFrom: node.id }

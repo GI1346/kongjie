@@ -58,6 +58,7 @@ import {
   clearCanvasGroupRunProgressByPlan,
   setCanvasGroupRunProgress,
   subscribeCanvasRunStates,
+  updateCanvasGroupRunTask,
   updateCanvasRunStates,
 } from './canvasRunState'
 import { activateCanvasExecutionRuntime, peekCanvasExecutionRuntime } from './canvasExecutionRuntime'
@@ -854,9 +855,20 @@ export function CanvasExecutionProvider({
         }
         const plan = buildGroupRunPlan(graph, ids)
         if (plan.tasks.length === 0) {
-          store.notify('组内没有可运行的生成或提示词节点', 'error')
+          store.notify('组内没有可运行的节点（请检查生图节点是否已填提示词并配置模型）', 'error')
           return
         }
+        for (const task of plan.tasks) {
+          if (task.sourceType !== 'prompt') continue
+          const skillId = typeof task.request.params.skillId === 'string' ? task.request.params.skillId : ''
+          const skill = skillId ? skillStore.skills.find((item) => item.id === skillId) : undefined
+          if (skill) task.request = { ...task.request, params: { ...task.request.params, system: skill.content } }
+        }
+        const listTasks = plan.tasks.filter((task) => {
+          const n = nodeById.get(task.nodeId)
+          return n?.type === 'prompt' && (n.data as PromptData).llmOutputMode === 'list'
+        })
+        const engineTasks = plan.tasks.filter((task) => !listTasks.includes(task))
         const groupId =
           ids.find((id) => nodeById.get(id)?.type === 'group') ??
           ids.map((id) => nodeById.get(id)?.parentId).find((pid): pid is string => Boolean(pid))
@@ -870,16 +882,44 @@ export function CanvasExecutionProvider({
           })
         }
         try {
-          const result = await launch(plan, groupId ?? plan.tasks[0]?.nodeId, linked.signal)
-          if (!result.ok && !result.canceled) {
-            throw new CanvasRunPreflightError(result.failures)
+          const runners: Promise<void>[] = []
+          if (engineTasks.length > 0) {
+            const enginePlan = { ...plan, tasks: engineTasks }
+            runners.push(
+              launch(enginePlan, groupId ?? engineTasks[0]?.nodeId, linked.signal).then((result) => {
+                if (!result.ok && !result.canceled) throw new CanvasRunPreflightError(result.failures)
+              }),
+            )
           }
+          for (const task of listTasks) {
+            const promptNode = nodeById.get(task.nodeId) as NodeSnapshot<PromptData> | undefined
+            if (!promptNode) continue
+            runners.push((async () => {
+              const controller = new AbortController()
+              runtime.tableSplitControllers.set(promptNode.id, controller)
+              const splitSignal = AbortSignal.any([linked.signal, controller.signal])
+              const startedAt = Date.now()
+              updateCanvasRunStates(currentProjectId, (prev) => new Map(prev).set(promptNode.id, { kind: 'running', startedAt }))
+              updateCanvasGroupRunTask(currentProjectId, plan.id, task.id, { kind: 'running', startedAt })
+              try {
+                await splitPromptIntoTable(store, promptNode, completeText, splitSignal)
+                updateCanvasGroupRunTask(currentProjectId, plan.id, task.id, { kind: 'succeeded', result: [], duration: Date.now() - startedAt })
+              } catch (error) {
+                if (!splitSignal.aborted) store.notify(errorTextOf(error), 'error')
+                updateCanvasGroupRunTask(currentProjectId, plan.id, task.id, { kind: splitSignal.aborted ? 'canceled' : 'failed', error: { kind: 'parse', raw: errorTextOf(error) }, attempts: 1 } as RunTaskState)
+              } finally {
+                runtime.tableSplitControllers.delete(promptNode.id)
+                updateCanvasRunStates(currentProjectId, (prev) => { const next = new Map(prev); next.delete(promptNode.id); return next })
+              }
+            })())
+          }
+          await Promise.all(runners)
         } finally {
           clearCanvasGroupRunProgressByPlan(currentProjectId, plan.id)
         }
       }).finally(linked.dispose)
     },
-    [launch, runtime, store],
+    [completeText, launch, runtime, skillStore.skills, store],
   )
 
   const cancel = useCallback(

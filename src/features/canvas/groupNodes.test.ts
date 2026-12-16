@@ -79,6 +79,40 @@ describe('groupNodes · 把选中的节点收进新分组', () => {
     expect(s.getSnapshot().nodes.filter((n) => n.type === 'group')).toHaveLength(1)
     expect(s.getSnapshot().nodes.find((n) => n.id === a)!.parentId).toBe(groupId)
   })
+
+  it('★★ 混合 generation + fusion + prompt 打组后全部绑定 parentId，拖动分组全部跟随', () => {
+    const s = store()
+    s.dispatch({ kind: 'node.create', projectId: 'p1', type: 'generation', at: { x: 100, y: 100 } })
+    const gen = s.getSnapshot().nodes.at(-1)!.id
+    s.dispatch({ kind: 'node.create', projectId: 'p1', type: 'fusion', at: { x: 400, y: 100 } })
+    const fusion = s.getSnapshot().nodes.at(-1)!.id
+    s.dispatch({ kind: 'node.create', projectId: 'p1', type: 'prompt', at: { x: 700, y: 100 } })
+    const prompt = s.getSnapshot().nodes.at(-1)!.id
+
+    const groupId = groupNodes(s, [gen, fusion, prompt])!
+    expect(groupId).toBeTruthy()
+    const before = s.getSnapshot()
+    const groupBefore = before.nodes.find((n) => n.id === groupId)!
+    for (const id of [gen, fusion, prompt]) {
+      expect(before.nodes.find((n) => n.id === id)!.parentId).toBe(groupId)
+    }
+
+    // 拖动分组移动 (+120, +80)，所有子节点的世界坐标同步跟随
+    const worldBefore = [gen, fusion, prompt].map((id) => {
+      const n = before.nodes.find((x) => x.id === id)!
+      return { id, x: groupBefore.x + n.x, y: groupBefore.y + n.y }
+    })
+    s.dispatch({ kind: 'node.move', ids: [groupId], dx: 120, dy: 80, phase: 'end' })
+    const after = s.getSnapshot()
+    const groupAfter = after.nodes.find((n) => n.id === groupId)!
+    expect(groupAfter.x).toBe(groupBefore.x + 120)
+    expect(groupAfter.y).toBe(groupBefore.y + 80)
+    for (const item of worldBefore) {
+      const n = after.nodes.find((x) => x.id === item.id)!
+      expect(groupAfter.x + n.x).toBe(item.x + 120)
+      expect(groupAfter.y + n.y).toBe(item.y + 80)
+    }
+  })
 })
 
 /**

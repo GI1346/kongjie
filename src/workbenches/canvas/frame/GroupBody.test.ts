@@ -152,23 +152,32 @@ describe('GroupBody · 36px 顶部拖动栏与包络偏移', () => {
     expect(store.getRenamingId()).toBeNull()
   })
 
-  it('运行中展示实时并发进度「并发中 2/3」并切换为停止按钮', () => {
+  it('运行中进度分母只统计可执行任务数（5 节点组内 3 个可执行 → 并发中 3/3 → 1/3）并切换为停止按钮', () => {
     const store = makeStore()
-    store.dispatch({ kind: 'node.create', projectId: 'p1', type: 'generation', at: { x: 0, y: 0 } })
-    const c1 = store.getSnapshot().nodes.at(-1)!.id
-    const groupId = groupNodes(store, [c1])!
+    const created: string[] = []
+    for (let i = 0; i < 5; i += 1) {
+      store.dispatch({
+        kind: 'node.create',
+        projectId: 'p1',
+        type: i < 3 ? 'generation' : 'prompt',
+        at: { x: i * 260, y: 0 },
+      })
+      created.push(store.getSnapshot().nodes.at(-1)!.id)
+    }
+    const groupId = groupNodes(store, created)!
 
     const cancel = vi.fn()
     const exec = makeExec({ cancel })
     const graph = store.getSnapshot()
     const group = graph.nodes.find((n) => n.id === groupId)!
     const children = graph.nodes.filter((n) => n.parentId === groupId)
+    expect(children).toHaveLength(5)
 
     setCanvasGroupRunProgress('p1', groupId, {
       planId: 'plan-1',
       total: 3,
-      running: 2,
-      done: 1,
+      running: 3,
+      done: 0,
     })
 
     let tree!: TestRenderer.ReactTestRenderer
@@ -187,7 +196,19 @@ describe('GroupBody · 36px 顶部拖动栏与包络偏移', () => {
     })
 
     const progress = tree.root.find((el) => el.props['data-group-progress'] === true)
-    expect(progress.children.join('')).toBe('并发中 2/3')
+    expect(progress.children.join('')).toBe('并发中 3/3')
+
+    act(() => {
+      setCanvasGroupRunProgress('p1', groupId, {
+        planId: 'plan-1',
+        total: 3,
+        running: 1,
+        done: 2,
+      })
+    })
+    expect(tree.root.find((el) => el.props['data-group-progress'] === true).children.join('')).toBe(
+      '并发中 1/3',
+    )
 
     const stopBtn = tree.root.find((el) => el.props['data-group-stop'] === true)
     expect(String(stopBtn.props.className)).toContain('nodrag')

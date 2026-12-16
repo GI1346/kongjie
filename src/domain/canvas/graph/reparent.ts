@@ -1,5 +1,6 @@
 import type { NodeLike, GraphSnapshot, EdgeLike } from '../model/graph'
 import { indexNodes, isDescendantOf } from '../model/graph'
+import { isContainerType } from '../model/node'
 import { convertOnReparent } from '../geometry/coords'
 import { getSpec } from '../nodeSpecs/registry'
 
@@ -23,11 +24,17 @@ export function canReparent(
   }
   if (!toParent) return { ok: true }
 
-  const parentSpec = getSpec(toParent.type)
-  if (parentSpec) {
-    const children = parentSpec.accepts.children
-    if (children && !children.includes(node.type)) {
+  if (toParent.type === 'group') {
+    if (isContainerType(node.type)) {
       return { ok: false, reason: `${toParent.type} 不能收纳 ${node.type}` }
+    }
+  } else {
+    const parentSpec = getSpec(toParent.type)
+    if (parentSpec) {
+      const children = parentSpec.accepts.children
+      if (children && !children.includes(node.type)) {
+        return { ok: false, reason: `${toParent.type} 不能收纳 ${node.type}` }
+      }
     }
   }
 
