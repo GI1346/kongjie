@@ -130,6 +130,123 @@ describe('Canvas MCP 全能力工具集与权限门控', () => {
     expect(detail.content).toContain('高转化电商主图')
   })
 
+  it('list_inspirations 按关键词、分类与标签检索灵感库条目，并返回 id、标题、正文提示词与标签', async () => {
+    const platform = createMemoryPlatform()
+    await platform.storage.put('presets', {
+      id: 'inspiration:sources:v1',
+      version: 9,
+      sources: [
+        {
+          id: 'src-banana',
+          name: 'Nano Banana 案例库',
+          repo: 'demo/banana',
+          dataUrl: 'https://example.invalid/banana.json',
+          imageBase: '',
+          note: '',
+          format: 'json',
+          modelCategory: 'Nano Banana',
+          kind: 'image',
+          builtin: false,
+          enabled: true,
+        },
+        {
+          id: 'src-disabled',
+          name: '已关闭来源',
+          repo: 'demo/disabled',
+          dataUrl: 'https://example.invalid/disabled.json',
+          imageBase: '',
+          note: '',
+          format: 'json',
+          modelCategory: '其他',
+          kind: 'image',
+          builtin: false,
+          enabled: false,
+        },
+      ],
+    })
+    await platform.storage.put('inspirationCache', {
+      id: 'src-banana',
+      sourceId: 'src-banana',
+      fetchedAt: Date.now(),
+      cases: [
+        {
+          id: 'src-banana:1',
+          sourceId: 'src-banana',
+          sourceName: 'Nano Banana 案例库',
+          title: '玻璃香水瓶微距摄影',
+          prompt: 'studio macro photography of a frosted glass perfume bottle on wet obsidian stone',
+          imageUrl: 'https://example.invalid/perfume.png',
+          tags: ['产品摄影', '电商', '极简'],
+        },
+        {
+          id: 'src-banana:2',
+          sourceId: 'src-banana',
+          sourceName: 'Nano Banana 案例库',
+          title: '赛博雨夜街头人像',
+          prompt: 'cinematic portrait in neon rain street with shallow depth of field',
+          imageUrl: 'https://example.invalid/neon.png',
+          tags: ['人像', '赛博朋克'],
+        },
+      ],
+    })
+    await platform.storage.put('inspirationCache', {
+      id: 'src-disabled',
+      sourceId: 'src-disabled',
+      fetchedAt: Date.now(),
+      cases: [
+        {
+          id: 'src-disabled:1',
+          sourceId: 'src-disabled',
+          sourceName: '已关闭来源',
+          title: '禁用来源的香水瓶',
+          prompt: 'disabled perfume prompt',
+          imageUrl: '',
+          tags: ['电商'],
+        },
+      ],
+    })
+
+    const store = makeStore()
+    const channels = makeChannelStore()
+    const ctx = { store, channels, platform }
+    const executor = {
+      capabilities: () => mcpCapabilitiesPayload(false),
+      read: (tool: string, args: unknown) => executeMcpReadTool(tool, args, ctx),
+      write: (tool: string, args: unknown) => executeMcpWriteTool(tool, args, ctx),
+    }
+
+    // 只读模式下可正常通过网关调用，且自动过滤掉已禁用的来源
+    setMcpAllowWriteAndGenerate(false)
+    const gwRes = await handleCanvasGatewayTool(
+      { tool: 'list_inspirations', arguments: { query: '香水', category: 'Nano Banana', tag: '电商' } },
+      executor,
+    )
+    expect(gwRes.ok).toBe(true)
+    const payload = gwRes.result as {
+      total: number
+      matched: number
+      inspirations: { id: string; title: string; prompt: string; tags: string[]; category: string }[]
+    }
+    expect(payload.total).toBe(2)
+    expect(payload.matched).toBe(1)
+    expect(payload.inspirations).toHaveLength(1)
+    expect(payload.inspirations[0]).toMatchObject({
+      id: 'src-banana:1',
+      title: '玻璃香水瓶微距摄影',
+      prompt: 'studio macro photography of a frosted glass perfume bottle on wet obsidian stone',
+      tags: ['产品摄影', '电商', '极简'],
+      category: 'Nano Banana',
+    })
+
+    // 按标签单独筛选
+    const byTag = (await executeMcpReadTool('list_inspirations', { tag: '赛博朋克' }, ctx)) as {
+      matched: number
+      inspirations: { id: string }[]
+    }
+    expect(byTag.matched).toBe(1)
+    expect(byTag.inspirations[0]?.id).toBe('src-banana:2')
+  })
+
   it('权限门控：mcpAllowWriteAndGenerate=false 时拒绝写/生成，开启后放行', async () => {
     const store = makeStore()
     const channels = makeChannelStore()

@@ -6,6 +6,13 @@ import { PRESETS, PRESET_CATEGORIES } from '../../../domain/canvas/layout/preset
 import { imageParamsFor } from '../../../domain/canvas/layout/imageParams'
 import { videoParamsFor } from '../../../domain/canvas/layout/videoParams'
 import { childIdsOfNode } from '../../../domain/canvas/nodeSpecs/group'
+import {
+  dedupeIds,
+  filterCases,
+  tagCounts,
+  type InspirationCase,
+} from '../../../domain/inspiration/cases'
+import { loadInspirationSources } from '../../../state/project/inspirationSourceStore'
 import type { CanvasExecutionApi } from '../execution/CanvasExecutionProvider'
 import type { SkillStoreApi } from '../../../app/providers/SkillStoreContext'
 import { getMcpAllowWriteAndGenerate } from '../../../state/ui/agentBridgeState'
@@ -333,6 +340,74 @@ export async function executeMcpReadTool(
         summary: 'summary' in skill ? skill.summary : '',
         inputMode: skill.inputMode,
         content: skill.content,
+      }
+    }
+
+    case 'list_inspirations': {
+      if (!ctx.platform?.storage) return { ok: false, error: '当前运行环境暂不支持读取灵感库缓存' }
+      const q = str(args.query)
+      const category = str(args.category).toLowerCase()
+      const tag = str(args.tag).toLowerCase()
+      const sourceIdFilter = str(args.sourceId)
+      const limit = typeof args.limit === 'number' && args.limit > 0 ? Math.min(200, Math.floor(args.limit)) : 50
+      const [sources, rows] = await Promise.all([
+        loadInspirationSources(ctx.platform.storage),
+        ctx.platform.storage.query('inspirationCache', {}),
+      ])
+      const sourceById = new Map(sources.map((s) => [s.id, s]))
+      const allCases: InspirationCase[] = []
+      for (const rawRow of rows as unknown as Record<string, unknown>[]) {
+        const rowSourceId = typeof rawRow?.sourceId === 'string' ? rawRow.sourceId : String(rawRow?.id ?? '')
+        const sourceMeta = rowSourceId ? sourceById.get(rowSourceId) : undefined
+        if (sourceMeta && !sourceMeta.enabled) continue
+        const rawCases = Array.isArray(rawRow?.cases) ? dedupeIds(rawRow.cases as InspirationCase[]) : []
+        for (const item of rawCases) {
+          allCases.push({
+            ...item,
+            sourceId: item.sourceId || rowSourceId,
+            sourceName: item.sourceName || sourceMeta?.name || rowSourceId,
+            modelCategory: item.modelCategory ?? sourceMeta?.modelCategory,
+            kind: item.kind ?? sourceMeta?.kind,
+            tags: Array.isArray(item.tags) ? item.tags : [],
+          })
+        }
+      }
+      let filtered = filterCases(allCases, {
+        ...(q ? { query: q } : {}),
+        ...(sourceIdFilter ? { sourceId: sourceIdFilter } : {}),
+      })
+      if (category) {
+        filtered = filtered.filter((c) => {
+          const cat = (c.modelCategory ?? '').toLowerCase()
+          return (
+            cat.includes(category) ||
+            c.sourceName.toLowerCase().includes(category) ||
+            c.tags.some((t) => t.toLowerCase().includes(category))
+          )
+        })
+      }
+      if (tag) {
+        filtered = filtered.filter((c) => c.tags.some((t) => t.toLowerCase() === tag || t.toLowerCase().includes(tag)))
+      }
+      const categories = [...new Set(allCases.map((c) => c.modelCategory).filter((v): v is string => Boolean(v)))]
+      return {
+        total: allCases.length,
+        matched: filtered.length,
+        categories,
+        topTags: tagCounts(allCases).slice(0, 30),
+        ...(allCases.length === 0 ? { hint: '本地灵感库尚未缓存案例，请先在空界左侧打开一次「灵感库」同步索引。' } : {}),
+        inspirations: filtered.slice(0, limit).map((item) => ({
+          id: item.id,
+          title: item.title,
+          prompt: item.prompt,
+          tags: item.tags,
+          category: item.modelCategory ?? '',
+          sourceId: item.sourceId,
+          sourceName: item.sourceName,
+          kind: item.kind ?? 'image',
+          ...(item.imageUrl ? { imageUrl: item.imageUrl } : {}),
+          ...(item.credit ? { credit: item.credit } : {}),
+        })),
       }
     }
 

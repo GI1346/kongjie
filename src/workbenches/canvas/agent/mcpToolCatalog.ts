@@ -28,6 +28,7 @@ export const MCP_READ_TOOLS: readonly McpToolSchema[] = [
   { name: 'list_presets', description: '列出空界画布全部内置预设（分镜叙事/空间与机位/设定图/质感调节）', access: 'read', category: 'read', inputSchema: obj({ category: { type: 'string' } }) },
   { name: 'list_skills', description: '按关键词、来源或分类检索空界技能库（内置/LibTV/即梦/我的技能）', access: 'read', category: 'read', inputSchema: obj({ query: { type: 'string' }, source: { type: 'string' }, category: { type: 'string' }, limit: { type: 'number' } }) },
   { name: 'get_skill_detail', description: '读取指定技能的完整指令正文与输入模式规范', access: 'read', category: 'read', inputSchema: obj({ skillId: { type: 'string' } }, ['skillId']) },
+  { name: 'list_inspirations', description: '按关键词、分类或标签检索空界灵感库（返回条目 id、标题、正文提示词与标签）', access: 'read', category: 'read', inputSchema: obj({ query: { type: 'string' }, category: { type: 'string' }, tag: { type: 'string' }, sourceId: { type: 'string' }, limit: { type: 'number' } }) },
 ]
 
 export const MCP_WRITE_TOOLS: readonly McpToolSchema[] = [

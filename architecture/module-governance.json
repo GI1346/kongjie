@@ -16656,9 +16656,9 @@
     {
       "module": "src/workbenches/canvas/agent/mcpReadHandlers.ts",
       "owner": "canvas-mcp-bridge",
-      "responsibility": "实现 Canvas MCP 全部只读发现工具（画布状态、节点详情、模型脱敏目录、预设、技能库与读图质检）。",
+      "responsibility": "实现 Canvas MCP 全部只读发现工具（画布状态、节点详情、模型脱敏目录、预设、技能库、灵感库与读图质检）。",
       "owns": [
-        "15 项只读 Canvas MCP 工具的查询与脱敏投影",
+        "16 项只读 Canvas MCP 工具的查询与脱敏投影",
         "素材 Base64 Data URL 编码返回"
       ],
       "doesNotOwn": [
@@ -16672,7 +16672,7 @@
       "test": [
         "src/workbenches/canvas/agent/mcpFullToolset.test.ts"
       ],
-      "budget": 380
+      "budget": 430
     },
     {
       "module": "src/workbenches/canvas/agent/mcpWriteHandlers.ts",
