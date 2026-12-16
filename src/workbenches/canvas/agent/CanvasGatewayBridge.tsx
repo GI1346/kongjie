@@ -5,32 +5,32 @@ import { listen } from '@tauri-apps/api/event'
 import type { ChannelStore } from '../../../state/channel/channelStore'
 import type { CanvasStore } from '../../../state/workbenches/canvas/store'
 import { detectRuntime } from '../../../platform'
+import { usePlatform } from '../../../app/providers/PlatformProvider'
+import { useSkillsOptional } from '../../../app/providers/SkillStoreProvider'
 import type { AgentNodeType } from '../../../domain/agent/plan'
 import {
   channelIdForLogical,
   capabilityOfLogical,
 } from '../../../domain/project/modelCatalog'
-import { agentToolDefinitionOf } from '../../../domain/agent/toolRegistry'
 import type { Rect } from '../../../domain/agent/landing'
 import { resolveDefaults } from '../../../features/canvas/createNodeWithDefaults'
+import { getMcpAllowWriteAndGenerate } from '../../../state/ui/agentBridgeState'
+import { useCanvasExecution } from '../execution/CanvasExecutionProvider'
 import {
-  AGENT_TOOLS,
   executeConfirmedTool,
   executeReadTool,
   type AgentToolContext,
 } from './tools'
+import {
+  MCP_READ_TOOL_NAMES,
+  MCP_WRITE_TOOL_NAMES,
+  mcpCapabilitiesPayload,
+} from './mcpToolCatalog'
+import { executeMcpReadTool } from './mcpReadHandlers'
+import { executeMcpWriteTool } from './mcpWriteHandlers'
 
-const GATEWAY_TOOL_NAMES = [
-  'readGraph',
-  'readAsset',
-  'readResult',
-  'applyPlan',
-  'moveNodes',
-  'arrangeNodes',
-] as const
-type GatewayToolName = (typeof GATEWAY_TOOL_NAMES)[number]
-
-const READ_GATEWAY_TOOLS = new Set<GatewayToolName>(['readGraph', 'readAsset', 'readResult'])
+const LEGACY_READ_TOOLS = new Set(['readGraph', 'readAsset', 'readResult'])
+const LEGACY_WRITE_TOOLS = new Set(['applyPlan', 'moveNodes', 'arrangeNodes'])
 
 export interface CanvasGatewayRequest {
   requestId: string
@@ -42,6 +42,7 @@ export interface CanvasGatewayExecutor {
   capabilities: () => unknown
   read: (tool: string, args: unknown) => Promise<unknown>
   write: (tool: string, args: unknown) => Promise<unknown>
+  allowWrite?: () => boolean
 }
 
 export async function handleCanvasGatewayTool(
@@ -51,15 +52,25 @@ export async function handleCanvasGatewayTool(
   if (request.tool === '__capabilities') {
     return { ok: true, result: executor.capabilities() }
   }
-  if (!(GATEWAY_TOOL_NAMES as readonly string[]).includes(request.tool)) {
+  const tool = request.tool
+  const isRead = MCP_READ_TOOL_NAMES.has(tool) || LEGACY_READ_TOOLS.has(tool)
+  const isLegacyWrite = LEGACY_WRITE_TOOLS.has(tool)
+  const isMcpWrite = MCP_WRITE_TOOL_NAMES.has(tool)
+
+  if (!isRead && !isLegacyWrite && !isMcpWrite) {
     return {
       ok: false,
-      error: `工具 ${request.tool} 未开放给外部 Canvas MCP；删改和付费生成必须在应用内确认。`,
+      error: `工具 ${tool} 未开放给外部 Canvas MCP；删改和付费生成必须在应用内确认。`,
     }
   }
-  const tool = request.tool as GatewayToolName
+  if (isMcpWrite && !(executor.allowWrite ? executor.allowWrite() : getMcpAllowWriteAndGenerate())) {
+    return {
+      ok: false,
+      error: `当前处于「只读观察」模式，写入/生成工具 ${tool} 已被拦截。请在空界「外部 Agent 桥接中心」顶部切换为「全能力操控」。`,
+    }
+  }
   try {
-    const result = READ_GATEWAY_TOOLS.has(tool)
+    const result = isRead
       ? await executor.read(tool, request.arguments)
       : await executor.write(tool, request.arguments)
     if (
@@ -109,6 +120,10 @@ export function CanvasGatewayBridge({
   store: CanvasStore
   channels: ChannelStore
 }) {
+  const execution = useCanvasExecution()
+  const skills = useSkillsOptional()
+  const platform = usePlatform()
+
   useEffect(() => {
     if (detectRuntime() !== 'desktop') return
     let disposed = false
@@ -126,13 +141,12 @@ export function CanvasGatewayBridge({
                 ? String((node?.data as { model?: string }).model).trim()
                 : ''
             if (!model) continue
-            const category =
-              capabilityOfLogical(allChannels, model)?.category
+            const category = capabilityOfLogical(allChannels, model)?.category
             if (kind === 'video' ? category === 'video' : category !== 'video') return model
           }
           return ''
         }
-        const ctx: AgentToolContext = {
+        const legacyCtx: AgentToolContext = {
           store,
           origin: { x: world.x + world.w / 2, y: world.y + world.h / 2 },
           viewportWorld: world,
@@ -148,52 +162,37 @@ export function CanvasGatewayBridge({
           recipeForGenerated: (type, node) => {
             if (type !== 'generation') return undefined
             const kind = node.data.mode === 'video' ? 'video' : 'image'
-            const planned =
-              typeof node.data.model === 'string' ? node.data.model.trim() : ''
-            /** 外部 MCP 建的生成节点同样只用 API 来源（#1133）：条目 / CLI 模型不当配方 */
+            const planned = typeof node.data.model === 'string' ? node.data.model.trim() : ''
             const model = [planned, selectedModelOf(kind)].find((item) => item && !NON_API_MODEL.test(item))
             if (!model) return undefined
             const channelId = channelIdForLogical(channels.enabledChannels(), model)
             return channelId ? { channelId, model } : undefined
           },
-          channelIdForModel: (model) =>
-            channelIdForLogical(channels.enabledChannels(), model),
+          channelIdForModel: (model) => channelIdForLogical(channels.enabledChannels(), model),
           categoryOfModel: (model) => {
-            const allChannels = channels.getState().channels
-            const category =
-              capabilityOfLogical(allChannels, model)?.category
+            const category = capabilityOfLogical(channels.getState().channels, model)?.category
             return category === 'image' || category === 'video' || category === 'chat'
               ? category
               : undefined
           },
           runNodes: async () => {
-            throw new Error('外部 MCP 不能直接触发付费生成')
+            throw new Error('请使用 Canvas MCP 工具 run_node / run_group 触发执行')
           },
         }
+        const mcpCtx = { store, channels, execution, skills, platform }
         const response = await handleCanvasGatewayTool(
           { tool: payload.tool, arguments: payload.arguments },
           {
-            capabilities: () => ({
-              protocolVersion: 1,
-              canvasOpen: true,
-              tools: AGENT_TOOLS.filter((tool) =>
-                (GATEWAY_TOOL_NAMES as readonly string[]).includes(tool.name),
-              ).map((tool) => ({
-                ...tool,
-                access: agentToolDefinitionOf(tool.name)?.access ?? 'read',
-                sideEffect: agentToolDefinitionOf(tool.name)?.sideEffect ?? 'none',
-              })),
-              denied: [
-                'deleteNodes',
-                'deleteEdges',
-                'updateNode',
-                'runNode',
-                'runFrom',
-                'rememberMemory',
-              ],
-            }),
-            read: (tool, args) => executeReadTool(tool, args, ctx),
-            write: (tool, args) => executeConfirmedTool(tool, args, ctx),
+            allowWrite: () => getMcpAllowWriteAndGenerate(),
+            capabilities: () => mcpCapabilitiesPayload(getMcpAllowWriteAndGenerate()),
+            read: (tool, args) =>
+              LEGACY_READ_TOOLS.has(tool)
+                ? executeReadTool(tool, args, legacyCtx)
+                : executeMcpReadTool(tool, args, mcpCtx),
+            write: (tool, args) =>
+              LEGACY_WRITE_TOOLS.has(tool)
+                ? executeConfirmedTool(tool, args, legacyCtx)
+                : executeMcpWriteTool(tool, args, mcpCtx),
           },
         )
         if (disposed) return
@@ -206,7 +205,8 @@ export function CanvasGatewayBridge({
       }
       if (
         event.payload.tool === '__capabilities' ||
-        READ_GATEWAY_TOOLS.has(event.payload.tool as GatewayToolName)
+        MCP_READ_TOOL_NAMES.has(event.payload.tool) ||
+        LEGACY_READ_TOOLS.has(event.payload.tool)
       ) {
         void run()
       } else {
@@ -219,7 +219,7 @@ export function CanvasGatewayBridge({
         console.error('[canvas-gateway] 移除事件监听失败', error)
       })
     }
-  }, [channels, store])
+  }, [channels, execution, platform, skills, store])
 
   return null
 }

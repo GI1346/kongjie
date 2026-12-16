@@ -1,6 +1,7 @@
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { useCallback, useEffect, useState } from 'react'
 import { CanvasMcpConfigBlock } from './CanvasMcpConfigBlock'
+import { openAgentBridge } from '../../state/ui/agentBridgeState'
 import styles from './CanvasMcpPanel.module.css'
 
 interface CanvasGatewayInfo {
@@ -95,6 +96,14 @@ export function CanvasMcpPanel() {
           <p>供 Codex、Claude Code、Cursor 或其他支持 MCP stdio 的 harness 连接当前画布。</p>
         </div>
         <div className={styles.actions}>
+          <button
+            type="button"
+            className={styles.btn}
+            data-canvas-mcp-open-bridge
+            onClick={openAgentBridge}
+          >
+            外部 Agent 桥接中心
+          </button>
           <button type="button" className={styles.btn} disabled={busy} onClick={() => void load()}>
             重新读取
           </button>

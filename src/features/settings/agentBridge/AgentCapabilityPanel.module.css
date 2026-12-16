@@ -1,0 +1,92 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.heading {
+  font-size: var(--fs-label);
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: 8px 10px;
+  border: 1px solid var(--stroke);
+  border-radius: var(--radius-control);
+  background: var(--bg-subtle);
+}
+
+.unlocked {
+  border-color: color-mix(in srgb, var(--success) 32%, var(--stroke));
+}
+
+.locked {
+  opacity: 0.72;
+}
+
+.statusIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-pill);
+  flex: none;
+  margin-top: 1px;
+}
+
+.unlocked .statusIcon {
+  background: color-mix(in srgb, var(--success) 16%, var(--bg-surface));
+  color: var(--success);
+}
+
+.locked .statusIcon {
+  background: var(--node-control);
+  color: var(--text-3);
+}
+
+.copy {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.titleRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+}
+
+.title {
+  font-size: var(--fs-label);
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.badge {
+  font-size: var(--fs-chip);
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.unlocked .badge {
+  color: var(--success);
+}
+
+.detail {
+  margin: 2px 0 0;
+  font-size: var(--fs-chip);
+  color: var(--text-2);
+  line-height: 1.4;
+}

@@ -1,0 +1,210 @@
+import type { CanvasStore } from '../../../state/workbenches/canvas/store'
+import type { ChannelStore } from '../../../state/channel/channelStore'
+import type {
+  GenerationContextAsset,
+  GenerationData,
+  NodeType,
+} from '../../../domain/canvas/model/node'
+import { CUSTOM_SIZE_SNAP, parseCustomSize } from '../../../domain/canvas/layout/customSize'
+import { presetById } from '../../../domain/canvas/layout/presets'
+
+export interface McpParamResolveContext {
+  store: CanvasStore
+  channels: ChannelStore
+}
+
+const asObj = (v: unknown): Record<string, unknown> =>
+  v && typeof v === 'object' ? (v as Record<string, unknown>) : {}
+const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
+const num = (v: unknown): number | undefined =>
+  typeof v === 'number' && Number.isFinite(v) ? v : undefined
+
+export function snapCustomSize(
+  raw: string,
+): { ok: true; size: string } | { ok: false; error: string } {
+  const parsed = parseCustomSize(raw)
+  if (!parsed) {
+    return { ok: false, error: `无效的 customSize 格式：${raw}（应为 宽x高，如 1024x1536）` }
+  }
+  const w = Math.max(CUSTOM_SIZE_SNAP, Math.round(parsed.w / CUSTOM_SIZE_SNAP) * CUSTOM_SIZE_SNAP)
+  const h = Math.max(CUSTOM_SIZE_SNAP, Math.round(parsed.h / CUSTOM_SIZE_SNAP) * CUSTOM_SIZE_SNAP)
+  return { ok: true, size: `${w}x${h}` }
+}
+
+export function resolveChannelAndModel(
+  args: Record<string, unknown>,
+  nodeType: NodeType,
+  mode: 'image' | 'video',
+  ctx: McpParamResolveContext,
+): { ok: true; channelId: string; model: string } | { ok: false; error: string; available?: unknown } {
+  const enabled = ctx.channels.enabledChannels()
+  const reqChannelId = str(args.channelId)
+  const reqChannelName = str(args.channelName)
+  const reqModel = str(args.model)
+  const wantedCategory = nodeType === 'prompt' ? 'chat' : mode
+
+  if (reqChannelId || reqChannelName || reqModel) {
+    const channel = reqChannelId
+      ? enabled.find((c) => c.id === reqChannelId)
+      : reqChannelName
+        ? enabled.find((c) => c.name.toLowerCase() === reqChannelName.toLowerCase())
+        : undefined
+    if ((reqChannelId || reqChannelName) && !channel) {
+      return {
+        ok: false,
+        error: `未找到已启用渠道：${reqChannelId || reqChannelName}`,
+        available: enabled.map((c) => ({ channelId: c.id, channelName: c.name })),
+      }
+    }
+    if (reqModel) {
+      if (channel) {
+        const hit = channel.models.find((m) => m.id === reqModel)
+        if (!hit) {
+          return {
+            ok: false,
+            error: `渠道「${channel.name}」未启用模型：${reqModel}`,
+            available: channel.models.map((m) => m.id),
+          }
+        }
+        return { ok: true, channelId: channel.id, model: hit.id }
+      }
+      const owner = enabled.find((c) => c.models.some((m) => m.id === reqModel))
+      if (!owner) {
+        return {
+          ok: false,
+          error: `没有已启用渠道提供模型：${reqModel}`,
+          available: enabled.flatMap((c) => c.models.map((m) => ({ channelName: c.name, model: m.id }))),
+        }
+      }
+      return { ok: true, channelId: owner.id, model: reqModel }
+    }
+    if (channel) {
+      const firstModel = channel.models.find((m) => m.category === wantedCategory) ?? channel.models[0]
+      if (!firstModel) return { ok: false, error: `渠道「${channel.name}」下暂无已启用模型` }
+      return { ok: true, channelId: channel.id, model: firstModel.id }
+    }
+  }
+
+  // 缺省回退链：1. 当前画布最近有效同类节点 → 2. 全局已启用渠道默认模型
+  const nodes = ctx.store.getSnapshot().nodes
+  for (let i = nodes.length - 1; i >= 0; i -= 1) {
+    const n = nodes[i]!
+    if (n.type !== nodeType) continue
+    if (nodeType === 'generation' && (n.data as Partial<GenerationData>).mode !== mode) continue
+    const d = n.data as { channelId?: string; model?: string }
+    if (d.channelId?.trim() && d.model?.trim()) {
+      return { ok: true, channelId: d.channelId.trim(), model: d.model.trim() }
+    }
+  }
+  for (const ch of enabled) {
+    const m = ch.models.find((item) => item.category === wantedCategory)
+    if (m) return { ok: true, channelId: ch.id, model: m.id }
+  }
+  return { ok: true, channelId: '', model: '' }
+}
+
+export function buildGenerationPatch(
+  args: Record<string, unknown>,
+  ctx: McpParamResolveContext,
+  isCreate: boolean,
+): { ok: true; patch: Record<string, unknown> } | { ok: false; error: string; available?: unknown } {
+  const mode: 'image' | 'video' = str(args.mode) === 'video' ? 'video' : 'image'
+  const patch: Record<string, unknown> = {}
+  if (isCreate || args.mode !== undefined) patch.mode = mode
+  if (typeof args.prompt === 'string') patch.prompt = args.prompt
+
+  if (isCreate || args.channelId !== undefined || args.channelName !== undefined || args.model !== undefined) {
+    const resolved = resolveChannelAndModel(args, 'generation', mode, ctx)
+    if (!resolved.ok) return resolved
+    if (resolved.channelId) patch.channelId = resolved.channelId
+    if (resolved.model) patch.model = resolved.model
+  }
+
+  const aspectRatio = str(args.aspectRatio ?? args.ratio)
+  if (aspectRatio) patch.ratio = aspectRatio
+
+  const customSize = str(args.customSize)
+  if (customSize) {
+    const snapped = snapCustomSize(customSize)
+    if (!snapped.ok) return snapped
+    patch.resolution = snapped.size
+  } else {
+    const quality = str(args.quality)
+    if (quality) {
+      if (/^(1k|2k|3k|4k)$/i.test(quality)) {
+        patch.resolution = quality.toLowerCase()
+      } else if (quality === '原尺寸' || quality === 'auto') {
+        patch.resolution = 'auto'
+      } else {
+        patch.quality = quality
+      }
+    }
+    const resolution = str(args.resolution)
+    if (resolution) patch.resolution = resolution
+  }
+
+  const background = str(args.background)
+  if (background) patch.background = background
+
+  const count = num(args.count)
+  if (count !== undefined) patch.count = Math.max(1, Math.min(20, Math.round(count)))
+
+  if (args.presetId !== undefined) {
+    const pid = str(args.presetId)
+    if (!pid) {
+      patch.preset = undefined
+    } else {
+      if (!presetById(pid)) return { ok: false, error: `未知画布预设：${pid}` }
+      patch.preset = pid
+    }
+  }
+
+  if (Array.isArray(args.contextAssets)) {
+    const assets: GenerationContextAsset[] = []
+    for (const item of args.contextAssets) {
+      const o = asObj(item)
+      const hash = str(o.hash)
+      if (!hash) continue
+      assets.push({
+        hash,
+        mime: str(o.mime) || 'image/png',
+        role: o.role === 'logo' ? 'logo' : 'reference',
+        name: str(o.name) || '参考素材',
+        ...(str(o.howToUse) ? { howToUse: str(o.howToUse) } : {}),
+      })
+    }
+    patch.contextAssets = assets
+    patch.contextAssetScope = 'node'
+  }
+  return { ok: true, patch }
+}
+
+export function buildPromptPatch(
+  args: Record<string, unknown>,
+  ctx: McpParamResolveContext,
+  isCreate: boolean,
+): { ok: true; patch: Record<string, unknown> } | { ok: false; error: string; available?: unknown } {
+  const patch: Record<string, unknown> = {}
+  if (typeof args.text === 'string') patch.text = args.text
+  if (typeof args.draft === 'string') patch.draft = args.draft
+  if (args.skillId !== undefined) patch.skillId = str(args.skillId) || undefined
+  if (args.llmOutputMode === 'list' || args.llmOutputMode === 'text') {
+    patch.llmOutputMode = args.llmOutputMode
+  }
+  if (isCreate || args.channelId !== undefined || args.channelName !== undefined || args.model !== undefined) {
+    if (
+      args.channelId !== undefined ||
+      args.channelName !== undefined ||
+      args.model !== undefined ||
+      args.skillId ||
+      args.draft ||
+      args.llmOutputMode === 'list'
+    ) {
+      const resolved = resolveChannelAndModel(args, 'prompt', 'image', ctx)
+      if (!resolved.ok) return resolved
+      if (resolved.channelId) patch.channelId = resolved.channelId
+      if (resolved.model) patch.model = resolved.model
+    }
+  }
+  return { ok: true, patch }
+}

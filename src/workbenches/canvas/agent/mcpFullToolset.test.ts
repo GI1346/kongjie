@@ -1,0 +1,257 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { registerAllSpecs } from '../../../domain/canvas/nodeSpecs'
+import { createMemoryPlatform } from '../../../platform/memory'
+import { createCanvasStore, type CanvasStore } from '../../../state/workbenches/canvas/store'
+import type { ChannelStore } from '../../../state/channel/channelStore'
+import type { Channel } from '../../../domain/project/channel'
+import type { CanvasExecutionApi } from '../execution/CanvasExecutionProvider'
+import type { SkillStoreApi } from '../../../app/providers/SkillStoreContext'
+import {
+  resetAgentBridgeStateForTests,
+  setMcpAllowWriteAndGenerate,
+} from '../../../state/ui/agentBridgeState'
+import { handleCanvasGatewayTool } from './CanvasGatewayBridge'
+import { mcpCapabilitiesPayload } from './mcpToolCatalog'
+import { executeMcpReadTool } from './mcpReadHandlers'
+import { executeMcpWriteTool } from './mcpWriteHandlers'
+
+beforeEach(() => {
+  registerAllSpecs()
+  resetAgentBridgeStateForTests()
+})
+
+function makeChannelStore(): ChannelStore {
+  const ch: Channel = {
+    id: 'ch-demo',
+    name: '星云中转站',
+    protocol: 'openai-compat',
+    baseUrl: 'https://relay.example.invalid',
+    credentialRef: 'secret-vault-ref-do-not-leak',
+    enabled: true,
+    priority: 1,
+    weight: 1,
+    models: [
+      { id: 'gpt-image-1', category: 'image', inputTypes: ['text', 'image'] },
+      { id: 'gpt-4o', category: 'chat', inputTypes: ['text', 'image'] },
+    ],
+    credentialGroups: [],
+  } as unknown as Channel
+  return {
+    enabledChannels: () => [ch],
+    getState: () => ({ channels: [ch] }),
+  } as unknown as ChannelStore
+}
+
+function makeSkills(): SkillStoreApi {
+  const builtin = [
+    {
+      id: 'skill-poster',
+      name: '电商主图海报构图',
+      source: 'builtin',
+      category: '电商设计',
+      summary: '高转化电商主图构图与光影规范',
+      inputMode: 'text-image' as const,
+      content: '请输出高转化电商主图绘画提示词',
+    },
+  ]
+  return {
+    skills: builtin,
+    builtinSkills: builtin,
+    userSkills: [],
+    loading: false,
+    reload: vi.fn(async () => undefined),
+    create: vi.fn(),
+    save: vi.fn(),
+    remove: vi.fn(),
+  } as unknown as SkillStoreApi
+}
+
+function makeStore(): CanvasStore {
+  return createCanvasStore({
+    platform: createMemoryPlatform() as never,
+    projectId: 'p-mcp',
+    debounceMs: 0,
+  }) as CanvasStore
+}
+
+function makeExec(): CanvasExecutionApi {
+  return {
+    runNode: vi.fn(async () => undefined),
+    runGroup: vi.fn(async () => undefined),
+    cancel: vi.fn(),
+    nodeStateOf: () => undefined,
+    nodeStates: new Map(),
+    isRunning: false,
+    appendRecord: vi.fn(async () => undefined),
+    completeText: vi.fn(async () => '优化后文案'),
+  }
+}
+
+describe('Canvas MCP 全能力工具集与权限门控', () => {
+  it('list_models 严格脱敏不含凭据，list_presets 与 list_skills 正常检索', async () => {
+    const store = makeStore()
+    const channels = makeChannelStore()
+    const skills = makeSkills()
+    const ctx = { store, channels, skills }
+
+    const modelsRes = (await executeMcpReadTool('list_models', {}, ctx)) as {
+      models: Record<string, unknown>[]
+    }
+    expect(modelsRes.models).toHaveLength(2)
+    const serialized = JSON.stringify(modelsRes)
+    expect(serialized).not.toContain('secret-vault-ref')
+    expect(serialized).not.toContain('credentialRef')
+    expect(serialized).not.toContain('apiKey')
+    expect(modelsRes.models[0]).toMatchObject({
+      channelId: 'ch-demo',
+      channelName: '星云中转站',
+      model: 'gpt-image-1',
+      mode: 'image',
+      isDefault: true,
+    })
+
+    const presetsRes = (await executeMcpReadTool('list_presets', {}, ctx)) as {
+      count: number
+      presets: { presetId: string }[]
+    }
+    expect(presetsRes.count).toBeGreaterThan(0)
+    expect(presetsRes.presets[0]?.presetId).toBeTruthy()
+
+    const skillsRes = (await executeMcpReadTool('list_skills', { query: '电商' }, ctx)) as {
+      matched: number
+      skills: { skillId: string }[]
+    }
+    expect(skillsRes.matched).toBe(1)
+    expect(skillsRes.skills[0]?.skillId).toBe('skill-poster')
+
+    const detail = (await executeMcpReadTool('get_skill_detail', { skillId: 'skill-poster' }, ctx)) as {
+      content: string
+    }
+    expect(detail.content).toContain('高转化电商主图')
+  })
+
+  it('权限门控：mcpAllowWriteAndGenerate=false 时拒绝写/生成，开启后放行', async () => {
+    const store = makeStore()
+    const channels = makeChannelStore()
+    const exec = makeExec()
+    const ctx = { store, channels, execution: exec, skills: makeSkills() }
+
+    const executor = {
+      capabilities: () => mcpCapabilitiesPayload(false),
+      read: (tool: string, args: unknown) => executeMcpReadTool(tool, args, ctx),
+      write: (tool: string, args: unknown) => executeMcpWriteTool(tool, args, ctx),
+    }
+
+    setMcpAllowWriteAndGenerate(false)
+    const blocked = await handleCanvasGatewayTool(
+      { tool: 'create_node', arguments: { type: 'prompt', text: '测试' } },
+      executor,
+    )
+    expect(blocked.ok).toBe(false)
+    expect(blocked.error).toContain('只读观察')
+
+    const readOk = await handleCanvasGatewayTool({ tool: 'ping_gateway', arguments: {} }, executor)
+    expect(readOk.ok).toBe(true)
+
+    setMcpAllowWriteAndGenerate(true)
+    const allowed = await handleCanvasGatewayTool(
+      { tool: 'create_node', arguments: { type: 'prompt', text: '测试放行' } },
+      executor,
+    )
+    expect(allowed.ok).toBe(true)
+    expect(store.getSnapshot().nodes).toHaveLength(1)
+  })
+
+  it('端到端链路：batch_create_nodes（全参数+16倍数对齐+缺省回退）→ connect_nodes → group_nodes → run_group → Ctrl+Z 撤销', async () => {
+    const store = makeStore()
+    const channels = makeChannelStore()
+    const exec = makeExec()
+    const ctx = { store, channels, execution: exec, skills: makeSkills() }
+    const presetsRes = (await executeMcpReadTool('list_presets', {}, ctx)) as {
+      presets: { presetId: string }[]
+    }
+    const firstPresetId = presetsRes.presets[0]!.presetId
+
+    const batch = (await executeMcpWriteTool(
+      'batch_create_nodes',
+      {
+        nodes: [
+          {
+            type: 'prompt',
+            title: '海报文案',
+            draft: '赛博朋克机械猫海报',
+            skillId: 'skill-poster',
+          },
+          {
+            type: 'generation',
+            title: '主视觉',
+            channelName: '星云中转站',
+            model: 'gpt-image-1',
+            customSize: '1020x1540',
+            count: 3,
+            presetId: firstPresetId,
+            prompt: '赛博朋克机械猫',
+          },
+          {
+            type: 'generation',
+            title: '缺省回退生图',
+            prompt: '自动继承最近同类节点模型',
+          },
+        ],
+      },
+      ctx,
+    )) as { ok: boolean; nodeIds: string[] }
+
+    expect(batch.ok).toBe(true)
+    expect(batch.nodeIds).toHaveLength(3)
+    const [promptId, gen1Id, gen2Id] = batch.nodeIds as [string, string, string]
+
+    const gen1 = store.getSnapshot().nodes.find((n) => n.id === gen1Id)!
+    expect(gen1.data).toMatchObject({
+      channelId: 'ch-demo',
+      model: 'gpt-image-1',
+      resolution: '1024x1536', // 1020x1540 → 16 倍数对齐
+      count: 3,
+      preset: firstPresetId,
+    })
+
+    // gen2 未传 channel/model，自动回退到 gen1 的有效配置
+    const gen2 = store.getSnapshot().nodes.find((n) => n.id === gen2Id)!
+    expect(gen2.data).toMatchObject({ channelId: 'ch-demo', model: 'gpt-image-1' })
+
+    const conn = (await executeMcpWriteTool(
+      'connect_nodes',
+      { sourceId: promptId, targetId: gen1Id },
+      ctx,
+    )) as { ok: boolean }
+    expect(conn.ok).toBe(true)
+    expect(store.getSnapshot().edges).toHaveLength(1)
+
+    const grouped = (await executeMcpWriteTool(
+      'group_nodes',
+      { nodeIds: [promptId, gen1Id, gen2Id], title: '外部 Agent 工作组' },
+      ctx,
+    )) as { ok: boolean; groupId: string }
+    expect(grouped.ok).toBe(true)
+    expect(store.getSnapshot().nodes.find((n) => n.id === grouped.groupId)?.title).toBe(
+      '外部 Agent 工作组',
+    )
+
+    const runRes = (await executeMcpWriteTool(
+      'run_group',
+      { groupId: grouped.groupId },
+      ctx,
+    )) as { ok: boolean }
+    expect(runRes.ok).toBe(true)
+    expect(exec.runGroup).toHaveBeenCalledWith([grouped.groupId, promptId, gen1Id, gen2Id])
+
+    // Ctrl+Z 撤销恢复：撤销改名、打组、连线、批量创建
+    store.undo() // undo rename
+    store.undo() // undo groupNodes
+    expect(store.getSnapshot().nodes.some((n) => n.type === 'group')).toBe(false)
+    store.undo() // undo connect
+    expect(store.getSnapshot().edges).toHaveLength(0)
+    store.undo() // undo batch_create_nodes
+    expect(store.getSnapshot().nodes).toHaveLength(0)
+  })
+})

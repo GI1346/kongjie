@@ -4,6 +4,12 @@ import { usePlatform } from '../../app/providers/PlatformProvider'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { openGlobalSettings } from '../../state/ui/globalSettings'
 import {
+  getAgentBridgeState,
+  openAgentBridge,
+  setAgentBridgeProjectMeta,
+  subscribeAgentBridge,
+} from '../../state/ui/agentBridgeState'
+import {
   getChannelDockState,
   subscribeChannelDock,
   toggleChannelDock,
@@ -148,6 +154,11 @@ function CanvasProject({ projectId }: { projectId: string }) {
     getChannelDockState,
     getChannelDockState,
   )
+  const agentBridge = useSyncExternalStore(
+    subscribeAgentBridge,
+    getAgentBridgeState,
+    getAgentBridgeState,
+  )
   /**
    * 水合完成的计数（只用来**触发重跑**，值本身没意义）。
    *
@@ -191,6 +202,31 @@ function CanvasProject({ projectId }: { projectId: string }) {
   const store = cached.store
   const channels = useChannels()
   const { style: canvasStyle } = useCanvasStyle()
+
+  useEffect(() => {
+    let alive = true
+    let projectName = projectId
+    const syncMeta = (name: string) => {
+      if (!alive) return
+      setAgentBridgeProjectMeta({
+        projectId,
+        projectName: name,
+        nodeCount: store.getSnapshot().nodes.length,
+      })
+    }
+    void createProjectRepository(platform.storage)
+      .get(projectId)
+      .then((p) => {
+        if (p?.name) projectName = p.name
+        syncMeta(projectName)
+      })
+      .catch(() => syncMeta(projectName))
+    const unsub = store.subscribe(() => syncMeta(projectName))
+    return () => {
+      alive = false
+      unsub()
+    }
+  }, [platform.storage, projectId, store])
 
   /**
    * Warm the first selection and lightbox open after the canvas has painted.
@@ -482,10 +518,9 @@ function CanvasProject({ projectId }: { projectId: string }) {
 
   return (
     <CanvasStoreProvider store={store}>
-      <CanvasGatewayBridge store={store} channels={channels} />
-      {/* 执行宿主上提一层包住整页：顶栏的「仅刷新陈旧 / 全图重跑」需要与画布共用同一份
-          执行状态（原先只包住 Surface，顶栏拿不到 useCanvasExecution）。 */}
+      {/* 执行宿主上提一层包住整页：顶栏的「仅刷新陈旧 / 全图重跑」与外部 Canvas MCP 桥接需要与画布共用同一份执行状态。 */}
       <CanvasExecutionProvider>
+        <CanvasGatewayBridge store={store} channels={channels} />
         <Suspense fallback={null}>
           <CanvasAgentHostBridge projectId={projectId} />
         </Suspense>
@@ -545,6 +580,24 @@ function CanvasProject({ projectId }: { projectId: string }) {
             </button>
           </div>
           <div className={styles.topRightActions}>
+            <button
+              type="button"
+              className={`${styles.topBtn} ${styles.bridgeBtn}`}
+              data-canvas-agent-bridge
+              aria-pressed={agentBridge.open}
+              aria-label="连接外部 Agent"
+              title="打开外部 Agent 桥接中心（Canvas MCP）"
+              onClick={openAgentBridge}
+            >
+              <span
+                className={`${styles.bridgeDot} ${agentBridge.gatewayConnected ? styles.bridgeDotOn : ''}`}
+                aria-hidden="true"
+              />
+              <span>连接 Agent</span>
+              <span className={styles.bridgeModeTag}>
+                {agentBridge.mcpAllowWriteAndGenerate ? '全能力' : '只读'}
+              </span>
+            </button>
             <button
               type="button"
               className={styles.topBtn}

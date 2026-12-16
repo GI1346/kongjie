@@ -23,6 +23,7 @@ import {
   IconTypography,
 } from './SettingsIcons'
 import type { IconSize } from '../ui/icon'
+import { getAgentBridgeState, subscribeAgentBridge } from '../state/ui/agentBridgeState'
 import {
   GLOBAL_SETTINGS_BRIDGE_KEY,
   GLOBAL_SETTINGS_SECTIONS,
@@ -52,6 +53,11 @@ const WebChannelsPanel = lazy(() =>
 )
 const CanvasMcpPanel = lazy(() =>
   import('../features/settings/CanvasMcpPanel').then((m) => ({ default: m.CanvasMcpPanel })),
+)
+const AgentBridgeModal = lazy(() =>
+  import('../features/settings/agentBridge/AgentBridgeModal').then((m) => ({
+    default: m.AgentBridgeModal,
+  })),
 )
 const FontManagerPanel = lazy(() =>
   import('../features/settings/FontManagerPanel').then((m) => ({
@@ -196,6 +202,11 @@ export function GlobalSettingsOverlay() {
     getGlobalSettings,
     getGlobalSettings,
   )
+  const bridge = useSyncExternalStore(
+    subscribeAgentBridge,
+    getAgentBridgeState,
+    getAgentBridgeState,
+  )
   /**
    * 搜索词（对账 #385 的"搜索基线"）。
    *
@@ -251,9 +262,16 @@ export function GlobalSettingsOverlay() {
     if (open) setQuery('')
   }, [open])
 
-  if (!rendered) return null
+  if (!rendered) {
+    return bridge.open ? (
+      <Suspense fallback={null}>
+        <AgentBridgeModal />
+      </Suspense>
+    ) : null
+  }
 
   return (
+    <>
     <div
       className={closing ? `${styles.scrim} ${styles.scrimClosing}` : styles.scrim}
       data-global-settings
@@ -432,5 +450,11 @@ export function GlobalSettingsOverlay() {
         </div>
       </div>
     </div>
+    {bridge.open ? (
+      <Suspense fallback={null}>
+        <AgentBridgeModal />
+      </Suspense>
+    ) : null}
+    </>
   )
 }

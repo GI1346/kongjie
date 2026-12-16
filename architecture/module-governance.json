@@ -16594,6 +16594,306 @@
         "src/pages/HomePage/HomePage.test.ts"
       ],
       "budget": 200
+    },
+    {
+      "module": "src/state/ui/agentBridgeState.ts",
+      "owner": "canvas-mcp-bridge",
+      "responsibility": "持久化外部 Agent 桥接权限开关 mcpAllowWriteAndGenerate 并维护桥接中心弹窗与本机网关状态。",
+      "owns": [
+        "外部 Agent 桥接权限开关持久化与订阅",
+        "桥接中心弹窗开关与当前画布项目元数据同步"
+      ],
+      "doesNotOwn": [
+        "画布节点编辑命令实现",
+        "Tauri 配置文件读写"
+      ],
+      "publicApi": [
+        "AgentBridgeProjectMeta",
+        "AgentBridgeState",
+        "getAgentBridgeState",
+        "subscribeAgentBridge",
+        "openAgentBridge",
+        "closeAgentBridge",
+        "toggleAgentBridge",
+        "getMcpAllowWriteAndGenerate",
+        "setMcpAllowWriteAndGenerate",
+        "setAgentBridgeProjectMeta",
+        "setAgentBridgeGatewayStatus",
+        "resetAgentBridgeStateForTests"
+      ],
+      "test": [
+        "src/workbenches/canvas/agent/mcpFullToolset.test.ts",
+        "src/features/settings/agentBridge/AgentBridgeModal.test.ts"
+      ],
+      "budget": 140
+    },
+    {
+      "module": "src/workbenches/canvas/agent/mcpToolCatalog.ts",
+      "owner": "canvas-mcp-bridge",
+      "responsibility": "定义 Canvas MCP 全量只读发现与画布操控工具清单、JSON Schema 及权限门控能力描述。",
+      "owns": [
+        "只读与写入两类 Canvas MCP 工具元数据清单",
+        "按权限状态动态生成 __capabilities 响应结构"
+      ],
+      "doesNotOwn": [
+        "工具具体执行逻辑",
+        "HTTP 网关传输层"
+      ],
+      "publicApi": [
+        "McpToolSchema",
+        "MCP_READ_TOOLS",
+        "MCP_WRITE_TOOLS",
+        "MCP_ALL_TOOLS",
+        "MCP_READ_TOOL_NAMES",
+        "MCP_WRITE_TOOL_NAMES",
+        "mcpCapabilitiesPayload"
+      ],
+      "test": [
+        "src/workbenches/canvas/agent/mcpFullToolset.test.ts"
+      ],
+      "budget": 120
+    },
+    {
+      "module": "src/workbenches/canvas/agent/mcpReadHandlers.ts",
+      "owner": "canvas-mcp-bridge",
+      "responsibility": "实现 Canvas MCP 全部只读发现工具（画布状态、节点详情、模型脱敏目录、预设、技能库与读图质检）。",
+      "owns": [
+        "15 项只读 Canvas MCP 工具的查询与脱敏投影",
+        "素材 Base64 Data URL 编码返回"
+      ],
+      "doesNotOwn": [
+        "画布写命令与任务执行",
+        "外部客户端配置文件写入"
+      ],
+      "publicApi": [
+        "McpReadContext",
+        "executeMcpReadTool"
+      ],
+      "test": [
+        "src/workbenches/canvas/agent/mcpFullToolset.test.ts"
+      ],
+      "budget": 380
+    },
+    {
+      "module": "src/workbenches/canvas/agent/mcpWriteHandlers.ts",
+      "owner": "canvas-mcp-bridge",
+      "responsibility": "实现 Canvas MCP 全量画布操控与并发执行工具（1-to-1 UI 参数校验、16 倍数自定义尺寸对齐、事务撤销与整组并发运行）。",
+      "owns": [
+        "15 项画布编排与执行 MCP 工具命令派发",
+        "渠道模型解析、缺省回退与参数归一化"
+      ],
+      "doesNotOwn": [
+        "权限弹窗 UI 渲染",
+        "Rust 本机 HTTP 网关监听"
+      ],
+      "publicApi": [
+        "McpWriteContext",
+        "executeMcpWriteTool"
+      ],
+      "test": [
+        "src/workbenches/canvas/agent/mcpFullToolset.test.ts"
+      ],
+      "budget": 380
+    },
+    {
+      "module": "src/features/settings/agentBridge/bridgeClientCatalog.ts",
+      "owner": "canvas-mcp-bridge",
+      "responsibility": "声明外部 Agent 桥接中心 8 卡片客户端目录、JSON/TOML/YAML 预览格式化与继续项目提示词生成。",
+      "owns": [
+        "7 大内置客户端与通用导出卡片元数据",
+        "DeepSeek Harness YAML 配置预览与继续项目提示词拼接"
+      ],
+      "doesNotOwn": [
+        "React 弹窗组件渲染",
+        "文件系统写入与备份"
+      ],
+      "publicApi": [
+        "BridgeClientId",
+        "BridgeClientMeta",
+        "BRIDGE_CLIENTS",
+        "DetectedClientStatus",
+        "dshYamlConfigText",
+        "renderClientConfigPreview",
+        "buildContinueProjectPrompt"
+      ],
+      "test": [
+        "src/features/settings/agentBridge/AgentBridgeModal.test.ts"
+      ],
+      "budget": 140
+    },
+    {
+      "module": "src/features/settings/agentBridge/AgentClientGrid.tsx",
+      "owner": "canvas-mcp-bridge",
+      "responsibility": "渲染外部 Agent 桥接中心中部 4x2 客户端选择卡片矩阵与已配状态徽标。",
+      "owns": [
+        "8 张客户端卡片的单选网格渲染与格式/已配状态展示"
+      ],
+      "doesNotOwn": [
+        "Tauri 探测命令调用",
+        "权限开关状态管理"
+      ],
+      "publicApi": [
+        "AgentClientGrid"
+      ],
+      "test": [
+        "src/features/settings/agentBridge/AgentBridgeModal.test.ts"
+      ],
+      "budget": 80
+    },
+    {
+      "module": "src/features/settings/agentBridge/AgentClientGrid.module.css",
+      "owner": "canvas-mcp-bridge",
+      "responsibility": "定义外部 Agent 桥接中心 4x2 客户端卡片矩阵的令牌化样式。",
+      "owns": [
+        "CSS_MODULE:AgentClientGrid 客户端卡片网格与选中/已配徽标样式域"
+      ],
+      "doesNotOwn": [
+        "全局设计令牌定义"
+      ],
+      "publicApi": [
+        "CSS_MODULE:AgentClientGrid 客户端卡片网格样式域"
+      ],
+      "test": [
+        "src/features/settings/agentBridge/AgentBridgeModal.test.ts"
+      ],
+      "budget": 120
+    },
+    {
+      "module": "src/features/settings/agentBridge/AgentCapabilityPanel.tsx",
+      "owner": "canvas-mcp-bridge",
+      "responsibility": "渲染外部 Agent 桥接中心右栏 4 项画布放开能力卡片并随权限模式实时展示锁定/解锁状态。",
+      "owns": [
+        "4 项画布能力卡片的只读与全能力状态展示"
+      ],
+      "doesNotOwn": [
+        "权限状态持久化写入",
+        "MCP 工具执行逻辑"
+      ],
+      "publicApi": [
+        "AgentCapabilityPanel"
+      ],
+      "test": [
+        "src/features/settings/agentBridge/AgentBridgeModal.test.ts"
+      ],
+      "budget": 80
+    },
+    {
+      "module": "src/features/settings/agentBridge/AgentCapabilityPanel.module.css",
+      "owner": "canvas-mcp-bridge",
+      "responsibility": "定义外部 Agent 桥接中心能力状态卡片列表的令牌化样式。",
+      "owns": [
+        "CSS_MODULE:AgentCapabilityPanel 能力状态卡片锁定/解锁样式域"
+      ],
+      "doesNotOwn": [
+        "全局设计令牌定义"
+      ],
+      "publicApi": [
+        "CSS_MODULE:AgentCapabilityPanel 能力卡片样式域"
+      ],
+      "test": [
+        "src/features/settings/agentBridge/AgentBridgeModal.test.ts"
+      ],
+      "budget": 120
+    },
+    {
+      "module": "src/features/settings/agentBridge/AgentConfigDrawer.tsx",
+      "owner": "canvas-mcp-bridge",
+      "responsibility": "渲染外部 Agent 桥接中心底部可折叠抽屉，支持查看/复制写入配置与浏览全部 MCP 工具清单。",
+      "owns": [
+        "写入配置预览与通用格式切换展示",
+        "只读与操控两组全部工具清单展示"
+      ],
+      "doesNotOwn": [
+        "剪贴板错误提示状态管理",
+        "客户端配置文件落盘"
+      ],
+      "publicApi": [
+        "BridgeDrawerTab",
+        "AgentConfigDrawer"
+      ],
+      "test": [
+        "src/features/settings/agentBridge/AgentBridgeModal.test.ts"
+      ],
+      "budget": 120
+    },
+    {
+      "module": "src/features/settings/agentBridge/AgentConfigDrawer.module.css",
+      "owner": "canvas-mcp-bridge",
+      "responsibility": "定义外部 Agent 桥接中心可折叠配置与工具清单抽屉的令牌化样式。",
+      "owns": [
+        "CSS_MODULE:AgentConfigDrawer 抽屉代码预览与工具网格样式域"
+      ],
+      "doesNotOwn": [
+        "全局设计令牌定义"
+      ],
+      "publicApi": [
+        "CSS_MODULE:AgentConfigDrawer 抽屉样式域"
+      ],
+      "test": [
+        "src/features/settings/agentBridge/AgentBridgeModal.test.ts"
+      ],
+      "budget": 160
+    },
+    {
+      "module": "src/features/settings/agentBridge/AgentBridgeModal.tsx",
+      "owner": "canvas-mcp-bridge",
+      "responsibility": "组装外部 Agent 桥接中心模态弹窗，协调网关验证、权限分段切换、7 客户端一键安全写入与继续项目提示词复制。",
+      "owns": [
+        "外部 Agent 桥接中心弹窗容器、键盘 Esc 关闭与 Tauri 探测/安装调用"
+      ],
+      "doesNotOwn": [
+        "底部 Canvas MCP 工具执行实现",
+        "内置右侧 Agent 面板逻辑"
+      ],
+      "publicApi": [
+        "AgentBridgeModal"
+      ],
+      "test": [
+        "src/features/settings/agentBridge/AgentBridgeModal.test.ts"
+      ],
+      "budget": 380
+    },
+    {
+      "module": "src/features/settings/agentBridge/AgentBridgeModal.module.css",
+      "owner": "canvas-mcp-bridge",
+      "responsibility": "定义外部 Agent 桥接中心模态弹窗顶栏、双栏布局与底栏的响应式令牌化样式。",
+      "owns": [
+        "CSS_MODULE:AgentBridgeModal 弹窗顶栏、分段切换、双栏与底栏样式域"
+      ],
+      "doesNotOwn": [
+        "全局设计令牌定义"
+      ],
+      "publicApi": [
+        "CSS_MODULE:AgentBridgeModal 弹窗样式域"
+      ],
+      "test": [
+        "src/features/settings/agentBridge/AgentBridgeModal.test.ts"
+      ],
+      "budget": 320
+    },
+    {
+      "module": "src/workbenches/canvas/agent/mcpParamResolver.ts",
+      "owner": "canvas-mcp-bridge",
+      "responsibility": "解析与校验 Canvas MCP 写入工具的渠道、模型、16 倍数自定义尺寸、预设与参考图参数。",
+      "owns": [
+        "1-to-1 画布参数归一化与 16 倍数对齐",
+        "渠道与模型显式匹配及缺省回退链解析"
+      ],
+      "doesNotOwn": [
+        "画布 store 命令派发",
+        "执行引擎运行调度"
+      ],
+      "publicApi": [
+        "McpParamResolveContext",
+        "snapCustomSize",
+        "resolveChannelAndModel",
+        "buildGenerationPatch",
+        "buildPromptPatch"
+      ],
+      "test": [
+        "src/workbenches/canvas/agent/mcpFullToolset.test.ts"
+      ],
+      "budget": 220
     }
   ]
 }

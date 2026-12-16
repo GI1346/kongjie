@@ -103,14 +103,33 @@ pub fn start(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-fn strip_windows_verbatim_prefix(path: &str) -> String {
-    if path.len() >= 8 && path[..8].eq_ignore_ascii_case(r"\\?\UNC\") {
-        return format!(r"\\{}", &path[8..]);
+pub fn resolved_mcp_args(app: &AppHandle) -> (String, Vec<String>) {
+    let script = app
+        .path()
+        .resolve("resources/canvas-mcp.ps1", BaseDirectory::Resource)
+        .ok()
+        .filter(|path| path.exists())
+        .unwrap_or_else(|| {
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources/canvas-mcp.ps1")
+        });
+    let script_path = super::mcp_clients::strip_win_verbatim_prefix(&script.display().to_string());
+    let development = std::env::current_exe()
+        .ok()
+        .is_some_and(|exe| super::is_development_output(&exe));
+    let release_gate = std::env::var(RELEASE_GATE_ENV).ok().as_deref() == Some("1");
+    let mut mcp_args = vec![
+        "-NoProfile".to_string(),
+        "-ExecutionPolicy".to_string(),
+        "Bypass".to_string(),
+        "-File".to_string(),
+        script_path.clone(),
+    ];
+    if release_gate {
+        mcp_args.push("-ReleaseGate".to_string());
+    } else if development {
+        mcp_args.push("-Dev".to_string());
     }
-    if let Some(stripped) = path.strip_prefix(r"\\?\") {
-        return stripped.to_string();
-    }
-    path.to_string()
+    (script_path, mcp_args)
 }
 
 #[tauri::command]
@@ -122,22 +141,10 @@ pub fn canvas_gateway_info(app: AppHandle) -> Result<GatewayInfo, String> {
         .map_err(|_| "Canvas 网关状态锁已损坏".to_string())?;
     let url = format!("http://127.0.0.1:{}", gateway_port());
     let token = state.token.clone();
-    let script = app
-        .path()
-        .resolve("resources/canvas-mcp.ps1", BaseDirectory::Resource)
-        .ok()
-        .filter(|path| path.exists())
-        .unwrap_or_else(|| {
-            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources/canvas-mcp.ps1")
-        });
-    let script_path = strip_windows_verbatim_prefix(&script.display().to_string());
-    let development = std::env::current_exe()
-        .ok()
-        .is_some_and(|exe| super::is_development_output(&exe));
-    let release_gate = std::env::var(RELEASE_GATE_ENV).ok().as_deref() == Some("1");
-    let config_switch = if release_gate {
+    let (script_path, mcp_args) = resolved_mcp_args(&app);
+    let config_switch = if mcp_args.iter().any(|a| a == "-ReleaseGate") {
         " -ReleaseGate"
-    } else if development {
+    } else if mcp_args.iter().any(|a| a == "-Dev") {
         " -Dev"
     } else {
         ""
@@ -147,18 +154,6 @@ pub fn canvas_gateway_info(app: AppHandle) -> Result<GatewayInfo, String> {
         script_path,
         config_switch
     );
-    let mut mcp_args = vec![
-        "-NoProfile".to_string(),
-        "-ExecutionPolicy".to_string(),
-        "Bypass".to_string(),
-        "-File".to_string(),
-        script_path,
-    ];
-    if release_gate {
-        mcp_args.push("-ReleaseGate".to_string());
-    } else if development {
-        mcp_args.push("-Dev".to_string());
-    }
     let mcp_config = json!({
         "mcpServers": {
             "kongjie-canvas": {
