@@ -7,10 +7,10 @@ export const CONTAINER_PADDING = 20
 export const CONTAINER_GAP = 16
 /** 分组容器顶部内置拖动栏固定高度（含组名与整组运行按钮）。 */
 export const GROUP_DRAG_BAR_HEIGHT = 36
-/** 分组容器顶部安全内边距 = 36px 拖动栏 + 20px 内容留白，确保拖动栏绝不遮挡子节点。 */
-export const GROUP_PADDING_TOP = GROUP_DRAG_BAR_HEIGHT + CONTAINER_PADDING
 /** 批量子节点每一行保留的标题带高度（节点框外）。 */
 export const CONTAINER_HEADER = 22
+/** 分组容器顶部安全内边距 = 36px 拖动栏 + 22px 子节点悬浮标题行 + 10px 间距，确保拖动栏绝不遮挡子节点及其标题/像素标签。 */
+export const GROUP_PADDING_TOP = GROUP_DRAG_BAR_HEIGHT + CONTAINER_HEADER + 10
 export const RESULT_GROUP_OFFSET = 32
 export const RESULT_GROUP_PADDING = 16
 export const RESULT_GROUP_GAP = 16

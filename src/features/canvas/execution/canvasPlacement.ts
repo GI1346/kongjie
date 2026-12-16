@@ -44,6 +44,8 @@ function shouldCollect(_task: CanvasRunTask, _assets: readonly unknown[]): boole
 }
 
 export function createCanvasPlacement(getProjectId: () => string, dataOf?: (id: string) => GenerationData | undefined): ExecutionPlacement<CanvasRunTask, Command> {
+  const precreatedCarrierIds = new Set<string>()
+  const deletedCarrierIds = new Set<string>()
   return {
     begin(task, ctx) {
       const { isRepeat } = ctx
@@ -134,6 +136,7 @@ export function createCanvasPlacement(getProjectId: () => string, dataOf?: (id: 
        * 字段名与循环节点的运行期字段同一约定：`__` 前缀表示「引擎写的元信息」。
        */
       data.__carrierOf = task.nodeId
+      precreatedCarrierIds.add(targetId)
 
       return {
         targetId,
@@ -172,6 +175,7 @@ export function createCanvasPlacement(getProjectId: () => string, dataOf?: (id: 
     commit(task, targetId, assets) {
       const first = assets[0]
       if (!first) return []
+      precreatedCarrierIds.delete(targetId)
       if (task.request.kind === 'text' || task.sourceType === 'prompt') {
         const text = new TextDecoder().decode(first.bytes).trim()
         if (!text) return []
@@ -312,36 +316,45 @@ export function createCanvasPlacement(getProjectId: () => string, dataOf?: (id: 
     },
 
     fail(_task, targetId, record) {
-      if (!record.retryableOutputUrls?.length) return []
-      return [
-        {
-          kind: 'node.updateData',
-          id: targetId,
-          patch: {
-            retryableOutputUrls: record.retryableOutputUrls,
-            retryableOutputError: record.errorText,
-            retryableOutputRunId: record.id,
+      if (record.retryableOutputUrls?.length) {
+        precreatedCarrierIds.delete(targetId)
+        return [
+          {
+            kind: 'node.updateData',
+            id: targetId,
+            patch: {
+              retryableOutputUrls: record.retryableOutputUrls,
+              retryableOutputError: record.errorText,
+              retryableOutputRunId: record.id,
+            },
+            transient: true,
           },
-          transient: true,
-        },
-      ]
+        ]
+      }
+      if (precreatedCarrierIds.delete(targetId)) {
+        deletedCarrierIds.add(targetId)
+        return [{ kind: 'node.delete', ids: [targetId] }]
+      }
+      return []
+    },
+
+    cancel(_task, targetId) {
+      if (precreatedCarrierIds.delete(targetId)) {
+        deletedCarrierIds.add(targetId)
+        return [{ kind: 'node.delete', ids: [targetId] }]
+      }
+      return []
     },
 
     /** 生图成功才入结果组；N=1 的生成节点自己显示产物（§6.16） */
     shouldCollect,
 
-    record(_task, targetId, record) {
-      /**
-       * 记录挂到**真正收到产物的节点**上，而不是触发节点。
-       *
-       * 用户 2026-09-16 报「生成状态仍在原始节点」：源节点已有内容时会另建承载节点，
-       * 若记录仍写回 `task.nodeId`（源节点），日志里那条就指向一个**并不持有这张图**
-       * 的节点，而真正拿到图的新节点在日志里查不到。
-       */
+    record(task, targetId, record) {
+      const ownerId = deletedCarrierIds.has(targetId) ? task.nodeId : targetId
       return {
         kind: 'node.runRecord.append',
-        nodeId: targetId,
-        record: record as CanvasRunRecord,
+        nodeId: ownerId,
+        record: (ownerId === targetId ? record : { ...record, nodeId: ownerId }) as CanvasRunRecord,
       }
     },
 

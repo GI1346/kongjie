@@ -3,7 +3,7 @@ import TestRenderer, { act } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { registerAllSpecs } from '../../../domain/canvas/nodeSpecs'
 import {
-  CONTAINER_PADDING,
+  CONTAINER_HEADER,
   GROUP_DRAG_BAR_HEIGHT,
   GROUP_PADDING_TOP,
 } from '../../../domain/canvas/layout/constants'
@@ -60,9 +60,9 @@ function makeExec(overrides: Partial<CanvasExecutionApi> = {}): CanvasExecutionA
 }
 
 describe('GroupBody · 36px 顶部拖动栏与包络偏移', () => {
-  it('打组与 groupFitSize 为顶部预留 GROUP_PADDING_TOP（36px 拖动栏 + 20px 留白）且不生成重复外置标题', () => {
+  it('打组与 groupFitSize 为顶部预留 GROUP_PADDING_TOP（36px 拖动栏 + 子节点标题安全区）且不生成重复外置标题', () => {
     expect(GROUP_DRAG_BAR_HEIGHT).toBe(36)
-    expect(GROUP_PADDING_TOP).toBe(36 + CONTAINER_PADDING)
+    expect(GROUP_PADDING_TOP).toBe(GROUP_DRAG_BAR_HEIGHT + CONTAINER_HEADER + 10)
 
     const store = makeStore()
     store.dispatch({ kind: 'node.create', projectId: 'p1', type: 'generation', at: { x: 100, y: 120 } })

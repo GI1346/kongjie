@@ -602,6 +602,9 @@ export async function runEngine<TTask extends RunTask, TCommand>(
     if (state.kind === 'failed' && placement.fail) {
       const failCmds = placement.fail(task, targetId, record)
       if (failCmds.length > 0) write(failCmds)
+    } else if (state.kind === 'canceled' && placement.cancel) {
+      const cancelCmds = placement.cancel(task, targetId)
+      if (cancelCmds.length > 0) write(cancelCmds)
     }
     const recordCommand = placement.record(task, targetId, record)
     if (recordCommand !== null) write([recordCommand])

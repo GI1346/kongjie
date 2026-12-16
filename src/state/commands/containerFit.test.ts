@@ -113,8 +113,9 @@ describe('分组：自由布局的贴合（第 14 批第 1 条）', () => {
     const grown = sizeOf(g, gid)
     const out = reduce({ kind: 'node.reparent', id: c, toParent: null }, g).next
 
-    /** 不缩：还是长大之后的那个框（用户：「分组面板也不需要去自适应剩下的节点的大小」） */
-    expect(sizeOf(out, gid)).toEqual(grown)
+    /** 双向紧贴：孩子拖出后框自动收缩回剩余孩子的紧贴包围盒 */
+    expect(sizeOf(out, gid).h).toBeLessThan(grown.h)
+    expect(sizeOf(out, gid)).toEqual({ x: 80, y: 100 - GROUP_PADDING_TOP, w: 680, h: 192 + GROUP_PADDING_TOP + CONTAINER_PADDING })
     expect(out.nodes.find((n) => n.id === c)!.parentId).toBeNull()
   })
 
@@ -172,7 +173,8 @@ describe('分组：自由布局的贴合（第 14 批第 1 条）', () => {
     const before = sizeOf(g, gid)
 
     const out = reduce({ kind: 'node.reparent', id: b!, toParent: null }, g).next
-    expect(sizeOf(out, gid)).toEqual(before)
+    expect(sizeOf(out, gid).w).toBeLessThan(before.w)
+    expect(sizeOf(out, gid)).toEqual({ x: 80, y: 100 - GROUP_PADDING_TOP, w: 240 + CONTAINER_PADDING * 2, h: 192 + GROUP_PADDING_TOP + CONTAINER_PADDING })
   })
 
   it('★★ 孩子只拖出一半：`hug` 把框长到包住它（世界位置不动，原点一起挪）', () => {
@@ -231,7 +233,8 @@ describe('分组：自由布局的贴合（第 14 批第 1 条）', () => {
       g,
     ).next
     const hugged = reduce({ kind: 'node.refitContainer', id: gid, mode: 'hug' }, g).next
-    expect(sizeOf(hugged, gid)).toMatchObject({ w: box.w + 300, h: box.h + 200 })
+    expect(sizeOf(hugged, gid).w).toBe(tightBox.w)
+    expect(sizeOf(hugged, gid).h).toBe(tightBox.h)
     const tight = reduce({ kind: 'node.refitContainer', id: gid, mode: 'tight' }, g).next
     expect(sizeOf(tight, gid).w).toBe(tightBox.w)
     expect(sizeOf(tight, gid).h).toBe(tightBox.h)
@@ -279,5 +282,80 @@ describe('分组：自由布局的贴合（第 14 批第 1 条）', () => {
     const r = reduce({ kind: 'node.refitContainer', id: gid, mode: 'hug' }, g)
     expect(r.result.patches).toHaveLength(0)
     expect(r.result.transaction.mode).toBe('silent')
+  })
+
+  it('★★ 组内子节点出图/缩放变大时分组框自动撑大并保留顶部安全区', () => {
+    let g = emptyGraph()
+    g = reduce({ kind: 'node.create', projectId: 'p1', type: 'group', at: { x: 80, y: 32 }, size: { w: 280, h: 280 } }, g).next
+    const gid = g.nodes.at(-1)!.id
+    g = reduce({ kind: 'node.create', projectId: 'p1', type: 'generation', at: { x: 100, y: 100 } }, g).next
+    const aid = g.nodes.at(-1)!.id
+    g = reduce({ kind: 'node.reparent', id: aid, toParent: gid }, g).next
+
+    // 模拟出图完成导致节点尺寸变大为 420×340
+    g = reduce(
+      {
+        kind: 'node.updateData',
+        id: aid,
+        patch: { assetHash: 'h-big' },
+        size: { w: 420, h: 340 },
+        transient: true,
+      },
+      g,
+    ).next
+    const grpAfterUpdate = g.nodes.find((n) => n.id === gid)!
+    const childAfterUpdate = g.nodes.find((n) => n.id === aid)!
+    expect(grpAfterUpdate.w).toBe(420 + CONTAINER_PADDING * 2)
+    expect(grpAfterUpdate.h).toBe(340 + GROUP_PADDING_TOP + CONTAINER_PADDING)
+    expect(childAfterUpdate.y).toBe(GROUP_PADDING_TOP)
+
+    // 模拟手动拖拽缩放结束（缩小回 260×200），分组自动收缩紧贴
+    g = reduce(
+      {
+        kind: 'node.resize',
+        id: aid,
+        rect: { x: childAfterUpdate.x, y: childAfterUpdate.y, w: 260, h: 200 },
+        phase: 'end',
+      },
+      g,
+    ).next
+    const grpAfterResize = g.nodes.find((n) => n.id === gid)!
+    expect(grpAfterResize.w).toBe(260 + CONTAINER_PADDING * 2)
+    expect(grpAfterResize.h).toBe(200 + GROUP_PADDING_TOP + CONTAINER_PADDING)
+  })
+
+  it('★★ 组内子节点拖远撑大后再拖回原位，分组框自动收缩且子节点世界坐标零抖动', () => {
+    let g = emptyGraph()
+    g = reduce({ kind: 'node.create', projectId: 'p1', type: 'group', at: { x: 80, y: 32 }, size: { w: 280, h: 280 } }, g).next
+    const gid = g.nodes.at(-1)!.id
+    g = reduce({ kind: 'node.create', projectId: 'p1', type: 'generation', at: { x: 100, y: 100 } }, g).next
+    const aid = g.nodes.at(-1)!.id
+    g = reduce({ kind: 'node.create', projectId: 'p1', type: 'generation', at: { x: 420, y: 100 } }, g).next
+    const bid = g.nodes.at(-1)!.id
+    g = reduce({ kind: 'node.reparent', id: aid, toParent: gid }, g).next
+    g = reduce({ kind: 'node.reparent', id: bid, toParent: gid }, g).next
+
+    const initialGroup = sizeOf(g, gid)
+    const worldOf = (graph: GraphSnapshot, id: string) => {
+      const grp = graph.nodes.find((n) => n.id === gid)!
+      const n = graph.nodes.find((x) => x.id === id)!
+      return { x: grp.x + n.x, y: grp.y + n.y }
+    }
+    const aWorldInitial = worldOf(g, aid)
+    const bWorldInitial = worldOf(g, bid)
+
+    // 将 b 往右下拖远 (+300, +200) 后 refit → 分组撑大
+    g = reduce({ kind: 'node.move', ids: [bid], dx: 300, dy: 200, phase: 'end' }, g).next
+    g = reduce({ kind: 'node.refitContainer', id: gid, mode: 'hug' }, g).next
+    expect(sizeOf(g, gid).w).toBe(initialGroup.w + 300)
+    expect(sizeOf(g, gid).h).toBe(initialGroup.h + 200)
+    expect(worldOf(g, aid)).toEqual(aWorldInitial)
+
+    // 再将 b 拖回原位 (-300, -200) 后 refit → 分组自动收缩回初始紧贴尺寸，且所有子节点世界坐标不变
+    g = reduce({ kind: 'node.move', ids: [bid], dx: -300, dy: -200, phase: 'end' }, g).next
+    g = reduce({ kind: 'node.refitContainer', id: gid, mode: 'hug' }, g).next
+    expect(sizeOf(g, gid)).toEqual(initialGroup)
+    expect(worldOf(g, aid)).toEqual(aWorldInitial)
+    expect(worldOf(g, bid)).toEqual(bWorldInitial)
   })
 })

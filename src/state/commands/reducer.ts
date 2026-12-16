@@ -44,35 +44,17 @@ function refitGroupPatches(
   patches: Patch[],
   g: NodeSnapshot,
   kids: readonly { id: string; x: number; y: number; w: number; h: number }[],
-  mode: 'hug' | 'tight' = 'hug',
+  _mode: 'hug' | 'tight' = 'hug',
 ): void {
-  /**
-   * ★★ **空组：框一点都不动**（用户第 17 批 #2：「分组里面的节点全部拖出去之后，
-   * 那个分组背景板也不需要变…但是全部节点出去后就不行了，就给我缩小了」）。
-   *
-   * 少了这一条，最后一个孩子走掉时 `useHug` 会因为 `kids.length > 0` 不成立而翻成 false
-   * ⇒ 落到"贴合"路径 ⇒ 框被 `groupFitSize([])` 的空板默认尺寸顶掉
-   *（实测：570×280 的框，两个成员都出去之后变成 240×192）。
-   *
-   * 「只长不缩」的语义本来就是"自动路径不缩框"，空组是它的极端情况：
-   * 没有孩子就没有"贴合"可言，框留在原地等用户继续用（要缩只剩手动「整理节点」）。
-   */
   if (kids.length === 0) return
   const fit = groupFitSize(kids)
-  /** 贴合框在**世界坐标**下的左上角（孩子存的是 local ⇒ 加组原点） */
-  const tightX = kids.length > 0 ? g.x + Math.min(...kids.map((k) => k.x)) - CONTAINER_PADDING : g.x
-  const tightY = kids.length > 0 ? g.y + Math.min(...kids.map((k) => k.y)) - GROUP_PADDING_TOP : g.y
-  /** 只长不缩：自动路径把"当前框"也并进来（负方向要挪原点、正方向只改尺寸）。空组在上面的早退里已经排除 */
-  const useHug = mode === 'hug'
-  const x = useHug ? Math.min(g.x, tightX) : tightX
-  const y = useHug ? Math.min(g.y, tightY) : tightY
-  const right = useHug ? Math.max(g.x + g.w, tightX + fit.w) : tightX + fit.w
-  const bottom = useHug ? Math.max(g.y + g.h, tightY + fit.h) : tightY + fit.h
-  const nextW = Math.max(1, Math.ceil(right - x))
-  const nextH = Math.max(1, Math.ceil(bottom - y))
+  /** 双向紧贴包络：按所有子节点的精确联合包围盒同时支持自动撑大与自动收缩。 */
+  const x = g.x + Math.min(...kids.map((k) => k.x)) - CONTAINER_PADDING
+  const y = g.y + Math.min(...kids.map((k) => k.y)) - GROUP_PADDING_TOP
+  const nextW = Math.max(1, Math.ceil(fit.w))
+  const nextH = Math.max(1, Math.ceil(fit.h))
   const shiftX = g.x - x
   const shiftY = g.y - y
-  /** 框与孩子都没动 ⇒ 一条补丁都不发（免得每次拖拽松手都压一条无意义的撤销记录） */
   const moved = shiftX !== 0 || shiftY !== 0
   const resized = nextW !== g.w || nextH !== g.h
   if (!moved && !resized) return
@@ -481,10 +463,20 @@ function handle(cmd: Command, graph: GraphSnapshot): Handled {
       const n = findNode(graph, cmd.id)
       if (!n) fail(cmd.kind, `节点不存在：${cmd.id}`)
       const r: Rect = cmd.rect
+      const patches: Patch[] = [
+        { op: 'patch', table: 'nodes', id: cmd.id, changes: { x: r.x, y: r.y, w: r.w, h: r.h } },
+      ]
+      if (cmd.phase === 'end' && n.parentId) {
+        const parent = findNode(graph, n.parentId)
+        if (parent?.type === 'group') {
+          const kids = graph.nodes
+            .filter((k) => k.parentId === parent.id)
+            .map((k) => (k.id === cmd.id ? { ...k, x: r.x, y: r.y, w: r.w, h: r.h } : k))
+          refitGroupPatches(patches, parent, kids)
+        }
+      }
       return {
-        patches: [
-          { op: 'patch', table: 'nodes', id: cmd.id, changes: { x: r.x, y: r.y, w: r.w, h: r.h } },
-        ],
+        patches,
         transaction: { mode: 'coalesce', groupId: `resize:${cmd.id}`, label: '调整尺寸' },
       }
     }
@@ -522,8 +514,18 @@ function handle(cmd: Command, graph: GraphSnapshot): Handled {
         changes.w = cmd.size.w
         changes.h = cmd.size.h
       }
+      const patches: Patch[] = [{ op: 'patch', table: 'nodes', id: cmd.id, changes }]
+      if (cmd.size && n.parentId) {
+        const parent = findNode(graph, n.parentId)
+        if (parent?.type === 'group') {
+          const kids = graph.nodes
+            .filter((k) => k.parentId === parent.id)
+            .map((k) => (k.id === cmd.id ? { ...k, w: cmd.size!.w, h: cmd.size!.h } : k))
+          refitGroupPatches(patches, parent, kids)
+        }
+      }
       return {
-        patches: [{ op: 'patch', table: 'nodes', id: cmd.id, changes }],
+        patches,
         transaction: cmd.transient
           ? { mode: 'silent' }
           : { mode: 'standalone', label: '修改参数' },

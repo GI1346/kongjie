@@ -287,4 +287,85 @@ describe('buildGroupRunPlan', () => {
     // 组内节点总数不变，没有凭空新建承载节点
     expect(store.getSnapshot().nodes).toHaveLength(beforeCount)
   })
+
+  it('整组运行 2 个 generation + 2 个 prompt：无论全部网络中断失败还是全部成功，组内节点数严格保持 4 个且无空壳残留', async () => {
+    const buildFixture = () => {
+      const store = setup()
+      const pStatic = add(store, 'prompt', { text: '一只小猫', channelId: 'ch-llm', model: 'gpt-4o' })
+      const pDraft = add(store, 'prompt', { text: '', draft: '扩写小猫海报', channelId: 'ch-llm', model: 'gpt-4o' })
+      const g1 = add(store, 'generation', { mode: 'image', prompt: '一只小猫', channelId: 'ch-img', model: 'img-1', count: 2 })
+      const g2 = add(store, 'generation', { mode: 'image', prompt: '一只小狗', channelId: 'ch-img', model: 'img-1', count: 1 })
+      const group = add(store, 'group', { childIds: [] })
+      for (const id of [pStatic, pDraft, g1, g2]) {
+        store.dispatch({ kind: 'node.reparent', id, toParent: group })
+      }
+      return { store, group, members: [group, pStatic, pDraft, g1, g2] }
+    }
+
+    // 场景 A：全部请求网络中断失败（含 count=2 的预建重复承载节点）→ 自动清理空壳，组内严格保持 4 个子节点
+    const failCase = buildFixture()
+    const failPlan = buildGroupRunPlan(failCase.store.getSnapshot(), failCase.members)
+    const failingAdapter = {
+      ...createMockChannel(),
+      async generateImage() {
+        throw new Error('network disconnected')
+      },
+      async completeText() {
+        throw new Error('network disconnected')
+      },
+    }
+    const failSummary = await runEngine(failPlan, {
+      signal: new AbortController().signal,
+      writeBack: (commands, tx) => {
+        for (const cmd of commands) failCase.store.dispatch(cmd, tx)
+      },
+      channelResolver: () => failingAdapter,
+      projectId: 'p1',
+      placement: createCanvasPlacement(() => 'p1'),
+      recordScope: (_p, _t, targetId) => ({
+        scopeVersion: 1,
+        workbench: 'canvas',
+        scopeId: `node:${targetId}`,
+        subjectId: targetId,
+        operationId: `op:${targetId}`,
+      }),
+      wait: async () => {},
+    })
+    expect(failSummary.failed).toBeGreaterThan(0)
+    const failGroupChildren = failCase.store
+      .getSnapshot()
+      .nodes.filter((n) => n.parentId === failCase.group)
+    expect(failGroupChildren).toHaveLength(4)
+
+    // 场景 B：2 个 generation（count=1）+ 2 个 prompt 全部成功 → 原地写回，组内严格保持 4 个子节点
+    const okCase = setup()
+    const p1 = add(okCase, 'prompt', { text: '静态词', channelId: 'ch-llm', model: 'gpt-4o' })
+    const p2 = add(okCase, 'prompt', { text: '', draft: '待撰写文案', channelId: 'ch-llm', model: 'gpt-4o' })
+    const gen1 = add(okCase, 'generation', { mode: 'image', prompt: '一只小猫', channelId: 'ch-img', model: 'img-1' })
+    const gen2 = add(okCase, 'generation', { mode: 'image', prompt: '一只小狗', channelId: 'ch-img', model: 'img-1' })
+    const grp = add(okCase, 'group', { childIds: [] })
+    for (const id of [p1, p2, gen1, gen2]) {
+      okCase.dispatch({ kind: 'node.reparent', id, toParent: grp })
+    }
+    const okPlan = buildGroupRunPlan(okCase.getSnapshot(), [grp, p1, p2, gen1, gen2])
+    const okSummary = await runEngine(okPlan, {
+      signal: new AbortController().signal,
+      writeBack: (commands, tx) => {
+        for (const cmd of commands) okCase.dispatch(cmd, tx)
+      },
+      channelResolver: () => createMockChannel(),
+      projectId: 'p1',
+      placement: createCanvasPlacement(() => 'p1'),
+      recordScope: (_p, _t, targetId) => ({
+        scopeVersion: 1,
+        workbench: 'canvas',
+        scopeId: `node:${targetId}`,
+        subjectId: targetId,
+        operationId: `op:${targetId}`,
+      }),
+    })
+    expect(okSummary.succeeded).toBe(3)
+    const okGroupChildren = okCase.getSnapshot().nodes.filter((n) => n.parentId === grp)
+    expect(okGroupChildren).toHaveLength(4)
+  })
 })
