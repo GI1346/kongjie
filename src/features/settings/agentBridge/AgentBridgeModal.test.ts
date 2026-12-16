@@ -100,6 +100,8 @@ describe('AgentBridgeModal · 外部 Agent 桥接中心', () => {
     )
     expect(dshPrompt).toContain('星环海报')
     expect(dshPrompt).toContain('12 个节点')
+    expect(dshPrompt).toContain('mcp__kongjie_canvas__get_workspace_overview')
+    expect(dshPrompt).toContain('按需调用')
     expect(dshPrompt).toContain('mcp__kongjie_canvas__list_models')
     expect(dshPrompt).toContain('mcp__kongjie_canvas__list_presets')
     expect(dshPrompt).toContain('mcp__kongjie_canvas__list_skills')
