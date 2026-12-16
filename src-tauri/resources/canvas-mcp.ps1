@@ -1,4 +1,4 @@
-param(
+﻿param(
   [switch]$Dev,
   [switch]$ReleaseGate
 )
@@ -69,10 +69,18 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
 
     switch ([string]$request.method) {
       'initialize' {
+        $guide = "Kongjie Canvas (空界画布) MCP Server. Call get_workspace_overview first to understand Kongjie workspaces (canvas/projects/ecommerce/storyboard/skills/inspirations/history), then discover capabilities via list_projects, list_models, list_presets, list_skills, list_inspirations, list_my_assets, and get_canvas_defaults before creating projects or orchestrating canvas nodes."
+        try {
+          $caps = Invoke-GatewayGet '/capabilities'
+          if ($caps -and $caps.result -and $caps.result.instructions) {
+            $guide = [string]$caps.result.instructions
+          }
+        } catch { }
         Write-Rpc $request.id ([ordered]@{
           protocolVersion = '2024-11-05'
           capabilities = @{ tools = @{} }
           serverInfo = @{ name = 'kongjie-canvas'; version = '0.1.7' }
+          instructions = $guide
         })
       }
       'ping' {

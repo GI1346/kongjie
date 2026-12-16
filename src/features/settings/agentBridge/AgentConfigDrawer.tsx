@@ -77,7 +77,7 @@ export function AgentConfigDrawer({
           </div>
           <div className={styles.toolGroup}>
             <div className={styles.groupTitle}>
-              画布操控与执行工具（{MCP_WRITE_TOOLS.length} 项 · {allowWrite ? '已放开' : '需切换为全能力操控'}）
+              工作区与画布操控工具（{MCP_WRITE_TOOLS.length} 项 · {allowWrite ? '已放开' : '需切换为全能力操控'}）
             </div>
             <div className={styles.toolGrid}>
               {MCP_WRITE_TOOLS.map((tool) => (

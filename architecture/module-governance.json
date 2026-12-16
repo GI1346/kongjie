@@ -16675,6 +16675,48 @@
       "budget": 430
     },
     {
+      "module": "src/workbenches/canvas/agent/mcpWorkspaceReadHandlers.ts",
+      "owner": "canvas-mcp-bridge",
+      "responsibility": "实现 Canvas MCP 全工作区只读发现工具（工作区总览指南、项目列表、灵感详情、我的素材库与画布默认值）。",
+      "owns": [
+        "5 项工作区级只读发现工具的查询与脱敏投影",
+        "跨项目/素材/套件/默认值的只读聚合"
+      ],
+      "doesNotOwn": [
+        "画布节点级读写与任务执行",
+        "项目与默认值写操作"
+      ],
+      "publicApi": [
+        "McpWorkspaceReadContext",
+        "executeMcpWorkspaceReadTool"
+      ],
+      "test": [
+        "src/workbenches/canvas/agent/mcpWorkspaceTools.test.ts"
+      ],
+      "budget": 360
+    },
+    {
+      "module": "src/workbenches/canvas/agent/mcpWorkspaceWriteHandlers.ts",
+      "owner": "canvas-mcp-bridge",
+      "responsibility": "实现 Canvas MCP 全工作区操控工具（新建/切换/重命名项目、素材放画布、写默认值、工作区导航、视口聚焦与撤销重做）。",
+      "owns": [
+        "9 项工作区与视口操控工具的命令派发与路由切换",
+        "我的素材与历史资产到画布节点的事务化落位"
+      ],
+      "doesNotOwn": [
+        "只读发现工具",
+        "外部客户端配置文件写入"
+      ],
+      "publicApi": [
+        "McpWorkspaceWriteContext",
+        "executeMcpWorkspaceWriteTool"
+      ],
+      "test": [
+        "src/workbenches/canvas/agent/mcpWorkspaceTools.test.ts"
+      ],
+      "budget": 440
+    },
+    {
       "module": "src/workbenches/canvas/agent/mcpWriteHandlers.ts",
       "owner": "canvas-mcp-bridge",
       "responsibility": "实现 Canvas MCP 全量画布操控与并发执行工具（1-to-1 UI 参数校验、16 倍数自定义尺寸对齐、事务撤销与整组并发运行）。",

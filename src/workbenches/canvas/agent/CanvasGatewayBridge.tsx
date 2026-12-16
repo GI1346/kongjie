@@ -1,11 +1,13 @@
 import { NON_API_MODEL } from '../../../domain/canvas/model/generationSource'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import type { ChannelStore } from '../../../state/channel/channelStore'
 import type { CanvasStore } from '../../../state/workbenches/canvas/store'
 import { detectRuntime } from '../../../platform'
 import { usePlatform } from '../../../app/providers/PlatformProvider'
+import { useChannels } from '../../../app/providers/ChannelStoreProvider'
 import { useSkillsOptional } from '../../../app/providers/SkillStoreProvider'
 import type { AgentNodeType } from '../../../domain/agent/plan'
 import {
@@ -15,7 +17,7 @@ import {
 import type { Rect } from '../../../domain/agent/landing'
 import { resolveDefaults } from '../../../features/canvas/createNodeWithDefaults'
 import { getMcpAllowWriteAndGenerate } from '../../../state/ui/agentBridgeState'
-import { useCanvasExecution } from '../execution/CanvasExecutionProvider'
+import { useCanvasExecution, type CanvasExecutionApi } from '../execution/CanvasExecutionProvider'
 import {
   executeConfirmedTool,
   executeReadTool,
@@ -23,14 +25,40 @@ import {
 } from './tools'
 import {
   MCP_READ_TOOL_NAMES,
+  MCP_WORKSPACE_READ_TOOLS,
+  MCP_WORKSPACE_WRITE_TOOLS,
   MCP_WRITE_TOOL_NAMES,
   mcpCapabilitiesPayload,
 } from './mcpToolCatalog'
 import { executeMcpReadTool } from './mcpReadHandlers'
 import { executeMcpWriteTool } from './mcpWriteHandlers'
+import { executeMcpWorkspaceReadTool } from './mcpWorkspaceReadHandlers'
+import { executeMcpWorkspaceWriteTool } from './mcpWorkspaceWriteHandlers'
 
 const LEGACY_READ_TOOLS = new Set(['readGraph', 'readAsset', 'readResult'])
 const LEGACY_WRITE_TOOLS = new Set(['applyPlan', 'moveNodes', 'arrangeNodes'])
+const CANVAS_OPTIONAL_READ_TOOLS = new Set([
+  'ping_gateway',
+  'get_project_meta',
+  'list_models',
+  'list_presets',
+  'list_skills',
+  'get_skill_detail',
+  'list_inspirations',
+])
+
+const EMPTY_CANVAS_STORE_SHIM = {
+  getSnapshot: () => ({ projectId: '', nodes: [], edges: [] }),
+  getSelection: () => [],
+  getViewport: () => ({ x: 0, y: 0, zoom: 1 }),
+} as unknown as CanvasStore
+
+interface ActiveCanvasBinding {
+  store: CanvasStore
+  execution: CanvasExecutionApi
+}
+
+let activeCanvasBinding: ActiveCanvasBinding | null = null
 
 export interface CanvasGatewayRequest {
   requestId: string
@@ -113,16 +141,93 @@ function viewportWorldOf(viewport: { x: number; y: number; zoom: number }): Rect
   }
 }
 
+function buildLegacyContext(
+  store: CanvasStore,
+  channels: ChannelStore,
+): AgentToolContext {
+  const world = viewportWorldOf(store.getViewport())
+  const selectedModelOf = (kind: 'image' | 'video'): string => {
+    const allChannels = channels.getState().channels
+    for (const id of store.getSelection()) {
+      const node = store.getSnapshot().nodes.find((item) => item.id === id)
+      const model =
+        typeof (node?.data as { model?: unknown } | undefined)?.model === 'string'
+          ? String((node?.data as { model?: string }).model).trim()
+          : ''
+      if (!model) continue
+      const category = capabilityOfLogical(allChannels, model)?.category
+      if (kind === 'video' ? category === 'video' : category !== 'video') return model
+    }
+    return ''
+  }
+  return {
+    store,
+    origin: { x: world.x + world.w / 2, y: world.y + world.h / 2 },
+    viewportWorld: world,
+    selectedIds: () => store.getSelection(),
+    selectedModelOf,
+    defaultsForNewNode: async (types) => {
+      const out: Partial<Record<AgentNodeType, Record<string, unknown>>> = {}
+      for (const type of types) {
+        out[type] = await resolveDefaults({ channels, type })
+      }
+      return out
+    },
+    recipeForGenerated: (type, node) => {
+      if (type !== 'generation') return undefined
+      const kind = node.data.mode === 'video' ? 'video' : 'image'
+      const planned = typeof node.data.model === 'string' ? node.data.model.trim() : ''
+      const model = [planned, selectedModelOf(kind)].find((item) => item && !NON_API_MODEL.test(item))
+      if (!model) return undefined
+      const channelId = channelIdForLogical(channels.enabledChannels(), model)
+      return channelId ? { channelId, model } : undefined
+    },
+    channelIdForModel: (model) => channelIdForLogical(channels.enabledChannels(), model),
+    categoryOfModel: (model) => {
+      const category = capabilityOfLogical(channels.getState().channels, model)?.category
+      return category === 'image' || category === 'video' || category === 'chat'
+        ? category
+        : undefined
+    },
+    runNodes: async () => {
+      throw new Error('请使用 Canvas MCP 工具 run_node / run_group 触发执行')
+    },
+  }
+}
+
+/** 挂在 CanvasPage 内：把当前打开画布的 store 与执行器注册给全局 MCP 网关宿主。 */
 export function CanvasGatewayBridge({
   store,
-  channels,
+  channels: _channels,
 }: {
   store: CanvasStore
   channels: ChannelStore
 }) {
+  void _channels
   const execution = useCanvasExecution()
-  const skills = useSkillsOptional()
+
+  useEffect(() => {
+    const binding: ActiveCanvasBinding = { store, execution }
+    activeCanvasBinding = binding
+    return () => {
+      if (activeCanvasBinding === binding) activeCanvasBinding = null
+    }
+  }, [execution, store])
+
+  return null
+}
+
+/** 挂在 App 路由级：全工作区常驻监听本机 Canvas MCP 网关事件。 */
+export function WorkspaceGatewayHost() {
   const platform = usePlatform()
+  const channels = useChannels()
+  const skills = useSkillsOptional()
+  const navigate = useNavigate()
+  const location = useLocation()
+  const locationRef = useRef(location.pathname)
+  locationRef.current = location.pathname
+  const navigateRef = useRef(navigate)
+  navigateRef.current = navigate
 
   useEffect(() => {
     if (detectRuntime() !== 'desktop') return
@@ -131,68 +236,72 @@ export function CanvasGatewayBridge({
     const unlisten = listen<CanvasGatewayRequest>('canvas-gateway-request', (event) => {
       const run = async () => {
         const payload = event.payload
-        const world = viewportWorldOf(store.getViewport())
-        const selectedModelOf = (kind: 'image' | 'video'): string => {
-          const allChannels = channels.getState().channels
-          for (const id of store.getSelection()) {
-            const node = store.getSnapshot().nodes.find((item) => item.id === id)
-            const model =
-              typeof (node?.data as { model?: unknown } | undefined)?.model === 'string'
-                ? String((node?.data as { model?: string }).model).trim()
-                : ''
-            if (!model) continue
-            const category = capabilityOfLogical(allChannels, model)?.category
-            if (kind === 'video' ? category === 'video' : category !== 'video') return model
-          }
-          return ''
-        }
-        const legacyCtx: AgentToolContext = {
-          store,
-          origin: { x: world.x + world.w / 2, y: world.y + world.h / 2 },
-          viewportWorld: world,
-          selectedIds: () => store.getSelection(),
-          selectedModelOf,
-          defaultsForNewNode: async (types) => {
-            const out: Partial<Record<AgentNodeType, Record<string, unknown>>> = {}
-            for (const type of types) {
-              out[type] = await resolveDefaults({ channels, type })
-            }
-            return out
-          },
-          recipeForGenerated: (type, node) => {
-            if (type !== 'generation') return undefined
-            const kind = node.data.mode === 'video' ? 'video' : 'image'
-            const planned = typeof node.data.model === 'string' ? node.data.model.trim() : ''
-            const model = [planned, selectedModelOf(kind)].find((item) => item && !NON_API_MODEL.test(item))
-            if (!model) return undefined
-            const channelId = channelIdForLogical(channels.enabledChannels(), model)
-            return channelId ? { channelId, model } : undefined
-          },
-          channelIdForModel: (model) => channelIdForLogical(channels.enabledChannels(), model),
-          categoryOfModel: (model) => {
-            const category = capabilityOfLogical(channels.getState().channels, model)?.category
-            return category === 'image' || category === 'video' || category === 'chat'
-              ? category
-              : undefined
-          },
-          runNodes: async () => {
-            throw new Error('请使用 Canvas MCP 工具 run_node / run_group 触发执行')
-          },
-        }
-        const mcpCtx = { store, channels, execution, skills, platform }
+        const binding = activeCanvasBinding
         const response = await handleCanvasGatewayTool(
           { tool: payload.tool, arguments: payload.arguments },
           {
             allowWrite: () => getMcpAllowWriteAndGenerate(),
-            capabilities: () => mcpCapabilitiesPayload(getMcpAllowWriteAndGenerate()),
-            read: (tool, args) =>
-              LEGACY_READ_TOOLS.has(tool)
-                ? executeReadTool(tool, args, legacyCtx)
-                : executeMcpReadTool(tool, args, mcpCtx),
-            write: (tool, args) =>
-              LEGACY_WRITE_TOOLS.has(tool)
-                ? executeConfirmedTool(tool, args, legacyCtx)
-                : executeMcpWriteTool(tool, args, mcpCtx),
+            capabilities: () =>
+              mcpCapabilitiesPayload(getMcpAllowWriteAndGenerate(), Boolean(binding)),
+            read: (tool, args) => {
+              if (MCP_WORKSPACE_READ_TOOLS.has(tool)) {
+                return executeMcpWorkspaceReadTool(tool, args, {
+                  store: binding?.store ?? null,
+                  channels,
+                  skills,
+                  platform,
+                  currentRoute: locationRef.current,
+                })
+              }
+              if (LEGACY_READ_TOOLS.has(tool)) {
+                if (!binding) {
+                  return Promise.resolve({
+                    ok: false,
+                    error: '当前未打开画布项目，请先调用 open_project 或 create_project 打开画布',
+                  })
+                }
+                return executeReadTool(tool, args, buildLegacyContext(binding.store, channels))
+              }
+              if (!binding && !CANVAS_OPTIONAL_READ_TOOLS.has(tool)) {
+                return Promise.resolve({
+                  ok: false,
+                  error: '当前未打开画布项目，请先调用 open_project / create_project 或 navigate_view({ view: "canvas" }) 打开画布',
+                })
+              }
+              return executeMcpReadTool(tool, args, {
+                store: binding?.store ?? EMPTY_CANVAS_STORE_SHIM,
+                channels,
+                execution: binding?.execution,
+                skills,
+                platform,
+              })
+            },
+            write: (tool, args) => {
+              if (MCP_WORKSPACE_WRITE_TOOLS.has(tool)) {
+                return executeMcpWorkspaceWriteTool(tool, args, {
+                  store: binding?.store ?? null,
+                  channels,
+                  platform,
+                  navigate: (to) => navigateRef.current(to),
+                })
+              }
+              if (!binding) {
+                return Promise.resolve({
+                  ok: false,
+                  error: '当前未打开画布项目，请先调用 open_project / create_project 或 navigate_view({ view: "canvas" }) 打开画布',
+                })
+              }
+              if (LEGACY_WRITE_TOOLS.has(tool)) {
+                return executeConfirmedTool(tool, args, buildLegacyContext(binding.store, channels))
+              }
+              return executeMcpWriteTool(tool, args, {
+                store: binding.store,
+                channels,
+                execution: binding.execution,
+                skills,
+                platform,
+              })
+            },
           },
         )
         if (disposed) return
@@ -219,7 +328,7 @@ export function CanvasGatewayBridge({
         console.error('[canvas-gateway] 移除事件监听失败', error)
       })
     }
-  }, [channels, execution, platform, skills, store])
+  }, [channels, platform, skills])
 
   return null
 }

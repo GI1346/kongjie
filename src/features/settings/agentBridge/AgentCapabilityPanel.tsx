@@ -1,4 +1,5 @@
 import { Icon, Lock, Check } from '../../../ui/icon'
+import { MCP_ALL_TOOLS, MCP_READ_TOOLS, MCP_WRITE_TOOLS } from '../../../workbenches/canvas/agent/mcpToolCatalog'
 import styles from './AgentCapabilityPanel.module.css'
 
 interface CapabilityItem {
@@ -11,26 +12,26 @@ interface CapabilityItem {
 const CAPABILITIES: readonly CapabilityItem[] = [
   {
     id: 'discover',
-    title: '资产与模型发现',
-    detail: 'list_models / 画布预设 / 780+ 技能库检索',
+    title: '工作区与资产发现',
+    detail: '项目列表 / 模型目录 / 预设 / 780+ 技能 / 灵感库 / 我的素材 / 默认值',
     requiresWrite: false,
   },
   {
     id: 'params',
-    title: '全参数与张数 1–20',
-    detail: '渠道 / 模型 / 比例 / 自定义像素 / 透明底 / 预设 / Skill',
+    title: '全参数、默认值与张数 1–20',
+    detail: '渠道 / 模型 / 比例 / 自定义像素 / 透明底 / 预设 / Skill / 面板默认值',
     requiresWrite: true,
   },
   {
     id: 'orchestrate',
-    title: '画布编排与并发生成',
-    detail: '建节点 / 连线 / 打组 / 整组原地并发执行',
+    title: '项目管理、素材摆放与并发生成',
+    detail: '新建与切换项目 / 投放我的素材 / 批量编排打组 / 整组原地并发',
     requiresWrite: true,
   },
   {
     id: 'inspect',
-    title: '读图质检与撤销保护',
-    detail: 'read_asset_image 视觉验收 / Ctrl+Z 全事务回退',
+    title: '视图聚焦、读图质检与撤销保护',
+    detail: '工作区跳转 / focus_node 聚焦 / read_asset_image 质检 / undo·redo',
     requiresWrite: false,
   },
 ]
@@ -38,7 +39,9 @@ const CAPABILITIES: readonly CapabilityItem[] = [
 export function AgentCapabilityPanel({ allowWrite }: { allowWrite: boolean }) {
   return (
     <div className={styles.panel} data-bridge-capabilities>
-      <div className={styles.heading}>画布放开能力</div>
+      <div className={styles.heading}>
+        画布与工作区能力（共 {MCP_ALL_TOOLS.length} 项：只读 {MCP_READ_TOOLS.length} / 操控 {MCP_WRITE_TOOLS.length}）
+      </div>
       <div className={styles.list}>
         {CAPABILITIES.map((cap) => {
           const unlocked = !cap.requiresWrite || allowWrite

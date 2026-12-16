@@ -102,6 +102,6 @@ export function buildContinueProjectPrompt(
   return [
     `请通过已连接的空界 Canvas MCP 继续协助我推进项目「${projectLabel}」${countText}。`,
     modeHint,
-    `请先调用 ${prefix}get_canvas_state、${prefix}list_models、${prefix}list_presets 与 ${prefix}list_skills 自动发现当前画布状态、可用渠道模型、画布预设与技能库能力，再根据我的目标执行下一步操作。`,
+    `请先调用 ${prefix}get_workspace_overview、${prefix}list_projects、${prefix}list_models、${prefix}list_presets、${prefix}list_skills、${prefix}list_inspirations、${prefix}list_my_assets 与 ${prefix}get_canvas_defaults 自动发现工作区能力、项目、模型、预设、技能、灵感库、我的素材与画布默认值，再根据我的目标执行下一步操作。`,
   ].join('\n')
 }

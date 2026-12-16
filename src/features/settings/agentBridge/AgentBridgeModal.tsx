@@ -19,6 +19,7 @@ import {
 import { AgentClientGrid } from './AgentClientGrid'
 import { AgentCapabilityPanel } from './AgentCapabilityPanel'
 import { AgentConfigDrawer, type BridgeDrawerTab } from './AgentConfigDrawer'
+import { MCP_ALL_TOOLS } from '../../../workbenches/canvas/agent/mcpToolCatalog'
 import styles from './AgentBridgeModal.module.css'
 
 interface GatewayInfo {
@@ -315,7 +316,7 @@ export function AgentBridgeModal() {
               data-bridge-toggle-tools
               onClick={() => setDrawerTab((cur) => (cur === 'tools' ? null : 'tools'))}
             >
-              查看全部工具
+              查看全部工具（{MCP_ALL_TOOLS.length}）
             </button>
           </div>
           <div className={styles.footerRight}>

@@ -12,6 +12,7 @@ import { BootstrapGate } from './BootstrapGate'
 import { ChannelRemovalGuard } from './ChannelRemovalGuard'
 import { registerAllSpecs } from '../domain/canvas/nodeSpecs'
 import { registerAllViews } from '../workbenches/canvas/nodes'
+import { WorkspaceGatewayHost } from '../workbenches/canvas/agent/CanvasGatewayBridge'
 import { detectRuntime, type RuntimeId } from '../platform'
 
 // 启动注册：行为规格（domain）先注册，渲染绑定（workbenches）后注册，
@@ -55,6 +56,7 @@ export function App(props: AppProps) {
                       {/* 项目级画布外观（#379 C4/C5）：必须在 Router 之内 ——
                           它靠 `location.pathname` 认"当前打开的是哪个项目"。 */}
                       <CanvasStyleProvider>
+                        <WorkspaceGatewayHost />
                         {/*
                           应用壳包在**路由之外**（产品文档 §2.1「全路由常驻」）：
                           它是布局，不是页面；放进来之后切页面不会重建侧栏，
