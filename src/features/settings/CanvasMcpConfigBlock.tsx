@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { codexMcpConfigText } from './canvasMcpConfig'
+import { codexMcpConfigText, normalizeCanvasMcpConfig } from './canvasMcpConfig'
 import blockStyles from './CanvasMcpConfigBlock.module.css'
 import styles from './CanvasMcpPanel.module.css'
 
@@ -11,7 +11,7 @@ export function CanvasMcpConfigBlock({
   copy: (text: string) => void
 }) {
   const [format, setFormat] = useState<'json' | 'codex'>('json')
-  const json = JSON.stringify(config, null, 2) ?? '{}'
+  const json = JSON.stringify(normalizeCanvasMcpConfig(config), null, 2) ?? '{}'
   const text = format === 'codex' ? codexMcpConfigText(config) : json
   return (
     <div className={styles.codeBlock}>

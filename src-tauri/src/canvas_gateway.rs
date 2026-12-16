@@ -103,6 +103,16 @@ pub fn start(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+fn strip_windows_verbatim_prefix(path: &str) -> String {
+    if path.len() >= 8 && path[..8].eq_ignore_ascii_case(r"\\?\UNC\") {
+        return format!(r"\\{}", &path[8..]);
+    }
+    if let Some(stripped) = path.strip_prefix(r"\\?\") {
+        return stripped.to_string();
+    }
+    path.to_string()
+}
+
 #[tauri::command]
 pub fn canvas_gateway_info(app: AppHandle) -> Result<GatewayInfo, String> {
     let state = GATEWAY
@@ -120,6 +130,7 @@ pub fn canvas_gateway_info(app: AppHandle) -> Result<GatewayInfo, String> {
         .unwrap_or_else(|| {
             PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources/canvas-mcp.ps1")
         });
+    let script_path = strip_windows_verbatim_prefix(&script.display().to_string());
     let development = std::env::current_exe()
         .ok()
         .is_some_and(|exe| super::is_development_output(&exe));
@@ -133,7 +144,7 @@ pub fn canvas_gateway_info(app: AppHandle) -> Result<GatewayInfo, String> {
     };
     let mcp_command = format!(
         "powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"{}\"{}",
-        script.display(),
+        script_path,
         config_switch
     );
     let mut mcp_args = vec![
@@ -141,7 +152,7 @@ pub fn canvas_gateway_info(app: AppHandle) -> Result<GatewayInfo, String> {
         "-ExecutionPolicy".to_string(),
         "Bypass".to_string(),
         "-File".to_string(),
-        script.display().to_string(),
+        script_path,
     ];
     if release_gate {
         mcp_args.push("-ReleaseGate".to_string());
