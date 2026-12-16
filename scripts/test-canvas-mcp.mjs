@@ -60,8 +60,11 @@ try {
       const waiter = pending.get(message.id)
       if (!waiter) continue
       pending.delete(message.id)
-      if (message.error) waiter.reject(new Error(message.error.message))
-      else waiter.resolve(message.result)
+      if (message.error) {
+        const err = new Error(message.error.message)
+        err.code = message.error.code
+        waiter.reject(err)
+      } else waiter.resolve(message.result)
     }
   })
 
@@ -85,9 +88,33 @@ try {
       child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`)
     })
 
+  const sendRaw = (method, params = {}) =>
+    new Promise((resolve, reject) => {
+      const id = nextId++
+      const timer = setTimeout(() => {
+        pending.delete(id)
+        reject(new Error(`canvas MCP ${method} timed out`))
+      }, 10_000)
+      pending.set(id, {
+        resolve(value) {
+          clearTimeout(timer)
+          resolve({ result: value })
+        },
+        reject(error) {
+          clearTimeout(timer)
+          resolve({ error })
+        },
+      })
+      child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`)
+    })
+
   const initialized = await send('initialize')
   if (initialized.serverInfo?.name !== 'kongjie-canvas') {
     throw new Error('canvas MCP initialize did not identify kongjie-canvas')
+  }
+  const unknownRes = await sendRaw('resources/list')
+  if (!unknownRes.error || typeof unknownRes.error.code !== 'number' || unknownRes.error.code !== -32601) {
+    throw new Error(`canvas MCP error.code must be integer -32601, got: ${JSON.stringify(unknownRes)}`)
   }
   const listed = await send('tools/list')
   if (!Array.isArray(listed.tools) || listed.tools[0]?.name !== 'readGraph') {
