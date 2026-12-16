@@ -48,6 +48,7 @@ struct GatewayState {
 
 static GATEWAY: OnceLock<Arc<Mutex<GatewayState>>> = OnceLock::new();
 static GATEWAY_PORT: OnceLock<u16> = OnceLock::new();
+static GATEWAY_CONFIG_NAME: OnceLock<&'static str> = OnceLock::new();
 
 #[derive(Deserialize)]
 struct ActionRequest {
@@ -103,6 +104,44 @@ pub fn start(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+fn is_release_gate_env() -> bool {
+    super::storage_admin::release_gate_enabled(std::env::var(RELEASE_GATE_ENV).ok().as_deref())
+}
+
+fn active_gateway_config_name() -> &'static str {
+    if let Some(&name) = GATEWAY_CONFIG_NAME.get() {
+        return name;
+    }
+    let release_gate = is_release_gate_env();
+    match std::env::current_exe() {
+        Ok(exe) => gateway_config_name(&exe, release_gate),
+        Err(_) if release_gate => "canvas-gateway.release-gate.json",
+        Err(_) => "canvas-gateway.json",
+    }
+}
+
+fn mcp_switch_for_config_name(config_name: &str) -> Option<&'static str> {
+    match config_name {
+        "canvas-gateway.release-gate.json" => Some("-ReleaseGate"),
+        "canvas-gateway.dev.json" => Some("-Dev"),
+        _ => None,
+    }
+}
+
+fn build_mcp_args(script_path: &str, config_name: &str) -> Vec<String> {
+    let mut mcp_args = vec![
+        "-NoProfile".to_string(),
+        "-ExecutionPolicy".to_string(),
+        "Bypass".to_string(),
+        "-File".to_string(),
+        script_path.to_string(),
+    ];
+    if let Some(flag) = mcp_switch_for_config_name(config_name) {
+        mcp_args.push(flag.to_string());
+    }
+    mcp_args
+}
+
 pub fn resolved_mcp_args(app: &AppHandle) -> (String, Vec<String>) {
     let script = app
         .path()
@@ -113,22 +152,7 @@ pub fn resolved_mcp_args(app: &AppHandle) -> (String, Vec<String>) {
             PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources/canvas-mcp.ps1")
         });
     let script_path = super::mcp_clients::strip_win_verbatim_prefix(&script.display().to_string());
-    let development = std::env::current_exe()
-        .ok()
-        .is_some_and(|exe| super::is_development_output(&exe));
-    let release_gate = std::env::var(RELEASE_GATE_ENV).ok().as_deref() == Some("1");
-    let mut mcp_args = vec![
-        "-NoProfile".to_string(),
-        "-ExecutionPolicy".to_string(),
-        "Bypass".to_string(),
-        "-File".to_string(),
-        script_path.clone(),
-    ];
-    if release_gate {
-        mcp_args.push("-ReleaseGate".to_string());
-    } else if development {
-        mcp_args.push("-Dev".to_string());
-    }
+    let mcp_args = build_mcp_args(&script_path, active_gateway_config_name());
     (script_path, mcp_args)
 }
 
@@ -219,7 +243,8 @@ fn token() -> String {
 }
 
 fn persist_info(app: &AppHandle, token: &str) -> Result<(), String> {
-    let path = gateway_config_path(app)?;
+    let (path, config_name) = gateway_config_path_and_name(app)?;
+    let _ = GATEWAY_CONFIG_NAME.set(config_name);
     let dir = path
         .parent()
         .ok_or_else(|| "canvas gateway config has no parent directory".to_string())?;
@@ -239,7 +264,7 @@ fn gateway_port() -> u16 {
 }
 
 fn configured_port() -> Result<u16, String> {
-    let release_gate = std::env::var(RELEASE_GATE_ENV).ok().as_deref() == Some("1");
+    let release_gate = is_release_gate_env();
     resolve_port(release_gate, std::env::var(PORT_ENV).ok().as_deref())
 }
 
@@ -260,7 +285,9 @@ fn resolve_port(release_gate: bool, raw: Option<&str>) -> Result<u16, String> {
     })
 }
 
-fn gateway_config_path(app: &AppHandle) -> Result<std::path::PathBuf, String> {
+fn gateway_config_path_and_name(
+    app: &AppHandle,
+) -> Result<(std::path::PathBuf, &'static str), String> {
     let exe = std::env::current_exe().map_err(|error| format!("read current exe: {error}"))?;
     let dir = std::env::var_os("LOCALAPPDATA")
         .filter(|value| !value.is_empty())
@@ -272,10 +299,12 @@ fn gateway_config_path(app: &AppHandle) -> Result<std::path::PathBuf, String> {
                 .app_local_data_dir()
                 .map_err(|error| format!("read app data dir: {error}"))
         })?;
-    Ok(dir.join(gateway_config_name(
-        &exe,
-        std::env::var(RELEASE_GATE_ENV).ok().as_deref() == Some("1"),
-    )))
+    let config_name = gateway_config_name(&exe, is_release_gate_env());
+    Ok((dir.join(config_name), config_name))
+}
+
+fn gateway_config_path(app: &AppHandle) -> Result<std::path::PathBuf, String> {
+    gateway_config_path_and_name(app).map(|(path, _)| path)
 }
 
 fn gateway_config_name(exe: &std::path::Path, release_gate: bool) -> &'static str {
@@ -691,6 +720,21 @@ mod tests {
             gateway_config_name(std::path::Path::new("E:\\apps\\空界\\kongjie.exe"), true),
             "canvas-gateway.release-gate.json"
         );
+    }
+
+    #[test]
+    fn mcp_args_match_persisted_gateway_config_name() {
+        let script = r"D:\Apps\空界\resources\canvas-mcp.ps1";
+        let prod = build_mcp_args(script, "canvas-gateway.json");
+        assert!(!prod.iter().any(|a| a == "-ReleaseGate" || a == "-Dev"));
+
+        let dev = build_mcp_args(script, "canvas-gateway.dev.json");
+        assert!(dev.iter().any(|a| a == "-Dev"));
+        assert!(!dev.iter().any(|a| a == "-ReleaseGate"));
+
+        let gate = build_mcp_args(script, "canvas-gateway.release-gate.json");
+        assert!(gate.iter().any(|a| a == "-ReleaseGate"));
+        assert!(!gate.iter().any(|a| a == "-Dev"));
     }
 
     #[test]
