@@ -12,7 +12,7 @@ import { canReparent, applyReparent, edgesToDropOnReparent } from '../../domain/
 import { createId } from '../../shared/id'
 import { toPersistPlan, applyGraphPatches } from '../workbenches/canvas/persist'
 import { containerMinSize, groupFitSize } from '../../domain/canvas/layout/packContainer'
-import { CONTAINER_PADDING } from '../../domain/canvas/layout/constants'
+import { CONTAINER_PADDING, GROUP_PADDING_TOP } from '../../domain/canvas/layout/constants'
 import { DEFAULT_SOURCE_PORT, DEFAULT_TARGET_PORT, edgeKey } from '../../domain/canvas/model/edge'
 
 export interface ReduceOutput {
@@ -61,7 +61,7 @@ function refitGroupPatches(
   const fit = groupFitSize(kids)
   /** 贴合框在**世界坐标**下的左上角（孩子存的是 local ⇒ 加组原点） */
   const tightX = kids.length > 0 ? g.x + Math.min(...kids.map((k) => k.x)) - CONTAINER_PADDING : g.x
-  const tightY = kids.length > 0 ? g.y + Math.min(...kids.map((k) => k.y)) - CONTAINER_PADDING : g.y
+  const tightY = kids.length > 0 ? g.y + Math.min(...kids.map((k) => k.y)) - GROUP_PADDING_TOP : g.y
   /** 只长不缩：自动路径把"当前框"也并进来（负方向要挪原点、正方向只改尺寸）。空组在上面的早退里已经排除 */
   const useHug = mode === 'hug'
   const x = useHug ? Math.min(g.x, tightX) : tightX

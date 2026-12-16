@@ -19,7 +19,7 @@ import {
 } from '../../domain/canvas/fusion/cropContext'
 import { imageAssetInputsOf } from '../../domain/shared/execution/inputs'
 import type { NodeInput } from '../../domain/shared/execution/types'
-import type { InputPortAsset } from './nodes/registry'
+import type { InputPortAsset, PromptUpstreamRef } from './nodes/registry'
 
 /**
  * 节点视图需要的**图级派生数据**（整图算一次、按内容 memo）。
@@ -64,6 +64,7 @@ export function useStableGraphMemo<T>(graph: GraphSnapshot, compute: (g: GraphSn
 export interface NodeDerivedMaps {
   upstreamHashes: Map<string, string[]>
   upstreamPromptCounts: Map<string, number>
+  upstreamPromptRefs?: Map<string, PromptUpstreamRef[]>
   runnableDownstream: Map<string, boolean>
   upstreamImageInputs: Map<string, NodeInput[]>
   inputPortAssets: Map<string, Record<string, InputPortAsset[]>>
@@ -95,6 +96,45 @@ export function useNodeDerivedMaps(graph: GraphSnapshot): NodeDerivedMaps {
         if (idx.get(id)?.type === 'prompt') c += 1
       }
       if (c > 0) out.set(n.id, c)
+    }
+    return out
+  })
+
+  const upstreamPromptRefs = useStableGraphMemo(graph, (g) => {
+    if (!g.nodes.some((n) => n.type === 'prompt')) return new Map<string, PromptUpstreamRef[]>()
+    const idx = indexNodes(g.nodes)
+    const byTarget = indexEdgesByTarget(g.edges)
+    const out = new Map<string, PromptUpstreamRef[]>()
+    for (const n of g.nodes) {
+      if (n.type !== 'prompt') continue
+      const refs: PromptUpstreamRef[] = []
+      const seen = new Set<string>()
+      for (const upId of upstreamsFrom(byTarget, n.id)) {
+        if (seen.has(upId)) continue
+        const up = idx.get(upId)
+        if (!up) continue
+        if (up.type === 'prompt') {
+          seen.add(upId)
+          refs.push({
+            id: up.id,
+            kind: 'prompt',
+            title: up.title,
+            text: (up.data as PromptData).text,
+          })
+          continue
+        }
+        const hash = resultImagesOf(up)[0]
+        if (hash) {
+          seen.add(upId)
+          refs.push({
+            id: up.id,
+            kind: 'image',
+            title: up.title,
+            assetHash: hash,
+          })
+        }
+      }
+      if (refs.length > 0) out.set(n.id, refs)
     }
     return out
   })
@@ -176,6 +216,7 @@ export function useNodeDerivedMaps(graph: GraphSnapshot): NodeDerivedMaps {
   return {
     upstreamHashes,
     upstreamPromptCounts,
+    upstreamPromptRefs,
     runnableDownstream,
     upstreamImageInputs,
     inputPortAssets,

@@ -476,3 +476,16 @@ export function isContainerType(type: NodeType): boolean {
 export function isGeneratableType(type: NodeType): boolean {
   return type === 'prompt' || type === 'generation' || type === 'group'
 }
+
+/**
+ * 判断提示词节点是否具备独立执行能力（已配置文本模型且未禁用）。
+ * 未配置模型的纯静态提示词节点返回 false，仅作为被动上游文本输入使用。
+ */
+export function isExecutablePromptNode(node: NodeSnapshot): boolean {
+  if (node.type !== 'prompt' || node.disabled) return false
+  const data = node.data as Partial<PromptData>
+  const model = typeof data.model === 'string' ? data.model.trim() : ''
+  if (!model) return false
+  const channelId = typeof data.channelId === 'string' ? data.channelId.trim() : ''
+  return Boolean(channelId) || model.startsWith('web:')
+}

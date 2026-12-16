@@ -172,6 +172,18 @@ export function createCanvasPlacement(getProjectId: () => string, dataOf?: (id: 
     commit(task, targetId, assets) {
       const first = assets[0]
       if (!first) return []
+      if (task.request.kind === 'text' || task.sourceType === 'prompt') {
+        const text = new TextDecoder().decode(first.bytes).trim()
+        if (!text) return []
+        return [
+          {
+            kind: 'node.updateData',
+            id: targetId,
+            patch: { text },
+            transient: false,
+          },
+        ]
+      }
       /**
        * 生成产物和刚上传的素材一样，字节已经在当前线程里。先放进 fresh-assets
        * 直通车，节点首帧就不必等 asset.put 落库后再按 hash 回查。
@@ -184,7 +196,7 @@ export function createCanvasPlacement(getProjectId: () => string, dataOf?: (id: 
         )
       }
       const splitMulti = task.dynamicMultiOutput === true && assets.length > 1
-      const requestedCount = Number((task.request.kind !== 'text' ? task.request.params?.count : undefined) ?? (task.sourceData as Partial<GenerationData> | undefined)?.count ?? 1)
+      const requestedCount = Number(task.request.params?.count ?? (task.sourceData as Partial<GenerationData> | undefined)?.count ?? 1)
       const isMultiGeneration = Number.isFinite(requestedCount) && requestedCount >= 2
       const natural =
         first && first.width && first.height ? { width: first.width, height: first.height } : undefined

@@ -41,6 +41,14 @@
   opacity: 1;
 }
 
+.frame[data-node-focus-pulse='true'] {
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--stroke-focus) 36%, transparent);
+}
+
+.frame[data-node-focus-pulse='true']::after {
+  opacity: 1;
+}
+
 /*
  * 禁用节点（§9.3 数据流不变量 5）：内容降一档表示「这次不跑」，但不隐藏 ——
  * 它已有的产物仍可被下游当只读上游，用户需要看得见这份缓存。

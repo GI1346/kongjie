@@ -27,12 +27,8 @@ export function nodeHeaderLabels(
   previousLabels: readonly NodeHeaderLabel[] = [],
 ): NodeHeaderLabel[] {
   const byId = new Map(nodes.map((node) => [node.id, node]))
-  const previousById = new Map(
-    previousNodes.map((node, index) => [
-      node.id,
-      { node, label: previousLabels[index] },
-    ]),
-  )
+  const previousNodeById = new Map(previousNodes.map((node) => [node.id, node]))
+  const previousLabelById = new Map(previousLabels.map((label) => [label.id, label]))
   const children = new Map<string, NodeSnapshot[]>()
   for (const node of nodes) {
     if (!node.parentId) continue
@@ -62,9 +58,12 @@ export function nodeHeaderLabels(
     })
   }
 
-  return nodes.map((node) => {
-    const previous = !node.parentId ? previousById.get(node.id) : null
-    if (previous?.node === node && previous.label) return previous.label
+  return nodes
+    .filter((node) => node.type !== 'group')
+    .map((node) => {
+      const prevNode = !node.parentId ? previousNodeById.get(node.id) : null
+      const prevLabel = prevNode === node ? previousLabelById.get(node.id) : null
+      if (prevLabel) return prevLabel
     const pixels = assetPixelsOf(node)
     const parent = node.parentId ? byId.get(node.parentId) : null
     const batchRect = batchRects.get(node.id)

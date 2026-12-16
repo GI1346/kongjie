@@ -55,6 +55,8 @@ import { buildGroupRunPlan } from '../../../features/canvas/execution/groupRunPl
 import {
   canvasRunIsRunning,
   canvasRunStatesOf,
+  clearCanvasGroupRunProgressByPlan,
+  setCanvasGroupRunProgress,
   subscribeCanvasRunStates,
   updateCanvasRunStates,
 } from './canvasRunState'
@@ -844,20 +846,36 @@ export function CanvasExecutionProvider({
       const linked = linkRunSignal(runtime.engine)
       return runtime.operations.track(async () => {
         const graph = store.getSnapshot()
-        const known = new Set(graph.nodes.map((node) => node.id))
-        const ids = memberIds.filter((id) => known.has(id))
+        const nodeById = new Map(graph.nodes.map((node) => [node.id, node]))
+        const ids = memberIds.filter((id) => nodeById.has(id))
         if (ids.length === 0) {
           store.notify('分组里没有可运行的节点', 'error')
           return
         }
         const plan = buildGroupRunPlan(graph, ids)
         if (plan.tasks.length === 0) {
-          store.notify('组内没有配好提示词或可用上游的生成节点', 'error')
+          store.notify('组内没有可运行的生成或提示词节点', 'error')
           return
         }
-        const result = await launch(plan, plan.tasks[0]?.nodeId, linked.signal)
-        if (!result.ok && !result.canceled) {
-          throw new CanvasRunPreflightError(result.failures)
+        const groupId =
+          ids.find((id) => nodeById.get(id)?.type === 'group') ??
+          ids.map((id) => nodeById.get(id)?.parentId).find((pid): pid is string => Boolean(pid))
+        const currentProjectId = graph.projectId
+        if (groupId) {
+          setCanvasGroupRunProgress(currentProjectId, groupId, {
+            planId: plan.id,
+            total: plan.tasks.length,
+            running: 0,
+            done: 0,
+          })
+        }
+        try {
+          const result = await launch(plan, groupId ?? plan.tasks[0]?.nodeId, linked.signal)
+          if (!result.ok && !result.canceled) {
+            throw new CanvasRunPreflightError(result.failures)
+          }
+        } finally {
+          clearCanvasGroupRunProgressByPlan(currentProjectId, plan.id)
         }
       }).finally(linked.dispose)
     },

@@ -14,6 +14,14 @@ import { getSpec, registeredTypes } from '../../../domain/canvas/nodeSpecs/regis
  * 因此所有共享的「节点视图类型」都定义在这里，而非独立 types.ts。
  */
 
+export interface PromptUpstreamRef {
+  id: string
+  kind: 'image' | 'prompt'
+  title: string
+  assetHash?: string
+  text?: string
+}
+
 export interface NodeViewProps<TData extends NodeData = NodeData> {
   node: NodeSnapshot<TData>
   /** 节点内容区尺寸（已扣除标题栏 / 端口） */
@@ -49,6 +57,8 @@ export interface NodeViewProps<TData extends NodeData = NodeData> {
    * 视图层不直接读图（架构 §4.7）。
    */
   upstreamPromptCount?: number
+  /** 直接上游图片与提示词节点引用列表（用于提示词节点内交互式引用栏与双击定位）。 */
+  upstreamPromptRefs?: PromptUpstreamRef[]
   /**
    * 下游是否有**可运行的生成节点**（由 画布表面 按图算好注入）。
    *
@@ -170,6 +180,8 @@ compareWith?: string
    * 与 requestPanel 一样是**宿主级**语义事件：节点只上报，导航由页面容器做。
    */
   | { type: 'openSettings' }
+  /** 双击上游引用项时平滑居中定位并选中目标节点。 */
+  | { type: 'focusNode'; id: string }
 
 export interface NodeViewBinding<TData extends NodeData = NodeData> {
   View: ComponentType<NodeViewProps<TData>>

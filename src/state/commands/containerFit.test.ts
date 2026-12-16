@@ -2,6 +2,7 @@ import { describe, expect, it, beforeEach } from 'vitest'
 import { reduce } from './reducer'
 import type { GraphSnapshot } from '../../domain/canvas/model/graph'
 import { registerAllSpecs, resetSpecs } from '../../domain/canvas/nodeSpecs'
+import { CONTAINER_PADDING, GROUP_PADDING_TOP } from '../../domain/canvas/layout/constants'
 
 /**
  * 容器"贴住内容"（#319 + 第 14 批第 1 / 2 条）——**两套布局，两条口径**：
@@ -217,10 +218,10 @@ describe('分组：自由布局的贴合（第 14 批第 1 条）', () => {
     const box = g.nodes.find((n) => n.id === gid)!
     const worldRects = kids.map((k) => ({ x: box.x + k.x, y: box.y + k.y, w: k.w, h: k.h }))
     const tightBox = {
-      x: Math.min(...worldRects.map((r) => r.x)) - 20,
-      y: Math.min(...worldRects.map((r) => r.y)) - 20,
-      w: Math.max(...worldRects.map((r) => r.x + r.w)) - Math.min(...worldRects.map((r) => r.x)) + 40,
-      h: Math.max(...worldRects.map((r) => r.y + r.h)) - Math.min(...worldRects.map((r) => r.y)) + 40,
+      x: Math.min(...worldRects.map((r) => r.x)) - CONTAINER_PADDING,
+      y: Math.min(...worldRects.map((r) => r.y)) - GROUP_PADDING_TOP,
+      w: Math.max(...worldRects.map((r) => r.x + r.w)) - Math.min(...worldRects.map((r) => r.x)) + CONTAINER_PADDING * 2,
+      h: Math.max(...worldRects.map((r) => r.y + r.h)) - Math.min(...worldRects.map((r) => r.y)) + GROUP_PADDING_TOP + CONTAINER_PADDING,
     }
     const worldBefore = worldRects.map((r) => ({ x: r.x, y: r.y }))
 

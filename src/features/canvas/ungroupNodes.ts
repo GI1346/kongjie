@@ -1,7 +1,7 @@
 import type { CanvasStore } from '../../state/workbenches/canvas/store'
 import { childIdsOfNode } from '../../domain/canvas/nodeSpecs/group'
 import { groupFitSize } from '../../domain/canvas/layout/packContainer'
-import { CONTAINER_PADDING } from '../../domain/canvas/layout/constants'
+import { CONTAINER_PADDING, GROUP_PADDING_TOP } from '../../domain/canvas/layout/constants'
 
 /**
  * 组的两个"整组"动作（用户 2026-10-06 第 13 批第 5 条：组的功能栏里要有
@@ -45,7 +45,7 @@ export function arrangeGroupMembers(
     group.w === fit.w &&
     group.h === fit.h &&
     minX === CONTAINER_PADDING &&
-    minY === CONTAINER_PADDING
+    minY === GROUP_PADDING_TOP
   if (tight) return { ok: true, changed: false }
   /**
    * 收紧走 `node.refitContainer(mode:'tight')`：那份数学（`refitGroupPatches`）不只改尺寸 ——

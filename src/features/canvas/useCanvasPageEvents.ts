@@ -12,6 +12,7 @@ import {
 import type { GenerationData } from '../../domain/canvas/model/node'
 import { openNodeLightbox } from './lightboxOpen'
 import { redownloadCanvasFailedNode } from '../assets/redownloadArtifact'
+import { focusAndSelectCanvasNode } from '../../workbenches/canvas/surface/fitView'
 
 
 /**
@@ -128,6 +129,9 @@ export function useCanvasPageEvents(store: CanvasStore, onOpenSettings?: () => v
         case 'openSettings':
           // 纯导航：不派发命令、不改图，交回页面容器（节点不知道路由，架构 §4.7）
           onOpenSettings?.()
+          break
+        case 'focusNode':
+          focusAndSelectCanvasNode(store, event.id)
           break
       }
     },

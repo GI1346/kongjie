@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import type { NodeViewProps } from '../registry'
+import type { NodeViewProps, PromptUpstreamRef } from '../registry'
 import type { PromptData } from '../../../../domain/canvas/model/node'
 import { useCanvasExecution } from '../../execution/CanvasExecutionProvider'
+import { useAsset } from '../../../../features/shared/assets/index'
 import { usePromptTools } from '../../../../features/shared/promptTools/usePromptTools'
 import type { PromptToolAction } from '../../../../features/shared/promptTools/promptTools'
 import { MarkdownBlocks } from '../../text/MarkdownBlocks'
@@ -14,6 +15,42 @@ import styles from './PromptNodeView.module.css'
 
 export function promptOwnsWheel(renderedHeight: number, overflowing: boolean): boolean {
   return renderedHeight >= 80 && overflowing
+}
+
+function PromptRefImageChip({
+  item,
+  index,
+  onFocus,
+}: {
+  item: PromptUpstreamRef
+  index: number
+  onFocus: (id: string) => void
+}) {
+  const url = useAsset(item.assetHash)
+  const label = `图${index}`
+  const hoverTitle = item.title.trim()
+    ? `${label} · ${item.title.trim()}（双击跳转定位）`
+    : `${label}（双击跳转定位）`
+  return (
+    <button
+      type="button"
+      className={`${styles.refImage} nodrag`}
+      data-prompt-ref-image={item.id}
+      title={hoverTitle}
+      aria-label={`双击定位上游图片：${item.title.trim() || label}`}
+      onPointerDown={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => {
+        e.stopPropagation()
+        onFocus(item.id)
+      }}
+    >
+      <span className={styles.refThumb}>
+        {url ? <img src={url} alt="" draggable={false} /> : null}
+      </span>
+      <span className={styles.refImageLabel}>{label}</span>
+    </button>
+  )
 }
 
 /**
@@ -188,11 +225,68 @@ export function PromptNodeView(props: NodeViewProps) {
     editRef.current?.select()
   }
 
+  const upstreamRefs: PromptUpstreamRef[] =
+    props.upstreamPromptRefs ??
+    imageInputs
+      .filter((input): input is Extract<typeof input, { kind: 'asset' }> => input.kind === 'asset')
+      .map((input, idx) => ({
+        id: input.nodeId,
+        kind: 'image' as const,
+        title: `图${idx + 1}`,
+        assetHash: input.assetHash,
+      }))
+  const handleFocusUpstream = (id: string) => {
+    props.emit({ type: 'focusNode', id })
+  }
+
   return (
     <div ref={bodyRootRef} className={styles.body} data-prompt-body>
-      {/* §6.7：上游连了提示词节点时，文本区上方出现胶囊——它是「上游文本不会自动带进来」
-          这件事唯一的界面说明（数量由 画布表面 注入，视图层不读图，架构 §4.7） */}
-      {(props.upstreamPromptCount ?? 0) > 0 && (
+      {/* 上游引用栏：列出上游图片缩略图（图1/图2…）与上游提示词胶囊，双击跳转定位 */}
+      {upstreamRefs.length > 0 ? (
+        <div className={styles.linkedRow} data-prompt-linked>
+          {(() => {
+            let imageSeq = 0
+            return upstreamRefs.map((ref) => {
+              if (ref.kind === 'image') {
+                imageSeq += 1
+                return (
+                  <PromptRefImageChip
+                    key={`img:${ref.id}`}
+                    item={ref}
+                    index={imageSeq}
+                    onFocus={handleFocusUpstream}
+                  />
+                )
+              }
+              const summary = ref.title.trim() || ref.text?.trim() || '提示词'
+              const hoverTitle = ref.text?.trim()
+                ? `${summary}：${ref.text.trim()}（双击跳转定位）`
+                : `${summary}（双击跳转定位）`
+              return (
+                <button
+                  key={`prompt:${ref.id}`}
+                  type="button"
+                  className={`${styles.linked} nodrag`}
+                  data-prompt-ref-prompt={ref.id}
+                  title={hoverTitle}
+                  aria-label={`双击定位上游提示词：${summary}`}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onDoubleClick={(e) => {
+                    e.stopPropagation()
+                    handleFocusUpstream(ref.id)
+                  }}
+                >
+                  <span className={styles.linkedIcon} aria-hidden="true">
+                    <IconPrompt size={12} />
+                  </span>
+                  <span className={styles.linkedText}>{summary}</span>
+                </button>
+              )
+            })
+          })()}
+        </div>
+      ) : (props.upstreamPromptCount ?? 0) > 0 ? (
         <span className={styles.linkedRow} data-prompt-linked>
           <span className={styles.linked}>
             <span className={styles.linkedIcon} aria-hidden="true">
@@ -202,7 +296,7 @@ export function PromptNodeView(props: NodeViewProps) {
           </span>
           <span className={styles.linkedMeta}>已链接 {props.upstreamPromptCount} 个</span>
         </span>
-      )}
+      ) : null}
       {editing ? (
         <textarea
           ref={editRef}

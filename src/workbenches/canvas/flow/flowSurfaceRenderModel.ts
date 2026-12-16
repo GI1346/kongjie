@@ -18,6 +18,7 @@ export function derivedPropsFor(derived: NodeDerivedMaps, id: string, upstreamPi
   return {
     upstreamAssetHashes: derived.upstreamHashes.get(id),
     upstreamPromptCount: derived.upstreamPromptCounts.get(id),
+    upstreamPromptRefs: derived.upstreamPromptRefs?.get(id),
     hasRunnableDownstream: derived.runnableDownstream.get(id),
     upstreamImageInputs: derived.upstreamImageInputs.get(id),
     inputPortAssets: derived.inputPortAssets.get(id),
@@ -69,6 +70,7 @@ function sameDerivedProjection(
   return (
     previous.upstreamAssetHashes === next.upstreamAssetHashes &&
     previous.upstreamPromptCount === next.upstreamPromptCount &&
+    previous.upstreamPromptRefs === next.upstreamPromptRefs &&
     previous.hasRunnableDownstream === next.hasRunnableDownstream &&
     previous.upstreamImageInputs === next.upstreamImageInputs &&
     previous.inputPortAssets === next.inputPortAssets &&

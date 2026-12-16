@@ -190,8 +190,23 @@ function callChannel(
       return adapter.generateImage(request, signal)
     case 'video':
       return adapter.generateVideo(request, signal)
-    case 'text':
-      throw new ChannelError({ kind: 'channel', detail: 'unsupported' })
+    case 'text': {
+      const system =
+        typeof request.params.system === 'string' && request.params.system.trim()
+          ? request.params.system.trim()
+          : ''
+      const prompt = system ? `${system}\n\n${request.prompt}` : request.prompt
+      return adapter
+        .completeText({ ...request, prompt }, signal)
+        .then((res) => {
+          const text = (res.text ?? '').trim()
+          if (!text) {
+            throw new ChannelError({ kind: 'parse', raw: '文本模型返回内容为空' })
+          }
+          const bytes = new TextEncoder().encode(text)
+          return [{ hash: createId('text'), mime: 'text/plain;charset=utf-8', bytes }]
+        })
+    }
     case 'speech': {
       if (!adapter.generateSpeech) {
         throw new ChannelError({ kind: 'channel', detail: 'unsupported' })

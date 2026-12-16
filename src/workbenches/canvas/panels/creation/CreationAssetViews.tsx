@@ -53,6 +53,10 @@ export function Thumb({
       onDragStart={onDragStart}
       onDragOver={(e) => e.preventDefault()}
       onDrop={onDrop}
+      onDoubleClick={(e) => {
+        e.stopPropagation()
+        onFocus()
+      }}
       data-panel-thumb={thumb.id}
     >
       {thumb.kind === 'prompt' ? (
@@ -62,7 +66,10 @@ export function Thumb({
           data-panel-prompt-thumb={thumb.id}
           title={promptTitle}
           aria-label={`打开上游提示词：${promptTitle}`}
-          onClick={onFocus}
+          onDoubleClick={(e) => {
+            e.stopPropagation()
+            onFocus()
+          }}
         >
           <span className={promptThumbStyles.label}>TXT</span>
           <span className={promptThumbStyles.rule} aria-hidden="true" />
@@ -86,6 +93,7 @@ export function Thumb({
         title={thumb.visible ? '本次生成包含该素材' : '本次生成跳过该素材'}
         aria-label={thumb.visible ? '跳过该素材' : '启用该素材'}
         aria-pressed={thumb.visible}
+        onDoubleClick={(e) => e.stopPropagation()}
         onClick={(e) => {
           e.stopPropagation()
           onToggle()
@@ -101,6 +109,7 @@ export function Thumb({
           title={thumb.owner === 'upstream' ? '移除该上游素材（删除连线）' : '清除素材'}
           aria-label={thumb.owner === 'upstream' ? '移除该上游素材（删除连线）' : '清除素材'}
           onPointerDown={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => e.stopPropagation()}
           onClick={(e) => {
             e.stopPropagation()
             onRemove()

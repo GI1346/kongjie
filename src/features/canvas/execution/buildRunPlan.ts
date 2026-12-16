@@ -6,9 +6,14 @@ import type {
   NodeData,
   NodeSnapshot,
   NodeType,
+  PromptData,
 } from '../../../domain/canvas/model/node'
-import { GENERATION_ASSET_MIME } from '../../../domain/canvas/model/node'
-import type { NodeInput } from '../../../domain/shared/execution/types'
+import { GENERATION_ASSET_MIME, isExecutablePromptNode } from '../../../domain/canvas/model/node'
+import type { NodeInput, RunRequest } from '../../../domain/shared/execution/types'
+import { PROMPT_COMPOSE_TEXT, effectivePresetText } from '../../../domain/prompt/presetText'
+import { webChatParamsOf } from '../../../domain/shared/webChannelChatParams'
+import { directUpstream } from '../../../domain/canvas/graph/upstreamOf'
+import { nodeContentUsable } from '../../../domain/canvas/execution/disabledNode'
 import type { RunMode, RunScope } from '../../../domain/canvas/model/runRecord'
 import type { SlotPlan } from '../../../domain/canvas/layout/slotPlacement'
 // 计划外壳与任务基类上移共享执行 domain（M6-5 路径 B）：画布在此**绑定出**自己的任务子类型。
@@ -165,6 +170,56 @@ export function canBuildRequest(node: NodeSnapshot): boolean {
   return !!spec && (!!spec.toRunRequest || !!spec.generate)
 }
 
+/**
+ * 为已配置文本模型的提示词节点构建独立文本运行请求（用于整组并发/全图重跑）。
+ * 无论上游图片或提示词位于组内还是组外，均沿完整 graph 收集输入；
+ * 无可用文本、无上游图且无技能时返回 null（静默跳过，不弹错）。
+ */
+export function buildPromptRunRequest(
+  node: NodeSnapshot<PromptData>,
+  inputs: NodeInput[],
+  graph: GraphSnapshot,
+): RunRequest | null {
+  if (!isExecutablePromptNode(node)) return null
+  const data = node.data
+  const model = data.model!.trim()
+  const channelId = (data.channelId ?? '').trim()
+  const fullIndex = indexNodes(graph.nodes)
+  const upstreamPromptTexts: string[] = []
+  for (const upId of directUpstream(node.id, graph.edges)) {
+    const up = fullIndex.get(upId)
+    if (!up || up.type !== 'prompt' || !nodeContentUsable(up)) continue
+    const t = ((up.data as PromptData).text ?? '').trim()
+    if (t) upstreamPromptTexts.push(t)
+  }
+  const ownPrompt = (data.draft ?? '').trim() || (data.text ?? '').trim()
+  const imageInputs = inputs.filter((input) => input.kind === 'asset')
+  const promptParts = [...upstreamPromptTexts, ...(ownPrompt ? [ownPrompt] : [])]
+  const effectivePrompt = promptParts.join('\n\n').trim()
+  if (!effectivePrompt && imageInputs.length === 0 && !data.skillId) return null
+
+  const wantsReversePrompt =
+    imageInputs.length > 0 &&
+    (!effectivePrompt ||
+      /反推|描述(?:这张|图片|画面)|提示词|image\s*prompt|describe\s+(?:the\s+)?image/i.test(effectivePrompt))
+  const system = wantsReversePrompt
+    ? effectivePresetText('describe', undefined)
+    : PROMPT_COMPOSE_TEXT
+
+  return {
+    kind: 'text',
+    channelId,
+    model,
+    prompt: effectivePrompt || '请根据参考图片生成详细的绘画提示词',
+    inputs: imageInputs,
+    params: {
+      ...webChatParamsOf(data),
+      system,
+      ...(data.skillId ? { skillId: data.skillId } : {}),
+    },
+  }
+}
+
 function collectDownstream(nodeId: string, graph: GraphSnapshot): string[] {
   const ids: string[] = []
   traverseDownstream(nodeId, graph, (n) => {
@@ -229,6 +284,7 @@ export function buildRunPlan(
   const working: GraphSnapshot = 'subgraph' in origin ? origin.subgraph : graph
   const subContainer: ContainerKind = 'subgraph' in origin ? origin.containerKind ?? null : null
   const index = indexNodes(working.nodes)
+  const fullIndex = working === graph ? index : indexNodes(graph.nodes)
 
   // 1. 选出候选节点
   let candidateIds: string[]
@@ -256,7 +312,11 @@ export function buildRunPlan(
      * 只过滤"要不要跑"这一层：`collectInputs` 仍会读它已经产出的 `assetHash`，
      * 所以下游拿到的是这份缓存结果，而不是把上游整条链一起断掉。
      */
-    .filter((n): n is NodeSnapshot => !!n && canBuildRequest(n) && !n.disabled)
+    .filter((n): n is NodeSnapshot =>
+      !!n &&
+      !n.disabled &&
+      (canBuildRequest(n) || (mode === 'rerunAll' && isExecutablePromptNode(n))),
+    )
 
   // 2. 拓扑排序：保证上游先跑
   const selectedIds = new Set(selected.map((n) => n.id))
@@ -327,16 +387,19 @@ export function buildRunPlan(
      * 分组（不做生成）在这一步照常拿到空输入；真正的"不能跑"由下面 `toRunRequest` 的缺失决定 ——
      * 组没有那个入口，于是在这里被跳过。**别用分支特判类型**：能力在哪就断在哪。
      */
-    const inputs = opts.rowInputs ?? spec.collectInputs({ node: effectiveNode, graph: working })
+    const inputs = opts.rowInputs ?? spec.collectInputs({ node: effectiveNode, graph })
     const expansions = expandInputs(inputs)
 
     expansions.forEach((expansion, seq) => {
-      const request = spec.toRunRequest?.({
-        node: effectiveNode,
-        inputs: expansion.inputs,
-        params: node.data,
-        graph: working,
-      })
+      const request =
+        node.type === 'prompt'
+          ? buildPromptRunRequest(effectiveNode as NodeSnapshot<PromptData>, expansion.inputs, graph)
+          : spec.toRunRequest?.({
+              node: effectiveNode,
+              inputs: expansion.inputs,
+              params: node.data,
+              graph,
+            })
       if (!request) return // 渠道或模型未配置 → 不入 plan
 
       // 网页渠道按站点真实出图模型分流：
@@ -350,26 +413,29 @@ export function buildRunPlan(
       const batchId = batchedWebOutput && count > 1 ? createId('batch') : null
       for (let c = 0; c < count; c += 1) {
         // Do not change group placement or the explicit replacement path of other workbenches.
-        const inContainer = (containerKindOf(node, index) ?? subContainer) !== null
+        const inContainer = (containerKindOf(node, fullIndex) ?? subContainer) !== null
+        const isPromptTask = node.type === 'prompt'
         const draft = node.data as GenerationData
         const direct = node.type === 'generation' && node.id === originNodeId && scope === 'node' && !opts.legacyPlacement && !inContainer && singleRun
         // Older files have no origin marker: protect a standalone asset unless there is evidence it was generated.
         const uploadOrigin = draft.assetOrigin === 'upload' ||
           (!draft.assetOrigin && !draft.lastRunPrompt && !draft.generationHistory?.length)
         const uploadSource = direct && uploadOrigin && Boolean(draft.assetHash) &&
-          !working.edges.some((edge) => edge.target === node.id)
+          !graph.edges.some((edge) => edge.target === node.id)
         const multi = plannedCalls > 1 || (draft.count ?? 1) > 1
-        const inPlaceSelf = !uploadSource && (opts.reuseOriginNode === true && node.id === originNodeId && plannedCalls === 1 ||
-          direct && !newDownstream && (!multi || dynamicMultiOutput))
-        const slot: SlotPlan = uploadSource || direct && multi && !dynamicMultiOutput && !inPlaceSelf
-          ? { kind: 'new', title: `${node.title}的输出`, connectFrom: node.id }
-          : inPlaceSelf
-            ? { kind: 'reuse', nodeId: node.id }
-            : slots.length > 0
-              ? slots[Math.min(slotCursor, slots.length - 1)]!
-              : inContainer
-                ? { kind: 'new', title: `${node.title}的输出`, connectFrom: node.id }
-                : { kind: 'reuse', nodeId: node.id }
+        const inPlaceSelf = isPromptTask || (!uploadSource && (opts.reuseOriginNode === true && node.id === originNodeId && plannedCalls === 1 ||
+          direct && !newDownstream && (!multi || dynamicMultiOutput)))
+        const slot: SlotPlan = isPromptTask
+          ? { kind: 'reuse', nodeId: node.id }
+          : uploadSource || direct && multi && !dynamicMultiOutput && !inPlaceSelf
+            ? { kind: 'new', title: `${node.title}的输出`, connectFrom: node.id }
+            : inPlaceSelf
+              ? { kind: 'reuse', nodeId: node.id }
+              : slots.length > 0
+                ? slots[Math.min(slotCursor, slots.length - 1)]!
+                : inContainer
+                  ? { kind: 'new', title: `${node.title}的输出`, connectFrom: node.id }
+                  : { kind: 'reuse', nodeId: node.id }
         /**
          * 容器运行 → 承载节点挂进**源节点所在的那个容器**（与源节点做兄弟）。
          *
@@ -459,7 +525,7 @@ export function buildRunPlan(
           (item): item is Extract<NodeInput, { kind: 'asset' }> => item.kind === 'asset',
         )
         const materialTitle = firstAssetInput
-          ? (index.get(firstAssetInput.nodeId)?.title ?? '')
+          ? (fullIndex.get(firstAssetInput.nodeId)?.title ?? '')
           : ''
         const sourceGeneration = effectiveNode.data as GenerationData
         const presetName = presetById(sourceGeneration.preset)?.name ?? ''
@@ -486,16 +552,16 @@ export function buildRunPlan(
           params: effectiveNode.data,
           sourceType: node.type,
           callCount: expansions.length,
-          containerKind: containerKindOf(node, index) ?? subContainer,
+          containerKind: containerKindOf(node, fullIndex) ?? subContainer,
           containerId: hostId,
           sourceTitle: node.title,
           targetTitle:
             slot.kind === 'new'
               ? slot.title
-              : (index.get(slot.nodeId)?.title ?? ''),
+              : (fullIndex.get(slot.nodeId)?.title ?? ''),
           materialTitle,
           presetName,
-          existingTitles: working.nodes
+          existingTitles: graph.nodes
             .filter((candidate) => !(slot.kind === 'reuse' && candidate.id === slot.nodeId))
             .map((candidate) => candidate.title),
           autoTitle: '',
@@ -507,7 +573,7 @@ export function buildRunPlan(
           // 集合项来源（用于结果溯源）；非批量场景为 null
           collectionItemId: expansion.itemNodeId,
           collectionItemType: expansion.itemNodeId
-            ? (index.get(expansion.itemNodeId)?.type ?? null)
+            ? (fullIndex.get(expansion.itemNodeId)?.type ?? null)
             : null,
           // 跨「集合展开 × 张数」连续编号：applyCallOrdinal 用它给 prompt
           // 加「第 n 次/项」后缀，保证多次调用的产物 hash 互不相同

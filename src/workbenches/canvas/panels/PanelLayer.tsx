@@ -19,6 +19,7 @@ import { EmotionPanel } from './EmotionPanel'
 import { promptReferenceThumb, type PanelEvent, type PanelModel, type PanelThumb, type RecipeSnapshot } from './panelModel'
 import type { MentionCandidate } from '../text/mentionValue'
 import { useGraph, useViewportStateWhen, useCanvasStore, useSelection, useSelectionMode } from '../storeContext'
+import { focusAndSelectCanvasNode } from '../surface/fitView'
 import { useCanvasExecution } from '../execution/CanvasExecutionProvider'
 import { usePromptTools } from '../../../features/shared/promptTools/usePromptTools'
 import { useChannels } from '../../../app/providers/ChannelStoreProvider'
@@ -762,7 +763,7 @@ function handlePanelEvent(
       toggleGroupPrompt(node, store)
       break
     case 'focusNode':
-      store.setSelection([event.id])
+      focusAndSelectCanvasNode(store, event.id)
       break
     case 'beginUpstreamPick':
       if (event.nodeId) store.beginUpstreamPick(event.nodeId)

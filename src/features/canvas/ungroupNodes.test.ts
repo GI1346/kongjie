@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { registerAllSpecs } from '../../domain/canvas/nodeSpecs'
+import { CONTAINER_PADDING, GROUP_PADDING_TOP } from '../../domain/canvas/layout/constants'
 import { createMemoryPlatform } from '../../platform/memory'
 import { createCanvasStore, type CanvasStore } from '../../state/workbenches/canvas/store'
 import { groupNodes } from './groupNodes'
@@ -116,8 +117,8 @@ describe('arrangeGroupMembers · 把组框贴回内容', () => {
     const na = g.nodes.find((n) => n.id === a)!
     /** 框挪了、孩子的 local 坐标被同步修正 ⇒ 孩子在世界里没动过 */
     expect({ x: group.x + na.x, y: group.y + na.y }).toEqual(worldBefore)
-    expect(na.x).toBe(20)
-    expect(na.y).toBe(20)
+    expect(na.x).toBe(CONTAINER_PADDING)
+    expect(na.y).toBe(GROUP_PADDING_TOP)
   })
 
   it('本来就贴住内容 ⇒ changed=false（按钮不会像没反应，界面拿它出提示）', () => {

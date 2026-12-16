@@ -1,9 +1,5 @@
 /*
- * 分组本体（用户 2026-10-06 第 14 批第 1 条：**打组 = 一块背景板**）。
- *
- * ⚠️ 这里**没有背景**：组的底色由 `FlowGroupBoardLayer` 画在**连线之下**
- *（用户明确要求"显示优先级要低于连线"，用 RF 的节点层做不到 —— 节点层在连线之上）。
- * 本层只负责把子节点按它们的 local 坐标摆回去，其余一律透明。
+ * 分组本体：透明背景板（底色在 FlowGroupBoardLayer，位于连线之下）+ 顶部 36px 内置拖动栏。
  */
 .body {
   position: relative;
@@ -13,11 +9,149 @@
   overflow: visible;
 }
 
+.dragBar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 36px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 0 var(--space-2);
+  border-bottom: 1px solid var(--stroke);
+  border-radius: var(--radius-node) var(--radius-node) 0 0;
+  background: color-mix(in srgb, var(--bg-surface) 84%, transparent);
+  color: var(--text-1);
+  cursor: grab;
+  user-select: none;
+  z-index: 2;
+}
+
+.dragBar:active {
+  cursor: grabbing;
+}
+
+.dragLeft {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.grip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  color: var(--text-3);
+}
+
+.title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-label);
+  font-weight: 600;
+  color: var(--text-1);
+  line-height: 1.3;
+}
+
+.titleInput {
+  min-width: 64px;
+  max-width: 180px;
+  height: 22px;
+  box-sizing: border-box;
+  padding: 0 var(--space-1);
+  border: 1px solid var(--stroke-focus);
+  border-radius: var(--radius-control);
+  background: var(--bg-surface);
+  color: var(--text-1);
+  font-size: var(--fs-label);
+  font-weight: 600;
+  outline: none;
+}
+
+.countBadge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  border-radius: var(--radius-pill);
+  background: var(--node-control);
+  color: var(--text-2);
+  font-size: var(--fs-chip);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.dragRight {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: none;
+}
+
+.progressText {
+  font-size: var(--fs-chip);
+  font-weight: 600;
+  color: var(--text-2);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.runBtn,
+.stopBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--radius-control);
+  font-size: var(--fs-chip);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--dur-hover) var(--ease-out), opacity var(--dur-hover) var(--ease-out);
+}
+
+.runBtn {
+  border: none;
+  background: var(--node-action);
+  color: var(--node-action-text);
+}
+
+.runBtn:hover:not(:disabled) {
+  background: var(--node-action-hover);
+}
+
+.runBtn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.stopBtn {
+  border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
+  background: color-mix(in srgb, var(--danger) 14%, var(--bg-surface));
+  color: var(--danger);
+}
+
+.stopBtn:hover {
+  background: color-mix(in srgb, var(--danger) 22%, var(--bg-surface));
+}
+
 /*
  * 一个子节点的落位盒：**只给 left/top**，尺寸交给子节点自己的 NodeFrame
- *（它按 `child.w / child.h` 写 style）——
- * 这里若像批量那样强制 `width/height: 100%`，就等于把子节点缩到格位大小，
- * 而用户要的正是"保持在画布中的比例"。
  */
 .placed {
   position: absolute;

@@ -5,6 +5,10 @@ import type { NodeType } from '../model/node'
 export const GAP = 16
 export const CONTAINER_PADDING = 20
 export const CONTAINER_GAP = 16
+/** 分组容器顶部内置拖动栏固定高度（含组名与整组运行按钮）。 */
+export const GROUP_DRAG_BAR_HEIGHT = 36
+/** 分组容器顶部安全内边距 = 36px 拖动栏 + 20px 内容留白，确保拖动栏绝不遮挡子节点。 */
+export const GROUP_PADDING_TOP = GROUP_DRAG_BAR_HEIGHT + CONTAINER_PADDING
 /** 批量子节点每一行保留的标题带高度（节点框外）。 */
 export const CONTAINER_HEADER = 22
 export const RESULT_GROUP_OFFSET = 32

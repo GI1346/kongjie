@@ -11,7 +11,7 @@ import type { NodeSnapshot } from '../../../domain/canvas/model/node'
 import { minSizeOf } from '../nodeMinSize'
 import type { RunMode } from '../../../domain/canvas/model/runRecord'
 import type { NodeViewEvent } from '../nodes/registry'
-import type { InputPortAsset } from '../nodes/registry'
+import type { InputPortAsset, PromptUpstreamRef } from '../nodes/registry'
 import type { NodeInput } from '../../../domain/shared/execution/types'
 import type { Rect } from '../../../domain/canvas/geometry/rect'
 
@@ -30,6 +30,7 @@ import type { Rect } from '../../../domain/canvas/geometry/rect'
 export interface FlowNodeDerivedProps {
   upstreamAssetHashes?: string[]
   upstreamPromptCount?: number
+  upstreamPromptRefs?: PromptUpstreamRef[]
   hasRunnableDownstream?: boolean
   upstreamImageInputs?: NodeInput[]
   inputPortAssets?: Record<string, InputPortAsset[]>

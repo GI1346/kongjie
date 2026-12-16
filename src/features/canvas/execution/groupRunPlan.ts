@@ -2,12 +2,12 @@ import type { GraphSnapshot } from '../../../domain/canvas/model/graph'
 import { buildRunPlan, type RunPlan } from './buildRunPlan'
 
 /**
- * 分组执行必须和普通画布运行共用同一条规划链。
+ * 分组整组并发执行计划。
  *
- * 旧实现把组内每个可执行节点分别调用 `runNode`：多个生成节点会各建各的承载节点，
- * 没有提示词 / 上游输入的节点还会先生成一个空壳。这里先把组内节点裁成子图，
- * 再交给 `buildRunPlan(..., 'rerunAll')`：拓扑、输入收集、空计划过滤和落位规则
- * 都与画布原逻辑一致。
+ * 将组内成员裁成候选子图交给 `buildRunPlan(..., 'rerunAll')`：
+ * - 自动识别组内所有非禁用、可独立执行的 `generation` 与已配置文本模型的 `prompt` 节点；
+ * - 未配置模型的静态提示词节点仅作为被动上游文本输入，不生成任务也不报错；
+ * - 无论上游位于组内还是组外，均沿完整 `graph` 收集输入并构建独立 `dependsOn: []` 的并发任务。
  */
 export function buildGroupRunPlan(
   graph: GraphSnapshot,

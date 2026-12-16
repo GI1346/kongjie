@@ -1,7 +1,7 @@
 import { createId } from '../../shared/id'
 import type { CanvasStore } from '../../state/workbenches/canvas/store'
 import { isContainerType } from '../../domain/canvas/model/node'
-import { CONTAINER_PADDING } from '../../domain/canvas/layout/constants'
+import { CONTAINER_PADDING, GROUP_PADDING_TOP } from '../../domain/canvas/layout/constants'
 import { sortNodesInReadingOrder } from '../../domain/canvas/layout/arrangeModes'
 
 /**
@@ -13,7 +13,7 @@ import { sortNodesInReadingOrder } from '../../domain/canvas/layout/arrangeModes
  * 与其先给一个 40/68 的大框再缩回，不如一开始就按贴合值建。
  */
 const PAD = CONTAINER_PADDING
-const PAD_TOP = CONTAINER_PADDING
+const PAD_TOP = GROUP_PADDING_TOP
 
 export type WrapOutcome = { ok: true; containerId: string } | { ok: false; reason: string }
 

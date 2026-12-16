@@ -1,8 +1,9 @@
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
+import TestRenderer, { act } from 'react-test-renderer'
 // @ts-expect-error -- tests read CSS source without adding Node types
 import fs from 'node:fs'
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { createMemoryPlatform } from '../../../../platform/memory'
 import { createCanvasStore } from '../../../../state/workbenches/canvas/store'
 import { CanvasStoreProvider } from '../../storeContext'
@@ -10,7 +11,11 @@ import { PlatformProvider } from '../../../../app/providers/PlatformProvider'
 import { ChannelStoreProvider } from '../../../../app/providers/ChannelStoreProvider'
 import { registerAllSpecs } from '../../../../domain/canvas/nodeSpecs'
 import { PromptNodeView, promptOwnsWheel } from './PromptNodeView'
-import { CanvasExecutionProvider } from '../../execution/CanvasExecutionProvider'
+import {
+  CanvasExecutionProvider,
+  CanvasExecutionValueProvider,
+  type CanvasExecutionApi,
+} from '../../execution/CanvasExecutionProvider'
 import type { NodeViewProps } from '../registry'
 import type { PromptData } from '../../../../domain/canvas/model/node'
 
@@ -128,5 +133,97 @@ describe('PromptNodeView · 小倍率滚轮交还画布', () => {
     expect(html).not.toContain('反推')
     expect(css).toMatch(/\.body\s*\{[^}]*border-radius:\s*var\(--radius-node-inner\);[^}]*overflow:\s*hidden;/s)
     expect(css).toMatch(/\.countRunning\s*\{[^}]*white-space:\s*nowrap;/s)
+  })
+})
+
+describe('PromptNodeView · 上游引用栏双击跳转定位', () => {
+  it('上游图片缩略图与提示词胶囊单击不跳转、双击触发 focusNode', () => {
+    const reactActEnvironment = globalThis as typeof globalThis & {
+      IS_REACT_ACT_ENVIRONMENT?: boolean
+    }
+    reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true
+
+    const emit = vi.fn()
+    const props = {
+      node: {
+        id: 'p-main',
+        type: 'prompt',
+        x: 0,
+        y: 0,
+        w: 240,
+        h: 160,
+        parentId: null,
+        data: { text: '主提示词', upstreamPromptLinked: true },
+      },
+      size: { w: 240, h: 160 },
+      scale: 1,
+      selected: false,
+      running: false,
+      globalRunning: false,
+      runMode: 'idle',
+      error: null,
+      emit,
+      upstreamPromptRefs: [
+        { id: 'img-1', kind: 'image', title: '产品图', assetHash: 'h-img-1' },
+        { id: 'prompt-1', kind: 'prompt', title: '风格词', text: '赛博朋克' },
+      ],
+    } as unknown as NodeViewProps
+
+    const canvasStore = createCanvasStore({
+      platform: createMemoryPlatform(),
+      projectId: 'p1',
+      debounceMs: 0,
+    })
+
+    const mockExec: CanvasExecutionApi = {
+      runNode: vi.fn(async () => undefined),
+      runGroup: vi.fn(async () => undefined),
+      cancel: vi.fn(),
+      nodeStateOf: () => undefined,
+      nodeStates: new Map(),
+      isRunning: false,
+      appendRecord: vi.fn(async () => undefined),
+      completeText: vi.fn(async () => ''),
+    }
+
+    let tree!: TestRenderer.ReactTestRenderer
+    act(() => {
+      tree = TestRenderer.create(
+        createElement(
+          PlatformProvider,
+          { runtime: 'memory' as const },
+          createElement(
+            ChannelStoreProvider,
+            null,
+            createElement(
+              CanvasStoreProvider,
+              { store: canvasStore } as never,
+              createElement(
+                CanvasExecutionValueProvider,
+                { value: mockExec } as never,
+                createElement(PromptNodeView, props),
+              ),
+            ),
+          ),
+        ),
+      )
+    })
+
+    const imgBtn = tree.root.find((el) => el.props['data-prompt-ref-image'] === 'img-1')
+    expect(imgBtn.props.onClick).toBeUndefined()
+    expect(String(imgBtn.props.title)).toContain('双击跳转定位')
+    act(() => {
+      imgBtn.props.onDoubleClick({ stopPropagation: vi.fn() })
+    })
+    expect(emit).toHaveBeenCalledWith({ type: 'focusNode', id: 'img-1' })
+
+    emit.mockClear()
+    const promptBtn = tree.root.find((el) => el.props['data-prompt-ref-prompt'] === 'prompt-1')
+    expect(promptBtn.props.onClick).toBeUndefined()
+    expect(String(promptBtn.props.title)).toContain('双击跳转定位')
+    act(() => {
+      promptBtn.props.onDoubleClick({ stopPropagation: vi.fn() })
+    })
+    expect(emit).toHaveBeenCalledWith({ type: 'focusNode', id: 'prompt-1' })
   })
 })

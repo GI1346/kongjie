@@ -17,6 +17,7 @@ import type {
   CanvasRecordScopeOverrideArgs,
 } from '../canvasRecordScope'
 import type { WorkbenchId } from '../../../../domain/shared/workbench'
+import { clearCanvasGroupRunProgressByPlan, updateCanvasGroupRunTask } from '../canvasRunState'
 
 export interface CanvasRunCallbacksPorts {
   runtime: CanvasProjectExecutionRuntime
@@ -69,21 +70,9 @@ export interface CanvasRunCallbacksPorts {
 
 export function createCanvasRunCallbacks(ports: CanvasRunCallbacksPorts) {
   const {
-    runtime,
-    store,
-    workbench,
-    platformNotify,
-    recordScopeOverride,
-    resolveCanvasRecordScope,
-    createPlacement,
-    adapterKey,
-    updateRunStates,
-    getNotifyPrefs,
-    progressNotice,
-    runNotice,
-    shouldNotify,
-    imageCountOf,
-    sendSystemNotify,
+    runtime, store, workbench, platformNotify, recordScopeOverride,
+    resolveCanvasRecordScope, createPlacement, adapterKey, updateRunStates,
+    getNotifyPrefs, progressNotice, runNotice, shouldNotify, imageCountOf, sendSystemNotify,
   } = ports
   const planProgress = runtime.planProgress
 
@@ -123,13 +112,15 @@ export function createCanvasRunCallbacks(ports: CanvasRunCallbacksPorts) {
       })
     },
     onTaskUpdate(planId: string, taskId: string, state: RunTaskState): void {
+      const currentProjectId = store.getSnapshot().projectId
       const nodeId = runtime.taskToNodeMaps.get(planId)?.get(taskId)
       if (nodeId) {
         updateRunStates(
-          store.getSnapshot().projectId,
+          currentProjectId,
           (previous) => new Map(previous).set(nodeId, state),
         )
       }
+      updateCanvasGroupRunTask(currentProjectId, planId, taskId, state)
       if (state.kind !== 'queued' && state.kind !== 'running') {
         const progress = planProgress.get(planId)
         if (progress) {
@@ -159,6 +150,7 @@ export function createCanvasRunCallbacks(ports: CanvasRunCallbacksPorts) {
     onFinish(summary: RunSummary): void {
       void store.flush()
       planProgress.delete(summary.runPlanId)
+      clearCanvasGroupRunProgressByPlan(store.getSnapshot().projectId, summary.runPlanId)
       if (runtime.channelInterruptedPlans.delete(summary.runPlanId)) {
         store.notify('渠道已删除，相关生成已停止；请重新选择平台后再生成', 'error')
         return
