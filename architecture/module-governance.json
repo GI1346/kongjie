@@ -16764,6 +16764,25 @@
       "budget": 140
     },
     {
+      "module": "src/features/settings/agentBridge/AgentClientIcons.tsx",
+      "owner": "canvas-mcp-bridge",
+      "responsibility": "提供外部 Agent 桥接中心 8 个客户端卡片的彩色品牌 SVG 图标组件。",
+      "owns": [
+        "Antigravity / DeepSeek Harness / Codex / Claude Code / Cursor / TRAE / WorkBuddy / 更多客户端 SVG 图标"
+      ],
+      "doesNotOwn": [
+        "客户端探测与配置写入",
+        "卡片布局与交互状态"
+      ],
+      "publicApi": [
+        "AgentClientIcon"
+      ],
+      "test": [
+        "src/features/settings/agentBridge/AgentBridgeModal.test.ts"
+      ],
+      "budget": 200
+    },
+    {
       "module": "src/features/settings/agentBridge/AgentClientGrid.tsx",
       "owner": "canvas-mcp-bridge",
       "responsibility": "渲染外部 Agent 桥接中心中部 4x2 客户端选择卡片矩阵与已配状态徽标。",

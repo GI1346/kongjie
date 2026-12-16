@@ -1,4 +1,5 @@
 import { BRIDGE_CLIENTS, type BridgeClientId, type DetectedClientStatus } from './bridgeClientCatalog'
+import { AgentClientIcon } from './AgentClientIcons'
 import styles from './AgentClientGrid.module.css'
 
 export function AgentClientGrid({
@@ -26,7 +27,12 @@ export function AgentClientGrid({
             onClick={() => onSelect(client.id)}
           >
             <div className={styles.topRow}>
-              <span className={styles.name}>{client.name}</span>
+              <span className={styles.identity}>
+                <span className={styles.iconSlot} aria-hidden="true">
+                  <AgentClientIcon id={client.id} size={20} />
+                </span>
+                <span className={styles.name}>{client.name}</span>
+              </span>
               {status?.installed ? (
                 <span className={styles.installedBadge} data-bridge-installed={client.id}>
                   已配

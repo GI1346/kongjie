@@ -15,6 +15,8 @@ const ICON_KEEP = [
   'src/workbenches/canvas/surface/Minimap.tsx',
   'src/features/shared/channelIcon/ChannelIcon.tsx',
   'src/features/shared/modelIcon/ModelIcon.tsx',
+  // 外部 Agent 桥接中心 8 大客户端彩色品牌 Logo SVG（与 ChannelIcon/ModelIcon 同类）
+  'src/features/settings/agentBridge/AgentClientIcons.tsx',
   'src/workbenches/canvas/flow/FlowChildEdgeLayer.tsx',
   'src/workbenches/canvas/flow/FlowDraftLayer.tsx',
   'src/workbenches/canvas/flow/FlowSnapLayer.tsx',
