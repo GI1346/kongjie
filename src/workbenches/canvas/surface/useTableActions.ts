@@ -1,3 +1,4 @@
+import { useChannels } from '../../../app/providers/ChannelStoreProvider'
 import { usePlatform } from '../../../app/providers/PlatformProvider'
 import { projectTable, reorderTableInput } from '../../../domain/canvas/table/tableProjection'
 import { normalizeTableInputs, tableCell, updateTableCell, type TableData } from '../../../domain/canvas/table/tableModel'
@@ -9,6 +10,7 @@ import { useCanvasStore, useGraph } from '../storeContext'
 export function useTableActions(id: string) {
   const store = useCanvasStore()
   const platform = usePlatform()
+  const channels = useChannels()
   const graph = useGraph()
   const nodeOf = () => store.getSnapshot().nodes.find((item) => item.id === id && item.type === 'table')
   const dataOf = () => nodeOf()?.data as TableData | undefined
@@ -37,7 +39,7 @@ export function useTableActions(id: string) {
     connect() {
       const node = nodeOf()
       if (!node) return
-      const { id: target, commands } = connectConcurrentCommands(store.getSnapshot(), node)
+      const { id: target, commands } = connectConcurrentCommands(store.getSnapshot(), node, channels.enabledChannels())
       const tx = { mode: 'multi-step' as const, label: '连接并发节点', planId: createId('table') }
       for (const command of commands) store.dispatch(command, tx)
       store.setSelection([target])

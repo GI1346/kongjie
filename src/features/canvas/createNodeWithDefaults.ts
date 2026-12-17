@@ -4,6 +4,8 @@ import type { ChannelStore } from '../../state/channel/channelStore'
 import { newGeneratingNodeData } from '../../domain/canvas/nodeSpecs/newNodePreset'
 import { generationParams } from '../../domain/canvas/nodeSpecs/params'
 import type { GenerationData } from '../../domain/canvas/model/node'
+import type { ConcurrentData } from '../../domain/canvas/table/concurrentModel'
+import { initialConcurrentData } from '../../state/ui/concurrentMemory'
 
 /**
  * 「新建节点」的唯一实现：解析默认配方 → 落成节点 → 记回配方。
@@ -77,6 +79,9 @@ export async function resolveDefaults(opts: {
 }): Promise<Record<string, unknown>> {
   const { channels, type, extraData, withDefaults = true } = opts
   let data: Record<string, unknown> = { ...(extraData ?? {}) }
+  if (type === 'concurrent' && withDefaults) {
+    return { ...initialConcurrentData(channels.enabledChannels(), data as Partial<ConcurrentData>), ...data }
+  }
   if (!withDefaults || !TYPES_WITH_RECIPE.has(type)) return data
 
   /**

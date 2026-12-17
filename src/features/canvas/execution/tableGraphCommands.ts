@@ -1,11 +1,12 @@
 import { toWorldRectInGraph } from '../../../domain/canvas/geometry/coords'
 import { sortNodesInReadingOrder } from '../../../domain/canvas/layout/arrangeModes'
-import { concurrentSpec } from '../../../domain/canvas/nodeSpecs/concurrent'
 import { targetPortOf } from '../../../domain/canvas/model/edge'
 import type { GraphSnapshot } from '../../../domain/canvas/model/graph'
 import type { GenerationData, NodeSnapshot } from '../../../domain/canvas/model/node'
 import { addTableInput, MAX_INPUT_CHANNELS, type TableData } from '../../../domain/canvas/table/tableModel'
+import type { Channel } from '../../../domain/project/channel'
 import type { Command } from '../../../state/commands'
+import { initialConcurrentData } from '../../../state/ui/concurrentMemory'
 import { createId } from '../../../shared/id'
 
 export function directTable(graph: GraphSnapshot, node: NodeSnapshot, direction: 'up' | 'down'): NodeSnapshot<TableData> | undefined {
@@ -97,7 +98,11 @@ export function promptTableCommands(graph: GraphSnapshot, node: NodeSnapshot, da
   ]
 }
 
-export function connectConcurrentCommands(graph: GraphSnapshot, node: NodeSnapshot): { id: string; commands: Command[] } {
+export function connectConcurrentCommands(
+  graph: GraphSnapshot,
+  node: NodeSnapshot,
+  enabledChannels?: readonly Channel[],
+): { id: string; commands: Command[] } {
   const existing = graph.edges.find((edge) => edge.source === node.id && graph.nodes.some((other) => other.id === edge.target && other.type === 'concurrent'))
   const selectedRowIds = (node.data as TableData).selectedRows ?? []
   const selection = { range: selectedRowIds.length ? 'selected' as const : 'from' as const, selectedRowIds }
@@ -106,7 +111,7 @@ export function connectConcurrentCommands(graph: GraphSnapshot, node: NodeSnapsh
   const world = toWorldRectInGraph(node, graph)
   return { id, commands: [
     { kind: 'node.create', projectId: graph.projectId, type: 'concurrent', id,
-      data: { ...concurrentSpec.createDefaultData(), ...selection }, at: { x: world.x + world.w + 56, y: world.y } },
+      data: { ...initialConcurrentData(enabledChannels, selection) }, at: { x: world.x + world.w + 56, y: world.y } },
     { kind: 'edge.connect', source: node.id, target: id },
   ] }
 }

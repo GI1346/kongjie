@@ -16628,6 +16628,36 @@
       "budget": 140
     },
     {
+      "module": "src/state/ui/concurrentMemory.ts",
+      "owner": "canvas-execution",
+      "responsibility": "按 image/video/text 分模态持久化并发生成节点的渠道、模型与参数记忆，并在初始化与切模态时校验渠道有效性。",
+      "owns": [
+        "并发节点按模态参数记忆读写与 localStorage 持久化",
+        "新建与切模态时的已启用渠道/模型有效性兜底校验"
+      ],
+      "doesNotOwn": [
+        "并发节点视图渲染与画布命令派发",
+        "渠道配置持久化"
+      ],
+      "publicApi": [
+        "CONCURRENT_MEMORY_STORAGE_KEY",
+        "ConcurrentMemoryMode",
+        "ConcurrentModeMemory",
+        "ConcurrentMemoryState",
+        "readConcurrentMemory",
+        "rememberConcurrentGeneration",
+        "rememberConcurrentMode",
+        "rememberConcurrentConcurrency",
+        "clearConcurrentMemoryForTests",
+        "resolveConcurrentGenerationForMode",
+        "initialConcurrentData"
+      ],
+      "test": [
+        "src/state/ui/concurrentMemory.test.ts"
+      ],
+      "budget": 200
+    },
+    {
       "module": "src/workbenches/canvas/agent/mcpToolCatalog.ts",
       "owner": "canvas-mcp-bridge",
       "responsibility": "定义 Canvas MCP 全量只读发现与画布操控工具清单、JSON Schema 及权限门控能力描述。",

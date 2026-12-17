@@ -1,6 +1,5 @@
 import { useState, useSyncExternalStore } from 'react'
 import { useChannels, useModelDisplayName } from '../../../../app/providers/ChannelStoreProvider'
-import { generationSpec } from '../../../../domain/canvas/nodeSpecs/generation'
 import { switchSourcePatch } from '../../../../domain/canvas/model/generationSource'
 import type { GenerationData } from '../../../../domain/canvas/model/node'
 import { capabilityOfLogical } from '../../../../domain/project/modelCatalog'
@@ -13,6 +12,12 @@ import { directTable } from '../../../../features/canvas/execution/tableGraphCom
 import { ModelIcon } from '../../../../features/shared/modelIcon/ModelIcon'
 import { ChannelIcon } from '../../../../features/shared/channelIcon/ChannelIcon'
 import { openGlobalSettings } from '../../../../state/ui/globalSettings'
+import {
+  rememberConcurrentConcurrency,
+  rememberConcurrentGeneration,
+  rememberConcurrentMode,
+  resolveConcurrentGenerationForMode,
+} from '../../../../state/ui/concurrentMemory'
 import { errorTextOf } from '../../../../shared/result'
 import type { NodeViewProps } from '../registry'
 import { useCanvasStore, useGraph } from '../../storeContext'
@@ -59,7 +64,11 @@ export function ConcurrentNodeView({ node, emit }: NodeViewProps) {
     else ids.add(id)
     patch({ selectedRowIds: [...ids] })
   }
-  const set = (change: Partial<GenerationData>) => patch({ generation: { ...config, ...change } })
+  const set = (change: Partial<GenerationData>) => {
+    const next = { ...config, ...change }
+    patch({ generation: next })
+    rememberConcurrentGeneration(data.mode, next)
+  }
   const onEvent = (e: PanelEvent) => {
     switch (e.type) {
       case 'selectSource': set(switchSourcePatch({ ...config, source: e.from }, e.pick)); break
@@ -99,13 +108,17 @@ export function ConcurrentNodeView({ node, emit }: NodeViewProps) {
   const available = !!upstream && !!config.model && !!config.channelId && !source.blockedReason
   const unlimited = isUnlimitedConcurrency(data.concurrency)
   const limit = concurrencyLimit(data.concurrency, activeRows.length)
-  const manualDecrease = () => patch({ concurrency: unlimited ? Math.max(1, activeRows.length - 1) : Math.max(1, limit - 1) })
-  const manualIncrease = () => patch({ concurrency: unlimited ? Math.max(1, activeRows.length + 1) : limit + 1 })
+  const updateConcurrency = (next: number) => {
+    patch({ concurrency: next })
+    rememberConcurrentConcurrency(next)
+  }
+  const manualDecrease = () => updateConcurrency(unlimited ? Math.max(1, activeRows.length - 1) : Math.max(1, limit - 1))
+  const manualIncrease = () => updateConcurrency(unlimited ? Math.max(1, activeRows.length + 1) : limit + 1)
   const onConcurrencyInput = (raw: string) => {
     const digits = raw.replace(/[^\d]/g, '')
-    if (!digits) { patch({ concurrency: 0 }); return }
+    if (!digits) { updateConcurrency(0); return }
     const next = Math.floor(Number(digits))
-    patch({ concurrency: Number.isFinite(next) && next > 0 ? next : 0 })
+    updateConcurrency(Number.isFinite(next) && next > 0 ? next : 0)
   }
   return <ParamPickerPortalProvider><div className={styles.card} data-concurrent-node>
     <div className={concurrent.progress} role="progressbar" aria-label="并发进度" aria-valuemin={0} aria-valuemax={currentStatus.length || 1} aria-valuenow={done}>
@@ -116,7 +129,7 @@ export function ConcurrentNodeView({ node, emit }: NodeViewProps) {
       <div className={concurrent.modes} role="group" aria-label="生成模式">
         {([['image', '图'], ['video', '视'], ['text', '文']] as const).map(([mode, label]) => <button type="button" key={mode} className="nodrag"
           aria-label={mode === 'image' ? '图片模式' : mode === 'video' ? '视频模式' : '文本模式'} aria-pressed={data.mode === mode} disabled={disabled}
-          onClick={() => { if (data.mode === mode) return; patch({ mode, generation: { ...generationSpec.createDefaultData(), mode: mode === 'video' ? 'video' : 'image' } }); close() }}>{label}</button>)}
+          onClick={() => { if (data.mode === mode) return; rememberConcurrentMode(mode); patch({ mode, generation: resolveConcurrentGenerationForMode(mode, enabled) }); close() }}>{label}</button>)}
       </div>
       <span className={concurrent.badge} title={unlimited ? '不限上限：待运行行全部同时并发发出' : `最多同时运行 ${limit} 行`}>{unlimited ? '全并发' : `×${limit}`}</span>
     </div>
@@ -140,7 +153,7 @@ export function ConcurrentNodeView({ node, emit }: NodeViewProps) {
       <div className={concurrent.controlRow}>
         <div className={concurrent.stepper}>并发
           <button type="button" className={concurrent.stepperAll + ' nodrag'} aria-label="全部同时并发" aria-pressed={unlimited} disabled={disabled}
-            onClick={() => patch({ concurrency: 0 })}>全部</button>
+            onClick={() => updateConcurrency(0)}>全部</button>
           <button type="button" className={concurrent.stepperStep + ' nodrag'} aria-label="减少并发" disabled={disabled || (!unlimited && limit <= 1)} onClick={manualDecrease}>−</button>
           <input type="text" inputMode="numeric" className={concurrent.stepperInput + ' nodrag'} aria-label="并发数量" placeholder="不限" disabled={disabled}
             value={unlimited ? '' : String(limit)} onChange={(e) => onConcurrencyInput(e.target.value)} />
