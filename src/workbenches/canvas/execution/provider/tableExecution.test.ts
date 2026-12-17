@@ -2,6 +2,8 @@ import { expect, it, vi } from 'vitest'
 import { registerAllSpecs } from '../../../../domain/canvas/nodeSpecs'
 import { concurrentSpec } from '../../../../domain/canvas/nodeSpecs/concurrent'
 import { emptyTable, pasteTableTsv, type TableData } from '../../../../domain/canvas/table/tableModel'
+import { projectTable, rowsForTable } from '../../../../domain/canvas/table/tableProjection'
+import { targetPortOf } from '../../../../domain/canvas/model/edge'
 import type { NodeSnapshot, PromptData } from '../../../../domain/canvas/model/node'
 import { connectConcurrentCommands, tableUpdateCommands } from '../../../../features/canvas/execution/tableGraphCommands'
 import { concurrentRunsOf } from '../../../../features/canvas/execution/concurrentTableRun'
@@ -145,4 +147,67 @@ it('pre-creates adaptive grid placeholders immediately before completion and reu
   expect(store.getSnapshot().nodes.filter((item) => item.type === 'generation')).toHaveLength(4)
   expect(canvasRunStatesOf('p').get(failedRow.targetId!)).toBeUndefined()
   expect(store.getSnapshot().nodes.find((item) => item.id === failedRow.targetId)?.data).toMatchObject({ assetHash: 'hash-1-retry' })
+})
+
+it('拆表时自动把提示词上游图片按图1/图2顺序连入多维表格输入列并保持自动共享，复用与补列不产生重复连线', async () => {
+  const platform = createMemoryPlatform()
+  const img1 = { ...node, id: 'img-1', title: '图1', x: -300, y: 0, type: 'generation' as const, data: { mode: 'image', assetHash: 'hash-1', assetMime: 'image/png' } } as NodeSnapshot
+  const img2 = { ...node, id: 'img-2', title: '图2', x: -300, y: 240, type: 'generation' as const, data: { mode: 'image', assetHash: 'hash-2', assetMime: 'image/png' } } as NodeSnapshot
+  const img3 = { ...node, id: 'img-3', title: '图3', x: -300, y: 480, type: 'generation' as const, data: { mode: 'image', assetHash: 'hash-3', assetMime: 'image/png' } } as NodeSnapshot
+  const store = createCanvasStore({
+    projectId: 'p',
+    platform,
+    initial: {
+      projectId: 'p',
+      nodes: [node, img2, img1],
+      edges: [
+        { id: 'e-img2', projectId: 'p', source: 'img-2', target: node.id },
+        { id: 'e-img1', projectId: 'p', source: 'img-1', target: node.id },
+      ],
+    },
+  })
+  const text = vi.fn(async (_req: CanvasTextRequest) => '{"columns":["提示词"],"rows":[["场景一"],["场景二"]]}')
+  const signal = new AbortController().signal
+
+  // 1. 首次拆表：新建多维表格并按阅读序（img-1 -> 输入1，img-2 -> 输入2）自动连线
+  await splitPromptIntoTable(store, node, text, signal)
+  const snap1 = store.getSnapshot()
+  const table1 = snap1.nodes.find((n) => n.type === 'table')!
+  const table1Data = table1.data as TableData
+  const mediaEdges1 = snap1.edges.filter((e) => e.target === table1.id && e.source !== node.id)
+  expect(mediaEdges1.map((e) => [e.source, targetPortOf(e)])).toEqual([
+    ['img-1', 'input'],
+    ['img-2', 'input-2'],
+  ])
+  expect(table1Data.inputChannels.map((c) => c.mode)).toEqual(['auto', 'auto'])
+
+  // 每一行都能通过自动共享立刻解析到全部两张参考图，且不混入 list 提示词节点的旧正文
+  const projected1 = projectTable(table1Data, snap1, table1.id)
+  expect(projected1.rows).toHaveLength(2)
+  for (const row of projected1.rows) {
+    expect(row.inputs.map((i) => (i.kind === 'asset' ? i.assetHash : ''))).toEqual(['hash-1', 'hash-2'])
+    expect(row.prompt).not.toContain('旧正文')
+  }
+
+  // 2. 再次拆表复用同一表格：不产生重复连线
+  await splitPromptIntoTable(store, node, text, signal)
+  const snap2 = store.getSnapshot()
+  const mediaEdges2 = snap2.edges.filter((e) => e.target === table1.id && e.source !== node.id)
+  expect(mediaEdges2).toHaveLength(2)
+
+  // 3. 上游新增第 3 张图后再拆表：自动补齐第 3 输入列并只补连 img-3
+  store.dispatch({ kind: 'node.create', id: img3.id, projectId: 'p', type: 'generation', at: { x: img3.x, y: img3.y }, title: img3.title, data: img3.data })
+  store.dispatch({ kind: 'edge.connect', source: img3.id, target: node.id })
+  await splitPromptIntoTable(store, node, text, signal)
+  const snap3 = store.getSnapshot()
+  const table3 = snap3.nodes.find((n) => n.id === table1.id)!
+  const table3Data = table3.data as TableData
+  expect(table3Data.inputChannels).toHaveLength(3)
+  expect(table3Data.inputChannels[2]?.mode).toBe('auto')
+  const mediaEdges3 = snap3.edges.filter((e) => e.target === table1.id && e.source !== node.id)
+  expect(mediaEdges3).toHaveLength(3)
+  expect(mediaEdges3.find((e) => e.source === 'img-3')?.targetPort).toBe(table3Data.inputChannels[2]?.id)
+  const rows3 = rowsForTable(table3Data, snap3, table1.id)
+  expect(rows3[0]?.inputs.map((i) => (i.kind === 'asset' ? i.assetHash : ''))).toEqual(['hash-1', 'hash-2', 'hash-3'])
+  expect(rows3[1]?.inputs.map((i) => (i.kind === 'asset' ? i.assetHash : ''))).toEqual(['hash-1', 'hash-2', 'hash-3'])
 })

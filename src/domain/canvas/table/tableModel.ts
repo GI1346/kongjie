@@ -138,6 +138,7 @@ export function tableInputItems(graph: GraphSnapshot, tableId: string, channelId
       return (hasDistinctPos ? sortNodesInReadingOrder(ordered, graph) : ordered).flatMap(walk)
     }
     if (node.type === 'prompt') {
+      if ((node.data as PromptData).llmOutputMode === 'list') return []
       const text = (node.data as PromptData).text?.trim()
       return text ? [{ kind: 'text', nodeId: node.id, text }] : []
     }
