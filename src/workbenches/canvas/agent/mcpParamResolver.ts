@@ -148,6 +148,7 @@ export function buildGenerationPatch(
 
   const count = num(args.count)
   if (count !== undefined) patch.count = Math.max(1, Math.min(20, Math.round(count)))
+  else if (isCreate) patch.count = 1
 
   if (args.presetId !== undefined) {
     const pid = str(args.presetId)

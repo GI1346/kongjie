@@ -13,11 +13,12 @@ import {
 import { handleCanvasGatewayTool } from './CanvasGatewayBridge'
 import { mcpCapabilitiesPayload } from './mcpToolCatalog'
 import { executeMcpReadTool } from './mcpReadHandlers'
-import { executeMcpWriteTool } from './mcpWriteHandlers'
+import { executeMcpWriteTool, resetMcpInFlightRunsForTests } from './mcpWriteHandlers'
 
 beforeEach(() => {
   registerAllSpecs()
   resetAgentBridgeStateForTests()
+  resetMcpInFlightRunsForTests()
 })
 
 function makeChannelStore(): ChannelStore {
@@ -370,5 +371,117 @@ describe('Canvas MCP 全能力工具集与权限门控', () => {
     expect(store.getSnapshot().edges).toHaveLength(0)
     store.undo() // undo batch_create_nodes
     expect(store.getSnapshot().nodes).toHaveLength(0)
+  })
+
+  it('run_node / run_group 慢任务立即返回 started、运行中防重入返回 already_running 且未传 count 默认严格为 1', async () => {
+    const store = makeStore()
+    const channels = makeChannelStore()
+    let releaseNodeRun!: () => void
+    let releaseGroupRun!: () => void
+    const nodeStates = new Map<string, { kind: 'queued' | 'running' | 'succeeded' | 'failed' }>()
+    const exec: CanvasExecutionApi = {
+      runNode: vi.fn(
+        (id: string) =>
+          new Promise<undefined>((resolve) => {
+            nodeStates.set(id, { kind: 'running' })
+            releaseNodeRun = () => {
+              nodeStates.set(id, { kind: 'succeeded' })
+              resolve(undefined)
+            }
+          }),
+      ),
+      runGroup: vi.fn(
+        (ids: string[]) =>
+          new Promise<void>((resolve) => {
+            for (const id of ids) nodeStates.set(id, { kind: 'running' })
+            releaseGroupRun = () => {
+              for (const id of ids) nodeStates.set(id, { kind: 'succeeded' })
+              resolve()
+            }
+          }),
+      ),
+      cancel: vi.fn(),
+      nodeStateOf: (id: string) => nodeStates.get(id) as never,
+      nodeStates: nodeStates as never,
+      isRunning: false,
+      appendRecord: vi.fn(async () => undefined),
+      completeText: vi.fn(async () => 'ok'),
+    }
+    const ctx = { store, channels, execution: exec, skills: makeSkills() }
+
+    // 先创建一个 count=4 的生图节点，验证后续未传 count 的节点绝不隐式继承 > 1
+    const first = (await executeMcpWriteTool(
+      'create_node',
+      { type: 'generation', title: '多张旧节点', prompt: '旧图', count: 4 },
+      ctx,
+    )) as { ok: boolean; nodeId: string }
+    expect(first.ok).toBe(true)
+    expect(store.getSnapshot().nodes.find((n) => n.id === first.nodeId)?.data).toMatchObject({ count: 4 })
+
+    const single = (await executeMcpWriteTool(
+      'create_node',
+      { type: 'generation', title: '默认单张节点', prompt: '默认单张' },
+      ctx,
+    )) as { ok: boolean; nodeId: string }
+    expect(single.ok).toBe(true)
+    expect(store.getSnapshot().nodes.find((n) => n.id === single.nodeId)?.data).toMatchObject({ count: 1 })
+
+    const batch = (await executeMcpWriteTool(
+      'batch_create_nodes',
+      {
+        nodes: [
+          { type: 'generation', title: '批量默认单张 A', prompt: 'A' },
+          { type: 'generation', title: '批量默认单张 B', prompt: 'B' },
+        ],
+        groupTitle: '异步并发组',
+      },
+      ctx,
+    )) as { ok: boolean; nodeIds: string[]; groupId: string }
+    expect(batch.ok).toBe(true)
+    for (const id of batch.nodeIds) {
+      expect(store.getSnapshot().nodes.find((n) => n.id === id)?.data).toMatchObject({ count: 1 })
+    }
+
+    // 1. run_node：慢任务下毫秒级返回 started（不阻塞等待 releaseNodeRun）
+    const startNode = (await executeMcpWriteTool('run_node', { nodeId: single.nodeId }, ctx)) as {
+      ok: boolean
+      status: string
+      nodeIds: string[]
+      hint: string
+    }
+    expect(startNode).toMatchObject({ ok: true, status: 'started', nodeIds: [single.nodeId] })
+    expect(startNode.hint).toContain('get_run_status')
+    expect(exec.runNode).toHaveBeenCalledTimes(1)
+
+    // 运行中再次调用 run_node：直接返回 already_running，严禁二次触发
+    const dupNode = (await executeMcpWriteTool('run_node', { nodeId: single.nodeId }, ctx)) as {
+      ok: boolean
+      status: string
+      nodeIds: string[]
+    }
+    expect(dupNode).toMatchObject({ ok: true, status: 'already_running', nodeIds: [single.nodeId] })
+    expect(exec.runNode).toHaveBeenCalledTimes(1)
+
+    // 2. run_group：慢任务下立即返回 started，重复调用返回 already_running 且不二次触发
+    const startGrp = (await executeMcpWriteTool('run_group', { groupId: batch.groupId }, ctx)) as {
+      ok: boolean
+      status: string
+      nodeIds: string[]
+      hint: string
+    }
+    expect(startGrp).toMatchObject({ ok: true, status: 'started', nodeIds: batch.nodeIds })
+    expect(startGrp.hint).toContain('get_run_status')
+    expect(exec.runGroup).toHaveBeenCalledTimes(1)
+
+    const dupGrp = (await executeMcpWriteTool('run_group', { groupId: batch.groupId }, ctx)) as {
+      ok: boolean
+      status: string
+      nodeIds: string[]
+    }
+    expect(dupGrp).toMatchObject({ ok: true, status: 'already_running', nodeIds: batch.nodeIds })
+    expect(exec.runGroup).toHaveBeenCalledTimes(1)
+
+    releaseNodeRun()
+    releaseGroupRun()
   })
 })

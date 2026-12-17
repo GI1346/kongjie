@@ -16730,12 +16730,13 @@
       ],
       "publicApi": [
         "McpWriteContext",
-        "executeMcpWriteTool"
+        "executeMcpWriteTool",
+        "resetMcpInFlightRunsForTests"
       ],
       "test": [
         "src/workbenches/canvas/agent/mcpFullToolset.test.ts"
       ],
-      "budget": 380
+      "budget": 445
     },
     {
       "module": "src/features/settings/agentBridge/bridgeClientCatalog.ts",

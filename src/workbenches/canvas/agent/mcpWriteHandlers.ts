@@ -8,7 +8,9 @@ import { childIdsOfNode } from '../../../domain/canvas/nodeSpecs/group'
 import { groupNodes } from '../../../features/canvas/groupNodes'
 import { ungroupNodes } from '../../../features/canvas/ungroupNodes'
 import { createId } from '../../../shared/id'
+import { asAppError, errorTextOf, type AppError } from '../../../shared/result'
 import type { CanvasExecutionApi } from '../execution/CanvasExecutionProvider'
+import { updateCanvasRunStates } from '../execution/canvasRunState'
 import type { SkillStoreApi } from '../../../app/providers/SkillStoreContext'
 import { effectivePresetText, type PromptToolAction } from '../../../domain/prompt/presetText'
 import { buildGenerationPatch, buildPromptPatch } from './mcpParamResolver'
@@ -35,6 +37,54 @@ const asObj = (v: unknown): Record<string, unknown> =>
 const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
 const num = (v: unknown): number | undefined =>
   typeof v === 'number' && Number.isFinite(v) ? v : undefined
+
+const RUN_STARTED_HINT = '任务已在后台启动，请间隔调用 get_run_status 轮询进度，切勿重复调用 run_node / run_group'
+const RUN_ALREADY_RUNNING_HINT = '目标节点正在生成中，请直接用 get_run_status 查询进度'
+const inFlightMcpRuns = new Set<string>()
+const runKeyOf = (projectId: string, nodeId: string) => `${projectId}:${nodeId}`
+
+export function resetMcpInFlightRunsForTests(): void {
+  inFlightMcpRuns.clear()
+}
+
+function isNodeBusy(projectId: string, nodeId: string, execution: CanvasExecutionApi): boolean {
+  if (inFlightMcpRuns.has(runKeyOf(projectId, nodeId))) return true
+  const state = execution.nodeStateOf(nodeId) ?? execution.nodeStates.get(nodeId)
+  return state?.kind === 'running' || state?.kind === 'queued'
+}
+
+function clearInFlightKeys(projectId: string, nodeIds?: readonly string[]): void {
+  if (!nodeIds) {
+    const prefix = `${projectId}:`
+    for (const key of [...inFlightMcpRuns]) if (key.startsWith(prefix)) inFlightMcpRuns.delete(key)
+    return
+  }
+  for (const id of nodeIds) inFlightMcpRuns.delete(runKeyOf(projectId, id))
+}
+
+function launchBackgroundRun(projectId: string, nodeIds: readonly string[], store: CanvasStore, run: () => Promise<unknown>): void {
+  for (const id of nodeIds) inFlightMcpRuns.add(runKeyOf(projectId, id))
+  const handleError = (error: unknown) => {
+    const msg = errorTextOf(error)
+    const appError: AppError = asAppError(error) ?? { kind: 'validation', field: 'execution', reason: msg }
+    updateCanvasRunStates(projectId, (prev) => {
+      const next = new Map(prev)
+      for (const id of nodeIds) {
+        if (next.get(id)?.kind !== 'succeeded') {
+          next.set(id, { kind: 'failed', error: appError, attempts: 1 })
+        }
+      }
+      return next
+    })
+    store.notify(`后台生成启动失败：${msg}`, 'error')
+  }
+  try {
+    void Promise.resolve(run()).catch(handleError).finally(() => clearInFlightKeys(projectId, nodeIds))
+  } catch (error) {
+    handleError(error)
+    clearInFlightKeys(projectId, nodeIds)
+  }
+}
 
 function nextAutoPosition(store: CanvasStore, offsetIdx: number, gapX = 300, gapY = 260) {
   const nodes = store.getSnapshot().nodes.filter((n) => !n.parentId)
@@ -319,24 +369,35 @@ export async function executeMcpWriteTool(
       if (!ctx.execution) return { ok: false, error: '画布执行引擎尚未就绪' }
       const nodeId = str(args.nodeId)
       if (!graph.nodes.some((n) => n.id === nodeId)) return { ok: false, error: `节点不存在：${nodeId}` }
-      await ctx.execution.runNode(nodeId, { inPlace: args.inPlace === true })
-      return { ok: true, nodeId }
+      const nodeIds = [nodeId]
+      if (isNodeBusy(graph.projectId, nodeId, ctx.execution)) {
+        return { ok: true, status: 'already_running', nodeId, nodeIds, hint: RUN_ALREADY_RUNNING_HINT }
+      }
+      const execution = ctx.execution
+      const inPlace = args.inPlace === true
+      launchBackgroundRun(graph.projectId, nodeIds, store, () => execution.runNode(nodeId, { inPlace }))
+      return { ok: true, status: 'started', nodeId, nodeIds, hint: RUN_STARTED_HINT }
     }
 
     case 'run_group': {
       if (!ctx.execution) return { ok: false, error: '画布执行引擎尚未就绪' }
       const groupId = str(args.groupId)
-      let memberIds = Array.isArray(args.memberIds)
-        ? args.memberIds.filter((id): id is string => typeof id === 'string')
-        : []
+      let memberIds = Array.isArray(args.memberIds) ? args.memberIds.filter((id): id is string => typeof id === 'string') : []
       if (groupId) {
         const grp = graph.nodes.find((n) => n.id === groupId && n.type === 'group')
         if (!grp) return { ok: false, error: `分组不存在：${groupId}` }
         memberIds = [groupId, ...childIdsOfNode(grp, graph)]
       }
       if (memberIds.length === 0) return { ok: false, error: '未指定要运行的分组或成员节点' }
-      await ctx.execution.runGroup(memberIds)
-      return { ok: true, groupId: groupId || null, memberIds }
+      const targetIds = memberIds.filter((id) => id !== groupId)
+      const checkIds = targetIds.length > 0 ? targetIds : memberIds
+      const busyIds = checkIds.filter((id) => isNodeBusy(graph.projectId, id, ctx.execution!))
+      if (busyIds.length > 0) {
+        return { ok: true, status: 'already_running', groupId: groupId || null, memberIds, nodeIds: busyIds, hint: RUN_ALREADY_RUNNING_HINT }
+      }
+      const execution = ctx.execution
+      launchBackgroundRun(graph.projectId, checkIds, store, () => execution.runGroup(memberIds))
+      return { ok: true, status: 'started', groupId: groupId || null, memberIds, nodeIds: checkIds, hint: RUN_STARTED_HINT }
     }
 
     case 'stop_run': {
@@ -344,8 +405,12 @@ export async function executeMcpWriteTool(
       const targetId = str(args.groupId) || str(args.nodeId)
       if (targetId) {
         ctx.execution.cancel(targetId)
+        const grp = graph.nodes.find((n) => n.id === targetId && n.type === 'group')
+        const clearIds = grp ? [targetId, ...childIdsOfNode(grp, graph)] : [targetId]
+        clearInFlightKeys(graph.projectId, clearIds)
       } else {
         for (const id of ctx.execution.nodeStates.keys()) ctx.execution.cancel(id)
+        clearInFlightKeys(graph.projectId)
       }
       return { ok: true, stopped: targetId || 'all' }
     }
