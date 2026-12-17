@@ -2,7 +2,7 @@
 import { clampDuration, type ModelCapability } from '../../../../domain/shared/capability'
 import type { GenerationData } from '../../../../domain/canvas/model/node'
 import { VIDEO_MODE_LABELS, type VideoModeId } from '../../../../domain/canvas/layout/videoParams'
-import type { ImageParamSpec, ImageThinkingLevel } from '../../../../domain/shared/modelParams/imageParams'
+import type { ImageOutputMode, ImageParamSpec, ImageThinkingLevel } from '../../../../domain/shared/modelParams/imageParams'
 import type { VideoParamSpec } from '../../../../domain/storyboard/videoParams'
 import {
   COUNT_OPTIONS,
@@ -13,6 +13,7 @@ import {
   RESOLUTION_CUSTOM,
   SIZE_OPTIONS,
   backgroundLabelOf as backgroundLabel,
+  outputModeLabelOf as outputModeLabel,
   qualityLabelOf as qualityLabel,
   resolutionLabelOf as resolutionLabel,
   resolutionValueOf as resolutionValue,
@@ -35,6 +36,8 @@ export interface CreationQualityParams {
   thinkingLevel: ImageThinkingLevel | ''
   showIncludeThoughts: boolean
   includeThoughts: boolean
+  outputModes: readonly ImageOutputMode[]
+  outputMode: ImageOutputMode
   paramsLabel: string
   canCustomSize: boolean
   customResolutionOn: boolean
@@ -110,16 +113,19 @@ export function deriveCreationQualityParams(input: CreationQualityInput): Creati
       imageSpec?.defaultThinkingLevel ??
       thinkingLevels[0])
     : ''
-  const showIncludeThoughts = imageSpec?.supportsIncludeThoughts === true
-  const includeThoughts = Boolean(data.includeThoughts)
+  const showIncludeThoughts = imageSpec?.supportsIncludeThoughts === true, includeThoughts = Boolean(data.includeThoughts)
+  const outputModes: readonly ImageOutputMode[] =
+    imageSpec && imageSpec.supportsLayering !== false && (imageSpec.supportsRasterLayer || imageSpec.supportsSvgLayer)
+      ? ['standard', ...(imageSpec.supportsRasterLayer ? (['raster_layer'] as const) : []), ...(imageSpec.supportsSvgLayer ? (['svg_layer'] as const) : [])]
+      : []
+  const outputMode: ImageOutputMode = outputModes.includes(data.outputMode ?? 'standard') ? (data.outputMode ?? 'standard') : 'standard'
   const paramsLabel = [
     resolutions.length > 0 ? resolutionLabel(data.resolution ?? 'auto') : '',
     qualityChoices.length > 0 ? qualityLabel(data.quality ?? 'auto') : '',
     backgroundChoices.length > 0 ? backgroundLabel(data.background ?? 'auto') : '',
+    outputModes.length > 1 && outputMode !== 'standard' ? outputModeLabel(outputMode) : '',
     ratios.length > 0 ? shownRatio || '比例' : '',
-  ]
-    .filter(Boolean)
-    .join(' · ')
+  ].filter(Boolean).join(' · ')
 
   const canCustomSize = apiImage
   const ladderResolutions = resolutions.map(resolutionValue)
@@ -194,6 +200,8 @@ export function deriveCreationQualityParams(input: CreationQualityInput): Creati
     thinkingLevel,
     showIncludeThoughts,
     includeThoughts,
+    outputModes,
+    outputMode,
     paramsLabel,
     canCustomSize,
     customResolutionOn,

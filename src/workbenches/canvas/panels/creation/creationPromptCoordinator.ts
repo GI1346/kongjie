@@ -1,5 +1,5 @@
 import { pixelResolutionTier, parseCustomSize } from '../../../../domain/canvas/layout/customSize'
-import { imageParamsFor } from '../../../../domain/canvas/layout/imageParams'
+import { imageParamsFor, type ImageOutputMode } from '../../../../domain/canvas/layout/imageParams'
 import type { GenerationData } from '../../../../domain/canvas/model/node'
 import {
   MJ_PERSONALIZE_MAX,
@@ -15,6 +15,7 @@ import type { PanelEvent, RecipeSnapshot } from '../panelModel'
 import {
   RESOLUTION_CUSTOM,
   backgroundLabelOf,
+  outputModeLabelOf,
   qualityLabelOf,
   resolutionLabelOf,
   resolutionValueOf,
@@ -264,6 +265,8 @@ export interface CreationParamSectionsInput {
   thinkingLevel?: string
   showIncludeThoughts?: boolean
   includeThoughts?: boolean
+  outputModes?: readonly ImageOutputMode[]
+  outputMode?: ImageOutputMode
   ratios: readonly string[]
   shownRatio: string
   onCustomMode: (on: boolean) => void
@@ -272,6 +275,7 @@ export interface CreationParamSectionsInput {
   onBackground: (value: string) => void
   onThinkingLevel?: (value: string) => void
   onIncludeThoughts?: (value: boolean) => void
+  onOutputMode?: (value: ImageOutputMode) => void
   onRatio: (value: string) => void; onDimensions?: (value: {ratio:string;resolution:string}) => void
 }
 
@@ -308,7 +312,8 @@ export function creationParamSections(input: CreationParamSectionsInput): ParamS
             label: '', variant: 'text' as const, options: [],
             value: input.storedResolution,
             control: { kind: 'dimensions' as const, ratio: input.data.ratio ?? '', resolution:input.storedResolution,
-              tier: ['gemini','tier'].includes(imageParamsFor(input.data.model)?.dialect ?? ''), tiers:imageParamsFor(input.data.model)?.sizes, openAiPixels:imageParamsFor(input.data.model)?.dialect==='openai-images', allowedRatios:input.ratios,
+              tier: ['gemini','tier'].includes(imageParamsFor(input.data.model)?.dialect ?? ''), tiers: input.resolutions.length ? input.resolutions : imageParamsFor(input.data.model)?.sizes, openAiPixels:imageParamsFor(input.data.model)?.dialect==='openai-images', allowedRatios:input.ratios,
+              ...(input.resolutions.some((s) => s.toUpperCase() === '8K') ? { maxEdge: 8192 } : {}),
               onApply: (value: {ratio:string;resolution:string}) => { if(input.onDimensions) input.onDimensions(value); else {input.onResolution(value.resolution);input.onRatio(value.ratio)} } },
             onSelect: input.onResolution,
           },
@@ -332,6 +337,7 @@ export function creationParamSections(input: CreationParamSectionsInput): ParamS
     ...(input.backgroundChoices.length > 0 ? [{ name: 'background', label: '背景', variant: 'pill' as const, options: input.backgroundChoices.map((value) => ({ value, label: backgroundLabelOf(value) })), value: input.data.background ?? 'auto', onSelect: input.onBackground }] : []),
     ...(input.thinkingLevels?.length && input.onThinkingLevel ? [{ name: 'thinkingLevel', label: '思考预算', variant: 'pill' as const, options: input.thinkingLevels.map((value) => ({ value, label: thinkingLevelLabelOf(value) })), value: input.thinkingLevel ?? input.thinkingLevels[0] ?? '', onSelect: input.onThinkingLevel }] : []),
     ...(input.showIncludeThoughts && input.onIncludeThoughts ? [{ name: 'includeThoughts', label: '思考回传', variant: 'pill' as const, options: [{ value: 'false', label: '关闭' }, { value: 'true', label: '开启' }], value: String(Boolean(input.includeThoughts)), onSelect: (value: string) => input.onIncludeThoughts?.(value === 'true') }] : []),
+    ...(input.outputModes && input.outputModes.length > 1 && input.onOutputMode ? [{ name: 'outputMode', label: '输出模式', variant: 'pill' as const, options: input.outputModes.map((value) => ({ value, label: outputModeLabelOf(value) })), value: input.outputMode ?? 'standard', onSelect: (value: string) => input.onOutputMode?.(value as ImageOutputMode) }] : []),
     ...(input.ratios.length > 0
       ? [
           {

@@ -69,6 +69,7 @@ export function ConcurrentNodeView({ node, emit }: NodeViewProps) {
       case 'setBackground': set({ background: e.background }); break
       case 'setThinkingLevel': set({ thinkingLevel: e.thinkingLevel }); break
       case 'setIncludeThoughts': set({ includeThoughts: e.includeThoughts }); break
+      case 'setOutputMode': set({ outputMode: e.outputMode }); break
       case 'setCount': set({ count: e.count }); break
       case 'setSize': set({ size: e.size }); break
       case 'setDurationSec': set({ durationSec: e.sec }); break

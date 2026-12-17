@@ -155,22 +155,50 @@ describe('imageParamsFor · 图片模型各自的参数能力', () => {
     }
   })
 
-  it('★★ gemini-nano-banana-3 及其常见变体：gemini 方言、1K/2K/4K（默认 2K）、14 档比例、14 张参考图、单次 n=1', () => {
+  it('★★ gemini-nano-banana-3 及其常见变体：gemini 方言、1K/2K/4K/8K（默认 2K）、14 档比例、14 张参考图、单次 n=1、支持光栅与 SVG 分层', () => {
     const variants = ['gemini-nano-banana-3', 'Gemini-Nano-Banana-3', 'nano-banana-3', 'nano_banana_3', 'nanobanana-3', 'NanoBanana3', 'gemini-nano-banana-3-preview', 'Nano Banana 3']
     for (const name of variants) {
       const spec = imageParamsFor(name)
       expect(spec?.dialect, name).toBe('gemini')
-      expect(spec?.sizes).toEqual(['1K', '2K', '4K'])
+      expect(spec?.sizes).toEqual(['1K', '2K', '4K', '8K'])
       expect(spec?.defaultSize).toBe('2K')
       expect(spec?.ratios).toEqual(['1:1', '1:4', '1:8', '2:3', '3:2', '3:4', '4:1', '4:3', '4:5', '5:4', '8:1', '9:16', '16:9', '21:9'])
       expect(spec?.maxReferenceImages).toBe(14)
       expect(spec?.maxPerRequest).toBe(1)
+      expect(spec?.supportsLayering).toBe(true)
+      expect(spec?.supportsRasterLayer).toBe(true)
+      expect(spec?.supportsSvgLayer).toBe(true)
     }
     /** 不影响既有 2 / 2.1 规则，也不误吞 3.x 之类的其他编号 */
     expect(imageParamsFor('gemini-nano-banana-2.1')?.maxReferenceImages).toBe(0)
     expect(imageParamsFor('gemini-nano-banana-2.1')?.maxPerRequest).toBeUndefined()
     expect(imageParamsFor('nano-banana-30')).toBeUndefined()
     expect(imageParamsFor('nano-banana-3.5')).toBeUndefined()
+  })
+
+  it('★★ seedream-5-5（Seedream 5.5）：1.5K/2K/3K、8 档比例精确像素映射且禁止分层', () => {
+    for (const name of ['seedream-5-5', 'Seedream 5.5', 'seedream-5.5']) {
+      const spec = imageParamsFor(name, { protocol: '65536-task', baseUrl: 'https://task.65536.space' })
+      expect(spec?.sizes, name).toEqual(['1.5K', '2K', '3K'])
+      expect(spec?.sizes).not.toContain('1K')
+      expect(spec?.sizes).not.toContain('4K')
+      expect(spec?.sizes).not.toContain('8K')
+      expect(spec?.ratios).toEqual(['1:1', '4:3', '3:4', '16:9', '9:16', '3:2', '2:3', '21:9'])
+      expect(spec?.supportsLayering).toBe(false)
+      expect(spec?.supportsRasterLayer).toBe(false)
+      expect(spec?.supportsSvgLayer).toBe(false)
+      expect(spec?.exactPixelsByTier?.['1.5K']).toEqual({
+        '1:1': '1536x1536',
+        '4:3': '1728x1296',
+        '3:4': '1296x1728',
+        '16:9': '1920x1080',
+        '9:16': '1080x1920',
+        '3:2': '1872x1248',
+        '2:3': '1248x1872',
+        '21:9': '2268x972',
+      })
+      expect(spec?.exactPixelsByTier?.['2K']?.['1:1']).toBe('2048x2048')
+    }
   })
 
   /**

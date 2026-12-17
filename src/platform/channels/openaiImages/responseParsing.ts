@@ -2,7 +2,7 @@ import { imageUrlFromChatContent } from './imageParams'
 import type { ImageItem } from './contracts'
 
 export type GeminiImagePayload =
-  | { kind: 'inline'; data: string; mimeType: string }
+  | { kind: 'inline'; data: string; mimeType: string; encoding?: 'base64' | 'utf8' }
   | { kind: 'url'; url: string; mimeType?: string }
 
 function geminiCandidates(body: unknown): unknown[] {
@@ -28,80 +28,55 @@ function stringAt(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value.trim() : null
 }
 
-export function findGeminiImage(body: unknown): GeminiImagePayload | null {
-  /**
-   * 中转站把 Gemini 图片放在后续 candidate、蛇形 inline_data、fileUri、
-   * 正文 markdown / data URI，甚至 OpenAI chat 形状里；只认第一个 candidate
-   * 会把真实产物误报成「没有图片」。
-   */
+export function findGeminiImages(body: unknown): GeminiImagePayload[] {
+  const results: GeminiImagePayload[] = []
   for (const candidate of geminiCandidates(body)) {
     for (const part of contentPartsOf(candidate)) {
       if (!part || typeof part !== 'object') continue
-      const p = part as {
-        thought?: unknown
-        inlineData?: { data?: unknown; mimeType?: unknown }
-        inline_data?: { data?: unknown; mime_type?: unknown }
-        fileData?: { fileUri?: unknown; mimeType?: unknown }
-        file_data?: { file_uri?: unknown; mime_type?: unknown }
-        text?: unknown
-      }
+      const p = part as { thought?: unknown; inlineData?: { data?: unknown; mimeType?: unknown }; inline_data?: { data?: unknown; mime_type?: unknown }; fileData?: { fileUri?: unknown; mimeType?: unknown }; file_data?: { file_uri?: unknown; mime_type?: unknown }; text?: unknown }
       if (p.thought === true) continue
       const data = p.inlineData?.data ?? p.inline_data?.data
-      const mimeType =
-        p.inlineData?.mimeType ??
-        p.inline_data?.mime_type ??
-        p.fileData?.mimeType ??
-        p.file_data?.mime_type
+      const mimeType = p.inlineData?.mimeType ?? p.inline_data?.mime_type ?? p.fileData?.mimeType ?? p.file_data?.mime_type
       if (typeof data === 'string' && data.trim()) {
-        const dataUri = /^data:([^;,]+);base64,(.*)$/is.exec(data.trim())
-        return {
-          kind: 'inline',
-          data: (dataUri?.[2] ?? data).replace(/\s+/g, ''),
-          mimeType:
-            dataUri?.[1] ??
-            (typeof mimeType === 'string' ? mimeType : 'image/png'),
-        }
+        const trimmed = data.trim()
+        const b64Uri = /^data:([^;,]+)(?:;[^,]*)?;base64,(.*)$/is.exec(trimmed)
+        if (b64Uri) { results.push({ kind: 'inline', data: (b64Uri[2] ?? '').replace(/\s+/g, ''), mimeType: b64Uri[1] ?? (typeof mimeType === 'string' ? mimeType : 'image/png') }); continue }
+        const svgUri = /^data:(image\/svg\+xml)(?:;[^,]*)?,(.*)$/is.exec(trimmed)
+        if (svgUri) { results.push({ kind: 'inline', data: svgUri[2] ?? '', mimeType: 'image/svg+xml', encoding: 'utf8' }); continue }
+        results.push({ kind: 'inline', data: trimmed.replace(/\s+/g, ''), mimeType: typeof mimeType === 'string' ? mimeType : 'image/png' })
+        continue
       }
       const fileUri = p.fileData?.fileUri ?? p.file_data?.file_uri
       if (typeof fileUri === 'string' && /^https?:\/\//i.test(fileUri)) {
-        return {
-          kind: 'url',
-          url: fileUri,
-          ...(typeof mimeType === 'string' ? { mimeType } : {}),
-        }
+        results.push({ kind: 'url', url: fileUri, ...(typeof mimeType === 'string' ? { mimeType } : {}) })
+        continue
       }
       if (typeof p.text === 'string') {
         const url = imageUrlFromChatContent(p.text)
-        if (url) {
-          return {
-            kind: 'url',
-            url,
-            ...(typeof mimeType === 'string' ? { mimeType } : {}),
-          }
-        }
-        const dataUri = /data:(image\/[^;,]+);base64,([^\s)]+)/i.exec(p.text)
-        if (dataUri?.[1] && dataUri[2]) {
-          return {
-            kind: 'inline',
-            data: dataUri[2].replace(/\s+/g, ''),
-            mimeType: dataUri[1],
-          }
-        }
+        if (url) { results.push({ kind: 'url', url, ...(typeof mimeType === 'string' ? { mimeType } : {}) }); continue }
+        const dataUri = /data:(image\/[^;,]+)(?:;[^,]*)?;base64,([^\s)"']+)/i.exec(p.text)
+        if (dataUri?.[1] && dataUri[2]) { results.push({ kind: 'inline', data: dataUri[2].replace(/\s+/g, ''), mimeType: dataUri[1] }); continue }
+        const svgDataUri = /data:(image\/svg\+xml)(?:;[^,]*)?,([^\s)"']+)/i.exec(p.text)
+        if (svgDataUri?.[1] && svgDataUri[2]) { results.push({ kind: 'inline', data: svgDataUri[2], mimeType: 'image/svg+xml', encoding: 'utf8' }); continue }
+        const rawSvg = /(<svg\b[\s\S]*?<\/svg>)/i.exec(p.text)
+        if (rawSvg?.[1]) results.push({ kind: 'inline', data: rawSvg[1], mimeType: 'image/svg+xml', encoding: 'utf8' })
       }
     }
   }
-
+  if (results.length > 0) return results
   const choices = (body as { choices?: unknown[] } | null)?.choices
   if (Array.isArray(choices)) {
     for (const choice of choices) {
-      const text = stringAt(
-        (choice as { message?: { content?: unknown } } | null)?.message?.content,
-      )
+      const text = stringAt((choice as { message?: { content?: unknown } } | null)?.message?.content)
       const url = text ? imageUrlFromChatContent(text) : null
-      if (url) return { kind: 'url', url }
+      if (url) results.push({ kind: 'url', url })
     }
   }
-  return null
+  return results
+}
+
+export function findGeminiImage(body: unknown): GeminiImagePayload | null {
+  return findGeminiImages(body)[0] ?? null
 }
 
 export function findInlineImage(

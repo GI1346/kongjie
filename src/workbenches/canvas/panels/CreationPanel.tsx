@@ -544,7 +544,7 @@ export function CreationPanel(props: CreationPanelProps) {
     ratios,
     shownRatio,
     resolutions,
-    qualityChoices, backgroundChoices, thinkingLevels, thinkingLevel, showIncludeThoughts, includeThoughts, canCustomSize,
+    qualityChoices, backgroundChoices, thinkingLevels, thinkingLevel, showIncludeThoughts, includeThoughts, outputModes, outputMode, canCustomSize,
     customResolutionOn,
     resolutionPillValue,
     customSizeHint: customSizeHintValue,
@@ -598,7 +598,7 @@ export function CreationPanel(props: CreationPanelProps) {
     customResolutionOn,
     storedResolution,
     customSizeHint,
-    qualityChoices, backgroundChoices, thinkingLevels, thinkingLevel, showIncludeThoughts, includeThoughts, ratios, shownRatio,
+    qualityChoices, backgroundChoices, thinkingLevels, thinkingLevel, showIncludeThoughts, includeThoughts, outputModes, outputMode, ratios, shownRatio,
     onCustomMode: (on) => setCustomMode({ nodeId, on }),
     onDimensions: (value) => onEvent({ type: 'setDimensions', ...value, recipe: recipeSnapshot(value) }),
     onResolution: (value) => onEvent({ type: 'setResolution', resolution: value, recipe: recipeSnapshot({ resolution: value }) }),
@@ -606,6 +606,7 @@ export function CreationPanel(props: CreationPanelProps) {
     onBackground: (background) => onEvent({ type: 'setBackground', background, recipe: recipeSnapshot({ background }) }),
     onThinkingLevel: (value) => onEvent({ type: 'setThinkingLevel', thinkingLevel: value as NonNullable<GenerationData['thinkingLevel']>, recipe: recipeSnapshot({ thinkingLevel: value as NonNullable<GenerationData['thinkingLevel']> }) }),
     onIncludeThoughts: (value) => onEvent({ type: 'setIncludeThoughts', includeThoughts: value, recipe: recipeSnapshot({ includeThoughts: value }) }),
+    onOutputMode: (value) => onEvent({ type: 'setOutputMode', outputMode: value, recipe: recipeSnapshot({ outputMode: value }) }),
     onRatio: (ratio) =>
       onEvent({ type: 'setRatio', ratio, recipe: recipeSnapshot({ ratio }) }),
   })

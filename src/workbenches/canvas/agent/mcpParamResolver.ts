@@ -6,6 +6,7 @@ import type {
   NodeType,
 } from '../../../domain/canvas/model/node'
 import { CUSTOM_SIZE_SNAP, parseCustomSize } from '../../../domain/canvas/layout/customSize'
+import { imageParamsFor, type ImageOutputMode } from '../../../domain/canvas/layout/imageParams'
 import { presetById } from '../../../domain/canvas/layout/presets'
 
 export interface McpParamResolveContext {
@@ -107,6 +108,7 @@ export function buildGenerationPatch(
   args: Record<string, unknown>,
   ctx: McpParamResolveContext,
   isCreate: boolean,
+  existing?: Partial<GenerationData>,
 ): { ok: true; patch: Record<string, unknown> } | { ok: false; error: string; available?: unknown } {
   const mode: 'image' | 'video' = str(args.mode) === 'video' ? 'video' : 'image'
   const patch: Record<string, unknown> = {}
@@ -123,28 +125,35 @@ export function buildGenerationPatch(
   const aspectRatio = str(args.aspectRatio ?? args.ratio)
   if (aspectRatio) patch.ratio = aspectRatio
 
-  const customSize = str(args.customSize)
+  const customSize = str(args.customSize), quality = str(args.quality)
   if (customSize) {
     const snapped = snapCustomSize(customSize)
     if (!snapped.ok) return snapped
     patch.resolution = snapped.size
   } else {
-    const quality = str(args.quality)
     if (quality) {
-      if (/^(1k|2k|3k|4k)$/i.test(quality)) {
-        patch.resolution = quality.toLowerCase()
-      } else if (quality === '原尺寸' || quality === 'auto') {
-        patch.resolution = 'auto'
-      } else {
-        patch.quality = quality
-      }
+      if (/^(1k|1\.5k|2k|3k|4k|8k)$/i.test(quality)) patch.resolution = quality.toLowerCase()
+      else if (quality === '原尺寸' || quality === 'auto') patch.resolution = 'auto'
+      else patch.quality = quality
     }
     const resolution = str(args.resolution)
     if (resolution) patch.resolution = resolution
   }
-
   const background = str(args.background)
   if (background) patch.background = background
+  if (args.outputMode !== undefined) {
+    const rawMode = str(args.outputMode).toLowerCase()
+    if (!['standard', 'raster_layer', 'svg_layer'].includes(rawMode)) return { ok: false, error: `无效的 outputMode：${rawMode}（仅支持 standard / raster_layer / svg_layer）` }
+    const nextMode = rawMode as ImageOutputMode
+    const modelId = (typeof patch.model === 'string' ? patch.model : existing?.model) ?? ''
+    const channelId = (typeof patch.channelId === 'string' ? patch.channelId : existing?.channelId) ?? ''
+    if (modelId && nextMode !== 'standard') {
+      const ch = ctx.channels.enabledChannels().find((c) => c.id === channelId)
+      const spec = imageParamsFor(modelId, ch ? { protocol: ch.protocol, providerId: ch.id, baseUrl: ch.baseUrl } : undefined)
+      if (spec && (spec.supportsLayering === false || (nextMode === 'raster_layer' && !spec.supportsRasterLayer) || (nextMode === 'svg_layer' && !spec.supportsSvgLayer))) return { ok: false, error: `模型「${modelId}」不支持输出模式：${nextMode}` }
+    }
+    patch.outputMode = nextMode
+  }
 
   const count = num(args.count)
   if (count !== undefined) patch.count = Math.max(1, Math.min(20, Math.round(count)))

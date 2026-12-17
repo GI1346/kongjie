@@ -45,6 +45,7 @@ export function ConcurrentApiParameters({ data, activeModel, channel, hasSourceI
       onBackground: (background) => set({ background: background as GenerationData['background'] }),
       onThinkingLevel: (value) => set({ thinkingLevel: value as GenerationData['thinkingLevel'] }),
       onIncludeThoughts: (includeThoughts) => set({ includeThoughts }),
+      onOutputMode: (outputMode) => set({ outputMode }),
       onRatio: (ratio) => set({ ratio }) }),
     ...mjParamSections({ enabled: imageSpec?.dialect === 'midjourney', settings: mjSettingsOf({
       stylize: data.mjStylize, weird: data.mjWeird, chaos: data.mjChaos, personalize: data.mjPersonalize,

@@ -80,6 +80,7 @@ export function generationParams(data: GenerationData): Record<string, unknown> 
     background: data.background && data.background !== 'auto' ? data.background : null,
     ...(data.thinkingLevel ? { thinkingLevel: data.thinkingLevel } : {}),
     ...(typeof data.includeThoughts === 'boolean' ? { includeThoughts: data.includeThoughts } : {}),
+    ...(data.outputMode && data.outputMode !== 'standard' ? { outputMode: data.outputMode } : {}),
     /**
      * **Midjourney 独有的风格参数**（用户 2026-10-03 图二那份「高级设置」）。
      *

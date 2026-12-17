@@ -65,6 +65,7 @@ function summarizeNode(node: NodeSnapshot) {
           ratio: (data as Partial<GenerationData>).ratio ?? null,
           resolution: (data as Partial<GenerationData>).resolution ?? null,
           quality: (data as Partial<GenerationData>).quality ?? null,
+          outputMode: (data as Partial<GenerationData>).outputMode ?? 'standard',
           count: (data as Partial<GenerationData>).count ?? 1,
           preset: (data as Partial<GenerationData>).preset ?? null,
           assetHash: (data as Partial<GenerationData>).assetHash ?? null,
@@ -238,7 +239,7 @@ export async function executeMcpReadTool(
           if (modeFilter && mode !== modeFilter) continue
           const isDefault = !seenFirstByMode.has(mode)
           seenFirstByMode.add(mode)
-          const imgCaps = mode === 'image' ? imageParamsFor(m.id) : null
+          const imgCaps = mode === 'image' ? imageParamsFor(m.id, { protocol: ch.protocol, providerId: ch.id, baseUrl: ch.baseUrl }) : null
           const vidCaps = mode === 'video' ? videoParamsFor(m.id) : null
           entries.push({
             channelId: ch.id,
@@ -255,6 +256,10 @@ export async function executeMcpReadTool(
                     qualities: imgCaps.qualities ?? [],
                     backgrounds: imgCaps.backgrounds ?? [],
                     thinkingLevels: imgCaps.thinkingLevels ?? [],
+                    supportsLayering: imgCaps.supportsLayering ?? Boolean(imgCaps.supportsRasterLayer || imgCaps.supportsSvgLayer),
+                    supportsRasterLayer: Boolean(imgCaps.supportsRasterLayer),
+                    supportsSvgLayer: Boolean(imgCaps.supportsSvgLayer),
+                    ...(imgCaps.exactPixelsByTier ? { exactPixelsByTier: imgCaps.exactPixelsByTier } : {}),
                     customSize: true,
                     maxCount: 20,
                   }

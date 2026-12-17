@@ -212,6 +212,8 @@ export interface GenerationData extends WebChatParams {
   thinkingLevel?: 'minimal' | 'medium' | 'high'
   /** 是否回传思考过程 */
   includeThoughts?: boolean
+  /** 输出模式：标准出图 / 光栅分层 PNG / SVG 分层（仅支持分层的模型生效） */
+  outputMode?: 'standard' | 'raster_layer' | 'svg_layer'
   /** Topaz 等超分类模型的放大倍数（2x / 4x / 6x） */
   scale?: string
   /**

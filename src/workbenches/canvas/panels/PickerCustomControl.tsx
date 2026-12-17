@@ -26,23 +26,28 @@ export type PickerControl =
     }
   | { kind: 'count'; value: number; max: number; allowed?: readonly number[]; onApply(value: number): void }
 
-const PIXEL_TIERS: readonly { value: CustomDimensionTier; label: string }[] = [
-  { value: 'original', label: '原尺寸' },
-  { value: '1k', label: '1K' },
-  { value: '2k', label: '2K' },
-  { value: '4k', label: '4K' },
-]
-const RATIO_TIERS: readonly { value: Exclude<CustomDimensionTier, 'original'>; label: string }[] = [
+type ScaleTier = Exclude<CustomDimensionTier, 'original'>
+const KNOWN_SCALE_TIERS: readonly ScaleTier[] = ['1k', '1.5k', '2k', '3k', '4k', '8k']
+const DEFAULT_RATIO_TIERS: readonly { value: ScaleTier; label: string }[] = [
   { value: '1k', label: '1K' },
   { value: '2k', label: '2K' },
   { value: '4k', label: '4K' },
 ]
 
-function normalizeRatioTier(resolution: string): Exclude<CustomDimensionTier, 'original'> {
+function ratioTiersFor(declared?: readonly string[]): readonly { value: ScaleTier; label: string }[] {
+  if (!declared?.length) return DEFAULT_RATIO_TIERS
+  const mapped = declared
+    .map((t) => t.trim().toLowerCase())
+    .filter((t): t is ScaleTier => (KNOWN_SCALE_TIERS as readonly string[]).includes(t))
+  return mapped.length ? mapped.map((value) => ({ value, label: value.toUpperCase() })) : DEFAULT_RATIO_TIERS
+}
+
+function normalizeRatioTier(resolution: string, allowed: readonly { value: ScaleTier }[] = DEFAULT_RATIO_TIERS): ScaleTier {
   const lower = resolution.trim().toLowerCase()
-  if (lower === '4k' || lower === '2k' || lower === '1k') return lower
-  const inferred = parseCustomSize(resolution) ? pixelResolutionTier(resolution) : '1k'
-  return inferred === '4k' || inferred === '2k' ? inferred : '1k'
+  const direct = allowed.find((o) => o.value === lower)
+  if (direct) return direct.value
+  const inferred = parseCustomSize(resolution) ? pixelResolutionTier(resolution, allowed.map((o) => o.value)) : allowed[0]?.value ?? '1k'
+  return allowed.find((o) => o.value === inferred)?.value ?? allowed[0]?.value ?? '1k'
 }
 
 export function PickerCustomControl({ control }: { control: PickerControl }) {
@@ -56,8 +61,10 @@ function Dimensions({ control }: { control: Extract<PickerControl, { kind: 'dime
   const init = mode === 'pixels' ? [String(pixel?.w ?? 1024), String(pixel?.h ?? 1024)] : ratio.split(':')
   const [w, setW] = useState(init[0]!)
   const [h, setH] = useState(init[1]!)
+  const ratioTiers = ratioTiersFor(control.tiers)
+  const pixelTiers: readonly { value: CustomDimensionTier; label: string }[] = [{ value: 'original', label: '原尺寸' }, ...ratioTiers]
   const [pixelTier, setPixelTier] = useState<CustomDimensionTier>('original')
-  const [ratioTier, setRatioTier] = useState<Exclude<CustomDimensionTier, 'original'>>(() => normalizeRatioTier(control.resolution))
+  const [ratioTier, setRatioTier] = useState<ScaleTier>(() => normalizeRatioTier(control.resolution, ratioTiers))
   const wRef = useRef<HTMLInputElement>(null)
   const hRef = useRef<HTMLInputElement>(null)
 
@@ -65,10 +72,11 @@ function Dimensions({ control }: { control: Extract<PickerControl, { kind: 'dime
     const values = mode === 'pixels' ? [String(pixel?.w ?? 1024), String(pixel?.h ?? 1024)] : ratio.split(':')
     setW(values[0]!)
     setH(values[1]!)
-    if (mode === 'ratio') setRatioTier(normalizeRatioTier(control.resolution))
+    if (mode === 'ratio') setRatioTier(normalizeRatioTier(control.resolution, ratioTiers))
   }, [mode, control.resolution, control.ratio])
 
-  const edgeOpts = { minEdge: control.minEdge, maxEdge: control.maxEdge }
+  const defaultMaxEdge = ratioTiers.some((t) => t.value === '8k') ? 8192 : undefined
+  const edgeOpts = { minEdge: control.minEdge, maxEdge: control.maxEdge ?? defaultMaxEdge }
   const numW = Number(w)
   const numH = Number(h)
   const positive = w.trim() !== '' && h.trim() !== '' && Number.isFinite(numW) && Number.isFinite(numH) && numW > 0 && numH > 0
@@ -119,8 +127,8 @@ function Dimensions({ control }: { control: Extract<PickerControl, { kind: 'dime
     </div>
     <div className={styles.tiers} role="group" aria-label="输出清晰度档位">
       {mode === 'pixels'
-        ? PIXEL_TIERS.map((o) => <button key={o.value} type="button" aria-pressed={pixelTier === o.value} data-custom-tier={o.value} onClick={() => setPixelTier(o.value)}>{o.label}</button>)
-        : RATIO_TIERS.map((o) => <button key={o.value} type="button" aria-pressed={ratioTier === o.value} data-custom-tier={o.value} onClick={() => setRatioTier(o.value)}>{o.label}</button>)}
+        ? pixelTiers.map((o) => <button key={o.value} type="button" aria-pressed={pixelTier === o.value} data-custom-tier={o.value} onClick={() => setPixelTier(o.value)}>{o.label}</button>)
+        : ratioTiers.map((o) => <button key={o.value} type="button" aria-pressed={ratioTier === o.value} data-custom-tier={o.value} onClick={() => setRatioTier(o.value)}>{o.label}</button>)}
     </div>
     {mode === 'pixels' && !snapped && <span className={styles.error}>请输入正整数宽高，例如 1024 × 1536</span>}
     {mode === 'pixels' && snapped?.changed && (

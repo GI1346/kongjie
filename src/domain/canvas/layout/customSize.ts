@@ -101,7 +101,7 @@ export function normalizeCustomRatio(value: unknown): string | null {
   return `${w / a}:${h / a}`
 }
 
-export type CustomDimensionTier = 'original' | '1k' | '2k' | '4k'
+export type CustomDimensionTier = 'original' | '1k' | '1.5k' | '2k' | '3k' | '4k' | '8k'
 
 export interface SnappedCustomSize extends CustomSize {
   changed: boolean
@@ -136,12 +136,15 @@ export function suggestSnappedSize(
 
 const TIER_LONG_EDGE: Record<Exclude<CustomDimensionTier, 'original'>, number> = {
   '1k': 1024,
+  '1.5k': 1536,
   '2k': 2048,
+  '3k': 3072,
   '4k': 4096,
+  '8k': 8192,
 }
 
 /**
- * 按输出清晰度档位（原尺寸 / 1K / 2K / 4K）保持长宽比等比缩放并对齐到 16 的倍数，
+ * 按输出清晰度档位（原尺寸 / 1K / 1.5K / 2K / 3K / 4K / 8K）保持长宽比等比缩放并对齐到 16 的倍数，
  * 同时不超出当前模型最大边长限制。
  */
 export function scaleDimensionsToTier(
@@ -152,7 +155,7 @@ export function scaleDimensionsToTier(
 ): CustomSize | null {
   if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return null
   const minEdge = opts.minEdge ?? CUSTOM_SIZE_SNAP
-  const maxEdge = opts.maxEdge ?? 4096
+  const maxEdge = opts.maxEdge ?? (tier === '8k' ? 8192 : 4096)
   if (tier === 'original') {
     const snapped = suggestSnappedSize(w, h, { minEdge, maxEdge })
     return snapped ? { w: snapped.w, h: snapped.h } : null
@@ -184,9 +187,9 @@ export function ratioOfPixels(value: unknown): string | null {
 export function pixelResolutionTier(value: unknown, supported?: readonly string[]): string {
   const size=parseCustomSize(value)
   const edge=size ? Math.max(size.w,size.h) : 1024
-  const tiers = [{name:'512',edge:512},{name:'1k',edge:1024},{name:'2k',edge:2048},{name:'4k',edge:4096}]
+  const tiers = [{name:'512',edge:512},{name:'1k',edge:1024},{name:'1.5k',edge:1536},{name:'2k',edge:2048},{name:'3k',edge:3072},{name:'4k',edge:4096},{name:'8k',edge:8192}]
   const allowed = tiers.filter(t => supported?.some(s=>s.toLowerCase()===t.name))
-  const candidates = allowed.length ? allowed : tiers.slice(1)
+  const candidates = allowed.length ? allowed : [{name:'1k',edge:1024},{name:'2k',edge:2048},{name:'4k',edge:4096}]
   return (candidates.find(t=>t.edge>=edge) ?? candidates.at(-1)!).name
 }
 /** A valid selection is an integer number of independent image tasks, not the per-request API n. */

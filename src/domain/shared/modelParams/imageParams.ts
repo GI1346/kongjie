@@ -30,6 +30,53 @@
  * 等于把「猜的档位」钉进代码，那正是这个项目反复踩过的坑。
  */
 export type ImageThinkingLevel = 'minimal' | 'medium' | 'high'
+export type ImageOutputMode = 'standard' | 'raster_layer' | 'svg_layer'
+
+export const RASTER_LAYER_PROMPT_PREFIX =
+  '将画面拆成多张独立的光栅图层，按从后往前的顺序逐张输出。第一张为移除前景并补全遮挡区域的不透明背景，再将不同主体、装饰元素与文字分别输出为透明底图层。'
+
+export const SVG_LAYER_PROMPT_PREFIX =
+  '将画面制作成分层 SVG，保持构图，将背景、主体和文字分别放入独立的命名组，文字尽可能使用可编辑的 text 元素。'
+
+const RASTER_LAYER_HINT_RE =
+  /(?:光栅图层|分层\s*png|透明底图层|拆成多张.*图层|layer\s*0|raster[\s_-]*layer)/i
+const SVG_LAYER_HINT_RE =
+  /(?:分层\s*svg|svg\s*分层|svg_layering|命名组.*svg|可编辑.*text|layered\s*svg)/i
+
+export function applyOutputModePrompt(prompt: string, outputMode?: ImageOutputMode): string {
+  const raw = String(prompt ?? '')
+  if (outputMode === 'raster_layer') {
+    if (RASTER_LAYER_HINT_RE.test(raw)) return raw
+    return raw.trim() ? `${RASTER_LAYER_PROMPT_PREFIX}\n\n${raw}` : RASTER_LAYER_PROMPT_PREFIX
+  }
+  if (outputMode === 'svg_layer') {
+    if (SVG_LAYER_HINT_RE.test(raw)) return raw
+    return raw.trim() ? `${SVG_LAYER_PROMPT_PREFIX}\n\n${raw}` : SVG_LAYER_PROMPT_PREFIX
+  }
+  return raw
+}
+
+export function resolveSupportedOutputMode(
+  spec: Pick<ImageParamSpec, 'supportsLayering' | 'supportsRasterLayer' | 'supportsSvgLayer'> | null | undefined,
+  raw: unknown,
+): ImageOutputMode {
+  if (spec?.supportsLayering === false) return 'standard'
+  const mode = typeof raw === 'string' ? raw.trim().toLowerCase() : ''
+  if (mode === 'raster_layer' && spec?.supportsRasterLayer) return 'raster_layer'
+  if (mode === 'svg_layer' && spec?.supportsSvgLayer) return 'svg_layer'
+  return 'standard'
+}
+
+export function exactPixelsForTierRatio(
+  spec: Pick<ImageParamSpec, 'exactPixelsByTier'> | null | undefined,
+  tier: string,
+  ratio: string,
+): string | undefined {
+  if (!spec?.exactPixelsByTier) return undefined
+  const key = tier.trim().toUpperCase()
+  const entry = Object.entries(spec.exactPixelsByTier).find(([k]) => k.toUpperCase() === key)?.[1]
+  return entry?.[ratio.trim()]
+}
 
 export interface ImageParamContext {
   protocol?: string
@@ -102,6 +149,14 @@ export interface ImageParamSpec {
   defaultThinkingLevel?: ImageThinkingLevel
   /** 是否支持思考过程回传开关（includeThoughts / include_thoughts） */
   supportsIncludeThoughts?: boolean
+  /** 是否支持分层输出（显式 false 表示不支持任何分层） */
+  supportsLayering?: boolean
+  /** 是否支持光栅分层 PNG 输出 */
+  supportsRasterLayer?: boolean
+  /** 是否支持 SVG 分层输出 */
+  supportsSvgLayer?: boolean
+  /** 按清晰度档位与比例声明的精确像素尺寸映射（如 Seedream 5.5 1.5K/2K/3K） */
+  exactPixelsByTier?: Readonly<Record<string, Readonly<Record<string, string>>>>
 }
 
 /** Agnes 2.1 / 2.5 支持的 8 档画幅（官方尺寸表逐行都在） */
@@ -117,6 +172,53 @@ const AGNES_IMAGE_RATIOS = [
 ] as const
 
 const AGNES_IMAGE_TIERS = ['1K', '2K', '3K', '4K'] as const
+
+/** Seedream 5.5（`seedream-5-5`）支持的 8 档比例与 1.5K/2K/3K 精确像素映射 */
+const SEEDREAM_55_RATIOS = [
+  '1:1',
+  '4:3',
+  '3:4',
+  '16:9',
+  '9:16',
+  '3:2',
+  '2:3',
+  '21:9',
+] as const
+
+const SEEDREAM_55_TIERS = ['1.5K', '2K', '3K'] as const
+
+const SEEDREAM_55_EXACT_PIXELS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  '1.5K': {
+    '1:1': '1536x1536',
+    '4:3': '1728x1296',
+    '3:4': '1296x1728',
+    '16:9': '1920x1080',
+    '9:16': '1080x1920',
+    '3:2': '1872x1248',
+    '2:3': '1248x1872',
+    '21:9': '2268x972',
+  },
+  '2K': {
+    '1:1': '2048x2048',
+    '4:3': '2304x1728',
+    '3:4': '1728x2304',
+    '16:9': '2560x1440',
+    '9:16': '1440x2560',
+    '3:2': '2496x1664',
+    '2:3': '1664x2496',
+    '21:9': '3024x1296',
+  },
+  '3K': {
+    '1:1': '3072x3072',
+    '4:3': '3456x2592',
+    '3:4': '2592x3456',
+    '16:9': '3840x2160',
+    '9:16': '2160x3840',
+    '3:2': '3744x2496',
+    '2:3': '2496x3744',
+    '21:9': '4536x1944',
+  },
+}
 
 /**
  * **Gemini 图像的官方宽高比 —— 两个模型不是同一张表**（2026-10-16 修正）。
@@ -407,11 +509,11 @@ export const IMAGE_PARAM_SPECS: Record<string, ImageParamSpec> = {
   },
   /**
    * **Nano Banana 3（`gemini-nano-banana-3`）**：`gemini` 方言（`aspect_ratio` + `image_size`），
-   * `1K / 2K / 4K`（默认 2K）、完整 14 档比例（含 `4:1 / 1:4 / 8:1 / 1:8`）、
-   * 最多 14 张参考图；单次请求固定 `n = 1`（上游拒收 `n > 1`）。
+   * `1K / 2K / 4K / 8K`（默认 2K）、完整 14 档比例（含 `4:1 / 1:4 / 8:1 / 1:8`）、
+   * 最多 14 张参考图；单次请求固定 `n = 1`（上游拒收 `n > 1`）；支持光栅分层 PNG 与 SVG 分层。
    */
   'gemini-nano-banana-3': {
-    sizes: ['1K', '2K', '4K'],
+    sizes: ['1K', '2K', '4K', '8K'],
     defaultSize: '2K',
     ratios: GEMINI_FLASH_RATIOS,
     qualities: [],
@@ -420,6 +522,27 @@ export const IMAGE_PARAM_SPECS: Record<string, ImageParamSpec> = {
     maxReferenceImages: 14,
     maxPerRequest: 1,
     dialect: 'gemini',
+    supportsLayering: true,
+    supportsRasterLayer: true,
+    supportsSvgLayer: true,
+  },
+  /**
+   * **Seedream 5.5（`seedream-5-5`）**：65535「任务专用」新增模型，
+   * 清晰度 `1.5K / 2K / 3K`、8 档比例与精确像素映射，不支持分层输出。
+   */
+  'seedream-5-5': {
+    sizes: SEEDREAM_55_TIERS,
+    defaultSize: '1.5K',
+    ratios: SEEDREAM_55_RATIOS,
+    qualities: [],
+    backgrounds: [],
+    counts: IMAGE_COUNTS,
+    maxReferenceImages: 14,
+    dialect: 'tier',
+    supportsLayering: false,
+    supportsRasterLayer: false,
+    supportsSvgLayer: false,
+    exactPixelsByTier: SEEDREAM_55_EXACT_PIXELS,
   },
   /**
    * **Nano Banana 2（`gemini-3.1-flash-image`）**：同一份官方文档，
@@ -481,6 +604,7 @@ const ALIASES: Record<string, string> = {
   'Nano Banana 2.1': 'gemini-nano-banana-2.1',
   'Nano Banana 3': 'gemini-nano-banana-3',
   'Nano Banana 2': 'gemini-3.1-flash-image',
+  'Seedream 5.5': 'seedream-5-5',
   /** 前端显示名 → 上游 ID：中转站那边就叫 `midjourney`（小写） */
   Midjourney: 'midjourney',
 }
@@ -516,6 +640,9 @@ function canonicalImageModelId(model: string): string | undefined {
   if (/^gemini-3\.1-flash-image/.test(lower)) return 'gemini-3.1-flash-image'
   if (/^(?:gemini[-_ ]?)?nano[-_ ]?banana[-_ ]?3(?:$|[-_ ])/i.test(name)) {
     return 'gemini-nano-banana-3'
+  }
+  if (/^seedream[-_ ]?5[.-]5(?:$|[-_ ])/i.test(name)) {
+    return 'seedream-5-5'
   }
   return undefined
 }
@@ -555,11 +682,15 @@ const SOONSTUDIO_OVERRIDES: Partial<Record<string, Partial<ImageParamSpec>>> = {
     qualities: OPENAI_IMAGE_QUALITIES_25_WITH_AUTO,
   },
   'gemini-nano-banana-3': {
+    sizes: ['1K', '2K', '4K'],
     ratios: GEMINI_PRO_RATIOS,
     counts: [1],
     maxPerRequest: 1,
     maxReferenceImages: 14,
     maxReferenceImageBytes: SOONSTUDIO_BANANA_3_MAX_REF_BYTES,
+    supportsLayering: false,
+    supportsRasterLayer: false,
+    supportsSvgLayer: false,
   },
   'gemini-nano-banana-2.1': {
     ratios: SOONSTUDIO_BANANA_21_RATIOS,

@@ -1347,6 +1347,65 @@ describe('openaiImages adapter / 基础契约', () => {
     expect(genCfg21.imageConfig).not.toHaveProperty('background')
     expect(genCfg21.thinkingConfig).toEqual({ thinkingLevel: 'minimal', includeThoughts: false })
   })
+
+  it('★★ Gemini 原生协议：gemini-nano-banana-3 支持 8K、SVG_LAYERING 原样保留 SVG 与光栅分层多图全量返回', async () => {
+    const calls: { url: string; body: Record<string, unknown> }[] = []
+    const rawSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800"><g id="hero"><text x="10" y="20">Hello</text></g></svg>'
+    const svgB64 = btoa(rawSvg)
+    const pngB64 = btoa(String.fromCharCode(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1))
+    let callIdx = 0
+    const a = createOpenAiImagesAdapter(
+      { ...cfg, protocol: '65536-chat', baseUrl: 'https://my.65535.space/v1' },
+      {
+        network: createMemoryNetwork({
+          handler: async (req) => {
+            calls.push({ url: req.url, body: req.body as Record<string, unknown> })
+            callIdx += 1
+            if (callIdx === 1) {
+              return resp(200, {
+                candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/svg+xml', data: svgB64 } }] } }],
+              })
+            }
+            return resp(200, {
+              candidates: [{
+                content: {
+                  parts: [
+                    { inlineData: { mimeType: 'image/png', data: pngB64 } },
+                    { inlineData: { mimeType: 'image/png', data: pngB64 } },
+                  ],
+                },
+              }],
+            })
+          },
+        }),
+        assets: platformWithAssets([]).assets,
+      },
+    )
+
+    const svgAssets = await a.generateImage(
+      {
+        ...request([], 1, { ratio: '3:2', resolution: '8K', outputMode: 'svg_layer' }),
+        model: 'gemini-nano-banana-3',
+      },
+      signal,
+    )
+    expect(calls[0]!.body.generationConfig).toMatchObject({
+      imageConfig: { aspectRatio: '3:2', imageSize: '8K', task: 'SVG_LAYERING' },
+    })
+    expect(svgAssets).toHaveLength(1)
+    expect(svgAssets[0]).toMatchObject({ mime: 'image/svg+xml', width: 1200, height: 800 })
+    expect(new TextDecoder().decode(svgAssets[0]!.bytes)).toBe(rawSvg)
+
+    const rasterAssets = await a.generateImage(
+      {
+        ...request([], 1, { ratio: '1:1', resolution: '2K', outputMode: 'raster_layer' }),
+        model: 'gemini-nano-banana-3',
+      },
+      signal,
+    )
+    expect(rasterAssets).toHaveLength(2)
+    expect(rasterAssets.every((item) => item.mime === 'image/png')).toBe(true)
+  })
 })
 
 describe('openaiImages adapter / 图生图（M6-12）', () => {

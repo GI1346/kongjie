@@ -1,7 +1,7 @@
 import type { CanvasStore } from '../../../state/workbenches/canvas/store'
 import type { ChannelStore } from '../../../state/channel/channelStore'
 import type { PlatformKit } from '../../../platform/ports'
-import type { NodeSnapshot, NodeType, PromptData } from '../../../domain/canvas/model/node'
+import type { GenerationData, NodeSnapshot, NodeType, PromptData } from '../../../domain/canvas/model/node'
 import { computeArrangeMode } from '../../../domain/canvas/layout/arrangeModes'
 import { NODE_MINIMUMS } from '../../../domain/canvas/layout/constants'
 import { childIdsOfNode } from '../../../domain/canvas/nodeSpecs/group'
@@ -253,7 +253,7 @@ export async function executeMcpWriteTool(
       const nodeId = str(args.nodeId)
       const node = graph.nodes.find((n) => n.id === nodeId)
       if (!node || node.type !== 'generation') return { ok: false, error: `生成节点不存在：${nodeId}` }
-      const built = buildGenerationPatch(args, ctx, false)
+      const built = buildGenerationPatch(args, ctx, false, node.data as Partial<GenerationData>)
       if (!built.ok) return built
       store.dispatch({ kind: 'node.updateData', id: nodeId, patch: built.patch, transient: false })
       return { ok: true, node: store.getSnapshot().nodes.find((n) => n.id === nodeId) }

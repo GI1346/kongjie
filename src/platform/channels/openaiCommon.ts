@@ -33,8 +33,9 @@ export const CHAT_TIMEOUT_MS = 60_000
 
 /** mime → 上传文件名后缀；未知类型回落到 png（多数图床按内容嗅探，后缀只作提示） */
 export function fileExtensionOf(mime: string): string {
-  const sub = mime.toLowerCase().split('/')[1] ?? 'png'
+  const sub = mime.toLowerCase().split(';')[0]?.split('/')[1] ?? 'png'
   if (sub === 'jpeg') return 'jpg'
+  if (sub === 'svg+xml') return 'svg'
   return /^[a-z0-9]+$/.test(sub) ? sub : 'png'
 }
 

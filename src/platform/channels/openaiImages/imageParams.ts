@@ -82,6 +82,6 @@ export function imageUrlFromChatContent(content: unknown): string | null {
   if (typeof content !== 'string') return null
   const md = /!\[[^\]]*\]\((https?:\/\/[^\s)]+)\)/.exec(content)
   if (md?.[1]) return md[1]
-  const bare = /(https?:\/\/[^\s)]+\.(?:png|jpe?g|webp|gif))/i.exec(content)
+  const bare = /(https?:\/\/[^\s)]+\.(?:png|jpe?g|webp|gif|svg)(?:[?#][^\s)]*)?)/i.exec(content)
   return bare?.[1] ?? null
 }

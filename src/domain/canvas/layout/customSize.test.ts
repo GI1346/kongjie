@@ -118,6 +118,10 @@ describe('自定义像素 16 倍数建议、1K/2K/4K 等比放大与比例贴近
     expect(scaleDimensionsToTier(944, 320, '4k', { maxEdge: 3840 })).toEqual({ w: 3840, h: 1296 })
     // 竖图保持高为长边
     expect(scaleDimensionsToTier(320, 944, '4k')).toEqual({ w: 1392, h: 4096 })
+    // 8K 等比放大上限同步兼容 8192，以及 1.5K / 3K 档位
+    expect(scaleDimensionsToTier(1600, 900, '8k')).toEqual({ w: 8192, h: 4608 })
+    expect(scaleDimensionsToTier(1000, 1000, '1.5k')).toEqual({ w: 1536, h: 1536 })
+    expect(scaleDimensionsToTier(1000, 1000, '3k')).toEqual({ w: 3072, h: 3072 })
   })
 
   it('按建议上限贴近比例时保持横竖方向', () => {

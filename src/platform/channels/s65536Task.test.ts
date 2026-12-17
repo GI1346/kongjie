@@ -253,4 +253,87 @@ describe('65536 async task adapter', () => {
     await vi.advanceTimersByTimeAsync(20_000)
     expect(req).toHaveBeenCalledTimes(3)
   })
+
+  it('gemini-nano-banana-3：8K 分辨率下发 resolution="8k"，光栅分层自动前置引导词并完整承接多张图层 PNG', async () => {
+    const { req, adapter } = harness()
+    const layer0 = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 4, 0, 0, 0, 4, 0])
+    const layer1 = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 2, 0, 0, 0, 2, 0])
+    const layer2 = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 1, 0, 0, 0, 1, 0])
+    req
+      .mockResolvedValueOnce(submitted())
+      .mockResolvedValueOnce(json({
+        status: 'done',
+        result_urls: ['https://cdn.example/layer0.png', 'https://cdn.example/layer1.png', 'https://cdn.example/layer2.png'],
+      }))
+      .mockResolvedValueOnce(bytes(layer0, 'image/png'))
+      .mockResolvedValueOnce(bytes(layer1, 'image/png'))
+      .mockResolvedValueOnce(bytes(layer2, 'image/png'))
+    const run = adapter.generateImage({
+      ...image,
+      model: 'gemini-nano-banana-3',
+      prompt: '海报主视觉',
+      params: { ratio: '16:9', resolution: '8K', outputMode: 'raster_layer' },
+    }, signal())
+    await vi.advanceTimersByTimeAsync(2_000)
+    const assets = await run
+    const input = (req.mock.calls[0]?.[0].body as { input: Record<string, unknown> }).input
+    expect(input.resolution).toBe('8k')
+    expect(input.size).toBe('16:9')
+    expect(String(input.prompt)).toContain('将画面拆成多张独立的光栅图层')
+    expect(String(input.prompt)).toContain('海报主视觉')
+    expect(input).not.toHaveProperty('generationConfig')
+    expect(assets).toHaveLength(3)
+    expect(assets.map((a) => [a.mime, a.width, a.height])).toEqual([
+      ['image/png', 1024, 1024],
+      ['image/png', 512, 512],
+      ['image/png', 256, 256],
+    ])
+  })
+
+  it('gemini-nano-banana-3：SVG 分层注入 generationConfig.imageConfig.task="SVG_LAYERING" 并原样保留 .svg 与命名组', async () => {
+    const { req, adapter } = harness()
+    const rawSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"><g id="bg"><rect width="800" height="600"/></g><g id="text"><text x="40" y="80">空界</text></g></svg>'
+    req
+      .mockResolvedValueOnce(submitted())
+      .mockResolvedValueOnce(json({
+        status: 'done',
+        result_urls: [`data:image/svg+xml;utf8,${encodeURIComponent(rawSvg)}`],
+      }))
+    const run = adapter.generateImage({
+      ...image,
+      model: 'gemini-nano-banana-3',
+      prompt: '科技品牌海报',
+      params: { ratio: '4:3', resolution: '2K', outputMode: 'svg_layer' },
+    }, signal())
+    await vi.advanceTimersByTimeAsync(2_000)
+    const assets = await run
+    const input = (req.mock.calls[0]?.[0].body as { input: Record<string, unknown> }).input
+    expect(String(input.prompt)).toContain('将画面制作成分层 SVG')
+    expect(input.generationConfig).toEqual({ imageConfig: { task: 'SVG_LAYERING' } })
+    expect(assets).toHaveLength(1)
+    expect(assets[0]).toMatchObject({ mime: 'image/svg+xml', width: 800, height: 600 })
+    expect(new TextDecoder().decode(assets[0]!.bytes)).toContain('<g id="bg">')
+    expect(new TextDecoder().decode(assets[0]!.bytes)).toContain('<text x="40" y="80">空界</text>')
+  })
+
+  it('seedream-5-5：下发 1.5k/2k/3k 清晰度并严禁分层参数与引导词', async () => {
+    const { req, adapter } = harness()
+    for (const tier of ['1.5K', '2K', '3K'] as const) {
+      req.mockResolvedValueOnce(submitted()).mockResolvedValueOnce(readyImage())
+      const run = adapter.generateImage({
+        ...image,
+        model: 'seedream-5-5',
+        prompt: '极简建筑摄影',
+        params: { ratio: '16:9', resolution: tier, outputMode: 'svg_layer' },
+      }, signal())
+      await vi.advanceTimersByTimeAsync(2_000)
+      await run
+    }
+    const bodies = [0, 2, 4].map((i) => (req.mock.calls[i]?.[0].body as { input: Record<string, unknown> }).input)
+    expect(bodies.map((b) => b.resolution)).toEqual(['1.5k', '2k', '3k'])
+    for (const b of bodies) {
+      expect(b.prompt).toBe('极简建筑摄影')
+      expect(b).not.toHaveProperty('generationConfig')
+    }
+  })
 })

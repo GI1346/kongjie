@@ -163,6 +163,7 @@ export type PanelEvent =
   | { type: 'setBackground'; background: string; recipe?: RecipeSnapshot }
   | { type: 'setThinkingLevel'; thinkingLevel: 'minimal' | 'medium' | 'high'; recipe?: RecipeSnapshot }
   | { type: 'setIncludeThoughts'; includeThoughts: boolean; recipe?: RecipeSnapshot }
+  | { type: 'setOutputMode'; outputMode: 'standard' | 'raster_layer' | 'svg_layer'; recipe?: RecipeSnapshot }
   | { type: 'setCount'; count: number; recipe?: RecipeSnapshot }
   /**
    * 功能类别切换（§6.8「右上角为图片 / 视频功能类别切换」）。

@@ -1,4 +1,5 @@
 import { fingerprintBytes } from '../../../domain/shared/hash'
+import { imageMimeFromBytes } from '../../../domain/shared/imageMime'
 import {
   authHeader,
   IMAGE_ASSET_DOWNLOAD_TIMEOUT_MS,
@@ -10,7 +11,7 @@ import {
   readNetworkDetail,
   submitNetwork,
 } from './errorNormalization'
-import { findGeminiImage, geminiNoImageReason } from './responseParsing'
+import { findGeminiImages, geminiNoImageReason } from './responseParsing'
 import {
   geminiNativeRequestShape,
   toInlineImages,
@@ -62,39 +63,50 @@ export async function generateGeminiNativeImage(
   }
 
   const responseBody = await res.json<unknown>()
-  const image = findGeminiImage(responseBody)
-  if (!image) {
+  const images = findGeminiImages(responseBody)
+  if (images.length === 0) {
     throw new ChannelError({
       kind: 'parse',
       raw: `Gemini 没有返回图片：${geminiNoImageReason(responseBody)}`,
     })
   }
-  let bytes: Uint8Array
-  let mimeType = image.mimeType
-  if (image.kind === 'inline') {
-    bytes = Uint8Array.from(atob(image.data), (character) => character.charCodeAt(0))
-  } else {
-    const download = await core.deps.network.request(
-      {
-        url: image.url,
-        method: 'GET',
-        headers: authHeader(core.config.apiKey),
-        timeoutMs: IMAGE_ASSET_DOWNLOAD_TIMEOUT_MS,
-      },
-      signal,
-    )
-    if (download.status < 200 || download.status >= 300) {
-      const downloadDetail = await download.text().catch(() => '')
-      throw acceptedAfterSubmit(
-        `Gemini 图片已生成，但下载失败：HTTP ${download.status} ${downloadDetail}`.trim(),
+  const materialized: GeneratedAsset[] = []
+  for (const image of images) {
+    let bytes: Uint8Array
+    let mimeType = image.mimeType
+    if (image.kind === 'inline') {
+      if (image.encoding === 'utf8') {
+        let text = image.data
+        try { text = decodeURIComponent(text) } catch { /* raw svg */ }
+        bytes = new TextEncoder().encode(text)
+      } else {
+        bytes = Uint8Array.from(atob(image.data), (character) => character.charCodeAt(0))
+      }
+    } else {
+      const download = await core.deps.network.request(
+        {
+          url: image.url,
+          method: 'GET',
+          headers: authHeader(core.config.apiKey),
+          timeoutMs: IMAGE_ASSET_DOWNLOAD_TIMEOUT_MS,
+        },
+        signal,
       )
+      if (download.status < 200 || download.status >= 300) {
+        const downloadDetail = await download.text().catch(() => '')
+        throw acceptedAfterSubmit(
+          `Gemini 图片已生成，但下载失败：HTTP ${download.status} ${downloadDetail}`.trim(),
+        )
+      }
+      bytes = new Uint8Array(await download.arrayBuffer())
+      mimeType =
+        download.headers['content-type']?.split(';')[0]?.trim() ||
+        mimeType ||
+        (/\.svg(?:[?#]|$)/i.test(image.url) ? 'image/svg+xml' : '')
     }
-    bytes = new Uint8Array(await download.arrayBuffer())
-    mimeType =
-      download.headers['content-type']?.split(';')[0]?.trim() ||
-      mimeType ||
-      'image/png'
+    const resolvedMime = imageMimeFromBytes(bytes) || mimeType || 'image/png'
+    const hash = await fingerprintBytes(bytes)
+    materialized.push(assets.toAsset(hash, resolvedMime, bytes, {}))
   }
-  const hash = await fingerprintBytes(bytes)
-  return [assets.toAsset(hash, mimeType || 'image/png', bytes, {})]
+  return materialized
 }

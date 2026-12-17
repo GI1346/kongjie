@@ -105,6 +105,23 @@ function readWebp(b: Uint8Array): ImageSize | null {
   return null
 }
 
+function readSvg(b: Uint8Array): ImageSize | null {
+  const head = new TextDecoder().decode(b.subarray(0, 2048)).trimStart()
+  if (!/^<(?:svg|\?xml)/i.test(head)) return null
+  const tag = /<svg\b[^>]*>/i.exec(head)?.[0]
+  if (!tag) return null
+  const numAttr = (name: string): number | null => {
+    const m = new RegExp(`\\b${name}\\s*=\\s*["']\\s*([0-9]+(?:\\.[0-9]+)?)(?:px)?\\s*["']`, 'i').exec(tag)
+    return m ? Math.round(Number(m[1])) : null
+  }
+  const w = numAttr('width')
+  const h = numAttr('height')
+  if (w && h) return valid(w, h)
+  const vb = /\bviewBox\s*=\s*["']\s*[-+0-9.eE]+[\s,]+[-+0-9.eE]+[\s,]+([0-9.eE]+)[\s,]+([0-9.eE]+)\s*["']/i.exec(tag)
+  if (vb) return valid(Math.round(Number(vb[1])), Math.round(Number(vb[2])))
+  return null
+}
+
 function valid(width: number, height: number): ImageSize | null {
   if (!Number.isFinite(width) || !Number.isFinite(height)) return null
   if (width <= 0 || height <= 0) return null
@@ -116,5 +133,5 @@ function valid(width: number, height: number): ImageSize | null {
  */
 export function imageSizeFromHeader(bytes: Uint8Array): ImageSize | null {
   if (bytes.length < 16) return null
-  return readPng(bytes) ?? readJpeg(bytes) ?? readGif(bytes) ?? readWebp(bytes)
+  return readPng(bytes) ?? readJpeg(bytes) ?? readGif(bytes) ?? readWebp(bytes) ?? readSvg(bytes)
 }

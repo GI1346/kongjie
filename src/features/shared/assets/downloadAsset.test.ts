@@ -13,6 +13,7 @@ import type { AssetPort, FilePort } from '../../../platform/ports'
 function deps(
   over: {
     bytes?: Uint8Array | null
+    mime?: string
     saveThrows?: boolean
     remoteUrl?: string | null
     saveFromUrlVia?: 'saved' | 'opened'
@@ -23,7 +24,7 @@ function deps(
   const fromUrl: { url: string; name: string }[] = []
   const assets: AssetPort = {
     read: vi.fn(async () =>
-      over.bytes === null ? null : { bytes: over.bytes ?? new Uint8Array([1, 2, 3]), mime: 'image/png' },
+      over.bytes === null ? null : { bytes: over.bytes ?? new Uint8Array([1, 2, 3]), mime: over.mime ?? 'image/png' },
     ),
     readUrl: vi.fn(async () =>
       over.remoteUrl ? { url: over.remoteUrl, mime: 'video/mp4' } : null,
@@ -107,6 +108,17 @@ describe('downloadAsset', () => {
     expect(d.saved[0]!.name).toBe('空界-abcdef12.png')
     // Blob 的 mime 取自素材本体，不是猜的
     expect(d.saved[0]!.blob.type).toBe('image/png')
+  })
+
+  it('★★ SVG 分层素材导出严格保留 .svg 扩展名与原始命名组和 text 元素', async () => {
+    const rawSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><g id="title"><text>可编辑文字</text></g></svg>'
+    const d = deps({ bytes: new TextEncoder().encode(rawSvg), mime: 'image/svg+xml' })
+    expect(assetFileName('abcdef1234567890', 'image/svg+xml', '分层海报')).toBe('分层海报.svg')
+    const r = await downloadAsset(d, 'abcdef1234567890', '分层海报')
+    expect(r).toEqual({ ok: true, via: 'file' })
+    expect(d.saved[0]!.name).toBe('分层海报.svg')
+    expect(d.saved[0]!.blob.type).toBe('image/svg+xml')
+    expect(await d.saved[0]!.blob.text()).toBe(rawSvg)
   })
 
   it('★ 素材不在库里 → missing（而不是静默成功）', async () => {

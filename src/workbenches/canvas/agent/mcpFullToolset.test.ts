@@ -484,4 +484,87 @@ describe('Canvas MCP 全能力工具集与权限门控', () => {
     releaseNodeRun()
     releaseGroupRun()
   })
+
+  it('65535 任务专用：list_models 透出 8K/分层/Seedream 5.5 能力，create_node 与 update_node_params 透传并校验 outputMode 与 8K/1.5K/3K', async () => {
+    const store = makeStore()
+    const ch65: Channel = {
+      id: 'ch_builtin_65536_task',
+      name: '65536 · 任务',
+      protocol: '65536-task',
+      baseUrl: 'https://task.65536.space',
+      credentialRef: 'ref-65',
+      enabled: true,
+      priority: 1,
+      weight: 1,
+      models: [
+        { id: 'gemini-nano-banana-3', category: 'image', inputTypes: ['text', 'image'] },
+        { id: 'seedream-5-5', category: 'image', inputTypes: ['text', 'image'] },
+      ],
+      credentialGroups: [],
+    } as unknown as Channel
+    const channels = {
+      enabledChannels: () => [ch65],
+      getState: () => ({ channels: [ch65] }),
+    } as unknown as ChannelStore
+    const ctx = { store, channels }
+
+    const listRes = (await executeMcpReadTool('list_models', { mode: 'image' }, ctx)) as {
+      models: { model: string; capabilities: Record<string, unknown> }[]
+    }
+    const nb3 = listRes.models.find((m) => m.model === 'gemini-nano-banana-3')
+    const sd55 = listRes.models.find((m) => m.model === 'seedream-5-5')
+    expect(nb3?.capabilities).toMatchObject({
+      sizes: ['1K', '2K', '4K', '8K'],
+      supportsLayering: true,
+      supportsRasterLayer: true,
+      supportsSvgLayer: true,
+    })
+    expect(sd55?.capabilities).toMatchObject({
+      sizes: ['1.5K', '2K', '3K'],
+      supportsLayering: false,
+      supportsRasterLayer: false,
+      supportsSvgLayer: false,
+    })
+
+    // gemini-nano-banana-3：quality='8K' + outputMode='svg_layer'
+    const created = (await executeMcpWriteTool('create_node', {
+      type: 'generation',
+      model: 'gemini-nano-banana-3',
+      quality: '8K',
+      outputMode: 'svg_layer',
+    }, ctx)) as { ok: boolean; nodeId: string; node: { data: Record<string, unknown> } }
+    expect(created.ok).toBe(true)
+    expect(created.node.data).toMatchObject({ resolution: '8k', outputMode: 'svg_layer' })
+
+    // update_node_params 切换为 raster_layer
+    const updated = (await executeMcpWriteTool('update_node_params', {
+      nodeId: created.nodeId,
+      outputMode: 'raster_layer',
+    }, ctx)) as { ok: boolean; node: { data: Record<string, unknown> } }
+    expect(updated.ok).toBe(true)
+    expect(updated.node.data.outputMode).toBe('raster_layer')
+
+    // seedream-5-5：quality='1.5K' / '3K' 正常落盘，禁止开启分层
+    const sdNode = (await executeMcpWriteTool('create_node', {
+      type: 'generation',
+      model: 'seedream-5-5',
+      quality: '1.5K',
+    }, ctx)) as { ok: boolean; nodeId: string; node: { data: Record<string, unknown> } }
+    expect(sdNode.ok).toBe(true)
+    expect(sdNode.node.data.resolution).toBe('1.5k')
+
+    const sd3k = (await executeMcpWriteTool('update_node_params', {
+      nodeId: sdNode.nodeId,
+      quality: '3K',
+    }, ctx)) as { ok: boolean; node: { data: Record<string, unknown> } }
+    expect(sd3k.ok).toBe(true)
+    expect(sd3k.node.data.resolution).toBe('3k')
+
+    const rejected = (await executeMcpWriteTool('update_node_params', {
+      nodeId: sdNode.nodeId,
+      outputMode: 'svg_layer',
+    }, ctx)) as { ok: boolean; error: string }
+    expect(rejected.ok).toBe(false)
+    expect(rejected.error).toContain('seedream-5-5')
+  })
 })

@@ -44,6 +44,12 @@ export const THINKING_LEVEL_LABELS: Record<string, string> = {
   high: '深度',
 }
 
+export const OUTPUT_MODE_LABELS: Record<string, string> = {
+  standard: '标准出图',
+  raster_layer: '光栅分层 PNG',
+  svg_layer: 'SVG 分层',
+}
+
 export function resolutionsOf(cap?: ModelCapability): string[] {
   void cap
   return RESOLUTION_OPTIONS.map((option) => option.value)
@@ -79,6 +85,10 @@ export function thinkingLevelLabelOf(value: string): string {
   return THINKING_LEVEL_LABELS[value] ?? value
 }
 
+export function outputModeLabelOf(value: string): string {
+  return OUTPUT_MODE_LABELS[value] ?? value
+}
+
 export function resolutionValueOf(size: string): string {
-  return /^\d+k$/i.test(size) ? size.toLowerCase() : size
+  return /^\d+(?:\.\d+)?k$/i.test(size) ? size.toLowerCase() : size
 }

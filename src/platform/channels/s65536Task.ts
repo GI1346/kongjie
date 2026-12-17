@@ -1,7 +1,8 @@
 import { customImageSize, parseCustomSize, ratioOfPixels, pixelResolutionTier } from '../../domain/canvas/layout/customSize'
-import { imageParamsFor } from '../../domain/canvas/layout/imageParams'
+import { applyOutputModePrompt, imageParamsFor, resolveSupportedOutputMode } from '../../domain/canvas/layout/imageParams'
 import { imageInputsOf } from '../../domain/shared/execution/inputs'
 import { fingerprintBytes } from '../../domain/shared/hash'
+import { decodeImageDataUri, imageMimeFromBytes } from '../../domain/shared/imageMime'
 import { imageSizeFromHeader } from '../../domain/shared/imageSize'
 import { isPublicHttpUrl } from '../../domain/shared/publicUrl'
 import { asAppError } from '../../shared/result'
@@ -98,14 +99,17 @@ async function imageInput(config: ResolvedChannelConfig, deps: ChannelDeps, requ
   const background = typeof params.background === 'string' && params.background.trim().toLowerCase() === 'transparent' && spec?.backgrounds.includes('transparent') ? 'transparent' : ''
   const rawThinking = typeof params.thinkingLevel === 'string' ? params.thinkingLevel.trim().toLowerCase() : ''
   const thinkingLevel = spec?.thinkingLevels?.length ? (spec.thinkingLevels.find((l) => l === rawThinking) ?? spec.defaultThinkingLevel ?? spec.thinkingLevels[0]) : undefined
+  const outputMode = resolveSupportedOutputMode(spec, params.outputMode)
+  const prompt = applyOutputModePrompt(request.prompt, outputMode)
+  const rawGen = params.generationConfig && typeof params.generationConfig === 'object' && !Array.isArray(params.generationConfig) ? params.generationConfig as Record<string, unknown> : {}
+  const rawImg = rawGen.imageConfig && typeof rawGen.imageConfig === 'object' && !Array.isArray(rawGen.imageConfig) ? rawGen.imageConfig as Record<string, unknown> : {}
+  const generationConfig = outputMode === 'svg_layer' ? { ...rawGen, imageConfig: { ...rawImg, task: 'SVG_LAYERING' } } : undefined
   return {
-    prompt: request.prompt, response_format: 'url',
-    ...(size ? { size } : {}),
-    ...(resolution && !(nano && resolution === '4k') ? { resolution } : {}),
-    ...(quality && !nano && !upscale ? { quality } : {}),
-    ...(background ? { background } : {}),
+    prompt, response_format: 'url',
+    ...(size ? { size } : {}), ...(resolution && !(nano && resolution === '4k') ? { resolution } : {}),
+    ...(quality && !nano && !upscale ? { quality } : {}), ...(background ? { background } : {}),
     ...(thinkingLevel ? { thinking_level: thinkingLevel, include_thoughts: Boolean(params.includeThoughts) } : {}),
-    ...(n && !nano && !economy && !upscale ? { n } : {}),
+    ...(generationConfig ? { generationConfig } : {}), ...(n && !nano && !economy && !upscale ? { n } : {}),
     ...(refs.length === 1 ? { image: refs[0] } : refs.length > 1 ? { image_urls: refs } : {}),
   }
 }
@@ -133,13 +137,8 @@ async function videoInput(deps: ChannelDeps, request: VideoRunRequest, signal: A
 }
 
 const contentTypeOf = (headers: Record<string, string>) => Object.entries(headers).find(([name]) => name.toLowerCase() === 'content-type')?.[1]?.split(';')[0]?.trim().toLowerCase() ?? ''
-const textAt = (bytes: Uint8Array, from: number, length: number) => String.fromCharCode(...bytes.subarray(from, from + length))
-function imageType(bytes: Uint8Array, declared = ''): string | undefined {
-  if (textAt(bytes, 0, 8) === '\x89PNG\r\n\x1a\n') return 'image/png'
-  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg'
-  if (textAt(bytes, 0, 4) === 'RIFF' && textAt(bytes, 8, 4) === 'WEBP') return 'image/webp'
-  if (['GIF87a', 'GIF89a'].includes(textAt(bytes, 0, 6))) return 'image/gif'
-  return ['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(declared) ? declared : undefined
+function imageType(bytes: Uint8Array, declared = '', sourceUrl = ''): string | undefined {
+  return imageMimeFromBytes(bytes) || (['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/svg+xml'].includes(declared) ? declared : /\.svg(?:[?#]|$)/i.test(sourceUrl) ? 'image/svg+xml' : undefined)
 }
 
 function mediaUrl(raw: unknown, root: string): URL | undefined {
@@ -195,26 +194,19 @@ export function createS65536TaskAdapter(config: ResolvedChannelConfig, deps: Cha
       abortIfNeeded(signal)
       let currentUrl: URL | undefined
       try {
-        const item = items[index]
-        const rawUrl = urls[index] ?? item?.url
-        const url = mediaUrl(rawUrl, root)
+        const item = items[index], rawUrl = urls[index] ?? item?.url
+        const inlineData = decodeImageDataUri(rawUrl), url = inlineData ? undefined : mediaUrl(rawUrl, root)
         currentUrl = url
-        let payload: { bytes: Uint8Array; mime: string } | undefined
-        if (url) {
-          try { payload = await download(url, false, signal) }
-          catch (error) { if (!item?.b64_json) throw error }
-        } else if (rawUrl && !item?.b64_json) {
-          throw Error(`结果地址无效（${String(rawUrl).slice(0, 80)}）`)
-        }
-        if ((!payload?.bytes.length || !imageType(payload.bytes, payload.mime)) && item?.b64_json) {
-          payload = { bytes: Uint8Array.from(atob(item.b64_json), (char) => char.charCodeAt(0)), mime: '' }
-        }
+        let payload: { bytes: Uint8Array; mime: string } | undefined = inlineData
+        if (!payload && url) { try { payload = await download(url, false, signal) } catch (error) { if (!item?.b64_json) throw error } }
+        else if (!payload && rawUrl && !item?.b64_json) throw Error(`结果地址无效（${String(rawUrl).slice(0, 80)}）`)
+        const sourceHint = typeof rawUrl === 'string' ? rawUrl : ''
+        if ((!payload?.bytes.length || !imageType(payload.bytes, payload.mime, sourceHint)) && item?.b64_json) payload = { bytes: Uint8Array.from(atob(item.b64_json), (char) => char.charCodeAt(0)), mime: '' }
         abortIfNeeded(signal)
         if (!payload?.bytes.length) throw Error('图片为空')
-        const mime = imageType(payload.bytes, payload.mime)
+        const mime = imageType(payload.bytes, payload.mime, sourceHint)
         if (!mime) throw Error(`图片格式无法识别（${payload.mime || '未知 MIME'}）`)
-        const { bytes } = payload
-        assets.push({ hash: await fingerprintBytes(bytes), bytes, mime, ...imageSizeFromHeader(bytes) })
+        assets.push({ hash: await fingerprintBytes(payload.bytes), bytes: payload.bytes, mime, ...imageSizeFromHeader(payload.bytes) })
       } catch (error) {
         abortIfNeeded(signal); if (currentUrl) failedUrls.push(currentUrl.href)
         const reason = describeDownloadError(error)

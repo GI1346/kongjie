@@ -1,6 +1,6 @@
 import { imageInputsOf, MAX_IMAGE_INPUTS } from '../../../domain/shared/execution/inputs'
 import type { ImageParamContext, ImageParamSpec, ImageThinkingLevel } from '../../../domain/canvas/layout/imageParams'
-import { imageParamsFor } from '../../../domain/canvas/layout/imageParams'
+import { applyOutputModePrompt, imageParamsFor, resolveSupportedOutputMode } from '../../../domain/canvas/layout/imageParams'
 import { mjFlags } from '../../../domain/canvas/layout/mjParams'
 import { customImageSize, normalizeCustomRatio, declaredRatio, ratioOfPixels, pixelResolutionTier, parseCustomSize } from '../../../domain/canvas/layout/customSize'
 import { bytesToBase64 } from '../base64'
@@ -235,6 +235,9 @@ export function geminiNativeRequestShape(core: Pick<OpenAiImagesCore, 'base' | '
   const imageSize = spec.sizes.find((candidate) => candidate.toUpperCase() === wantedSize) ?? spec.defaultSize ?? spec.sizes[0]
   const transparentBackground = typeof request.params.background === 'string' && request.params.background.trim().toLowerCase() === 'transparent' && spec.backgrounds.includes('transparent') ? 'transparent' : null
   const thinkingConfig = geminiThinkingConfigOf(spec, request)
+  const outputMode = resolveSupportedOutputMode(spec, request.params.outputMode)
+  const prompt = applyOutputModePrompt(request.prompt, outputMode)
+  const svgTask = outputMode === 'svg_layer' ? 'SVG_LAYERING' : null
   const root = core.base.replace(/\/v1$/, '')
   const headers = core.config.protocol === 'soonstudio'
     ? soonStudioHeaders(core.config.apiKey, request.model, { 'Content-Type': 'application/json' })
@@ -243,10 +246,10 @@ export function geminiNativeRequestShape(core: Pick<OpenAiImagesCore, 'base' | '
     url: `${root}/v1beta/models/${encodeURIComponent(request.model)}:generateContent`,
     headers,
     body: {
-      contents: [{ parts: [{ text: request.prompt }, ...inlineImages.map((image) => ({ inlineData: image }))] }],
+      contents: [{ parts: [{ text: prompt }, ...inlineImages.map((image) => ({ inlineData: image }))] }],
       generationConfig: {
         responseModalities: ['TEXT', 'IMAGE'],
-        ...(sendRatio || imageSize || transparentBackground ? { imageConfig: { ...(sendRatio ? { aspectRatio: sendRatio } : {}), ...(imageSize ? { imageSize } : {}), ...(transparentBackground ? { background: transparentBackground } : {}) } } : {}),
+        ...(sendRatio || imageSize || transparentBackground || svgTask ? { imageConfig: { ...(sendRatio ? { aspectRatio: sendRatio } : {}), ...(imageSize ? { imageSize } : {}), ...(transparentBackground ? { background: transparentBackground } : {}), ...(svgTask ? { task: svgTask } : {}) } } : {}),
         ...(thinkingConfig ? { thinkingConfig } : {}),
       },
     },

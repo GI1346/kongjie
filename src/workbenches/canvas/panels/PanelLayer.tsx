@@ -645,6 +645,10 @@ function handlePanelEvent(
       patch({ includeThoughts: event.includeThoughts })
       remember(event.type, event.recipe)
       break
+    case 'setOutputMode':
+      patch({ outputMode: event.outputMode })
+      remember(event.type, event.recipe)
+      break
     case 'setCount':
       patch({ count: event.count })
       remember(event.type, event.recipe)

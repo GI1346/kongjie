@@ -24,3 +24,19 @@ export function imageMimeFromBytes(bytes: Uint8Array): string {
   }
   return ''
 }
+
+export function decodeImageDataUri(raw: unknown): { bytes: Uint8Array; mime: string } | undefined {
+  if (typeof raw !== 'string') return undefined
+  const trimmed = raw.trim()
+  const b64 = /^data:([^;,]+)(?:;[^,]*)?;base64,(.*)$/is.exec(trimmed)
+  if (b64?.[1] && b64[2] !== undefined) {
+    return { bytes: Uint8Array.from(atob(b64[2].replace(/\s+/g, '')), (c) => c.charCodeAt(0)), mime: b64[1].trim().toLowerCase() }
+  }
+  const plain = /^data:(image\/svg\+xml)(?:;[^,]*)?,(.*)$/is.exec(trimmed)
+  if (plain?.[1] && plain[2] !== undefined) {
+    let text = plain[2]
+    try { text = decodeURIComponent(text) } catch { /* keep raw svg */ }
+    return { bytes: new TextEncoder().encode(text), mime: 'image/svg+xml' }
+  }
+  return undefined
+}

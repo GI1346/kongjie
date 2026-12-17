@@ -199,7 +199,7 @@ export function createCanvasPlacement(getProjectId: () => string, dataOf?: (id: 
           new Blob([asset.bytes as unknown as BlobPart], { type: asset.mime }),
         )
       }
-      const splitMulti = task.dynamicMultiOutput === true && assets.length > 1
+      const splitMulti = (task.dynamicMultiOutput === true || task.request.params?.outputMode === 'raster_layer') && assets.length > 1
       const requestedCount = Number(task.request.params?.count ?? (task.sourceData as Partial<GenerationData> | undefined)?.count ?? 1)
       const isMultiGeneration = Number.isFinite(requestedCount) && requestedCount >= 2
       const natural =

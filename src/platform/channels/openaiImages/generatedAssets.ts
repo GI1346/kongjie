@@ -1,4 +1,5 @@
 import { fingerprintBytes } from '../../../domain/shared/hash'
+import { decodeImageDataUri, imageMimeFromBytes } from '../../../domain/shared/imageMime'
 import { imageSizeFromHeader } from '../../../domain/shared/imageSize'
 import { IMAGE_ASSET_DOWNLOAD_TIMEOUT_MS, authHeader } from '../openaiCommon'
 import { ChannelError, type GeneratedAsset } from '../types'
@@ -64,23 +65,14 @@ export function createGeneratedAssetFactory(core: AssetCore): AssetWriter {
       /* 外部 CDN 绝不接收渠道 Key；同站产物才允许带鉴权头。 */
       for (const url of candidates) {
         try {
-          const dataUri = /^data:([^;,]+);base64,(.*)$/is.exec(url)
-          if (dataUri) {
-            bytes = Uint8Array.from(atob(dataUri[2]!.replace(/\s+/g, '')), (c) => c.charCodeAt(0))
-            mime = dataUri[1] ?? mime
-            break
-          }
+          const decoded = decodeImageDataUri(url)
+          if (decoded) { bytes = decoded.bytes; mime = decoded.mime || mime; break }
           const response = await core.deps.network.request(
-            {
-              url,
-              method: 'GET',
-              headers: mediaHeaders(url),
-              timeoutMs: IMAGE_ASSET_DOWNLOAD_TIMEOUT_MS,
-            },
+            { url, method: 'GET', headers: mediaHeaders(url), timeoutMs: IMAGE_ASSET_DOWNLOAD_TIMEOUT_MS },
             signal,
           )
           bytes = new Uint8Array(await response.arrayBuffer())
-          mime = response.headers['content-type']?.split(';')[0]?.trim() || mime
+          mime = imageMimeFromBytes(bytes) || response.headers['content-type']?.split(';')[0]?.trim() || (/\.svg(?:[?#]|$)/i.test(url) ? 'image/svg+xml' : mime)
           break
         } catch (error) {
           if (signal.aborted) throw error
