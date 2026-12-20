@@ -27,6 +27,7 @@ git remote -v
 | Phase 2 · 65536 | 对话协议 `65536-chat` 复用通用 OpenAI/Gemini 对话能力，用原生多 Key 分组隔离 Gemini - Std 与 OpenAi - Pro；图像与视频由独立 `65536-task` 适配器使用任务专用 Key。默认分组由协议声明，给无 Key 渠道补齐；保留已配置 Key 的分组。两个协议只在目录与适配器注册表分流，发送勾选的真实模型 ID。不在状态、仓储、生成客户端或页面实现站点特判。匿名目录可访问；真实分组能力与任务计费仍待本人使用真实 Key 验收。 |
 | 旧协议退役 | 永久移除旧 `65535` 域名、协议定义、适配器和特判。不识别的旧渠道保留本地记录和凭据，但不参与选路或进入模型目录。保留 SSE 空 `choices` 的 usage 过滤及 TCP 端口上限 `65535`。新站使用独立适配器接入，不在通用适配器或组件里恢复旧站特判。 |
 | 自带 Agent 与 Canvas MCP 对齐 | 自带 Agent（`toolCatalog.ts` / `tools.ts` / `agentParamContract.ts` / `agentGroupTools.ts`）复用 `mcpParamResolver.ts` 补齐 `gemini-nano-banana-3` 8K 与双分层、`seedream-5-5` 1.5K–3K 禁分层、`customSize`、`background`、`count`（1–20，未传默认 1）、`presetId`、`skillId`、渠道/模型等参数校验及已启用中转站精简模型能力注入；按需加载 `manageGroups`、`runGroup`（保留付费确认卡与原地并发无空壳）、`stopRun`。Canvas MCP 严格限定当前已打开画布（永久移除跨项目与页面跳转工具，未打开画布统一返回明确提示），精确收敛为 25 个直白工具（只读 8 + 操控 17，含合并后的 `deleteItems` 与本机图文音导入 `importLocalAsset`），`readGraph` 默认 `compact: true, limit: 100` 精简分页摘要（返回 `totalNodes` / `hasMore` / `nextOffset`，支持 `offset` 与 `all/selection/group`），`readImage` 返回原图尺寸与磁盘路径并默认压缩至长边 ≤640px JPEG(0.78)，`MCP_WORKSPACE_INSTRUCTIONS` 压至 ≤260 字。不纳入多维表格/并发节点工具。 |
+| Agnes 全系 11 模型与视频节点契约 | 全部 `agnes-*` 归属 `Agnes` 厂商：`agnes-2.5-pro*` / `agnes-3.0-flash` / `agnes-3.0-pro` 归入 `chat`（支持 `chat_template_kwargs.enable_thinking` 与 MP4 视频 Data URI），`agnes-sys1-1.0` 保持 `unknown` 不进入任何模型选择器；`agnes-image-2.0/2.1/2.5-flash` 统一 `1K/2K/3K/4K` + 8 档比例，请求将 `image` 与 `response_format` 置入 `extra_body`（严禁顶层 `response_format` 与 `tags: ["img2img"]`）；`agnes-video-2.5` / `2.5-flash`（固定 `720P`、`images<=5`、`audios<=3`、禁 `videos`） / `3.0-preview`（仅 `text`、固定 `1080P`、`n:1`）走 `POST /v1/videos` + `GET /agnesapi?video_id=<VIDEO_ID>&model_name=<MODEL>`（无 `/v1` 前缀），瞬时错误仅重查同一 `video_id` 绝不重发创建；自带 Agent 与 MCP 明确图片与视频共用 `generation` 节点（`mode: "video"`）。 |
 
 ## B. 界面布局层差异
 
@@ -59,6 +60,7 @@ git remote -v
 | `0.1.3+hot.4` | Flow 网页渠道模型更新 | Google Flow 生图模型同步官网仅保留 `Nano Banana 2 Lite`、`Nano Banana 2.1`、`Nano Banana 3` 三款（旧 `nano-banana-pro` 自动别名迁移至 `nano-banana-3`）；`Nano Banana 3` 原生支持面板 `1K / 2K` 分辨率切换与思考等级（低/中/高），2K 仍通过卡片下载菜单「原始大小 (2K)」接管真正 2K 原图避免拿到 1600×900 预览图；全部模型支持 1/2/3/4 张批量出图与 14 档官网比例。 | 单元、检查与构建门禁通过 |
 | `0.1.9+hot` | 65535 任务专用 · Nano Banana 3 与 Seedream 5.5 | `gemini-nano-banana-3` 开放 `8K`（自定义像素等比放大上限同步兼容 8192）与 `outputMode`（`标准出图 / 光栅分层 PNG / SVG 分层`，不污染输入框原文；`v1/tasks` 与 Gemini 原生双协议注入 `SVG_LAYERING`，完整承接光栅多图并展开至画布节点，原样保留 `.svg` 预览与导出）；新增 `seedream-5-5`（`1.5K / 2K / 3K`、8 档比例精确像素映射、禁分层）；同步更新 Canvas MCP；界面不新增价格/费用条。 | 单元、门禁与构建通过 |
 | `0.1.9+hot` | 外部 Agent 桥接中心 | `AgentBridgeModal`、`AgentCapabilityPanel`、`AgentConfigDrawer` 与 `bridgeClientCatalog` 统一展示「共 25 项（只读 8 / 操控 17，仅当前画布）」，移除跨项目表述，工具清单与继续项目提示词 1-to-1 对齐当前画布 25 工具。 | 单元、门禁与 1440×900 / 1024×700 明暗验收通过 |
+| `0.1.9+hot` | Agent 面板模型选择框 | 右侧 Agent 面板的对话与生成模型选择框通过 `agentModelMenuTabs.ts` 对齐画布节点选择器：生成选择框增加「图片 / 视频」切换防混排，对话与生成框均展示 `API` + 各已启用中转站页签与所属渠道角标，右侧列表统一按厂商分组排序（OpenAI / Google / Anthropic / DeepSeek / Agnes 等），完整展示各站勾选模型并排除 `agnes-sys1-1.0`。 | 单元、门禁与 1440×900 / 1024×700 明暗验收通过 |
 
 ## 长期工程纪律
 

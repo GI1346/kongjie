@@ -73,7 +73,7 @@ export interface AgentModelSelectionController {
     video: string[]
     chat: string[]
   }
-  pickModel: (model: string) => Promise<void>
+  pickModel: (model: string, channelId?: string) => Promise<void>
   setModelKind: (
     key: 'imageModel' | 'videoModel',
     model: string,
@@ -224,14 +224,14 @@ export function useAgentModelSelectionController(
   )
 
   const pickModel = useCallback(
-    (model: string) => {
+    (model: string, channelId?: string) => {
       const target = input.current
       if (!target) return Promise.resolve()
       input.clearChatRoute(target.id)
       return enqueueWrite(`${target.id}:model`, async () => {
         await input.patchSession(target.id, {
           model,
-          channelId: '',
+          channelId: channelId ?? '',
         })
       })
     },

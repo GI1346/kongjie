@@ -127,6 +127,11 @@
   gap: 8px;
   overflow: hidden;
 }
+.headerSlot {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+}
 .contentBody {
   flex: 1 1 auto;
   min-width: 0;

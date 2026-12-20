@@ -16927,9 +16927,9 @@
     {
       "module": "src/workbenches/canvas/agent/mcpParamResolver.ts",
       "owner": "canvas-mcp-bridge",
-      "responsibility": "解析与校验自带 Agent 与 Canvas MCP 共用的渠道、模型、清晰度档位、双分层、16 倍数自定义像素、预设与参考图参数。",
+      "responsibility": "解析与校验自带 Agent 与 Canvas MCP 共用的渠道、模型、清晰度档位、双分层、16 倍数自定义像素、视频规格、预设与参考图参数。",
       "owns": [
-        "1-to-1 画布参数归一化、清晰度档位与分层能力校验及 16 倍数对齐",
+        "1-to-1 画布参数归一化、清晰度档位/分层与视频模式/时长校验及 16 倍数对齐",
         "渠道与模型显式匹配及缺省回退链解析"
       ],
       "doesNotOwn": [
@@ -16947,7 +16947,7 @@
       "test": [
         "src/workbenches/canvas/agent/mcpFullToolset.test.ts"
       ],
-      "budget": 280
+      "budget": 320
     },
     {
       "module": "src/workbenches/canvas/agent/agentParamContract.ts",
@@ -17044,6 +17044,29 @@
         "src/workbenches/canvas/agent/mcpFullToolset.test.ts"
       ],
       "budget": 200
+    },
+    {
+      "module": "src/workbenches/canvas/panels/AgentPanel/agentModelMenuTabs.ts",
+      "owner": "canvas-agent-panel",
+      "responsibility": "为右侧 Agent 面板对话与生成模型选择框构建对齐画布节点的渠道页签与厂商分组投影。",
+      "owns": [
+        "已启用 API 中转站按对话/图片/视频模态投影为 SourceMenuTab 列表",
+        "右侧模型行按厂商分组排序及对话模型所属中转站定位"
+      ],
+      "doesNotOwn": [
+        "下拉菜单弹窗渲染与键盘交互",
+        "会话持久化与通道请求"
+      ],
+      "publicApi": [
+        "isAgentApiChannel",
+        "groupSourceRowsByVendor",
+        "buildAgentCategoryTabs",
+        "resolveAgentChatMenuSelection"
+      ],
+      "test": [
+        "src/workbenches/canvas/panels/AgentPanel/AgentComposerPane.test.ts"
+      ],
+      "budget": 180
     }
   ]
 }

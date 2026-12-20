@@ -43,6 +43,7 @@ export interface SourceModelMenuProps {
   onClose: () => void
   onPick: (row: SourceMenuRow) => void
   onSettings: (action: SourceSettingsAction) => void
+  headerSlot?: ReactNode
   disabled?: boolean
 }
 
@@ -159,6 +160,7 @@ export function SourceModelMenu(props: SourceModelMenuProps) {
       </div>
 
       <div className={styles.content}>
+        {props.headerSlot ? <div className={styles.headerSlot}>{props.headerSlot}</div> : null}
         {tab.count > 0 && (
           <div className={styles.searchWrap}>
             <span className={styles.searchIcon} aria-hidden="true">

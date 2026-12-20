@@ -107,7 +107,7 @@ export interface AgentPanelViewPropsInput {
   addResearchReference: Conversation['onAddResearchReference']
   downloadResearchImage: Conversation['onDownloadResearchImage']
   answerQuestionCard: (text: string) => void
-  pickModel: (name: string) => Promise<unknown>
+  pickModel: (name: string, channelId?: string) => Promise<unknown>
   setModelKind: (
     key: 'imageModel' | 'videoModel',
     model: string,
@@ -243,7 +243,7 @@ export function useAgentPanelViewProps(
       attachFiles: (files) => run(input.attachFiles(files), '添加素材失败'),
       addFromLibrary: (hash) =>
         run(input.addFromLibrary(hash), '添加素材失败'),
-      pickModel: (name) => run(input.pickModel(name), '保存模型设置失败'),
+      pickModel: (name, channelId) => run(input.pickModel(name, channelId), '保存模型设置失败'),
       setModelKind: (kind, value) =>
         run(input.setModelKind(kind, value), '保存模型设置失败'),
       setSkill: (id) => run(input.setSkill(id), '保存技能设置失败'),

@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import type {
   Dispatch,
   KeyboardEvent as ReactKeyboardEvent,
@@ -7,6 +7,7 @@ import type {
   SetStateAction,
 } from 'react'
 import type { AgentDeliveryMode } from '../../../../domain/agent/delivery'
+import type { Channel } from '../../../../domain/project/channel'
 import type { SkillEntity } from '../../../../domain/prompt/skill'
 import type { PresetVendor } from '../../../../domain/project/modelVendor'
 import { openGlobalSettings } from '../../../../state/ui/globalSettings'
@@ -35,7 +36,8 @@ import {
 import { AssetMenu } from '../AssetMenu'
 import { ParamPicker } from '../ParamPicker'
 import { channelIconFor, SourceModelMenu, vendorIconFor } from '../creation/SourceModelMenu'
-import type { SourceMenuIcon, SourceMenuTab, SourceSettingsAction } from '../creation/sourceMenuModel'
+import type { SourceMenuIcon, SourceSettingsAction } from '../creation/sourceMenuModel'
+import { buildAgentCategoryTabs, resolveAgentChatMenuSelection } from './agentModelMenuTabs'
 import { withModelIcons } from './agentPanelViewHelpers'
 import {
   MentionEditor,
@@ -99,7 +101,7 @@ export interface AgentComposerPaneProps {
   stop(): void
   attachFiles(files: FileList | null): void
   addFromLibrary(hash: string): void
-  pickModel(name: string): void
+  pickModel(name: string, channelId?: string): void
   setModelKind(kind: 'imageModel' | 'videoModel', value: string): void
   setSkill(id: string): void
   toggleSkillFavorite(id: string): void
@@ -113,6 +115,7 @@ export interface AgentComposerPaneProps {
   thumbOf(id: string): string | null
   channels: {
     globalModelOf(name: string): { vendor?: PresetVendor; protocol?: string; channelIcon?: string | null } | undefined
+    enabledChannels?: () => readonly Channel[]
   }
   library: {
     load(): Promise<unknown>
@@ -177,73 +180,58 @@ export function AgentComposerPane({
     }
   }
 
-  /** 对话模型双栏菜单（与提示词节点同款 apiOnly 结构，#1234） */
-  const chatTabs = useMemo<SourceMenuTab[]>(() => [{
-    source: 'api',
-    label: 'API',
-    count: chatModelOptions.length,
-    groups: chatModelOptions.length
-      ? [{
-          label: '',
-          rows: chatModelOptions.map((name) => ({
-            value: `api::${name}`,
-            label: name,
-            hint: '',
-            icon: { kind: 'model' as const, name },
-            pick: { source: 'api' as const, model: name, channelId: '' },
-          })),
-        }]
-      : [],
-    empty: '没有可用的对话模型：去渠道设置里勾选',
-    settings: { label: '渠道设置', action: 'channels' },
-  }], [chatModelOptions])
+  const [genMode, setGenMode] = useState<'image' | 'video'>('image')
+  const enabledChannels = channels.enabledChannels?.() ?? []
 
-  /** 生成模型双栏菜单（与生成节点同款方案 A 双栏结构，#1234） */
-  const genTabs = useMemo<SourceMenuTab[]>(() => {
-    const imgRows = modelOptionsByKind.image.map((name) => ({
-      value: `api::image::${name}`,
-      label: name,
-      hint: '',
-      icon: { kind: 'model' as const, name },
-      pick: { source: 'api' as const, model: name, channelId: 'image' },
-    }))
-    const vidRows = modelOptionsByKind.video.map((name) => ({
-      value: `api::video::${name}`,
-      label: name,
-      hint: '',
-      icon: { kind: 'model' as const, name },
-      pick: { source: 'api' as const, model: name, channelId: 'video' },
-    }))
-    return [
-      {
-        source: 'api',
-        label: 'API',
-        count: imgRows.length + vidRows.length,
-        groups: [
-          ...(imgRows.length ? [{ label: '图片', rows: imgRows }] : []),
-          ...(vidRows.length ? [{ label: '视频', rows: vidRows }] : []),
-        ],
-        empty: '没有可用的图片或视频模型：去渠道设置里勾选',
-        settings: { label: '渠道设置', action: 'channels' },
-      },
-      {
-        source: 'workflow',
-        label: '工作流',
-        count: 0,
-        groups: [],
-        empty: '在画布生成节点中可直接选用已导入的工作流',
-        settings: { label: '工作流设置', action: 'workflows' },
-      },
-      {
-        source: 'cli',
-        label: 'CLI',
-        count: 0,
-        groups: [],
-        empty: '在画布生成节点中可直接选用本机 CLI 工具',
-        settings: { label: 'CLI 设置', action: 'cli' },
-      },
-    ]
-  }, [modelOptionsByKind.image, modelOptionsByKind.video])
+  /** 对话模型双栏菜单（对齐画布提示词节点：API + 各中转站页签 + 右侧厂商分组排序） */
+  const chatTabs = useMemo(
+    () =>
+      buildAgentCategoryTabs({
+        category: 'chat',
+        enabledChannels,
+        fallbackModels: chatModelOptions,
+        currentModel: shownModel,
+      }),
+    [chatModelOptions, enabledChannels, shownModel],
+  )
+  const chatSelection = useMemo(
+    () =>
+      resolveAgentChatMenuSelection({
+        shownModel,
+        channelId: current?.channelId,
+        enabledChannels,
+      }),
+    [current?.channelId, enabledChannels, shownModel],
+  )
+
+  /** 生成模型双栏菜单（对齐画布生成节点：图片 / 视频切换 + 各中转站页签 + 右侧厂商分组排序） */
+  const genTabs = useMemo(
+    () =>
+      buildAgentCategoryTabs({
+        category: genMode,
+        enabledChannels,
+        fallbackModels: genMode === 'video' ? modelOptionsByKind.video : modelOptionsByKind.image,
+      }),
+    [enabledChannels, genMode, modelOptionsByKind.image, modelOptionsByKind.video],
+  )
+  const genImageCount = useMemo(
+    () =>
+      buildAgentCategoryTabs({
+        category: 'image',
+        enabledChannels,
+        fallbackModels: modelOptionsByKind.image,
+      })[0]?.count ?? modelOptionsByKind.image.length,
+    [enabledChannels, modelOptionsByKind.image],
+  )
+  const genVideoCount = useMemo(
+    () =>
+      buildAgentCategoryTabs({
+        category: 'video',
+        enabledChannels,
+        fallbackModels: modelOptionsByKind.video,
+      })[0]?.count ?? modelOptionsByKind.video.length,
+    [enabledChannels, modelOptionsByKind.video],
+  )
 
   const iconForSource = (item: SourceMenuIcon) =>
     item.kind === 'model'
@@ -261,8 +249,11 @@ export function AgentComposerPane({
           tabs={chatTabs}
           ariaLabel={`对话模型（agent 自己的 LLM，当前：${shownModel || '未选'}）`}
           source="api"
-          selected={shownModel ? { api: `api::${shownModel}` } : {}}
+          activeTabId={chatSelection.activeTabId}
+          selected={chatSelection.selected}
           label={shownModel || '选择对话模型'}
+          channelId={current?.channelId || undefined}
+          providerLabel={chatSelection.providerLabel}
           modelId={shownModel || undefined}
           icon={<IconChat size={16} />}
           iconFor={iconForSource}
@@ -271,7 +262,7 @@ export function AgentComposerPane({
             setOpenPicker(openPicker === 'agent-chat-model' ? null : 'agent-chat-model')
           }
           onClose={() => setOpenPicker(null)}
-          onPick={(row) => void pickModel(row.pick.model)}
+          onPick={(row) => void pickModel(row.pick.model, row.pick.channelId || undefined)}
           onSettings={openMenuSettings}
         />
       </div>
@@ -477,11 +468,35 @@ export function AgentComposerPane({
               label=""
               icon={<IconModelCube size={16} />}
               iconFor={iconForSource}
+              headerSlot={
+                <div className={styles.genModeSwitch} role="group" aria-label="生成模型模态">
+                  <button
+                    type="button"
+                    className={`${styles.genModeBtn} ${genMode === 'image' ? styles.genModeBtnOn : ''}`}
+                    aria-pressed={genMode === 'image'}
+                    data-agent-gen-mode="image"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => setGenMode('image')}
+                  >
+                    图片 ({genImageCount})
+                  </button>
+                  <button
+                    type="button"
+                    className={`${styles.genModeBtn} ${genMode === 'video' ? styles.genModeBtnOn : ''}`}
+                    aria-pressed={genMode === 'video'}
+                    data-agent-gen-mode="video"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => setGenMode('video')}
+                  >
+                    视频 ({genVideoCount})
+                  </button>
+                </div>
+              }
               open={openPicker === 'agent-model'}
               onToggle={() => setOpenPicker(openPicker === 'agent-model' ? null : 'agent-model')}
               onClose={() => setOpenPicker(null)}
               onPick={(row) => {
-                const kind = row.pick.channelId === 'video' ? 'videoModel' : 'imageModel'
+                const kind = genMode === 'video' ? 'videoModel' : 'imageModel'
                 void setModelKind(kind, row.pick.model)
                 if (row.pick.model) insertMention('model', row.pick.model, row.pick.model)
               }}

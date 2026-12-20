@@ -164,4 +164,93 @@ describe('AgentComposerPane', () => {
     expect(off).toContain('aria-pressed="false"')
     __resetAgentWebResearchForTest()
   })
+
+  it('对话与生成模型选择器支持按中转站页签切换、按厂商分组排序、图片/视频隔离并包含 Agnes 模型', () => {
+    const enabledChannels = [
+      {
+        id: 'ch_agnes',
+        name: 'Agnes',
+        protocol: 'agnes' as const,
+        baseUrl: 'https://apihub.agnes-ai.com/v1',
+        enabled: true,
+        models: [
+          { id: 'agnes-3.0-pro', category: 'chat' as const, inputTypes: ['text' as const, 'image' as const] },
+          { id: 'agnes-sys1-1.0', category: 'unknown' as const, inputTypes: ['text' as const] },
+          { id: 'agnes-image-2.5-flash', category: 'image' as const, inputTypes: ['text' as const, 'image' as const] },
+          { id: 'agnes-video-3.0-preview', category: 'video' as const, inputTypes: ['text' as const, 'image' as const] },
+        ],
+        modelCache: [],
+      },
+      {
+        id: 'ch_openai',
+        name: 'OpenAI 中转',
+        protocol: 'openai' as const,
+        baseUrl: 'https://api.example.com/v1',
+        enabled: true,
+        models: [
+          { id: 'gpt-4.1', category: 'chat' as const, inputTypes: ['text' as const] },
+          { id: 'claude-sonnet-4-5', category: 'chat' as const, inputTypes: ['text' as const] },
+          { id: 'gpt-image-2', category: 'image' as const, inputTypes: ['text' as const, 'image' as const] },
+        ],
+        modelCache: [],
+      },
+    ] as unknown as Parameters<NonNullable<Parameters<typeof AgentComposerPane>[0]['channels']['enabledChannels']>> extends never[]
+      ? ReturnType<NonNullable<Parameters<typeof AgentComposerPane>[0]['channels']['enabledChannels']>>
+      : never
+
+    // 1. 对话模型选择器打开（未选模型时停在 API 全量页签）：左栏展示 API + Agnes + OpenAI 中转，右栏按厂商分组排序且不含 agnes-sys1-1.0
+    const chatAllHtml = renderComposer({
+      openPicker: 'agent-chat-model',
+      shownModel: '',
+      chatModelOptions: ['agnes-3.0-pro', 'gpt-4.1', 'claude-sonnet-4-5'],
+      channels: {
+        globalModelOf: () => undefined,
+        enabledChannels: () => enabledChannels,
+      },
+    })
+    expect(chatAllHtml).toContain('data-source-tab="api"')
+    expect(chatAllHtml).toContain('data-source-tab="api:ch_agnes"')
+    expect(chatAllHtml).toContain('data-source-tab="api:ch_openai"')
+    expect(chatAllHtml).toContain('data-source-group="OpenAI"')
+    expect(chatAllHtml).toContain('data-source-group="Anthropic · Claude"')
+    expect(chatAllHtml).toContain('data-source-group="Agnes"')
+    expect(chatAllHtml).toContain('agnes-3.0-pro')
+    expect(chatAllHtml).not.toContain('agnes-sys1-1.0')
+    expect(chatAllHtml.indexOf('data-source-group="OpenAI"')).toBeLessThan(
+      chatAllHtml.indexOf('data-source-group="Agnes"'),
+    )
+
+    // 选中 agnes-3.0-pro 时自动定位到 Agnes 渠道页签
+    const chatAgnesHtml = renderComposer({
+      openPicker: 'agent-chat-model',
+      shownModel: 'agnes-3.0-pro',
+      chatModelOptions: ['agnes-3.0-pro', 'gpt-4.1', 'claude-sonnet-4-5'],
+      channels: {
+        globalModelOf: () => undefined,
+        enabledChannels: () => enabledChannels,
+      },
+    })
+    expect(chatAgnesHtml).toContain('data-source-menu="api:ch_agnes"')
+    expect(chatAgnesHtml).toContain('data-source-group="Agnes"')
+
+    // 2. 生成模型选择器打开：默认图片模式，提供 图片/视频 切换且视频模型不混入图片列表
+    const genHtml = renderComposer({
+      openPicker: 'agent-model',
+      modelOptionsByKind: {
+        image: ['agnes-image-2.5-flash', 'gpt-image-2'],
+        video: ['agnes-video-3.0-preview'],
+      },
+      channels: {
+        globalModelOf: () => undefined,
+        enabledChannels: () => enabledChannels,
+      },
+    })
+    expect(genHtml).toContain('data-agent-gen-mode="image"')
+    expect(genHtml).toContain('data-agent-gen-mode="video"')
+    expect(genHtml).toContain('图片 (2)')
+    expect(genHtml).toContain('视频 (1)')
+    expect(genHtml).toContain('agnes-image-2.5-flash')
+    expect(genHtml).toContain('gpt-image-2')
+    expect(genHtml).not.toContain('agnes-video-3.0-preview')
+  })
 })

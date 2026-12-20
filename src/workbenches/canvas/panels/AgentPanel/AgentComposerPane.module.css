@@ -118,6 +118,39 @@
   align-items: center;
   justify-content: center;
 }
+.genModeSwitch {
+  display: inline-flex;
+  width: 100%;
+  padding: 2px;
+  gap: 2px;
+  border: 1px solid var(--stroke);
+  border-radius: var(--radius-control);
+  background: var(--bg-subtle);
+  box-sizing: border-box;
+}
+.genModeBtn {
+  flex: 1 1 0;
+  height: 28px;
+  padding: 0 10px;
+  border: none;
+  border-radius: calc(var(--radius-control) - 2px);
+  background: transparent;
+  color: var(--text-2);
+  font-family: var(--font-sans);
+  font-size: var(--fs-label);
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.genModeBtn:hover:not(.genModeBtnOn) {
+  background: var(--bg-hover);
+  color: var(--text-1);
+}
+.genModeBtnOn {
+  background: var(--bg-surface);
+  color: var(--text-1);
+  font-weight: 600;
+}
 .sendIdle::after {
   content: '';
   width: 10px;
