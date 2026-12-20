@@ -59,8 +59,8 @@ git remote -v
 | `0.1.3+hot.3` | Flow 网页渠道 14 档官网比例适配 | 同步 Google Flow 官网最新 14 档生图比例及场景副标（`8:1 宽横幅`、`4:1 全景`、`21:9 电影宽屏`、`16:9 宽屏`、`3:2 照片`、`4:3 电视`、`5:4 印刷`、`1:8 摩天大楼`、`1:4 高横幅`、`9:16 故事`、`2:3 海报`、`3:4 纵向`、`4:5 社交`、`1:1 头像`）；画布参数网格展示中文副标并对超窄比例图形做 `>=4px` 短边保底；适配 Flow Angular CDK 比例下拉菜单定位/滚动/回读校验，并放宽 Flow 画廊 `8:1 / 1:8 / 4:1 / 1:4` 极端画幅的尺寸判据防止成图漏收。 | 单元、检查与构建门禁通过 |
 | `0.1.3+hot.4` | Flow 网页渠道模型更新 | Google Flow 生图模型同步官网仅保留 `Nano Banana 2 Lite`、`Nano Banana 2.1`、`Nano Banana 3` 三款（旧 `nano-banana-pro` 自动别名迁移至 `nano-banana-3`）；`Nano Banana 3` 原生支持面板 `1K / 2K` 分辨率切换与思考等级（低/中/高），2K 仍通过卡片下载菜单「原始大小 (2K)」接管真正 2K 原图避免拿到 1600×900 预览图；全部模型支持 1/2/3/4 张批量出图与 14 档官网比例。 | 单元、检查与构建门禁通过 |
 | `0.1.9+hot` | 65535 任务专用 · Nano Banana 3 与 Seedream 5.5 | `gemini-nano-banana-3` 开放 `8K`（自定义像素等比放大上限同步兼容 8192）与 `outputMode`（`标准出图 / 光栅分层 PNG / SVG 分层`，不污染输入框原文；`v1/tasks` 与 Gemini 原生双协议注入 `SVG_LAYERING`，完整承接光栅多图并展开至画布节点，原样保留 `.svg` 预览与导出）；新增 `seedream-5-5`（`1.5K / 2K / 3K`、8 档比例精确像素映射、禁分层）；同步更新 Canvas MCP；界面不新增价格/费用条。 | 单元、门禁与构建通过 |
-| `0.1.9+hot` | 外部 Agent 桥接中心 | `AgentBridgeModal`、`AgentCapabilityPanel`、`AgentConfigDrawer` 与 `bridgeClientCatalog` 统一展示「共 25 项（只读 8 / 操控 17，仅当前画布）」，移除跨项目表述，工具清单与继续项目提示词 1-to-1 对齐当前画布 25 工具。 | 单元、门禁与 1440×900 / 1024×700 明暗验收通过 |
-| `0.1.9+hot` | Agent 面板模型选择框 | 右侧 Agent 面板的对话与生成模型选择框通过 `agentModelMenuTabs.ts` 对齐画布节点选择器：生成选择框增加「图片 / 视频」切换防混排，对话与生成框均展示 `API` + 各已启用中转站页签与所属渠道角标，右侧列表统一按厂商分组排序（OpenAI / Google / Anthropic / DeepSeek / Agnes 等），完整展示各站勾选模型并排除 `agnes-sys1-1.0`。 | 单元、门禁与 1440×900 / 1024×700 明暗验收通过 |
+| `0.1.10` | 外部 Agent 桥接中心 | `AgentBridgeModal`、`AgentCapabilityPanel`、`AgentConfigDrawer` 与 `bridgeClientCatalog` 统一展示「共 25 项（只读 8 / 操控 17，仅当前画布）」，移除跨项目表述，工具清单与继续项目提示词 1-to-1 对齐当前画布 25 工具。 | 单元、门禁与 1440×900 / 1024×700 明暗验收通过 |
+| `0.1.10` | Agent 面板模型选择框 | 右侧 Agent 面板的对话与生成模型选择框通过 `agentModelMenuTabs.ts` 对齐画布节点选择器：生成选择框增加「图片 / 视频」切换防混排，对话与生成框均展示 `API` + 各已启用中转站页签与所属渠道角标，右侧列表统一按厂商分组排序（OpenAI / Google / Anthropic / DeepSeek / Agnes 等），完整展示各站勾选模型并排除 `agnes-sys1-1.0`。 | 单元、门禁与 1440×900 / 1024×700 明暗验收通过 |
 
 ## 长期工程纪律
 
