@@ -19,18 +19,18 @@ const sa = { type: 'array', items: { type: 'string' } } as const
 export const NO_CANVAS_OPEN_ERROR = '当前未打开画布页面，请先在空界中进入目标画布'
 
 export const MCP_WORKSPACE_INSTRUCTIONS =
-  '空界 Canvas MCP 仅读写当前已打开的画布（不跨项目、不切页）。' +
-  '先调 pingGateway / readGraph 看精简结构，按需查 listModels / listPresets / listSkills。' +
-  'runNode / runFrom / runGroup 异步返回 started，勿重发。' +
-  '轮询用 readGraph 看 hasOutput 与 naturalWidth×naturalHeight；批量出图仅用 readImage 抽检 2–3 张。'
+  '仅读写当前已打开画布（不跨项目/不切页）。' +
+  '先调 pingGateway / readGraph 看结构，按需查 listModels / listPresets / listSkills。' +
+  'runNode / runFrom / runGroup 异步返回 started，勿重发；等出图直接调 getRunStatus（默认本机静默等最多 45 秒），无需自己执行 sleep 命令。' +
+  '查成图用 readGraph 看 hasOutput / filePath，按需 readImage 抽检。'
 
 /** 只读工具（8 个 · 始终开放） */
 export const MCP_READ_TOOLS: readonly McpToolSchema[] = [
   { name: 'pingGateway', description: '探活并返回当前是否已打开画布及项目名', access: 'read', category: 'read', inputSchema: obj() },
-  { name: 'readGraph', description: '读取当前画布精简结构（默认compact=true,limit=100，支持offset分页与all/selection/group筛选，返回totalNodes/hasMore/nextOffset）', access: 'read', category: 'read', inputSchema: obj({ compact: b, limit: n, offset: n, type: s, groupId: s, query: s, scope: { type: 'string', enum: ['all', 'selection', 'group'] } }) },
+  { name: 'readGraph', description: '读取当前画布精简结构（默认compact=true,limit=100，含filePath/offset分页与all/selection/group筛选，返回totalNodes/hasMore/nextOffset）', access: 'read', category: 'read', inputSchema: obj({ compact: b, limit: n, offset: n, type: s, groupId: s, query: s, scope: { type: 'string', enum: ['all', 'selection', 'group'] } }) },
   { name: 'readNodeDetail', description: '按nodeId读取单节点完整提示词、参数、真实像素、文件路径与报错', access: 'read', category: 'read', inputSchema: obj({ nodeId: s }, ['nodeId']) },
   { name: 'readImage', description: '读取单节点成图抽检（默认缩放<=640px JPEG，元数据保留原图尺寸；fullRes=true返原图）', access: 'read', category: 'read', inputSchema: obj({ nodeId: s, assetHash: s, fullRes: b }) },
-  { name: 'getRunStatus', description: '查询指定节点、分组或当前画布的实时运行状态', access: 'read', category: 'read', inputSchema: obj({ nodeId: s, nodeIds: sa, groupId: s }) },
+  { name: 'getRunStatus', description: '查询指定节点、分组或当前画布的实时运行状态（支持waitSec=0..55本机静默长轮询，默认45秒，完成即返回；传0立即查）', access: 'read', category: 'read', inputSchema: obj({ nodeId: s, nodeIds: sa, groupId: s, waitSec: { type: 'integer', minimum: 0, maximum: 55, default: 45 } }) },
   { name: 'listModels', description: '列出已启用渠道与全模态模型及能力（含8K/分层/Seedream 5.5，脱敏不含Key）', access: 'read', category: 'read', inputSchema: obj({ mode: { type: 'string', enum: ['image', 'video', 'text', 'audio'] } }) },
   { name: 'listPresets', description: '列出画布内置预设清单', access: 'read', category: 'read', inputSchema: obj({ category: s }) },
   { name: 'listSkills', description: '分页检索技能库（默认limit=10返摘要；传skillId返完整详情）', access: 'read', category: 'read', inputSchema: obj({ skillId: s, query: s, source: s, category: s, limit: n, offset: n }) },

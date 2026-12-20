@@ -43,18 +43,13 @@ function statusOfNode(node: NodeSnapshot, execution?: CanvasExecutionApi): strin
   return typeof hash === 'string' && hash.length > 0 ? 'succeeded' : 'idle'
 }
 
-function compactNodeSummary(node: NodeSnapshot, execution?: CanvasExecutionApi) {
+function compactNodeSummary(node: NodeSnapshot, execution?: CanvasExecutionApi, filePath: string | null = null) {
   const data = node.data as Partial<GenerationData>
   const hasOutput = typeof data.assetHash === 'string' && data.assetHash.length > 0
   return {
-    id: node.id,
-    title: node.title,
-    type: node.type,
-    status: statusOfNode(node, execution),
-    hasOutput,
-    naturalWidth: data.naturalSize?.width ?? null,
-    naturalHeight: data.naturalSize?.height ?? null,
-    parentId: node.parentId ?? null,
+    id: node.id, title: node.title, type: node.type, status: statusOfNode(node, execution),
+    hasOutput, naturalWidth: data.naturalSize?.width ?? null, naturalHeight: data.naturalSize?.height ?? null,
+    filePath: hasOutput ? filePath : null, parentId: node.parentId ?? null,
   }
 }
 
@@ -104,10 +99,18 @@ export async function executeMcpReadTool(
         if (query && !n.title.toLowerCase().includes(query) && !n.id.toLowerCase().includes(query)) return false
         return true
       })
-      const nodes = filtered.slice(offset, offset + limit).map((n) =>
-        compact
-          ? compactNodeSummary(n, ctx.execution)
-          : { ...compactNodeSummary(n, ctx.execution), x: Math.round(n.x), y: Math.round(n.y), w: Math.round(n.w), h: Math.round(n.h) },
+      const page = filtered.slice(offset, offset + limit)
+      const hasAnyOutput = page.some((n) => Boolean((n.data as Partial<GenerationData>).assetHash))
+      const cachedDataDir = hasAnyOutput ? ((await ctx.platform?.storageAdmin?.dataDir?.().catch(() => '')) ?? '') : ''
+      const nodes = await Promise.all(
+        page.map(async (n) => {
+          const data = n.data as Partial<GenerationData>
+          const assetHash = typeof data.assetHash === 'string' && data.assetHash ? data.assetHash : null
+          const mime = typeof data.assetMime === 'string' && data.assetMime ? data.assetMime : assetHash ? 'image/png' : null
+          const filePath = assetHash && mime ? await resolveAssetDiskPath(assetHash, mime, ctx.platform, cachedDataDir) : null
+          const summary = compactNodeSummary(n, ctx.execution, filePath)
+          return compact ? summary : { ...summary, x: Math.round(n.x), y: Math.round(n.y), w: Math.round(n.w), h: Math.round(n.h) }
+        }),
       )
       const groups = graph.nodes
         .filter((n) => n.type === 'group')
@@ -274,12 +277,9 @@ export async function executeMcpReadTool(
     case 'listPresets': {
       const categoryFilter = str(args.category)
       const presets = PRESETS.filter((p) => !categoryFilter || p.category === categoryFilter).map((p) => ({
-        presetId: p.id,
-        name: p.name,
-        category: p.category,
+        presetId: p.id, name: p.name, category: p.category,
         categoryLabel: PRESET_CATEGORIES.find((c) => c.id === p.category)?.label ?? p.category,
-        description: p.hint,
-        hasOptions: Boolean(p.options?.length),
+        description: p.hint, hasOptions: Boolean(p.options?.length),
       }))
       return { categories: PRESET_CATEGORIES, count: presets.length, presets }
     }
@@ -291,54 +291,30 @@ export async function executeMcpReadTool(
         const skill = all.find((s) => s.id === skillId)
         if (!skill) return { ok: false, error: `技能不存在：${skillId}` }
         return {
-          skillId: skill.id,
-          name: skill.name,
-          source: 'source' in skill ? skill.source : 'user',
-          category: 'category' in skill ? skill.category : '',
-          summary: 'summary' in skill ? skill.summary : '',
-          inputMode: skill.inputMode,
-          content: skill.content,
+          skillId: skill.id, name: skill.name, source: 'source' in skill ? skill.source : 'user',
+          category: 'category' in skill ? skill.category : '', summary: 'summary' in skill ? skill.summary : '',
+          inputMode: skill.inputMode, content: skill.content,
         }
       }
-      const q = str(args.query).toLowerCase()
-      const source = str(args.source).toLowerCase()
-      const category = str(args.category).toLowerCase()
-      const limit =
-        typeof args.limit === 'number' && args.limit > 0 ? Math.min(50, Math.floor(args.limit)) : 10
-      const offset =
-        typeof args.offset === 'number' && args.offset >= 0 ? Math.floor(args.offset) : 0
+      const [q, source, category] = [str(args.query).toLowerCase(), str(args.source).toLowerCase(), str(args.category).toLowerCase()]
+      const limit = typeof args.limit === 'number' && args.limit > 0 ? Math.min(50, Math.floor(args.limit)) : 10
+      const offset = typeof args.offset === 'number' && args.offset >= 0 ? Math.floor(args.offset) : 0
       const filtered = all.filter((s) => {
-        if (source) {
-          const src = ('source' in s && typeof s.source === 'string' ? s.source : 'user').toLowerCase()
-          if (src !== source) return false
-        }
-        if (category) {
-          const cat = ('category' in s && typeof s.category === 'string' ? s.category : '').toLowerCase()
-          if (!cat.includes(category)) return false
-        }
+        if (source && ('source' in s && typeof s.source === 'string' ? s.source : 'user').toLowerCase() !== source) return false
+        if (category && !('category' in s && typeof s.category === 'string' ? s.category : '').toLowerCase().includes(category)) return false
         if (q) {
           const hay = [s.id, s.name, 'summary' in s ? s.summary : '', 'category' in s ? s.category : '']
-            .filter((v): v is string => typeof v === 'string')
-            .join(' ')
-            .toLowerCase()
+            .filter((v): v is string => typeof v === 'string').join(' ').toLowerCase()
           if (!hay.includes(q)) return false
         }
         return true
       })
       const page = filtered.slice(offset, offset + limit)
       return {
-        total: all.length,
-        matched: filtered.length,
-        offset,
-        limit,
-        truncated: offset + page.length < filtered.length,
+        total: all.length, matched: filtered.length, offset, limit, truncated: offset + page.length < filtered.length,
         skills: page.map((s) => ({
-          skillId: s.id,
-          name: s.name,
-          source: 'source' in s ? s.source : 'user',
-          category: 'category' in s ? s.category : '',
-          summary: 'summary' in s ? s.summary : '',
-          inputMode: s.inputMode,
+          skillId: s.id, name: s.name, source: 'source' in s ? s.source : 'user',
+          category: 'category' in s ? s.category : '', summary: 'summary' in s ? s.summary : '', inputMode: s.inputMode,
         })),
       }
     }

@@ -9,7 +9,7 @@ $ErrorActionPreference = 'Stop'
 [Console]::InputEncoding = [System.Text.UTF8Encoding]::new($false)
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 
-$DEFAULT_INSTRUCTIONS = "空界 Canvas MCP 仅读写当前已打开的画布（不跨项目、不切页）。先调 pingGateway / readGraph 看精简结构，按需查 listModels / listPresets / listSkills。runNode / runFrom / runGroup 异步返回 started，勿重发。轮询用 readGraph 看 hasOutput 与 naturalWidth×naturalHeight；批量出图仅用 readImage 抽检 2–3 张。"
+$DEFAULT_INSTRUCTIONS = "仅读写当前已打开画布（不跨项目/不切页）。先调 pingGateway / readGraph 看结构，按需查 listModels / listPresets / listSkills。runNode / runFrom / runGroup 异步返回 started，勿重发；等出图直接调 getRunStatus（默认本机静默等最多 45 秒），无需自己执行 sleep 命令。查成图用 readGraph 看 hasOutput / filePath，按需 readImage 抽检。"
 
 function Resolve-GatewayConfig {
   $envUrl = $env:QINGHUA_CANVAS_URL
@@ -98,6 +98,73 @@ function Invoke-GatewayAction {
   Invoke-RestMethod -Uri "$($gw.url)/action" -Headers $gw.headers -Method Post -ContentType 'application/json; charset=utf-8' -Body $bodyBytes -TimeoutSec 35
 }
 
+function Resolve-WaitSec {
+  param($CallArgs)
+  $raw = $null
+  if ($CallArgs -is [System.Collections.IDictionary]) {
+    if ($CallArgs.Contains('waitSec')) { $raw = $CallArgs['waitSec'] }
+  } elseif ($null -ne $CallArgs) {
+    $prop = $CallArgs.PSObject.Properties['waitSec']
+    if ($null -ne $prop) { $raw = $prop.Value }
+  }
+  if ($null -eq $raw -or ([string]$raw).Trim() -eq '') { return 45 }
+  try {
+    $num = [double]$raw
+    if ([double]::IsNaN($num) -or [double]::IsInfinity($num)) { return 45 }
+    $sec = [int][Math]::Floor($num)
+    if ($sec -lt 0) { return 0 }
+    if ($sec -gt 55) { return 55 }
+    return $sec
+  } catch {
+    return 45
+  }
+}
+
+function Resolve-PollIntervalMs {
+  $raw = $env:KONGJIE_MCP_POLL_INTERVAL_MS
+  if (-not $raw) { return 3000 }
+  try {
+    $ms = [int][Math]::Floor([double]$raw)
+    if ($ms -lt 50) { return 50 }
+    if ($ms -gt 10000) { return 10000 }
+    return $ms
+  } catch {
+    return 3000
+  }
+}
+
+function Test-HasActiveRunTasks {
+  param(
+    $Response,
+    $CallArgs
+  )
+  if ($null -eq $Response -or $Response.ok -eq $false) { return $false }
+  $res = $Response.result
+  if ($null -eq $res -or $res.ok -eq $false) { return $false }
+  $stateCount = 0
+  if ($null -ne $res.states) {
+    $props = @($res.states.PSObject.Properties)
+    $stateCount = $props.Count
+    foreach ($prop in $props) {
+      $st = $prop.Value
+      if ($null -ne $st -and ($st.kind -eq 'running' -or $st.kind -eq 'queued')) {
+        return $true
+      }
+    }
+  }
+  $hasFilter = $false
+  if ($null -ne $CallArgs) {
+    if ($CallArgs.nodeId -and -not [string]::IsNullOrWhiteSpace([string]$CallArgs.nodeId)) { $hasFilter = $true }
+    elseif ($CallArgs.groupId -and -not [string]::IsNullOrWhiteSpace([string]$CallArgs.groupId)) { $hasFilter = $true }
+    elseif ($null -ne $CallArgs.nodeIds) {
+      foreach ($nid in @($CallArgs.nodeIds)) {
+        if ($nid -and -not [string]::IsNullOrWhiteSpace([string]$nid)) { $hasFilter = $true; break }
+      }
+    }
+  }
+  return (-not $hasFilter -and $res.isRunning -eq $true -and $stateCount -eq 0)
+}
+
 while ($null -ne ($line = [Console]::In.ReadLine())) {
   if ([string]::IsNullOrWhiteSpace($line)) { continue }
   $request = $null
@@ -152,7 +219,31 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
         }
         $metaKey = $request.params._meta.idempotencyKey
         $idempotencyKey = if ($metaKey) { [string]$metaKey } else { "mcp:$($request.id)" }
-        $response = Invoke-GatewayAction -Name $name -Arguments $arguments -IdempotencyKey $idempotencyKey
+        if ($name -eq 'getRunStatus') {
+          $waitSec = Resolve-WaitSec -CallArgs $arguments
+          $pollIntervalMs = Resolve-PollIntervalMs
+          $pollArgs = [ordered]@{}
+          if ($arguments -is [System.Collections.IDictionary]) {
+            foreach ($k in $arguments.Keys) {
+              if ($k -ne 'waitSec') { $pollArgs[$k] = $arguments[$k] }
+            }
+          } elseif ($null -ne $arguments) {
+            foreach ($prop in $arguments.PSObject.Properties) {
+              if ($prop.Name -ne 'waitSec') { $pollArgs[$prop.Name] = $prop.Value }
+            }
+          }
+          $deadline = [DateTimeOffset]::UtcNow.AddSeconds($waitSec)
+          $response = Invoke-GatewayAction -Name $name -Arguments $pollArgs -IdempotencyKey ''
+          while ($waitSec -gt 0 -and (Test-HasActiveRunTasks -Response $response -CallArgs $pollArgs)) {
+            $remainingMs = [int][Math]::Floor(($deadline - [DateTimeOffset]::UtcNow).TotalMilliseconds)
+            if ($remainingMs -le 0) { break }
+            $sleepMs = [Math]::Min($pollIntervalMs, $remainingMs)
+            Start-Sleep -Milliseconds $sleepMs
+            $response = Invoke-GatewayAction -Name $name -Arguments $pollArgs -IdempotencyKey ''
+          }
+        } else {
+          $response = Invoke-GatewayAction -Name $name -Arguments $arguments -IdempotencyKey $idempotencyKey
+        }
         if ($response.ok -ne $false -and $null -ne $response.result -and $response.result.imageBase64) {
           $imgData = [string]$response.result.imageBase64
           $imgMime = if ($response.result.previewMime) { [string]$response.result.previewMime } elseif ($response.result.mime) { [string]$response.result.mime } else { 'image/jpeg' }

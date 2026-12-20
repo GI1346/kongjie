@@ -37,14 +37,14 @@ export async function resolveAssetDiskPath(
   hash: string,
   mime: string,
   platform?: PlatformKit,
+  cachedDataDir?: string | null,
 ): Promise<string | null> {
   if (!hash) return null
-  const dataDir = await platform?.storageAdmin?.dataDir?.().catch(() => '')
+  const dataDir = cachedDataDir !== undefined ? (cachedDataDir ?? '') : await platform?.storageAdmin?.dataDir?.().catch(() => '')
   if (dataDir && dataDir.trim()) {
     const root = dataDir.trim().replace(/[\\/]+$/, '')
     const sep = root.includes('\\') ? '\\' : '/'
-    const prefix = hash.slice(0, 2)
-    return [root, 'media', mediaKindOf(mime), prefix, `${hash}.${extOf(mime)}`].join(sep)
+    return [root, 'media', mediaKindOf(mime), hash.slice(0, 2), `${hash}.${extOf(mime)}`].join(sep)
   }
   return platform?.assets.sourceUrl?.(hash) ?? null
 }

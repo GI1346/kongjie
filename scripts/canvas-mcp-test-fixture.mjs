@@ -2,7 +2,7 @@ import { createServer } from 'node:http'
 
 export const CANVAS_MCP_TEST_TOKEN = 'canvas-mcp-test-token'
 
-export async function startCanvasMcpGateway() {
+export async function startCanvasMcpGateway(options = {}) {
   let actionCalls = 0
   const server = createServer((request, response) => {
     if (request.headers.authorization !== `Bearer ${CANVAS_MCP_TEST_TOKEN}`) {
@@ -35,16 +35,19 @@ export async function startCanvasMcpGateway() {
       request.on('end', () => {
         const parsed = JSON.parse(body)
         actionCalls += 1
-        response.writeHead(200, { 'content-type': 'application/json' }).end(
-          JSON.stringify({
-            ok: true,
-            result: {
-              tool: parsed.name,
-              idempotencyKey: parsed.idempotencyKey,
-              nodes: 2,
-            },
-          }),
-        )
+        const custom = typeof options.onAction === 'function' ? options.onAction(parsed) : undefined
+        const payload =
+          custom !== undefined
+            ? custom
+            : {
+                ok: true,
+                result: {
+                  tool: parsed.name,
+                  idempotencyKey: parsed.idempotencyKey,
+                  nodes: 2,
+                },
+              }
+        response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(payload))
       })
       return
     }

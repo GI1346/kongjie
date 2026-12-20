@@ -25,7 +25,36 @@ function waitForExit(child) {
   })
 }
 
-const fixture = await startCanvasMcpGateway()
+let runStatusMode = 'early-done'
+let runStatusCalls = 0
+const fixture = await startCanvasMcpGateway({
+  onAction(parsed) {
+    if (parsed.name !== 'getRunStatus') return undefined
+    if ('waitSec' in (parsed.arguments ?? {})) {
+      throw new Error('getRunStatus forwarded waitSec to gateway')
+    }
+    if (parsed.idempotencyKey !== '') {
+      throw new Error(`getRunStatus must not cache idempotencyKey, got: ${parsed.idempotencyKey}`)
+    }
+    runStatusCalls += 1
+    if (runStatusMode === 'early-done' && runStatusCalls >= 3) {
+      return {
+        ok: true,
+        result: { isRunning: false, states: { 'n-1': { kind: 'succeeded' } } },
+      }
+    }
+    if (runStatusMode === 'early-done' && runStatusCalls === 1) {
+      return {
+        ok: true,
+        result: { isRunning: true, states: { 'n-1': { kind: 'queued' } } },
+      }
+    }
+    return {
+      ok: true,
+      result: { isRunning: true, states: { 'n-1': { kind: 'running' } } },
+    }
+  },
+})
 try {
   const child = spawn(
     'powershell.exe',
@@ -36,6 +65,7 @@ try {
         ...process.env,
         QINGHUA_CANVAS_URL: fixture.url,
         QINGHUA_CANVAS_TOKEN: fixture.token,
+        KONGJIE_MCP_POLL_INTERVAL_MS: '80',
       },
       stdio: ['pipe', 'pipe', 'pipe'],
     },
@@ -139,6 +169,60 @@ try {
   }
   if (fixture.actionCalls() !== 1) {
     throw new Error(`canvas MCP forwarded ${fixture.actionCalls()} actions instead of one`)
+  }
+
+  // getRunStatus 本地长轮询：queued -> running -> succeeded 提前完成返回
+  runStatusMode = 'early-done'
+  runStatusCalls = 0
+  const polled = await send('tools/call', {
+    name: 'getRunStatus',
+    arguments: { nodeId: 'n-1', waitSec: 10 },
+  })
+  const polledPayload = JSON.parse(polled.content?.[0]?.text ?? '{}')
+  if (
+    polled.isError === true ||
+    runStatusCalls !== 3 ||
+    polledPayload?.result?.states?.['n-1']?.kind !== 'succeeded'
+  ) {
+    throw new Error(
+      `canvas MCP getRunStatus early-return failed (calls=${runStatusCalls}): ${JSON.stringify(polled)}`,
+    )
+  }
+
+  // getRunStatus waitSec=0 立即返回不等待
+  runStatusMode = 'always-running'
+  runStatusCalls = 0
+  const immediate = await send('tools/call', {
+    name: 'getRunStatus',
+    arguments: { nodeId: 'n-1', waitSec: 0 },
+  })
+  const immediatePayload = JSON.parse(immediate.content?.[0]?.text ?? '{}')
+  if (
+    immediate.isError === true ||
+    runStatusCalls !== 1 ||
+    immediatePayload?.result?.states?.['n-1']?.kind !== 'running'
+  ) {
+    throw new Error(
+      `canvas MCP getRunStatus waitSec=0 failed (calls=${runStatusCalls}): ${JSON.stringify(immediate)}`,
+    )
+  }
+
+  // getRunStatus 达到 waitSec 上限正常返回最新状态
+  runStatusMode = 'always-running'
+  runStatusCalls = 0
+  const capped = await send('tools/call', {
+    name: 'getRunStatus',
+    arguments: { nodeId: 'n-1', waitSec: 1 },
+  })
+  const cappedPayload = JSON.parse(capped.content?.[0]?.text ?? '{}')
+  if (
+    capped.isError === true ||
+    runStatusCalls < 2 ||
+    cappedPayload?.result?.states?.['n-1']?.kind !== 'running'
+  ) {
+    throw new Error(
+      `canvas MCP getRunStatus waitSec cap failed (calls=${runStatusCalls}): ${JSON.stringify(capped)}`,
+    )
   }
 
   child.stdin.end()

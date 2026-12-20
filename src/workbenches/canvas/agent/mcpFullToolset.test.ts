@@ -121,6 +121,19 @@ describe('Canvas MCP 25 项当前画布直白工具', () => {
     expect(MCP_WORKSPACE_INSTRUCTIONS).toContain('readGraph')
     expect(MCP_WORKSPACE_INSTRUCTIONS).toContain('hasOutput')
     expect(MCP_WORKSPACE_INSTRUCTIONS).toContain('readImage')
+    expect(MCP_WORKSPACE_INSTRUCTIONS).toContain('getRunStatus')
+    expect(MCP_WORKSPACE_INSTRUCTIONS).toContain('45 秒')
+    expect(MCP_WORKSPACE_INSTRUCTIONS).toContain('sleep')
+
+    const runStatusSchema = caps.tools.find((t) => t.name === 'getRunStatus')?.inputSchema as {
+      properties?: Record<string, unknown>
+    }
+    expect(runStatusSchema?.properties?.waitSec).toEqual({
+      type: 'integer',
+      minimum: 0,
+      maximum: 55,
+      default: 45,
+    })
 
     const names = caps.tools.map((t) => t.name)
     expect(names).toEqual([
@@ -232,6 +245,7 @@ describe('Canvas MCP 25 项当前画布直白工具', () => {
 
     const first = page1.nodes[0]!
     expect(Object.keys(first).sort()).toEqual([
+      'filePath',
       'hasOutput',
       'id',
       'naturalHeight',
@@ -248,6 +262,7 @@ describe('Canvas MCP 25 项当前画布直白工具', () => {
       hasOutput: true,
       naturalWidth: 2048,
       naturalHeight: 1536,
+      filePath: null,
       parentId: null,
     })
     expect('prompt' in first).toBe(false)
@@ -861,5 +876,86 @@ describe('Canvas MCP 25 项当前画布直白工具', () => {
     )) as { ok: boolean; error: string }
     expect(badMode.ok).toBe(false)
     expect(badMode.error).toContain('agnes-video-3.0-preview')
+  })
+
+  it('readGraph 精简节点摘要为已有成图同步返回本地磁盘 filePath，且单次调用仅查一次 dataDir', async () => {
+    const platform = createMemoryPlatform()
+    const dataDirSpy = vi.fn(async () => 'D:\\KongjieData')
+    const platformWithAdmin = {
+      ...platform,
+      storageAdmin: { dataDir: dataDirSpy },
+    }
+    const store = makeStore(platform)
+    store.dispatch({
+      kind: 'node.create',
+      projectId: 'p-mcp',
+      id: 'n-img-1',
+      type: 'generation',
+      at: { x: 0, y: 0 },
+      title: '成图 A',
+      data: {
+        mode: 'image',
+        assetHash: 'ab123456',
+        assetMime: 'image/png',
+        naturalSize: { width: 1024, height: 1024 },
+      },
+    })
+    store.dispatch({
+      kind: 'node.create',
+      projectId: 'p-mcp',
+      id: 'n-vid-1',
+      type: 'generation',
+      at: { x: 300, y: 0 },
+      title: '成片 B',
+      data: {
+        mode: 'video',
+        assetHash: 'cd987654',
+        assetMime: 'video/mp4',
+        naturalSize: { width: 1280, height: 720 },
+      },
+    })
+    store.dispatch({
+      kind: 'node.create',
+      projectId: 'p-mcp',
+      id: 'n-empty',
+      type: 'generation',
+      at: { x: 600, y: 0 },
+      title: '未出图',
+      data: { mode: 'image', prompt: '待生成' },
+    })
+
+    const res = (await executeMcpReadTool(
+      'readGraph',
+      {},
+      { store, channels: makeChannelStore(), platform: platformWithAdmin as never },
+    )) as {
+      nodes: {
+        id: string
+        hasOutput: boolean
+        naturalWidth: number | null
+        naturalHeight: number | null
+        filePath: string | null
+      }[]
+    }
+
+    expect(dataDirSpy).toHaveBeenCalledTimes(1)
+    expect(res.nodes.find((n) => n.id === 'n-img-1')).toMatchObject({
+      hasOutput: true,
+      naturalWidth: 1024,
+      naturalHeight: 1024,
+      filePath: 'D:\\KongjieData\\media\\images\\ab\\ab123456.png',
+    })
+    expect(res.nodes.find((n) => n.id === 'n-vid-1')).toMatchObject({
+      hasOutput: true,
+      naturalWidth: 1280,
+      naturalHeight: 720,
+      filePath: 'D:\\KongjieData\\media\\videos\\cd\\cd987654.mp4',
+    })
+    expect(res.nodes.find((n) => n.id === 'n-empty')).toMatchObject({
+      hasOutput: false,
+      naturalWidth: null,
+      naturalHeight: null,
+      filePath: null,
+    })
   })
 })
