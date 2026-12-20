@@ -12,26 +12,26 @@ interface CapabilityItem {
 const CAPABILITIES: readonly CapabilityItem[] = [
   {
     id: 'discover',
-    title: '工作区与资产发现',
-    detail: '项目列表 / 模型目录 / 预设 / 780+ 技能 / 灵感库 / 我的素材 / 默认值',
+    title: '当前画布读取与能力发现',
+    detail: 'readGraph 精简摘要 / 节点详情 / 模型目录（8K·分层·Seedream 5.5）/ 预设 / 技能库',
     requiresWrite: false,
   },
   {
     id: 'params',
-    title: '全参数、默认值与张数 1–20',
-    detail: '渠道 / 模型 / 比例 / 自定义像素 / 透明底 / 预设 / Skill / 面板默认值',
+    title: '全参数建图与精准调参',
+    detail: 'applyPlan / updateNode 支持 8K · 双分层 · 自定义像素 · 透明底 · 张数 1–20 · 预设 · Skill',
     requiresWrite: true,
   },
   {
     id: 'orchestrate',
-    title: '项目管理、素材摆放与并发生成',
-    detail: '新建与切换项目 / 投放我的素材 / 批量编排打组 / 整组原地并发',
+    title: '布局打组、切图与并发运行',
+    detail: '移动缩放排版 / 连线删改 / 打组解组 / A/B 对比 / 裁剪切宫格 / 整组原地并发',
     requiresWrite: true,
   },
   {
     id: 'inspect',
-    title: '视图聚焦、读图质检与撤销保护',
-    detail: '工作区跳转 / focus_node 聚焦 / read_asset_image 质检 / undo·redo',
+    title: '缩略图视觉抽检与实时状态',
+    detail: 'readImage 默认 640px 缩略图抽检（原图尺寸元信息）/ getRunStatus 实时轮询 / Ctrl+Z',
     requiresWrite: false,
   },
 ]
@@ -40,7 +40,7 @@ export function AgentCapabilityPanel({ allowWrite }: { allowWrite: boolean }) {
   return (
     <div className={styles.panel} data-bridge-capabilities>
       <div className={styles.heading}>
-        画布与工作区能力（共 {MCP_ALL_TOOLS.length} 项：只读 {MCP_READ_TOOLS.length} / 操控 {MCP_WRITE_TOOLS.length}）
+        当前画布能力 · 共 {MCP_ALL_TOOLS.length} 项（只读 {MCP_READ_TOOLS.length} / 操控 {MCP_WRITE_TOOLS.length}，仅当前画布）
       </div>
       <div className={styles.list}>
         {CAPABILITIES.map((cap) => {

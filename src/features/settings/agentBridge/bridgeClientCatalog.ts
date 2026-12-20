@@ -100,8 +100,8 @@ export function buildContinueProjectPrompt(
     ? '当前已开启「全能力操控」，可直接编排节点、连线、打组并触发整组原地并发运行。'
     : '当前处于「只读观察」模式，请先读取画布与资产状态并给出方案建议。'
   return [
-    `请通过已连接的空界 Canvas MCP 继续协助我推进项目「${projectLabel}」${countText}。`,
+    `请通过已连接的空界 Canvas MCP（共 25 项：只读 8 / 操控 17，仅当前画布）继续协助我推进项目「${projectLabel}」${countText}。`,
     modeHint,
-    `请先调用 ${prefix}get_workspace_overview 了解工作区，其余发现工具按我的具体需求按需调用，避免首轮全量拉取。`,
+    `请先调用 ${prefix}pingGateway 与 ${prefix}readGraph 读取当前画布精简结构，按需查 ${prefix}listModels / ${prefix}listPresets / ${prefix}listSkills；轮询用 ${prefix}readGraph 核对 hasOutput 与 naturalWidth×naturalHeight，批量成图仅用 ${prefix}readImage 抽检 2–3 张。`,
   ].join('\n')
 }

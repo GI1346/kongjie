@@ -1,5 +1,9 @@
 import { Copy, Icon } from '../../../ui/icon'
-import { MCP_READ_TOOLS, MCP_WRITE_TOOLS } from '../../../workbenches/canvas/agent/mcpToolCatalog'
+import {
+  MCP_ALL_TOOLS,
+  MCP_READ_TOOLS,
+  MCP_WRITE_TOOLS,
+} from '../../../workbenches/canvas/agent/mcpToolCatalog'
 import type { BridgeClientId } from './bridgeClientCatalog'
 import styles from './AgentConfigDrawer.module.css'
 
@@ -64,7 +68,7 @@ export function AgentConfigDrawer({
         <div className={styles.toolsWrap} data-bridge-tools-list>
           <div className={styles.toolGroup}>
             <div className={styles.groupTitle}>
-              只读发现工具（{MCP_READ_TOOLS.length} 项 · 始终开放）
+              共 {MCP_ALL_TOOLS.length} 项（只读 {MCP_READ_TOOLS.length} / 操控 {MCP_WRITE_TOOLS.length}，仅当前画布）· 只读工具（{MCP_READ_TOOLS.length} 项 · 始终开放）
             </div>
             <div className={styles.toolGrid}>
               {MCP_READ_TOOLS.map((tool) => (
@@ -77,7 +81,7 @@ export function AgentConfigDrawer({
           </div>
           <div className={styles.toolGroup}>
             <div className={styles.groupTitle}>
-              工作区与画布操控工具（{MCP_WRITE_TOOLS.length} 项 · {allowWrite ? '已放开' : '需切换为全能力操控'}）
+              当前画布操控工具（{MCP_WRITE_TOOLS.length} 项 · {allowWrite ? '已放开' : '需切换为全能力操控'}）
             </div>
             <div className={styles.toolGrid}>
               {MCP_WRITE_TOOLS.map((tool) => (

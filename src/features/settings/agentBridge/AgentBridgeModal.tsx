@@ -19,7 +19,11 @@ import {
 import { AgentClientGrid } from './AgentClientGrid'
 import { AgentCapabilityPanel } from './AgentCapabilityPanel'
 import { AgentConfigDrawer, type BridgeDrawerTab } from './AgentConfigDrawer'
-import { MCP_ALL_TOOLS } from '../../../workbenches/canvas/agent/mcpToolCatalog'
+import {
+  MCP_ALL_TOOLS,
+  MCP_READ_TOOLS,
+  MCP_WRITE_TOOLS,
+} from '../../../workbenches/canvas/agent/mcpToolCatalog'
 import styles from './AgentBridgeModal.module.css'
 
 interface GatewayInfo {
@@ -316,7 +320,7 @@ export function AgentBridgeModal() {
               data-bridge-toggle-tools
               onClick={() => setDrawerTab((cur) => (cur === 'tools' ? null : 'tools'))}
             >
-              查看全部工具（{MCP_ALL_TOOLS.length}）
+              查看全部工具（共 {MCP_ALL_TOOLS.length} 项：只读 {MCP_READ_TOOLS.length} / 操控 {MCP_WRITE_TOOLS.length}，仅当前画布）
             </button>
           </div>
           <div className={styles.footerRight}>
