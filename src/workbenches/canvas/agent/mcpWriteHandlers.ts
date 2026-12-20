@@ -24,7 +24,7 @@ import { manageGroupsInStore } from './agentGroupTools'
 import { placeNodeWithoutOverlap } from './agentGeometry'
 import { planProblems } from './agentPlanGate'
 import { applyAgentPlan } from './applyAgentPlan'
-import { buildGenerationPatch, buildPromptPatch } from './mcpParamResolver'
+import { buildGenerationPatch, buildPromptPatch, type McpParamResolveContext } from './mcpParamResolver'
 import { executeMcpRunTool, MCP_RUN_TOOL_NAMES, resetMcpInFlightRunsForTests } from './mcpRunHandlers'
 
 export { resetMcpInFlightRunsForTests }
@@ -94,7 +94,7 @@ function nextOriginForPlan(store: CanvasStore): { x: number; y: number } {
   }
 }
 
-async function loadRecipeDefaults(channels: ChannelStore) {
+async function loadRecipeDefaults(channels: ChannelStore): Promise<McpParamResolveContext['recipeDefaults']> {
   if (typeof channels.defaultForNewNode !== 'function') return undefined
   const [image, video, chat] = await Promise.all(
     (['image', 'video', 'chat'] as const).map((cat) =>

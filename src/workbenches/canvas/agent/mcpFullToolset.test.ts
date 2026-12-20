@@ -1131,4 +1131,187 @@ describe('Canvas MCP 25 项当前画布直白工具', () => {
       model: 'shared-image-model',
     })
   })
+
+  it('hot.2 回归：listModels 默认置顶与去误伤、recipeCache 优先于画布旧节点、继承 quality 且绝不继承 count', async () => {
+    const chAgnes: Channel = {
+      id: 'agnes',
+      name: 'Agnes',
+      protocol: 'agnes',
+      baseUrl: 'https://apihub.agnes-ai.com/v1',
+      enabled: true,
+      priority: 1,
+      weight: 1,
+      models: [{ id: 'agnes-image-2.5-flash', category: 'image', inputTypes: ['text', 'image'] }],
+      credentialGroups: [],
+    } as unknown as Channel
+    const ch65535: Channel = {
+      id: '65535',
+      name: '65535',
+      protocol: 'openai',
+      baseUrl: 'https://api.soonai.top/v1',
+      enabled: true,
+      priority: 2,
+      weight: 1,
+      models: [{ id: 'gpt-image-2.6-flare', category: 'image', inputTypes: ['text', 'image'] }],
+      credentialGroups: [],
+    } as unknown as Channel
+    const enabled = [chAgnes, ch65535]
+    let recipeParams: Record<string, unknown> = {
+      quality: 'high',
+      ratio: '1:1',
+      resolution: '1k',
+      count: 4,
+    }
+    let recipeSubstituted = false
+    const channels = {
+      enabledChannels: () => enabled,
+      getState: () => ({ channels: enabled }),
+      defaultForNewNode: vi.fn(async (_node: unknown, category?: string) => {
+        if (category === 'image') {
+          return {
+            channelId: '65535',
+            model: 'gpt-image-2.6-flare',
+            params: recipeParams,
+            substituted: recipeSubstituted,
+          }
+        }
+        return null
+      }),
+    } as unknown as ChannelStore
+
+    const store = makeStore()
+    // 画布上预先存在旧 Agnes 节点
+    store.dispatch({
+      kind: 'node.create',
+      projectId: 'p-mcp',
+      id: 'old-agnes-node',
+      type: 'generation',
+      at: { x: 0, y: 0 },
+      title: '旧 Agnes 图',
+      data: {
+        mode: 'image',
+        channelId: 'agnes',
+        model: 'agnes-image-2.5-flash',
+        prompt: '历史旧图',
+        ratio: '16:9',
+        resolution: '4k',
+        count: 3,
+      },
+    })
+    const ctx = { store, channels }
+
+    // 1. listModels 索引 0 必须是 65535 的 gpt-image-2.6-flare 且 isDefault: true（即使 substituted=true 也不误伤过滤）
+    const listed = (await executeMcpReadTool('listModels', { mode: 'image' }, ctx)) as {
+      models: { channelId: string; model: string; isDefault: boolean }[]
+    }
+    expect(listed.models[0]).toMatchObject({
+      channelId: '65535',
+      model: 'gpt-image-2.6-flare',
+      isDefault: true,
+    })
+    expect(listed.models[1]).toMatchObject({
+      channelId: 'agnes',
+      model: 'agnes-image-2.5-flash',
+      isDefault: false,
+    })
+
+    recipeSubstituted = true
+    const listedSub = (await executeMcpReadTool('listModels', { mode: 'image' }, ctx)) as {
+      models: { channelId: string; model: string; isDefault: boolean }[]
+    }
+    expect(listedSub.models[0]).toMatchObject({
+      channelId: '65535',
+      model: 'gpt-image-2.6-flare',
+      isDefault: true,
+    })
+    recipeSubstituted = false
+
+    // 2. applyPlan 仅传 prompt/resolution/aspectRatio/count（不传渠道/模型/质量）：不被旧 Agnes 节点劫持，且保住 quality='high'
+    const fallbackPlan = (await executeMcpWriteTool(
+      'applyPlan',
+      {
+        nodes: [
+          {
+            localId: 'g-mem',
+            type: 'generation',
+            prompt: '极简复古电影海报',
+            resolution: '2K',
+            aspectRatio: '2:3',
+            count: 2,
+          },
+        ],
+      },
+      ctx,
+    )) as { ok: boolean; resolvedNodes: { localId: string; nodeId: string }[] }
+    expect(fallbackPlan.ok).toBe(true)
+    expect(
+      store.getSnapshot().nodes.find((n) => n.id === fallbackPlan.resolvedNodes[0]!.nodeId)?.data,
+    ).toMatchObject({
+      channelId: '65535',
+      model: 'gpt-image-2.6-flare',
+      resolution: '2k',
+      ratio: '2:3',
+      count: 2,
+      quality: 'high',
+    })
+
+    // 3. applyPlan 显式传 channelName + model（不传质量）：依然继承 quality='high'
+    const explicitPlan = (await executeMcpWriteTool(
+      'applyPlan',
+      {
+        nodes: [
+          {
+            localId: 'g-explicit',
+            type: 'generation',
+            channelName: '65535',
+            model: 'gpt-image-2.6-flare',
+            prompt: '显式指定渠道模型',
+            resolution: '2K',
+            aspectRatio: '2:3',
+            count: 2,
+          },
+        ],
+      },
+      ctx,
+    )) as { ok: boolean; resolvedNodes: { localId: string; nodeId: string }[] }
+    expect(explicitPlan.ok).toBe(true)
+    expect(
+      store.getSnapshot().nodes.find((n) => n.id === explicitPlan.resolvedNodes[0]!.nodeId)?.data,
+    ).toMatchObject({
+      channelId: '65535',
+      model: 'gpt-image-2.6-flare',
+      resolution: '2k',
+      ratio: '2:3',
+      count: 2,
+      quality: 'high',
+    })
+
+    // 4. applyPlan 不传 count 时必须为 1（绝不继承记忆里的 count: 4）；同时验证不合法继承 resolution 丢弃且不阻塞创建
+    recipeParams = { quality: 'high', ratio: '1:1', resolution: '8k', count: 4 }
+    const noCountPlan = (await executeMcpWriteTool(
+      'applyPlan',
+      {
+        nodes: [
+          {
+            localId: 'g-nocount',
+            type: 'generation',
+            prompt: '未传张数不继承 count',
+          },
+        ],
+      },
+      ctx,
+    )) as { ok: boolean; resolvedNodes: { localId: string; nodeId: string }[] }
+    expect(noCountPlan.ok).toBe(true)
+    const noCountData = store.getSnapshot().nodes.find(
+      (n) => n.id === noCountPlan.resolvedNodes[0]!.nodeId,
+    )?.data as Record<string, unknown>
+    expect(noCountData).toMatchObject({
+      channelId: '65535',
+      model: 'gpt-image-2.6-flare',
+      ratio: '1:1',
+      quality: 'high',
+      count: 1,
+    })
+    expect(noCountData.resolution).not.toBe('8k')
+  })
 })

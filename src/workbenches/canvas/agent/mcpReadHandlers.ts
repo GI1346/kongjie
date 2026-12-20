@@ -242,7 +242,7 @@ export async function executeMcpReadTool(
         cats.forEach((cat, idx) => {
           const rec = resolved[idx]
           const modeKey = cat === 'chat' ? 'text' : cat
-          if (rec && !rec.substituted && enabled.some((ch) => ch.id === rec.channelId && ch.models.some((m) => m.id === rec.model && m.category === cat))) {
+          if (rec && enabled.some((ch) => ch.id === rec.channelId && ch.models.some((m) => m.id === rec.model && m.category === cat))) {
             preferredByMode[modeKey] = { channelId: rec.channelId, model: rec.model }
           }
         })
@@ -284,7 +284,8 @@ export async function executeMcpReadTool(
           })
         }
       }
-      return { channelCount: enabled.length, modelCount: entries.length, models: entries }
+      const ordered = [...entries.filter((e) => e.isDefault === true), ...entries.filter((e) => e.isDefault !== true)]
+      return { channelCount: enabled.length, modelCount: ordered.length, models: ordered }
     }
 
     case 'listPresets': {

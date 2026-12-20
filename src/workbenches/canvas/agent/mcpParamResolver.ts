@@ -1,10 +1,6 @@
 import type { CanvasStore } from '../../../state/workbenches/canvas/store'
 import type { Channel } from '../../../domain/project/channel'
-import type {
-  GenerationContextAsset,
-  GenerationData,
-  NodeType,
-} from '../../../domain/canvas/model/node'
+import type { GenerationContextAsset, GenerationData, NodeType } from '../../../domain/canvas/model/node'
 import { CUSTOM_SIZE_SNAP, parseCustomSize } from '../../../domain/canvas/layout/customSize'
 import { imageParamsFor, type ImageOutputMode } from '../../../domain/canvas/layout/imageParams'
 import { videoParamsFor } from '../../../domain/canvas/layout/videoParams'
@@ -14,18 +10,20 @@ export interface McpParamResolveContext {
   store: CanvasStore
   channels?: { enabledChannels: () => readonly Channel[] }
   recipeDefaults?: Partial<
-    Record<'image' | 'video' | 'chat', { channelId: string; model: string; substituted?: boolean } | null>
+    Record<'image' | 'video' | 'chat', { channelId: string; model: string; params?: Record<string, unknown>; substituted?: boolean } | null>
   >
   preferredChannelId?: string
 }
 
-const asObj = (v: unknown): Record<string, unknown> =>
-  v && typeof v === 'object' ? (v as Record<string, unknown>) : {}
+const asObj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {})
 const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
-const num = (v: unknown): number | undefined =>
-  typeof v === 'number' && Number.isFinite(v) ? v : undefined
+const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)
 
 const TIER_RE = /^(512|1k|1\.5k|2k|3k|4k|8k)$/i
+const INHERIT_IMAGE_KEYS = [
+  'ratio', 'resolution', 'quality', 'background', 'outputMode', 'mjStylize', 'mjWeird', 'mjChaos', 'mjPersonalize',
+] as const
+const INHERIT_VIDEO_KEYS = ['ratio', 'size', 'resolution', 'durationSec', 'refMode', 'videoMode', 'generateAudio'] as const
 
 export function validateModelResolutionTier(
   modelId: string,
@@ -36,25 +34,14 @@ export function validateModelResolutionTier(
   const res = resolution.trim()
   if (!modelId || !res || res === 'auto' || !TIER_RE.test(res)) return { ok: true }
   const ch = ctx.channels?.enabledChannels().find((c) => c.id === channelId)
-  const spec = imageParamsFor(
-    modelId,
-    ch ? { protocol: ch.protocol, providerId: ch.id, baseUrl: ch.baseUrl } : undefined,
-  )
-  if (!spec || spec.sizes.length === 0) return { ok: true }
-  if (spec.sizes.some((s) => s.toLowerCase() === res.toLowerCase())) return { ok: true }
-  return {
-    ok: false,
-    error: `模型「${modelId}」不支持清晰度档位：${res}（仅支持 ${spec.sizes.join(' / ')}）`,
-  }
+  const spec = imageParamsFor(modelId, ch ? { protocol: ch.protocol, providerId: ch.id, baseUrl: ch.baseUrl } : undefined)
+  if (!spec || spec.sizes.length === 0 || spec.sizes.some((s) => s.toLowerCase() === res.toLowerCase())) return { ok: true }
+  return { ok: false, error: `模型「${modelId}」不支持清晰度档位：${res}（仅支持 ${spec.sizes.join(' / ')}）` }
 }
 
-export function snapCustomSize(
-  raw: string,
-): { ok: true; size: string } | { ok: false; error: string } {
+export function snapCustomSize(raw: string): { ok: true; size: string } | { ok: false; error: string } {
   const parsed = parseCustomSize(raw)
-  if (!parsed) {
-    return { ok: false, error: `无效的 customSize 格式：${raw}（应为 宽x高，如 1024x1536）` }
-  }
+  if (!parsed) return { ok: false, error: `无效的 customSize 格式：${raw}（应为 宽x高，如 1024x1536）` }
   const w = Math.max(CUSTOM_SIZE_SNAP, Math.round(parsed.w / CUSTOM_SIZE_SNAP) * CUSTOM_SIZE_SNAP)
   const h = Math.max(CUSTOM_SIZE_SNAP, Math.round(parsed.h / CUSTOM_SIZE_SNAP) * CUSTOM_SIZE_SNAP)
   return { ok: true, size: `${w}x${h}` }
@@ -72,9 +59,7 @@ function matchEnabledChannel(
   const names = enabled.map((c) => c.name).join(' / ') || '无'
   if (reqChannelId) {
     const hit = enabled.find((c) => c.id === reqChannelId)
-    return hit
-      ? { ok: true, channel: hit }
-      : { ok: false, error: `未找到已启用渠道：${reqChannelId}（当前已启用渠道：${names}）`, available }
+    return hit ? { ok: true, channel: hit } : { ok: false, error: `未找到已启用渠道：${reqChannelId}（当前已启用渠道：${names}）`, available }
   }
   const raw = reqChannelName || reqChannelAlias
   if (reqChannelAlias && !reqChannelName) {
@@ -89,13 +74,7 @@ function matchEnabledChannel(
   ]
   for (const hits of tiers) {
     if (hits.length === 1) return { ok: true, channel: hits[0]! }
-    if (hits.length > 1) {
-      return {
-        ok: false,
-        error: `渠道名「${raw}」存在歧义，命中多个已启用渠道（${hits.map((c) => c.name).join(' / ')}），请指定完整名称或 channelId`,
-        available,
-      }
-    }
+    if (hits.length > 1) return { ok: false, error: `渠道名「${raw}」存在歧义，命中多个已启用渠道（${hits.map((c) => c.name).join(' / ')}），请指定完整名称或 channelId`, available }
   }
   return { ok: false, error: `未找到已启用渠道：${raw}（当前已启用渠道：${names}）`, available }
 }
@@ -145,7 +124,11 @@ export function resolveChannelAndModel(
     }
   }
 
-  // 缺省回退链：1. 当前画布最近有效同类节点 → 2. recipeCache 最近有效记忆 → 3. 全局已启用渠道默认模型
+  // 缺省回退链：1. recipeCache 最近有效记忆 → 2. 当前画布最近有效同类节点 → 3. 全局已启用渠道默认模型
+  const rem = ctx.recipeDefaults?.[wantedCategory]
+  if (rem?.channelId && rem?.model && enabled.some((c) => c.id === rem.channelId && c.models.some((m) => m.id === rem.model && m.category === wantedCategory))) {
+    return { ok: true, channelId: rem.channelId, model: rem.model }
+  }
   const nodes = ctx.store.getSnapshot().nodes
   for (let i = nodes.length - 1; i >= 0; i -= 1) {
     const n = nodes[i]!
@@ -153,15 +136,44 @@ export function resolveChannelAndModel(
     const d = n.data as { channelId?: string; model?: string }
     if (d.channelId?.trim() && d.model?.trim()) return { ok: true, channelId: d.channelId.trim(), model: d.model.trim() }
   }
-  const rem = ctx.recipeDefaults?.[wantedCategory]
-  if (rem?.channelId && rem?.model && enabled.some((c) => c.id === rem.channelId && c.models.some((m) => m.id === rem.model && m.category === wantedCategory))) {
-    return { ok: true, channelId: rem.channelId, model: rem.model }
-  }
   for (const ch of enabled) {
     const m = ch.models.find((item) => item.category === wantedCategory)
     if (m) return { ok: true, channelId: ch.id, model: m.id }
   }
   return { ok: true, channelId: '', model: '' }
+}
+
+function applyInheritedGenerationParams(
+  patch: Record<string, unknown>,
+  mode: 'image' | 'video',
+  channelId: string,
+  modelId: string,
+  ctx: McpParamResolveContext,
+): void {
+  if (!channelId || !modelId) return
+  const rec = ctx.recipeDefaults?.[mode]
+  let src: Record<string, unknown> | null =
+    rec?.channelId === channelId && rec.model === modelId && rec.params && Object.keys(rec.params).length > 0 ? rec.params : null
+  if (!src) {
+    const nodes = ctx.store.getSnapshot().nodes
+    for (let i = nodes.length - 1; i >= 0; i -= 1) {
+      const n = nodes[i]!, d = n.data as Record<string, unknown>
+      if (n.type === 'generation' && d.mode === mode && d.channelId === channelId && d.model === modelId) { src = d; break }
+    }
+  }
+  if (!src) return
+  for (const k of mode === 'video' ? INHERIT_VIDEO_KEYS : INHERIT_IMAGE_KEYS) {
+    const v = src[k]
+    if (v === undefined || v === null) continue
+    if (typeof v === 'string') {
+      const t = v.trim()
+      if (!t) continue
+      if (mode === 'image' && k === 'resolution') {
+        const norm = TIER_RE.test(t) ? t.toLowerCase() : t
+        if (validateModelResolutionTier(modelId, norm, channelId, ctx).ok) patch.resolution = norm
+      } else patch[k] = t
+    } else if (typeof v === 'number' ? Number.isFinite(v) : typeof v === 'boolean') patch[k] = v
+  }
 }
 
 export function buildGenerationPatch(
@@ -185,39 +197,30 @@ export function buildGenerationPatch(
 
   const modelId = (typeof patch.model === 'string' ? patch.model : existing?.model) ?? ''
   const channelId = (typeof patch.channelId === 'string' ? patch.channelId : existing?.channelId) ?? ''
+  if (isCreate) applyInheritedGenerationParams(patch, mode, channelId, modelId, ctx)
 
   if (mode === 'video') {
     const vSpec = modelId ? videoParamsFor(modelId) : undefined
     const rawRatio = str(args.aspectRatio ?? args.ratio)
     if (rawRatio) {
-      if (vSpec && vSpec.ratios.length > 0 && !vSpec.ratios.includes(rawRatio)) {
-        return { ok: false, error: `视频模型「${modelId}」不支持比例：${rawRatio}（仅支持 ${vSpec.ratios.join(' / ')}）` }
-      }
+      if (vSpec && vSpec.ratios.length > 0 && !vSpec.ratios.includes(rawRatio)) return { ok: false, error: `视频模型「${modelId}」不支持比例：${rawRatio}（仅支持 ${vSpec.ratios.join(' / ')}）` }
       patch.ratio = rawRatio
     }
     const rawSize = str(args.size) || str(args.resolution) || str(args.quality)
     if (rawSize) {
       const matched = vSpec?.sizes.find((s) => s.toLowerCase() === rawSize.toLowerCase())
-      if (vSpec && vSpec.sizes.length > 0 && !matched) {
-        return { ok: false, error: `视频模型「${modelId}」不支持分辨率：${rawSize}（仅支持 ${vSpec.sizes.join(' / ')}）` }
-      }
+      if (vSpec && vSpec.sizes.length > 0 && !matched) return { ok: false, error: `视频模型「${modelId}」不支持分辨率：${rawSize}（仅支持 ${vSpec.sizes.join(' / ')}）` }
       patch.size = patch.resolution = matched ?? rawSize
-    } else if (isCreate && vSpec?.sizes.length === 1) {
-      patch.size = patch.resolution = vSpec.sizes[0]
-    }
+    } else if (isCreate && vSpec?.sizes.length === 1) patch.size = patch.resolution = vSpec.sizes[0]
     const rawSec = num(args.durationSec) ?? num(args.seconds) ?? (typeof args.seconds === 'string' && Number.isFinite(Number(args.seconds)) ? Number(args.seconds) : undefined)
     if (rawSec !== undefined) {
-      if (vSpec?.seconds && (rawSec < vSpec.seconds.min || rawSec > vSpec.seconds.max)) {
-        return { ok: false, error: `视频模型「${modelId}」时长需在 ${vSpec.seconds.min}–${vSpec.seconds.max} 秒之间` }
-      }
+      if (vSpec?.seconds && (rawSec < vSpec.seconds.min || rawSec > vSpec.seconds.max)) return { ok: false, error: `视频模型「${modelId}」时长需在 ${vSpec.seconds.min}–${vSpec.seconds.max} 秒之间` }
       patch.durationSec = Math.round(rawSec)
     }
     const rawVideoMode = str(args.videoMode) || str(args.refMode)
     if (rawVideoMode) {
       const norm = rawVideoMode === 'keyframe' ? 'first-last-frame' : rawVideoMode === 'reference' ? 'all-purpose' : rawVideoMode
-      if (vSpec && vSpec.modes.length > 0 && !vSpec.modes.includes(norm as never)) {
-        return { ok: false, error: `视频模型「${modelId}」不支持模式：${rawVideoMode}（仅支持 ${vSpec.modes.join(' / ')}）` }
-      }
+      if (vSpec && vSpec.modes.length > 0 && !vSpec.modes.includes(norm as never)) return { ok: false, error: `视频模型「${modelId}」不支持模式：${rawVideoMode}（仅支持 ${vSpec.modes.join(' / ')}）` }
       patch.videoMode = norm
     }
     if (typeof args.generateAudio === 'boolean') patch.generateAudio = args.generateAudio
@@ -229,7 +232,6 @@ export function buildGenerationPatch(
 
   const aspectRatio = str(args.aspectRatio ?? args.ratio)
   if (aspectRatio) patch.ratio = aspectRatio
-
   const customSize = str(args.customSize), quality = str(args.quality)
   if (customSize) {
     const snapped = snapCustomSize(customSize)
@@ -242,9 +244,7 @@ export function buildGenerationPatch(
       else patch.quality = quality
     }
     const resolution = str(args.resolution)
-    if (resolution) {
-      patch.resolution = TIER_RE.test(resolution) ? resolution.toLowerCase() : resolution
-    }
+    if (resolution) patch.resolution = TIER_RE.test(resolution) ? resolution.toLowerCase() : resolution
   }
   if (typeof patch.resolution === 'string') {
     const tierCheck = validateModelResolutionTier(modelId, patch.resolution, channelId, ctx)
@@ -263,17 +263,14 @@ export function buildGenerationPatch(
     }
     patch.outputMode = nextMode
   }
-
   const count = num(args.count)
   if (count !== undefined) patch.count = Math.max(1, Math.min(20, Math.round(count)))
   else if (isCreate) patch.count = 1
-
   const rawPreset = args.presetId !== undefined ? args.presetId : args.preset
   if (rawPreset !== undefined) {
     const pid = str(rawPreset)
-    if (!pid) {
-      patch.preset = undefined
-    } else {
+    if (!pid) patch.preset = undefined
+    else {
       if (!presetById(pid)) return { ok: false, error: `未知画布预设：${pid}` }
       patch.preset = pid
     }
