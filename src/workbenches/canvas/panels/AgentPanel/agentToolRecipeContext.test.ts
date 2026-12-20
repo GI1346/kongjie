@@ -137,14 +137,25 @@ describe('recipeForGenerated', () => {
       .toEqual({ channelId: 'ch-a', model: 'explicit-video' })
   })
 
-  it('会话当前的前端模型压过 Agent 计划里自行改写的模型名', () => {
+  it('Agent 计划中显式填写的有效模型与渠道压过会话默认 sessionPicked', () => {
+    const chAgnes = catalogChannel({ id: 'ch-agnes', models: [cap('session-img')] })
+    const ch65535 = catalogChannel({ id: 'ch-65535', models: [cap('plan-img')] })
     const { ctx } = harness({
-      session,
-      enabledChannels: [catalogChannel({ id: 'ch-a' })],
+      session: {
+        id: 'session-a',
+        channelId: 'ch-agnes',
+        imageModel: 'session-img',
+        videoModel: 'session-video',
+      },
+      enabledChannels: [chAgnes, ch65535],
     })
 
-    expect(ctx.recipeForGenerated('generation', genNode({ model: 'plan-img' })))
-      .toEqual({ channelId: 'ch-a', model: 'session-img' })
+    expect(
+      ctx.recipeForGenerated(
+        'generation',
+        genNode({ channelId: 'ch-65535', model: 'plan-img' }),
+      ),
+    ).toEqual({ channelId: 'ch-65535', model: 'plan-img' })
   })
 
   it('★ 前端选择的模型名即使只差大小写顺序，也按渠道映射原样选路', () => {

@@ -13,6 +13,10 @@ import { presetById } from '../../../domain/canvas/layout/presets'
 export interface McpParamResolveContext {
   store: CanvasStore
   channels?: { enabledChannels: () => readonly Channel[] }
+  recipeDefaults?: Partial<
+    Record<'image' | 'video' | 'chat', { channelId: string; model: string; substituted?: boolean } | null>
+  >
+  preferredChannelId?: string
 }
 
 const asObj = (v: unknown): Record<string, unknown> =>
@@ -56,6 +60,46 @@ export function snapCustomSize(
   return { ok: true, size: `${w}x${h}` }
 }
 
+const normChannelKey = (v: string): string => v.toLowerCase().replace(/[\s·\-_]+/g, '')
+
+function matchEnabledChannel(
+  enabled: readonly Channel[],
+  reqChannelId: string,
+  reqChannelName: string,
+  reqChannelAlias: string,
+): { ok: true; channel: Channel } | { ok: false; error: string; available: unknown } {
+  const available = enabled.map((c) => ({ channelId: c.id, channelName: c.name }))
+  const names = enabled.map((c) => c.name).join(' / ') || '无'
+  if (reqChannelId) {
+    const hit = enabled.find((c) => c.id === reqChannelId)
+    return hit
+      ? { ok: true, channel: hit }
+      : { ok: false, error: `未找到已启用渠道：${reqChannelId}（当前已启用渠道：${names}）`, available }
+  }
+  const raw = reqChannelName || reqChannelAlias
+  if (reqChannelAlias && !reqChannelName) {
+    const aliasId = enabled.find((c) => c.id === raw)
+    if (aliasId) return { ok: true, channel: aliasId }
+  }
+  const lower = raw.toLowerCase(), key = normChannelKey(raw)
+  const tiers = [
+    enabled.filter((c) => c.name.toLowerCase() === lower),
+    key ? enabled.filter((c) => normChannelKey(c.name) === key) : [],
+    key ? enabled.filter((c) => normChannelKey(c.name).includes(key)) : [],
+  ]
+  for (const hits of tiers) {
+    if (hits.length === 1) return { ok: true, channel: hits[0]! }
+    if (hits.length > 1) {
+      return {
+        ok: false,
+        error: `渠道名「${raw}」存在歧义，命中多个已启用渠道（${hits.map((c) => c.name).join(' / ')}），请指定完整名称或 channelId`,
+        available,
+      }
+    }
+  }
+  return { ok: false, error: `未找到已启用渠道：${raw}（当前已启用渠道：${names}）`, available }
+}
+
 export function resolveChannelAndModel(
   args: Record<string, unknown>,
   nodeType: NodeType,
@@ -63,63 +107,55 @@ export function resolveChannelAndModel(
   ctx: McpParamResolveContext,
 ): { ok: true; channelId: string; model: string } | { ok: false; error: string; available?: unknown } {
   const enabled = ctx.channels?.enabledChannels() ?? []
-  const reqChannelId = str(args.channelId)
-  const reqChannelName = str(args.channelName)
-  const reqModel = str(args.model)
-  const wantedCategory = nodeType === 'prompt' ? 'chat' : mode
+  const [reqChannelId, reqChannelName, reqChannelAlias, reqModel] = [
+    str(args.channelId), str(args.channelName), str(args.channel), str(args.model),
+  ]
+  const wantedCategory: 'image' | 'video' | 'chat' = nodeType === 'prompt' ? 'chat' : mode
+  const hasExplicitChannel = Boolean(reqChannelId || reqChannelName || reqChannelAlias)
 
-  if (reqChannelId || reqChannelName || reqModel) {
-    const channel = reqChannelId
-      ? enabled.find((c) => c.id === reqChannelId)
-      : reqChannelName
-        ? enabled.find((c) => c.name.toLowerCase() === reqChannelName.toLowerCase())
-        : undefined
-    if ((reqChannelId || reqChannelName) && !channel) {
-      return {
-        ok: false,
-        error: `未找到已启用渠道：${reqChannelId || reqChannelName}`,
-        available: enabled.map((c) => ({ channelId: c.id, channelName: c.name })),
-      }
+  if (hasExplicitChannel || reqModel) {
+    let channel: Channel | undefined
+    if (hasExplicitChannel) {
+      const matched = matchEnabledChannel(enabled, reqChannelId, reqChannelName, reqChannelAlias)
+      if (!matched.ok) return matched
+      channel = matched.channel
     }
     if (reqModel) {
       if (channel) {
         const hit = channel.models.find((m) => m.id === reqModel)
-        if (!hit) {
-          return {
-            ok: false,
-            error: `渠道「${channel.name}」未启用模型：${reqModel}`,
-            available: channel.models.map((m) => m.id),
-          }
-        }
+        if (!hit) return { ok: false, error: `渠道「${channel.name}」未启用模型：${reqModel}`, available: channel.models.map((m) => m.id) }
         return { ok: true, channelId: channel.id, model: hit.id }
       }
-      const owner = enabled.find((c) => c.models.some((m) => m.id === reqModel))
-      if (!owner) {
-        return {
-          ok: false,
-          error: `没有已启用渠道提供模型：${reqModel}`,
-          available: enabled.flatMap((c) => c.models.map((m) => ({ channelName: c.name, model: m.id }))),
-        }
+      const owners = enabled.filter((c) => c.models.some((m) => m.id === reqModel))
+      if (owners.length === 0) {
+        return { ok: false, error: `没有已启用渠道提供模型：${reqModel}`, available: enabled.flatMap((c) => c.models.map((m) => ({ channelName: c.name, model: m.id }))) }
       }
+      const recChId = ctx.recipeDefaults?.[wantedCategory]?.channelId
+      const owner = (recChId ? owners.find((c) => c.id === recChId) : undefined)
+        ?? (ctx.preferredChannelId ? owners.find((c) => c.id === ctx.preferredChannelId) : undefined)
+        ?? owners[0]!
       return { ok: true, channelId: owner.id, model: reqModel }
     }
     if (channel) {
-      const firstModel = channel.models.find((m) => m.category === wantedCategory) ?? channel.models[0]
+      const rec = ctx.recipeDefaults?.[wantedCategory]
+      const recHit = rec?.channelId === channel.id ? channel.models.find((m) => m.id === rec.model && m.category === wantedCategory) : undefined
+      const firstModel = recHit ?? channel.models.find((m) => m.category === wantedCategory) ?? channel.models[0]
       if (!firstModel) return { ok: false, error: `渠道「${channel.name}」下暂无已启用模型` }
       return { ok: true, channelId: channel.id, model: firstModel.id }
     }
   }
 
-  // 缺省回退链：1. 当前画布最近有效同类节点 → 2. 全局已启用渠道默认模型
+  // 缺省回退链：1. 当前画布最近有效同类节点 → 2. recipeCache 最近有效记忆 → 3. 全局已启用渠道默认模型
   const nodes = ctx.store.getSnapshot().nodes
   for (let i = nodes.length - 1; i >= 0; i -= 1) {
     const n = nodes[i]!
-    if (n.type !== nodeType) continue
-    if (nodeType === 'generation' && (n.data as Partial<GenerationData>).mode !== mode) continue
+    if (n.type !== nodeType || (nodeType === 'generation' && (n.data as Partial<GenerationData>).mode !== mode)) continue
     const d = n.data as { channelId?: string; model?: string }
-    if (d.channelId?.trim() && d.model?.trim()) {
-      return { ok: true, channelId: d.channelId.trim(), model: d.model.trim() }
-    }
+    if (d.channelId?.trim() && d.model?.trim()) return { ok: true, channelId: d.channelId.trim(), model: d.model.trim() }
+  }
+  const rem = ctx.recipeDefaults?.[wantedCategory]
+  if (rem?.channelId && rem?.model && enabled.some((c) => c.id === rem.channelId && c.models.some((m) => m.id === rem.model && m.category === wantedCategory))) {
+    return { ok: true, channelId: rem.channelId, model: rem.model }
   }
   for (const ch of enabled) {
     const m = ch.models.find((item) => item.category === wantedCategory)
@@ -140,7 +176,7 @@ export function buildGenerationPatch(
   if (isCreate || args.mode !== undefined) patch.mode = mode
   if (typeof args.prompt === 'string') patch.prompt = args.prompt
 
-  if (isCreate || args.channelId !== undefined || args.channelName !== undefined || args.model !== undefined) {
+  if (isCreate || args.channelId !== undefined || args.channelName !== undefined || args.channel !== undefined || args.model !== undefined) {
     const resolved = resolveChannelAndModel(args, 'generation', mode, ctx)
     if (!resolved.ok) return resolved
     if (resolved.channelId) patch.channelId = resolved.channelId
@@ -246,15 +282,11 @@ export function buildGenerationPatch(
   if (Array.isArray(args.contextAssets)) {
     const assets: GenerationContextAsset[] = []
     for (const item of args.contextAssets) {
-      const o = asObj(item)
-      const hash = str(o.hash)
+      const o = asObj(item), hash = str(o.hash)
       if (!hash) continue
       assets.push({
-        hash,
-        mime: str(o.mime) || 'image/png',
-        role: o.role === 'logo' ? 'logo' : 'reference',
-        name: str(o.name) || '参考素材',
-        ...(str(o.howToUse) ? { howToUse: str(o.howToUse) } : {}),
+        hash, mime: str(o.mime) || 'image/png', role: o.role === 'logo' ? 'logo' : 'reference',
+        name: str(o.name) || '参考素材', ...(str(o.howToUse) ? { howToUse: str(o.howToUse) } : {}),
       })
     }
     patch.contextAssets = assets
@@ -272,23 +304,13 @@ export function buildPromptPatch(
   if (typeof args.text === 'string') patch.text = args.text
   if (typeof args.draft === 'string') patch.draft = args.draft
   if (args.skillId !== undefined) patch.skillId = str(args.skillId) || undefined
-  if (args.llmOutputMode === 'list' || args.llmOutputMode === 'text') {
-    patch.llmOutputMode = args.llmOutputMode
-  }
-  if (isCreate || args.channelId !== undefined || args.channelName !== undefined || args.model !== undefined) {
-    if (
-      args.channelId !== undefined ||
-      args.channelName !== undefined ||
-      args.model !== undefined ||
-      args.skillId ||
-      args.draft ||
-      args.llmOutputMode === 'list'
-    ) {
-      const resolved = resolveChannelAndModel(args, 'prompt', 'image', ctx)
-      if (!resolved.ok) return resolved
-      if (resolved.channelId) patch.channelId = resolved.channelId
-      if (resolved.model) patch.model = resolved.model
-    }
+  if (args.llmOutputMode === 'list' || args.llmOutputMode === 'text') patch.llmOutputMode = args.llmOutputMode
+  const hasExplicit = args.channelId !== undefined || args.channelName !== undefined || args.channel !== undefined || args.model !== undefined
+  if ((isCreate || hasExplicit) && (hasExplicit || args.skillId || args.draft || args.llmOutputMode === 'list')) {
+    const resolved = resolveChannelAndModel(args, 'prompt', 'image', ctx)
+    if (!resolved.ok) return resolved
+    if (resolved.channelId) patch.channelId = resolved.channelId
+    if (resolved.model) patch.model = resolved.model
   }
   return { ok: true, patch }
 }

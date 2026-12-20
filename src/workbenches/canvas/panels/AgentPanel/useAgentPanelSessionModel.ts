@@ -370,6 +370,14 @@ export function useAgentPanelSessionModel({
     () => [...skills.builtinSkills, ...skills.userSkills],
     [skills.builtinSkills, skills.userSkills],
   )
+  /** 从 recipeCache 读取对应模态最近有效记忆（无记忆时返回空串，回落到列表首项）。 */
+  const defaultMediaModel = useCallback(
+    async (kind: 'image' | 'video'): Promise<string> => {
+      const rec = await channels.defaultForNewNode?.({}, kind).catch(() => null)
+      return rec && !rec.substituted ? rec.model : ''
+    },
+    [channels],
+  )
   /** 载入会话列表；没有就按默认模型建一个（设计文档 §8「新建会话用默认模型」） */
   useAgentInitialLoadController({
     projectId,
@@ -387,6 +395,7 @@ export function useAgentPanelSessionModel({
     fallbackModelOptions: fallbackModelOptionsForChannels,
     logicalModelOf,
     defaultModelFor,
+    defaultMediaModel,
     removeSession,
     setList,
     setCurrent,
@@ -406,6 +415,7 @@ export function useAgentPanelSessionModel({
     loadAgentDefault: presets.loadAgentDefault,
     logicalModelOf,
     defaultModelFor,
+    defaultMediaModel,
     selectedModelOf,
     refresh,
     switchTo,

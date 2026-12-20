@@ -94,6 +94,16 @@ function nextOriginForPlan(store: CanvasStore): { x: number; y: number } {
   }
 }
 
+async function loadRecipeDefaults(channels: ChannelStore) {
+  if (typeof channels.defaultForNewNode !== 'function') return undefined
+  const [image, video, chat] = await Promise.all(
+    (['image', 'video', 'chat'] as const).map((cat) =>
+      channels.defaultForNewNode({}, cat).catch(() => null),
+    ),
+  )
+  return { image, video, chat }
+}
+
 export async function executeMcpWriteTool(
   tool: string,
   rawArgs: unknown,
@@ -119,6 +129,8 @@ export async function executeMcpWriteTool(
         return { ok: false, error: checked.problems.join('；'), problems: checked.problems }
       }
       const attached = new Set((checked.plan.attach ?? []).map((a) => a.localId))
+      const recipeDefaults = await loadRecipeDefaults(ctx.channels)
+      const resolveCtx = { store, channels: ctx.channels, recipeDefaults }
       const resolvedNodesPlan = []
       for (const node of checked.plan.nodes) {
         if (attached.has(node.localId)) {
@@ -126,11 +138,11 @@ export async function executeMcpWriteTool(
           continue
         }
         if (node.type === 'generation') {
-          const built = buildGenerationPatch(node.data, { store, channels: ctx.channels }, true)
+          const built = buildGenerationPatch(node.data, resolveCtx, true)
           if (!built.ok) return { ok: false, error: built.error, ...(built.available ? { available: built.available } : {}) }
           resolvedNodesPlan.push({ ...node, data: { ...node.data, ...built.patch } })
         } else if (node.type === 'prompt') {
-          const built = buildPromptPatch(node.data, { store, channels: ctx.channels }, true)
+          const built = buildPromptPatch(node.data, resolveCtx, true)
           if (!built.ok) return { ok: false, error: built.error, ...(built.available ? { available: built.available } : {}) }
           resolvedNodesPlan.push({ ...node, data: { ...node.data, ...built.patch } })
         } else {
@@ -168,15 +180,17 @@ export async function executeMcpWriteTool(
         if (k !== 'nodeId' && k !== 'nodeIds' && k !== 'data' && flatData[k] === undefined) flatData[k] = v
       }
 
+      const recipeDefaults = await loadRecipeDefaults(ctx.channels)
+      const resolveCtx = { store, channels: ctx.channels, recipeDefaults }
       const patches: { id: string; patch: Record<string, unknown> }[] = []
       for (const node of targets) {
         if (!node) continue
         if (node.type === 'generation') {
-          const built = buildGenerationPatch(flatData, { store, channels: ctx.channels }, false, node.data as Partial<GenerationData>)
+          const built = buildGenerationPatch(flatData, resolveCtx, false, node.data as Partial<GenerationData>)
           if (!built.ok) return { ok: false, error: built.error, ...(built.available ? { available: built.available } : {}) }
           patches.push({ id: node.id, patch: built.patch })
         } else if (node.type === 'prompt') {
-          const built = buildPromptPatch(flatData, { store, channels: ctx.channels }, false)
+          const built = buildPromptPatch(flatData, resolveCtx, false)
           if (!built.ok) return { ok: false, error: built.error, ...(built.available ? { available: built.available } : {}) }
           patches.push({ id: node.id, patch: built.patch })
         } else {

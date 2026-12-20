@@ -21,6 +21,8 @@ import {
 } from './mcpToolCatalog'
 import { executeMcpReadTool } from './mcpReadHandlers'
 import { executeMcpWriteTool, resetMcpInFlightRunsForTests } from './mcpWriteHandlers'
+import { executeConfirmedTool } from './tools'
+import { createAgentToolRecipeContext } from '../panels/AgentPanel/agentToolRecipeContext'
 
 beforeEach(() => {
   registerAllSpecs()
@@ -956,6 +958,177 @@ describe('Canvas MCP 25 项当前画布直白工具', () => {
       naturalWidth: null,
       naturalHeight: null,
       filePath: null,
+    })
+  })
+
+  it('recipeCache 记忆优先于 enabled[0]：listModels / 空画布 MCP applyPlan / 渠道容错匹配 / 自带 Agent 显式指定渠道不被覆盖', async () => {
+    const chAgnes: Channel = {
+      id: 'ch_agnes',
+      name: 'Agnes',
+      protocol: 'agnes',
+      baseUrl: 'https://apihub.agnes-ai.com/v1',
+      enabled: true,
+      priority: 1,
+      weight: 1,
+      models: [
+        { id: 'agnes-image-2.5-flash', category: 'image', inputTypes: ['text', 'image'] },
+        { id: 'shared-image-model', category: 'image', inputTypes: ['text'] },
+        { id: 'agnes-video-2.5-flash', category: 'video', inputTypes: ['text'] },
+      ],
+      credentialGroups: [],
+    } as unknown as Channel
+    const ch65535: Channel = {
+      id: 'ch_65535_task',
+      name: '65535 · 任务专用',
+      protocol: '65536-task',
+      baseUrl: 'https://task.65535.space',
+      enabled: true,
+      priority: 2,
+      weight: 1,
+      models: [
+        { id: 'gemini-nano-banana-3', category: 'image', inputTypes: ['text', 'image'] },
+        { id: 'shared-image-model', category: 'image', inputTypes: ['text'] },
+      ],
+      credentialGroups: [],
+    } as unknown as Channel
+
+    const enabled = [chAgnes, ch65535]
+    const channels = {
+      enabledChannels: () => enabled,
+      getState: () => ({ channels: enabled }),
+      defaultForNewNode: vi.fn(async (_node: unknown, category?: string) => {
+        if (category === 'image') {
+          return {
+            channelId: 'ch_65535_task',
+            model: 'gemini-nano-banana-3',
+            params: {},
+            substituted: false,
+          }
+        }
+        return null
+      }),
+    } as unknown as ChannelStore
+
+    const store = makeStore()
+    const ctx = { store, channels }
+
+    // 1. listModels：记忆中的 65535 模型标为 isDefault: true，而非 enabled[0] 的 Agnes
+    const listed = (await executeMcpReadTool('listModels', { mode: 'image' }, ctx)) as {
+      models: { channelId: string; model: string; isDefault: boolean }[]
+    }
+    expect(listed.models.find((m) => m.channelId === 'ch_65535_task' && m.model === 'gemini-nano-banana-3')?.isDefault).toBe(true)
+    expect(listed.models.find((m) => m.channelId === 'ch_agnes' && m.model === 'agnes-image-2.5-flash')?.isDefault).toBe(false)
+
+    // 2. 空画布下 MCP applyPlan 未传渠道/模型：回退到 recipeCache 的 65535 而非 Agnes
+    const defaultPlan = (await executeMcpWriteTool(
+      'applyPlan',
+      { nodes: [{ localId: 'g-default', type: 'generation', prompt: '默认记忆生图' }] },
+      ctx,
+    )) as { ok: boolean; resolvedNodes: { localId: string; nodeId: string }[] }
+    expect(defaultPlan.ok).toBe(true)
+    const defaultNode = store.getSnapshot().nodes.find(
+      (n) => n.id === defaultPlan.resolvedNodes[0]!.nodeId,
+    )
+    expect(defaultNode?.data).toMatchObject({
+      channelId: 'ch_65535_task',
+      model: 'gemini-nano-banana-3',
+    })
+
+    // 2b. 仅传共享 model、未传渠道：优先命中 recipeCache 记忆渠道（65535）而非 enabled[0]（Agnes）
+    const sharedModelPlan = (await executeMcpWriteTool(
+      'applyPlan',
+      { nodes: [{ localId: 'g-shared', type: 'generation', model: 'shared-image-model', prompt: '共享模型' }] },
+      ctx,
+    )) as { ok: boolean; resolvedNodes: { localId: string; nodeId: string }[] }
+    expect(sharedModelPlan.ok).toBe(true)
+    const sharedNode = store.getSnapshot().nodes.find(
+      (n) => n.id === sharedModelPlan.resolvedNodes[0]!.nodeId,
+    )
+    expect(sharedNode?.data).toMatchObject({
+      channelId: 'ch_65535_task',
+      model: 'shared-image-model',
+    })
+
+    // 3. MCP 传 channel: "65535" / channelName 容错匹配成功；不存在的渠道直接报错不静默回退
+    const aliasPlan = (await executeMcpWriteTool(
+      'applyPlan',
+      { nodes: [{ localId: 'g-alias', type: 'generation', channel: '65535', prompt: '指定别名' }] },
+      ctx,
+    )) as { ok: boolean; resolvedNodes: { localId: string; nodeId: string }[] }
+    expect(aliasPlan.ok).toBe(true)
+    expect(
+      store.getSnapshot().nodes.find((n) => n.id === aliasPlan.resolvedNodes[0]!.nodeId)?.data,
+    ).toMatchObject({
+      channelId: 'ch_65535_task',
+      model: 'gemini-nano-banana-3',
+    })
+
+    const badChannelPlan = (await executeMcpWriteTool(
+      'applyPlan',
+      { nodes: [{ localId: 'g-bad', type: 'generation', channelName: '不存在的中转站', prompt: 'x' }] },
+      ctx,
+    )) as { ok: boolean; error: string }
+    expect(badChannelPlan.ok).toBe(false)
+    expect(badChannelPlan.error).toContain('Agnes')
+    expect(badChannelPlan.error).toContain('65535 · 任务专用')
+
+    // 4. 自带 Agent 面板底部停在 Agnes 时，Agent 在 applyPlan 显式指定 65535 + 模型，落地不被 sessionPicked 覆盖
+    const agentStore = makeStore()
+    const recipeCtx = createAgentToolRecipeContext({
+      sessionId: 'sess-1',
+      session: {
+        id: 'sess-1',
+        channelId: 'ch_agnes',
+        imageModel: 'agnes-image-2.5-flash',
+        videoModel: 'agnes-video-2.5-flash',
+      },
+      getExplicitMediaModels: () => undefined,
+      getStickyModels: () => ({ image: 'agnes-image-2.5-flash' }),
+      selectedModelOf: () => '',
+      allChannels: enabled,
+      enabledChannels: enabled,
+      getContextAssets: () => [],
+      rememberStickyModel: vi.fn(),
+      persistStickyModel: vi.fn(),
+    })
+
+    const agentRes = (await executeConfirmedTool(
+      'applyPlan',
+      {
+        summary: '使用 65535 生成海报',
+        nodes: [
+          {
+            localId: 'g-agent',
+            type: 'generation',
+            title: '65535 海报',
+            order: 0,
+            data: {
+              mode: 'image',
+              channelName: '65535',
+              model: 'shared-image-model',
+              prompt: '极简海报',
+            },
+          },
+        ],
+        edges: [],
+      },
+      {
+        store: agentStore,
+        origin: { x: 100, y: 100 },
+        runNodes: vi.fn(async () => []),
+        enabledChannels: () => enabled,
+        recipeForGenerated: recipeCtx.recipeForGenerated,
+        explicitRecipeForGenerated: recipeCtx.explicitRecipeForGenerated,
+        categoryOfModel: recipeCtx.categoryOfModel,
+        channelIdForModel: recipeCtx.channelIdForModel,
+      },
+    )) as { ok: boolean; createdNodeIds?: string[] }
+
+    expect(agentRes.ok).toBe(true)
+    const landed = agentStore.getSnapshot().nodes.find((n) => n.id === agentRes.createdNodeIds?.[0])
+    expect(landed?.data).toMatchObject({
+      channelId: 'ch_65535_task',
+      model: 'shared-image-model',
     })
   })
 })

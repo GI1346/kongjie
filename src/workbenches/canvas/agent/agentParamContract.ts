@@ -17,14 +17,14 @@ export interface AgentParamContractContext {
 }
 
 const GENERATION_CONTRACT_KEYS = new Set([
-  'mode', 'prompt', 'channelId', 'channelName', 'model', 'aspectRatio', 'ratio',
+  'mode', 'prompt', 'channelId', 'channelName', 'channel', 'model', 'aspectRatio', 'ratio',
   'customSize', 'quality', 'resolution', 'size', 'seconds', 'durationSec',
   'videoMode', 'refMode', 'generateAudio', 'background', 'outputMode', 'count',
   'presetId', 'preset', 'contextAssets',
 ])
 
 const PROMPT_CONTRACT_KEYS = new Set([
-  'text', 'draft', 'skillId', 'llmOutputMode', 'channelId', 'channelName', 'model',
+  'text', 'draft', 'skillId', 'llmOutputMode', 'channelId', 'channelName', 'channel', 'model',
 ])
 
 function resolveCtxOf(ctx: AgentParamContractContext): McpParamResolveContext {
@@ -45,12 +45,14 @@ function normalizeGenerationData(
   const explicitModel = typeof rawData.model === 'string' ? rawData.model.trim() : ''
   const explicitChannel =
     (typeof rawData.channelId === 'string' && rawData.channelId.trim()) ||
-    (typeof rawData.channelName === 'string' && rawData.channelName.trim())
+    (typeof rawData.channelName === 'string' && rawData.channelName.trim()) ||
+    (typeof rawData.channel === 'string' && rawData.channel.trim())
 
   // 无 enabledChannels 注入时（例如精简单测），保留原样 model/channelId 并仍走参数校验
   if (!hasEnabledChannels && !explicitChannel) {
     delete resolverInput.channelId
     delete resolverInput.channelName
+    delete resolverInput.channel
     delete resolverInput.model
   }
   const existingForCheck: Partial<GenerationData> = {
@@ -114,6 +116,7 @@ export function normalizeAgentPlanParams(
       if (!hasEnabledChannels) {
         delete resolverInput.channelId
         delete resolverInput.channelName
+        delete resolverInput.channel
         delete resolverInput.model
       }
       const built = buildPromptPatch(resolverInput, resolveCtxOf(ctx), false)

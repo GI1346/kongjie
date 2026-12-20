@@ -30,6 +30,7 @@ export interface AgentSessionActionsControllerInput {
     options: readonly string[],
     preferred?: string | readonly string[],
   ) => string
+  defaultMediaModel?: (kind: 'image' | 'video') => Promise<string>
   selectedModelOf: (kind: 'image' | 'video') => string
   refresh: () => Promise<AgentSessionRefreshResult>
   switchTo: (session: AgentSession) => Promise<void>
@@ -77,7 +78,11 @@ export function useAgentSessionActionsController(
   const newSession = useCallback(
     () =>
       input.trackRun(async () => {
-        const saved = await input.loadAgentDefault()
+        const [saved, defaultImage, defaultVideo] = await Promise.all([
+          input.loadAgentDefault(),
+          input.defaultMediaModel?.('image').catch(() => '') ?? Promise.resolve(''),
+          input.defaultMediaModel?.('video').catch(() => '') ?? Promise.resolve(''),
+        ])
         const savedModel = input.logicalModelOf(saved?.model ?? '')
         const created = await input.createSession({
           projectId: input.projectId,
@@ -92,10 +97,12 @@ export function useAgentSessionActionsController(
           ]),
           imageModel:
             input.selectedModelOf('image') ||
+            (defaultImage && input.imageModelOptions.includes(defaultImage) ? defaultImage : '') ||
             input.imageModelOptions[0] ||
             '',
           videoModel:
             input.selectedModelOf('video') ||
+            (defaultVideo && input.videoModelOptions.includes(defaultVideo) ? defaultVideo : '') ||
             input.videoModelOptions[0] ||
             '',
         })
@@ -106,6 +113,7 @@ export function useAgentSessionActionsController(
       input.chatModelOptions,
       input.createSession,
       input.current?.model,
+      input.defaultMediaModel,
       input.defaultModelFor,
       input.imageModelOptions,
       input.loadAgentDefault,

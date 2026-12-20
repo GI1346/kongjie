@@ -83,11 +83,18 @@ describe('explicitMediaModelsFromMentions', () => {
     ).toBe('Seedream 4')
   })
 
-  it('keeps the frontend-selected session model above a model guessed by the agent plan', () => {
+  it('lets an explicit model in the agent plan beat sessionPicked default while explicit chip still wins', () => {
     expect(
       preferredGeneratedModel({
-        planned: 'GPT Image 2.6 pro',
-        sessionPicked: 'gpt-image-2.6',
+        planned: 'gemini-nano-banana-3',
+        sessionPicked: 'agnes-image-2.5-flash',
+      }),
+    ).toBe('gemini-nano-banana-3')
+    expect(
+      preferredGeneratedModel({
+        explicit: 'gpt-image-2.6',
+        planned: 'gemini-nano-banana-3',
+        sessionPicked: 'agnes-image-2.5-flash',
       }),
     ).toBe('gpt-image-2.6')
   })

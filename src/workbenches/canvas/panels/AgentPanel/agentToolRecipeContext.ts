@@ -79,6 +79,14 @@ export function createAgentToolRecipeContext(
         typeof node.data.model === 'string'
           ? node.data.model.trim()
           : ''
+      const plannedChannelId =
+        typeof node.data.channelId === 'string'
+          ? node.data.channelId.trim()
+          : ''
+      const validPlanned =
+        planned && channelIdForLogical(input.enabledChannels, planned)
+          ? planned
+          : undefined
       const explicit = input.getExplicitMediaModels()?.[kind]
       const sessionPicked =
         kind === 'video'
@@ -87,17 +95,30 @@ export function createAgentToolRecipeContext(
       const stored = input.getStickyModels()[kind]
       const model = preferredGeneratedModel({
         explicit: apiModel(explicit),
+        planned: apiModel(validPlanned),
         sessionPicked: apiModel(sessionPicked),
-        planned: apiModel(planned),
         sticky: apiModel(stored),
         selected: apiModel(input.selectedModelOf(kind)),
       })
       if (!model) return undefined
-      const channelId = channelIdForLogical(
-        input.enabledChannels,
-        model,
-        input.session?.channelId,
-      )
+      const validPlannedChannelId =
+        plannedChannelId &&
+        validPlanned &&
+        model === validPlanned &&
+        input.enabledChannels.some(
+          (ch) =>
+            ch.id === plannedChannelId &&
+            ch.models.some((m) => m.id === model),
+        )
+          ? plannedChannelId
+          : undefined
+      const channelId =
+        validPlannedChannelId ??
+        channelIdForLogical(
+          input.enabledChannels,
+          model,
+          input.session?.channelId,
+        )
       if (!channelId) return undefined
       if (model !== stored) {
         input.rememberStickyModel(input.sessionId, kind, model)

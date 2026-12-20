@@ -235,14 +235,27 @@ export async function executeMcpReadTool(
     case 'listModels': {
       const modeFilter = str(args.mode)
       const enabled = ctx.channels.enabledChannels()
+      const preferredByMode: Record<string, { channelId: string; model: string }> = {}
+      if (typeof ctx.channels.defaultForNewNode === 'function') {
+        const cats = ['image', 'video', 'chat'] as const
+        const resolved = await Promise.all(cats.map((c) => ctx.channels.defaultForNewNode({}, c).catch(() => null)))
+        cats.forEach((cat, idx) => {
+          const rec = resolved[idx]
+          const modeKey = cat === 'chat' ? 'text' : cat
+          if (rec && !rec.substituted && enabled.some((ch) => ch.id === rec.channelId && ch.models.some((m) => m.id === rec.model && m.category === cat))) {
+            preferredByMode[modeKey] = { channelId: rec.channelId, model: rec.model }
+          }
+        })
+      }
       const entries: Record<string, unknown>[] = []
       const seenFirstByMode = new Set<string>()
       for (const ch of enabled) {
         for (const m of ch.models) {
           const mode = m.category === 'chat' ? 'text' : m.category
           if (modeFilter && mode !== modeFilter) continue
-          const isDefault = !seenFirstByMode.has(mode)
-          seenFirstByMode.add(mode)
+          const pref = preferredByMode[mode]
+          const isDefault = pref ? (ch.id === pref.channelId && m.id === pref.model) : !seenFirstByMode.has(mode)
+          if (!pref) seenFirstByMode.add(mode)
           const imgCaps =
             mode === 'image'
               ? imageParamsFor(m.id, { protocol: ch.protocol, providerId: ch.id, baseUrl: ch.baseUrl })

@@ -56,6 +56,7 @@ export interface AgentInitialLoadControllerInput {
     preferred?: string,
     channels?: readonly Channel[],
   ) => string
+  defaultMediaModel?: (kind: 'image' | 'video') => Promise<string>
   removeSession: (sessionId: string) => Promise<void>
   setList: (sessions: AgentSession[]) => void
   setCurrent: (session: AgentSession) => void
@@ -106,7 +107,11 @@ export function useAgentInitialLoadController(
           createSession: async (canCommit) => {
             const liveChannels = input.liveChannels()
             const liveOptions = input.fallbackModelOptions(liveChannels)
-            const saved = await input.presets.loadAgentDefault()
+            const [saved, defaultImage, defaultVideo] = await Promise.all([
+              input.presets.loadAgentDefault(),
+              input.defaultMediaModel?.('image').catch(() => '') ?? Promise.resolve(''),
+              input.defaultMediaModel?.('video').catch(() => '') ?? Promise.resolve(''),
+            ])
             if (!canCommit()) return null
             const savedModel = input.logicalModelOf(
               saved?.model ?? '',
@@ -116,8 +121,12 @@ export function useAgentInitialLoadController(
               projectId: input.projectId,
               channelId: '',
               model: input.defaultModelFor(liveOptions.chat, savedModel, liveChannels),
-              imageModel: liveOptions.image[0] ?? '',
-              videoModel: liveOptions.video[0] ?? '',
+              imageModel:
+                (defaultImage && liveOptions.image.includes(defaultImage) ? defaultImage : '') ||
+                (liveOptions.image[0] ?? ''),
+              videoModel:
+                (defaultVideo && liveOptions.video.includes(defaultVideo) ? defaultVideo : '') ||
+                (liveOptions.video[0] ?? ''),
             })
           },
           removeSession: input.removeSession,
