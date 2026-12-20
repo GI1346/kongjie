@@ -242,7 +242,7 @@ export async function executeMcpReadTool(
         cats.forEach((cat, idx) => {
           const rec = resolved[idx]
           const modeKey = cat === 'chat' ? 'text' : cat
-          if (rec && enabled.some((ch) => ch.id === rec.channelId && ch.models.some((m) => m.id === rec.model && m.category === cat))) {
+          if (rec && !rec.substituted && enabled.some((ch) => ch.id === rec.channelId && ch.models.some((m) => m.id === rec.model && m.category === cat))) {
             preferredByMode[modeKey] = { channelId: rec.channelId, model: rec.model }
           }
         })

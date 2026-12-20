@@ -1,3 +1,5 @@
+import { AGENT_NODE_TYPES } from '../../../domain/agent/plan'
+
 export interface McpToolSchema {
   name: string
   description: string
@@ -7,22 +9,53 @@ export interface McpToolSchema {
 }
 
 const obj = (properties: Record<string, unknown> = {}, required: string[] = []) => ({
-  type: 'object',
-  properties,
-  ...(required.length ? { required } : {}),
+  type: 'object', properties, ...(required.length ? { required } : {}),
 })
-const s = { type: 'string' } as const
-const n = { type: 'number' } as const
-const b = { type: 'boolean' } as const
-const sa = { type: 'array', items: { type: 'string' } } as const
+const [s, n, b, sa] = [{ type: 'string' }, { type: 'number' }, { type: 'boolean' }, { type: 'array', items: { type: 'string' } }] as const
 
 export const NO_CANVAS_OPEN_ERROR = '当前未打开画布页面，请先在空界中进入目标画布'
 
 export const MCP_WORKSPACE_INSTRUCTIONS =
-  '仅读写当前已打开画布（不跨项目/不切页）。' +
-  '先调 pingGateway / readGraph 看结构，按需查 listModels / listPresets / listSkills。' +
-  'runNode / runFrom / runGroup 异步返回 started，勿重发；等出图直接调 getRunStatus（默认本机静默等最多 45 秒），无需自己执行 sleep 命令。' +
-  '查成图用 readGraph 看 hasOutput / filePath，按需 readImage 抽检。'
+  '仅读写当前已打开画布（不跨项目/不切页）。先调 pingGateway / readGraph 看结构，按需查 listModels / listPresets / listSkills。' +
+  '1) 未指定模型/渠道/质量时省略 channelId/channelName/model/quality（自动沿用画布最近记忆与质量，勿自行挑模型）。' +
+  '2) 画布已有对应提示词或参考图节点时，即使只说“生成/出图”未提连线，也默认用 attach + edges 连到新建 generation 节点再 runNode（一提示词连一生成，勿孤立新建；已连上游提示词时下游 data.prompt 留空 ""，勿重复抄写）。' +
+  '3) 改已出图画面须新建生成节点并 attach+连线旧图，勿覆盖已出图正文。' +
+  '4) runNode / runFrom / runGroup 异步返 started 勿重发；等出图直接调 getRunStatus（默认本机静默等 45 秒），无需 sleep；查成图看 readGraph 的 hasOutput / filePath，按需 readImage 抽检。'
+
+const APPLY_PLAN_SCHEMA = obj(
+  {
+    summary: { type: 'string', description: '一句话说明本次编排计划' },
+    nodes: {
+      type: 'array',
+      description: '要新建的节点（attach 复用的已有节点也须放入同 localId 以便连线）',
+      items: obj(
+        {
+          localId: { type: 'string', description: '计划内唯一临时 id，供 edges 与 attach 引用' },
+          type: { type: 'string', enum: [...AGENT_NODE_TYPES], description: '节点类型（常用 prompt / generation）' },
+          title: { type: 'string', description: '节点短标题' },
+          order: { type: 'integer', description: '步骤序号，从 0 起（系统自动排版）' },
+          data: {
+            type: 'object',
+            description: '提示词节点写 text；生成节点写 prompt/mode/ratio/resolution/quality/count/background/outputMode/customSize；已连线上游提示词节点时 prompt 留空 ""，勿重复抄写上游正文；未指定模型/渠道/质量时省略即可自动沿用画布记忆',
+          },
+        },
+        ['localId', 'type', 'data'],
+      ),
+    },
+    edges: {
+      type: 'array',
+      description: '连线列表，source/target 均填计划内 localId',
+      items: obj({ source: { type: 'string', description: '起点 localId' }, target: { type: 'string', description: '终点 localId' }, sourcePort: s, targetPort: s }, ['source', 'target']),
+    },
+    attach: {
+      type: 'array',
+      description: '复用画布已有节点作上游（挂载节点仍须放入 nodes 并配 edges 连线）',
+      items: obj({ localId: { type: 'string', description: '计划内临时 localId' }, existingNodeId: { type: 'string', description: '画布已有节点真实 id（如 node_xxx）' } }, ['localId', 'existingNodeId']),
+    },
+    groupTitle: s,
+  },
+  ['nodes'],
+)
 
 /** 只读工具（8 个 · 始终开放） */
 export const MCP_READ_TOOLS: readonly McpToolSchema[] = [
@@ -38,8 +71,8 @@ export const MCP_READ_TOOLS: readonly McpToolSchema[] = [
 
 /** 画布编排（13） + 运行控制（4） = 17 个操控工具（受 mcpAllowWriteAndGenerate 门控） */
 export const MCP_WRITE_TOOLS: readonly McpToolSchema[] = [
-  { name: 'applyPlan', description: '批量建节点并连线（支持8K/分层/Seedream 5.5/自定义像素/透明底/张数1-20/presetId/skillId，未传count默认1）', access: 'write', category: 'write', inputSchema: obj({ summary: s, nodes: { type: 'array', items: { type: 'object' } }, edges: { type: 'array', items: { type: 'object' } }, attach: { type: 'array', items: { type: 'object' } }, groupTitle: s }, ['nodes']) },
-  { name: 'updateNode', description: '单个或批量修改节点提示词与生成参数（支持8K/分层/自定义像素/透明底/张数1-20/预设/技能）', access: 'write', category: 'write', inputSchema: obj({ nodeId: s, nodeIds: sa, data: { type: 'object' }, prompt: s, text: s, draft: s, channelId: s, channelName: s, model: s, mode: s, quality: s, aspectRatio: s, customSize: s, background: s, outputMode: { type: 'string', enum: ['standard', 'raster_layer', 'svg_layer'] }, count: n, presetId: s, skillId: s }) },
+  { name: 'applyPlan', description: '批量建节点并连线（复用已有提示词/素材图用 attach+edges；连上游提示词时下游 prompt 留空 ""；未指定模型/渠道/质量请省略以沿用画布记忆）', access: 'write', category: 'write', inputSchema: APPLY_PLAN_SCHEMA },
+  { name: 'updateNode', description: '单个或批量修改节点提示词与生成参数（已出图节点禁止覆盖正文，改图请新建生成节点并 attach+连线旧图）', access: 'write', category: 'write', inputSchema: obj({ nodeId: s, nodeIds: sa, data: { type: 'object' }, prompt: s, text: s, draft: s, channelId: s, channelName: s, model: s, mode: s, quality: s, resolution: s, ratio: s, aspectRatio: s, customSize: s, background: s, outputMode: { type: 'string', enum: ['standard', 'raster_layer', 'svg_layer'] }, count: n, presetId: s, skillId: s }) },
   { name: 'renameNode', description: '修改节点标题', access: 'write', category: 'write', inputSchema: obj({ nodeId: s, title: s }, ['nodeId', 'title']) },
   { name: 'moveNodes', description: '移动节点（positions精确坐标或dx/dy位移）', access: 'write', category: 'write', inputSchema: obj({ nodeIds: sa, positions: { type: 'array', items: { type: 'object' } }, dx: n, dy: n }, ['nodeIds']) },
   { name: 'resizeNodes', description: '统一宽高或等比缩放节点（保持原比例）', access: 'write', category: 'write', inputSchema: obj({ nodeIds: sa, width: n, height: n, scale: n, useMax: b }, ['nodeIds']) },
@@ -57,28 +90,12 @@ export const MCP_WRITE_TOOLS: readonly McpToolSchema[] = [
   { name: 'stopRun', description: '停止指定nodeId、groupId或全部运行中任务', access: 'write', category: 'write', inputSchema: obj({ nodeId: s, groupId: s }) },
 ]
 
-export const CANVAS_OPTIONAL_READ_TOOLS = new Set<string>([
-  'pingGateway',
-  'listModels',
-  'listPresets',
-  'listSkills',
-])
-
+export const CANVAS_OPTIONAL_READ_TOOLS = new Set<string>(['pingGateway', 'listModels', 'listPresets', 'listSkills'])
 export const MCP_ALL_TOOLS: readonly McpToolSchema[] = [...MCP_READ_TOOLS, ...MCP_WRITE_TOOLS]
 export const MCP_READ_TOOL_NAMES = new Set<string>(MCP_READ_TOOLS.map((t) => t.name))
 export const MCP_WRITE_TOOL_NAMES = new Set<string>(MCP_WRITE_TOOLS.map((t) => t.name))
 
-export function mcpCapabilitiesPayload(
-  allowWrite: boolean,
-  canvasOpen = true,
-): {
-  protocolVersion: number
-  canvasOpen: boolean
-  allowWriteAndGenerate: boolean
-  instructions: string
-  tools: McpToolSchema[]
-  denied: string[]
-} {
+export function mcpCapabilitiesPayload(allowWrite: boolean, canvasOpen = true) {
   return {
     protocolVersion: 1,
     canvasOpen,

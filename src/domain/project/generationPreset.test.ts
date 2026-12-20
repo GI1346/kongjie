@@ -362,6 +362,54 @@ describe('生成配方（新建节点的默认渠道 / 模型 / 参数）', () =
         substituted: false,
       })
     })
+
+    it('★ 无指定渠道按模态查找时跳过更新的异模态记录，精确命中同模态记忆（防 chat 污染 image）', () => {
+      const multi = [
+        {
+          id: 'agnes',
+          models: [
+            { id: 'agnes-3.0-pro', category: 'chat' },
+            { id: 'agnes-image-2.5-flash', category: 'image' },
+          ],
+        },
+        {
+          id: '65535',
+          models: [{ id: 'gpt-image-2.6-flare', category: 'image' }],
+        },
+      ] as unknown as PresetChannelLike[]
+      const recipes = (channelId: string) => {
+        if (channelId === 'agnes') {
+          return { channelId: 'agnes', model: 'agnes-3.0-pro', params: {}, savedAt: 200 }
+        }
+        if (channelId === '65535') {
+          return {
+            channelId: '65535',
+            model: 'gpt-image-2.6-flare',
+            params: { quality: 'high', ratio: '2:3' },
+            savedAt: 100,
+          }
+        }
+        return NO_RECIPE
+      }
+      expect(resolveForNode({}, multi, recipes, 'image')).toEqual({
+        channelId: '65535',
+        model: 'gpt-image-2.6-flare',
+        params: { quality: 'high', ratio: '2:3' },
+        substituted: false,
+      })
+
+      // 所有渠道都无精确同模态记忆时，第二轮仍回退到替补结果
+      const onlyChatRecipe = (channelId: string) =>
+        channelId === 'agnes'
+          ? { channelId: 'agnes', model: 'agnes-3.0-pro', params: {}, savedAt: 200 }
+          : NO_RECIPE
+      expect(resolveForNode({}, multi, onlyChatRecipe, 'image')).toEqual({
+        channelId: 'agnes',
+        model: 'agnes-image-2.5-flash',
+        params: {},
+        substituted: true,
+      })
+    })
   })
 })
 /**

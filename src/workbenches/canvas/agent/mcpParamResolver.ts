@@ -109,7 +109,8 @@ export function resolveChannelAndModel(
       if (owners.length === 0) {
         return { ok: false, error: `没有已启用渠道提供模型：${reqModel}`, available: enabled.flatMap((c) => c.models.map((m) => ({ channelName: c.name, model: m.id }))) }
       }
-      const recChId = ctx.recipeDefaults?.[wantedCategory]?.channelId
+      const rec = ctx.recipeDefaults?.[wantedCategory]
+      const recChId = rec && !rec.substituted ? rec.channelId : undefined
       const owner = (recChId ? owners.find((c) => c.id === recChId) : undefined)
         ?? (ctx.preferredChannelId ? owners.find((c) => c.id === ctx.preferredChannelId) : undefined)
         ?? owners[0]!
@@ -117,16 +118,16 @@ export function resolveChannelAndModel(
     }
     if (channel) {
       const rec = ctx.recipeDefaults?.[wantedCategory]
-      const recHit = rec?.channelId === channel.id ? channel.models.find((m) => m.id === rec.model && m.category === wantedCategory) : undefined
+      const recHit = rec && !rec.substituted && rec.channelId === channel.id ? channel.models.find((m) => m.id === rec.model && m.category === wantedCategory) : undefined
       const firstModel = recHit ?? channel.models.find((m) => m.category === wantedCategory) ?? channel.models[0]
       if (!firstModel) return { ok: false, error: `渠道「${channel.name}」下暂无已启用模型` }
       return { ok: true, channelId: channel.id, model: firstModel.id }
     }
   }
 
-  // 缺省回退链：1. recipeCache 最近有效记忆 → 2. 当前画布最近有效同类节点 → 3. 全局已启用渠道默认模型
+  // 缺省回退链：1. recipeCache 最近有效精确记忆 → 2. 当前画布最近有效同类节点 → 3. 全局已启用渠道默认模型
   const rem = ctx.recipeDefaults?.[wantedCategory]
-  if (rem?.channelId && rem?.model && enabled.some((c) => c.id === rem.channelId && c.models.some((m) => m.id === rem.model && m.category === wantedCategory))) {
+  if (rem && !rem.substituted && rem.channelId && rem.model && enabled.some((c) => c.id === rem.channelId && c.models.some((m) => m.id === rem.model && m.category === wantedCategory))) {
     return { ok: true, channelId: rem.channelId, model: rem.model }
   }
   const nodes = ctx.store.getSnapshot().nodes
@@ -153,7 +154,7 @@ function applyInheritedGenerationParams(
   if (!channelId || !modelId) return
   const rec = ctx.recipeDefaults?.[mode]
   let src: Record<string, unknown> | null =
-    rec?.channelId === channelId && rec.model === modelId && rec.params && Object.keys(rec.params).length > 0 ? rec.params : null
+    rec && !rec.substituted && rec.channelId === channelId && rec.model === modelId && rec.params && Object.keys(rec.params).length > 0 ? rec.params : null
   if (!src) {
     const nodes = ctx.store.getSnapshot().nodes
     for (let i = nodes.length - 1; i >= 0; i -= 1) {
@@ -240,7 +241,8 @@ export function buildGenerationPatch(
   } else {
     if (quality) {
       if (TIER_RE.test(quality)) patch.resolution = quality.toLowerCase()
-      else if (quality === '原尺寸' || quality === 'auto') patch.resolution = 'auto'
+      else if (quality === '原尺寸') patch.resolution = 'auto'
+      else if (quality.toLowerCase() === 'auto') { patch.resolution = 'auto'; patch.quality = 'auto' }
       else patch.quality = quality
     }
     const resolution = str(args.resolution)

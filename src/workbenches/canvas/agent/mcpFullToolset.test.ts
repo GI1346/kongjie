@@ -4,6 +4,7 @@ import { createMemoryPlatform } from '../../../platform/memory'
 import { createCanvasStore, type CanvasStore } from '../../../state/workbenches/canvas/store'
 import type { ChannelStore } from '../../../state/channel/channelStore'
 import type { Channel } from '../../../domain/project/channel'
+import { NO_RECIPE, resolveForNode } from '../../../domain/project/generationPreset'
 import type { CanvasExecutionApi } from '../execution/CanvasExecutionProvider'
 import type { SkillStoreApi } from '../../../app/providers/SkillStoreContext'
 import {
@@ -113,19 +114,46 @@ function makeExec(): CanvasExecutionApi {
 }
 
 describe('Canvas MCP 25 项当前画布直白工具', () => {
-  it('tools/list 精确暴露 25 项（只读 8 + 操控 17），不含跨项目工具且指南 <= 260 字', () => {
+  it('tools/list 精确暴露 25 项（只读 8 + 操控 17），applyPlan/updateNode 精确 Schema 对齐自带 Agent', () => {
     const caps = mcpCapabilitiesPayload(true, true)
     expect(caps.tools).toHaveLength(25)
     expect(MCP_READ_TOOLS).toHaveLength(8)
     expect(MCP_WRITE_TOOLS).toHaveLength(17)
     expect(MCP_ALL_TOOLS).toHaveLength(25)
-    expect(MCP_WORKSPACE_INSTRUCTIONS.length).toBeLessThanOrEqual(260)
+    expect(MCP_WORKSPACE_INSTRUCTIONS.length).toBeLessThanOrEqual(500)
     expect(MCP_WORKSPACE_INSTRUCTIONS).toContain('readGraph')
     expect(MCP_WORKSPACE_INSTRUCTIONS).toContain('hasOutput')
     expect(MCP_WORKSPACE_INSTRUCTIONS).toContain('readImage')
     expect(MCP_WORKSPACE_INSTRUCTIONS).toContain('getRunStatus')
     expect(MCP_WORKSPACE_INSTRUCTIONS).toContain('45 秒')
     expect(MCP_WORKSPACE_INSTRUCTIONS).toContain('sleep')
+    expect(MCP_WORKSPACE_INSTRUCTIONS).toContain('attach')
+    expect(MCP_WORKSPACE_INSTRUCTIONS).toContain('edges')
+    expect(MCP_WORKSPACE_INSTRUCTIONS).toContain('data.prompt')
+    expect(MCP_WORKSPACE_INSTRUCTIONS).toContain('已出图')
+
+    const applyPlanSchema = caps.tools.find((t) => t.name === 'applyPlan')?.inputSchema as {
+      properties?: {
+        nodes?: { items?: { properties?: Record<string, unknown>; required?: string[] } }
+        edges?: { items?: { properties?: Record<string, unknown>; required?: string[] } }
+        attach?: { items?: { properties?: Record<string, unknown>; required?: string[] } }
+      }
+    }
+    expect(Object.keys(applyPlanSchema?.properties?.nodes?.items?.properties ?? {}).sort()).toEqual([
+      'data', 'localId', 'order', 'title', 'type',
+    ])
+    expect(Object.keys(applyPlanSchema?.properties?.edges?.items?.properties ?? {}).sort()).toEqual([
+      'source', 'sourcePort', 'target', 'targetPort',
+    ])
+    expect(Object.keys(applyPlanSchema?.properties?.attach?.items?.properties ?? {}).sort()).toEqual([
+      'existingNodeId', 'localId',
+    ])
+
+    const updateNodeSchema = caps.tools.find((t) => t.name === 'updateNode')?.inputSchema as {
+      properties?: Record<string, unknown>
+    }
+    expect(updateNodeSchema?.properties?.resolution).toEqual({ type: 'string' })
+    expect(updateNodeSchema?.properties?.ratio).toEqual({ type: 'string' })
 
     const runStatusSchema = caps.tools.find((t) => t.name === 'getRunStatus')?.inputSchema as {
       properties?: Record<string, unknown>
@@ -1215,13 +1243,14 @@ describe('Canvas MCP 25 项当前画布直白工具', () => {
       isDefault: false,
     })
 
+    // substituted=true（异模态凑数项）不应压过默认/画布记忆
     recipeSubstituted = true
     const listedSub = (await executeMcpReadTool('listModels', { mode: 'image' }, ctx)) as {
       models: { channelId: string; model: string; isDefault: boolean }[]
     }
     expect(listedSub.models[0]).toMatchObject({
-      channelId: '65535',
-      model: 'gpt-image-2.6-flare',
+      channelId: 'agnes',
+      model: 'agnes-image-2.5-flash',
       isDefault: true,
     })
     recipeSubstituted = false
@@ -1313,5 +1342,202 @@ describe('Canvas MCP 25 项当前画布直白工具', () => {
       count: 1,
     })
     expect(noCountData.resolution).not.toBe('8k')
+  })
+
+  it('hot.3 对齐：上游提示词去重、已出图正文保护、quality=auto 覆盖 high、Agnes chat 不污染 65535 image 记忆', async () => {
+    const chAgnes: Channel = {
+      id: 'agnes',
+      name: 'Agnes',
+      protocol: 'agnes',
+      baseUrl: 'https://apihub.agnes-ai.com/v1',
+      enabled: true,
+      priority: 1,
+      weight: 1,
+      models: [
+        { id: 'agnes-3.0-pro', category: 'chat', inputTypes: ['text'] },
+        { id: 'agnes-image-2.5-flash', category: 'image', inputTypes: ['text', 'image'] },
+      ],
+      credentialGroups: [],
+    } as unknown as Channel
+    const ch65535: Channel = {
+      id: '65535',
+      name: '65535',
+      protocol: 'openai',
+      baseUrl: 'https://api.soonai.top/v1',
+      enabled: true,
+      priority: 2,
+      weight: 1,
+      models: [{ id: 'gpt-image-2.6-flare', category: 'image', inputTypes: ['text', 'image'] }],
+      credentialGroups: [],
+    } as unknown as Channel
+    const enabled = [chAgnes, ch65535]
+    const recipeMap: Record<string, { channelId: string; model: string; params: Record<string, unknown>; savedAt: number }> = {
+      agnes: { channelId: 'agnes', model: 'agnes-3.0-pro', params: {}, savedAt: 200 },
+      '65535': {
+        channelId: '65535',
+        model: 'gpt-image-2.6-flare',
+        params: { quality: 'high', ratio: '2:3', resolution: '2k' },
+        savedAt: 100,
+      },
+    }
+    const channels = {
+      enabledChannels: () => enabled,
+      getState: () => ({ channels: enabled }),
+      defaultForNewNode: vi.fn(async (owned: { channelId?: string; model?: string }, category?: string) =>
+        resolveForNode(owned, enabled, (id) => recipeMap[id] ?? NO_RECIPE, category),
+      ),
+    } as unknown as ChannelStore
+
+    const store = makeStore()
+    // 预置一个已有提示词节点与一个已出图节点
+    store.dispatch({
+      kind: 'node.create',
+      projectId: 'p-mcp',
+      id: 'existing-prompt',
+      type: 'prompt',
+      at: { x: 0, y: 0 },
+      title: '主视觉提示词',
+      data: { text: '赛博霓虹雨夜街头，电影级构图' },
+    })
+    store.dispatch({
+      kind: 'node.create',
+      projectId: 'p-mcp',
+      id: 'done-img',
+      type: 'generation',
+      at: { x: 0, y: 300 },
+      title: '已出成图',
+      data: {
+        mode: 'image',
+        channelId: '65535',
+        model: 'gpt-image-2.6-flare',
+        prompt: '旧版已出图正文',
+        assetHash: 'asset-done-1',
+        assetMime: 'image/png',
+      },
+    })
+    const ctx = { store, channels }
+
+    // 1. Agnes chat 更新（savedAt=200）不污染 65535 image 记忆（savedAt=100）：listModels 索引 0 仍为 65535
+    const listed = (await executeMcpReadTool('listModels', { mode: 'image' }, ctx)) as {
+      models: { channelId: string; model: string; isDefault: boolean }[]
+    }
+    expect(listed.models[0]).toMatchObject({
+      channelId: '65535',
+      model: 'gpt-image-2.6-flare',
+      isDefault: true,
+    })
+
+    // 2. applyPlan 连线已有/同批提示词节点：重复抄写正文自动置空 ""，不同补充指令保留；且自动沿用 65535 + quality='high'
+    const planRes = (await executeMcpWriteTool(
+      'applyPlan',
+      {
+        summary: '验证上游提示词去重与补充指令保留',
+        nodes: [
+          { localId: 'p_exist', type: 'prompt', order: 0, data: {} },
+          {
+            localId: 'g_dup_attach',
+            type: 'generation',
+            title: '重复抄写已有提示词',
+            order: 1,
+            data: { prompt: '赛博霓虹雨夜街头，电影级构图' },
+          },
+          {
+            localId: 'g_keep_extra',
+            type: 'generation',
+            title: '带补充指令',
+            order: 1,
+            data: { prompt: '强化雨滴反光与冷暖对比' },
+          },
+          {
+            localId: 'p_new',
+            type: 'prompt',
+            title: '同批新提示词',
+            order: 0,
+            data: { text: '极简北欧白瓷花瓶，柔光棚拍' },
+          },
+          {
+            localId: 'g_dup_new',
+            type: 'generation',
+            title: '重复抄写同批提示词',
+            order: 1,
+            data: { prompt: '极简北欧白瓷花瓶，柔光棚拍' },
+          },
+        ],
+        edges: [
+          { source: 'p_exist', target: 'g_dup_attach' },
+          { source: 'p_exist', target: 'g_keep_extra' },
+          { source: 'p_new', target: 'g_dup_new' },
+        ],
+        attach: [{ localId: 'p_exist', existingNodeId: 'existing-prompt' }],
+      },
+      ctx,
+    )) as { ok: boolean; resolvedNodes: { localId: string; nodeId: string }[] }
+    expect(planRes.ok).toBe(true)
+    const idOf = (lid: string) => planRes.resolvedNodes.find((r) => r.localId === lid)!.nodeId
+    expect(store.getSnapshot().nodes.find((n) => n.id === idOf('g_dup_attach'))?.data).toMatchObject({
+      prompt: '',
+      channelId: '65535',
+      model: 'gpt-image-2.6-flare',
+      quality: 'high',
+    })
+    expect(store.getSnapshot().nodes.find((n) => n.id === idOf('g_dup_new'))?.data).toMatchObject({
+      prompt: '',
+      channelId: '65535',
+      model: 'gpt-image-2.6-flare',
+      quality: 'high',
+    })
+    expect(store.getSnapshot().nodes.find((n) => n.id === idOf('g_keep_extra'))?.data).toMatchObject({
+      prompt: '强化雨滴反光与冷暖对比',
+    })
+
+    // 3. 显式传入 quality: 'auto' 覆盖继承的 quality: 'high'
+    const autoQualityRes = (await executeMcpWriteTool(
+      'applyPlan',
+      {
+        nodes: [
+          {
+            localId: 'g_auto_q',
+            type: 'generation',
+            order: 0,
+            data: { prompt: '重置为自动质量', quality: 'auto', resolution: '2K' },
+          },
+        ],
+      },
+      ctx,
+    )) as { ok: boolean; resolvedNodes: { localId: string; nodeId: string }[] }
+    expect(autoQualityRes.ok).toBe(true)
+    expect(
+      store.getSnapshot().nodes.find((n) => n.id === autoQualityRes.resolvedNodes[0]!.nodeId)?.data,
+    ).toMatchObject({
+      channelId: '65535',
+      model: 'gpt-image-2.6-flare',
+      quality: 'auto',
+      resolution: '2k',
+    })
+
+    // 4. updateNode 阻止覆盖已出图节点正文，但不阻止仅改参数
+    const blockedUpdate = (await executeMcpWriteTool(
+      'updateNode',
+      { nodeId: 'done-img', prompt: '企图覆盖已出图正文' },
+      ctx,
+    )) as { ok: boolean; error: string }
+    expect(blockedUpdate.ok).toBe(false)
+    expect(blockedUpdate.error).toContain('已出图')
+    expect(blockedUpdate.error).toContain('attach')
+    expect(store.getSnapshot().nodes.find((n) => n.id === 'done-img')?.data).toMatchObject({
+      prompt: '旧版已出图正文',
+    })
+
+    const allowedParamUpdate = (await executeMcpWriteTool(
+      'updateNode',
+      { nodeId: 'done-img', resolution: '4K', ratio: '16:9' },
+      ctx,
+    )) as { ok: boolean }
+    expect(allowedParamUpdate.ok).toBe(true)
+    expect(store.getSnapshot().nodes.find((n) => n.id === 'done-img')?.data).toMatchObject({
+      prompt: '旧版已出图正文',
+      resolution: '4k',
+      ratio: '16:9',
+    })
   })
 })

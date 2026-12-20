@@ -13,13 +13,7 @@ import { groupNodes } from '../../../features/canvas/groupNodes'
 import { createId } from '../../../shared/id'
 import type { CanvasExecutionApi } from '../execution/CanvasExecutionProvider'
 import type { SkillStoreApi } from '../../../app/providers/SkillStoreContext'
-import {
-  arrangeNodesInStore,
-  compareNodesInStore,
-  moveNodesInStore,
-  renameNodeInStore,
-  resizeNodesInStore,
-} from './agentCanvasMutationTools'
+import { arrangeNodesInStore, compareNodesInStore, moveNodesInStore, renameNodeInStore, resizeNodesInStore } from './agentCanvasMutationTools'
 import { manageGroupsInStore } from './agentGroupTools'
 import { placeNodeWithoutOverlap } from './agentGeometry'
 import { planProblems } from './agentPlanGate'
@@ -62,24 +56,19 @@ const FLAT_NODE_META_KEYS = new Set(['localId', 'local_id', 'id', 'key', 'type',
 function normalizeMcpApplyPlanArgs(raw: Record<string, unknown>): Record<string, unknown> {
   const nodes = Array.isArray(raw.nodes)
     ? raw.nodes.map((item, idx) => {
-        const row = asObj(item)
-        const baseData = asObj(row.data)
-        const mergedData: Record<string, unknown> = { ...baseData }
-        for (const [k, v] of Object.entries(row)) {
-          if (!FLAT_NODE_META_KEYS.has(k) && mergedData[k] === undefined) mergedData[k] = v
-        }
+        const row = asObj(item), mergedData: Record<string, unknown> = { ...asObj(row.data) }
+        for (const [k, v] of Object.entries(row)) if (!FLAT_NODE_META_KEYS.has(k) && mergedData[k] === undefined) mergedData[k] = v
         return {
           localId: str(row.localId || row.local_id || row.id || row.key) || `n${idx + 1}`,
           type: str(row.type) || 'generation',
           ...(str(row.title) ? { title: str(row.title) } : {}),
-          ...(typeof row.order === 'number' ? { order: row.order } : { order: idx }),
+          order: typeof row.order === 'number' ? row.order : idx,
           data: mergedData,
         }
       })
     : []
   return {
-    summary: str(raw.summary) || 'MCP 画布编排计划',
-    nodes,
+    summary: str(raw.summary) || 'MCP 画布编排计划', nodes,
     edges: Array.isArray(raw.edges) ? raw.edges : [],
     ...(Array.isArray(raw.attach) ? { attach: raw.attach } : {}),
   }
@@ -87,21 +76,36 @@ function normalizeMcpApplyPlanArgs(raw: Record<string, unknown>): Record<string,
 
 function nextOriginForPlan(store: CanvasStore): { x: number; y: number } {
   const nodes = store.getSnapshot().nodes.filter((n) => !n.parentId)
-  if (nodes.length === 0) return { x: 120, y: 120 }
-  return {
-    x: Math.round(Math.max(...nodes.map((n) => n.x + n.w)) + 80),
-    y: Math.round(Math.min(...nodes.map((n) => n.y))),
-  }
+  return nodes.length === 0
+    ? { x: 120, y: 120 }
+    : { x: Math.round(Math.max(...nodes.map((n) => n.x + n.w)) + 80), y: Math.round(Math.min(...nodes.map((n) => n.y))) }
 }
 
 async function loadRecipeDefaults(channels: ChannelStore): Promise<McpParamResolveContext['recipeDefaults']> {
   if (typeof channels.defaultForNewNode !== 'function') return undefined
-  const [image, video, chat] = await Promise.all(
-    (['image', 'video', 'chat'] as const).map((cat) =>
-      channels.defaultForNewNode({}, cat).catch(() => null),
-    ),
-  )
+  const [image, video, chat] = await Promise.all((['image', 'video', 'chat'] as const).map((cat) => channels.defaultForNewNode({}, cat).catch(() => null)))
   return { image, video, chat }
+}
+
+function dedupeUpstreamPrompt(
+  targetLocalId: string,
+  data: Record<string, unknown>,
+  edges: readonly { source: string; target: string }[],
+  planByLocal: Map<string, { type: string; data: Record<string, unknown> }>,
+  attachByLocal: Map<string, string>,
+  graphNodes: readonly { id: string; type: string; data: unknown }[],
+): Record<string, unknown> {
+  const genPrompt = typeof data.prompt === 'string' ? data.prompt.trim() : ''
+  if (!genPrompt) return data
+  for (const e of edges) {
+    if (e.target !== targetLocalId) continue
+    const exId = attachByLocal.get(e.source)
+    const srcNode = exId ? graphNodes.find((n) => n.id === exId) : planByLocal.get(e.source)
+    if (srcNode?.type !== 'prompt') continue
+    const sd = asObj(srcNode.data)
+    if (str(sd.text) === genPrompt || str(sd.draft) === genPrompt) return { ...data, prompt: '' }
+  }
+  return data
 }
 
 export async function executeMcpWriteTool(
@@ -129,6 +133,8 @@ export async function executeMcpWriteTool(
         return { ok: false, error: checked.problems.join('；'), problems: checked.problems }
       }
       const attached = new Set((checked.plan.attach ?? []).map((a) => a.localId))
+      const attachByLocal = new Map((checked.plan.attach ?? []).map((a) => [a.localId, a.existingNodeId]))
+      const planByLocal = new Map(checked.plan.nodes.map((n) => [n.localId, n]))
       const recipeDefaults = await loadRecipeDefaults(ctx.channels)
       const resolveCtx = { store, channels: ctx.channels, recipeDefaults }
       const resolvedNodesPlan = []
@@ -138,9 +144,10 @@ export async function executeMcpWriteTool(
           continue
         }
         if (node.type === 'generation') {
-          const built = buildGenerationPatch(node.data, resolveCtx, true)
+          const cleanData = dedupeUpstreamPrompt(node.localId, node.data, checked.plan.edges, planByLocal, attachByLocal, graph.nodes)
+          const built = buildGenerationPatch(cleanData, resolveCtx, true)
           if (!built.ok) return { ok: false, error: built.error, ...(built.available ? { available: built.available } : {}) }
-          resolvedNodesPlan.push({ ...node, data: { ...node.data, ...built.patch } })
+          resolvedNodesPlan.push({ ...node, data: { ...cleanData, ...built.patch } })
         } else if (node.type === 'prompt') {
           const built = buildPromptPatch(node.data, resolveCtx, true)
           if (!built.ok) return { ok: false, error: built.error, ...(built.available ? { available: built.available } : {}) }
@@ -151,21 +158,11 @@ export async function executeMcpWriteTool(
       }
       const plan = { ...checked.plan, nodes: resolvedNodesPlan }
       const applied = applyAgentPlan(store, plan, nextOriginForPlan(store))
-      if (!applied.ok) {
-        return { ok: false, error: applied.problems.join('；'), problems: applied.problems }
-      }
-      let groupId: string | null = null
+      if (!applied.ok) return { ok: false, error: applied.problems.join('；'), problems: applied.problems }
       const groupTitle = str(args.groupTitle)
-      if (groupTitle && applied.createdNodeIds.length > 0) {
-        groupId = groupNodes(store, applied.createdNodeIds, groupTitle)
-      }
+      const groupId = groupTitle && applied.createdNodeIds.length > 0 ? groupNodes(store, applied.createdNodeIds, groupTitle) : null
       await store.flush()
-      return {
-        ok: true,
-        createdNodeIds: applied.createdNodeIds,
-        resolvedNodes: applied.resolvedNodes,
-        ...(groupId ? { groupId } : {}),
-      }
+      return { ok: true, createdNodeIds: applied.createdNodeIds, resolvedNodes: applied.resolvedNodes, ...(groupId ? { groupId } : {}) }
     }
 
     case 'updateNode': {
@@ -178,6 +175,15 @@ export async function executeMcpWriteTool(
       const flatData: Record<string, unknown> = { ...asObj(args.data) }
       for (const [k, v] of Object.entries(args)) {
         if (k !== 'nodeId' && k !== 'nodeIds' && k !== 'data' && flatData[k] === undefined) flatData[k] = v
+      }
+      if (typeof flatData.prompt === 'string' || typeof flatData.text === 'string') {
+        const blocked = targets.filter((n) => n && Boolean((n.data as { assetHash?: unknown }).assetHash))
+        if (blocked.length > 0) {
+          return {
+            ok: false,
+            error: `已出图节点不可覆盖正文（${blocked.map((n) => `「${n!.title || n!.id}」`).join('、')}）。请改用 applyPlan 新建 generation 节点并通过 attach + edges 连接旧图，再调 runNode 运行新节点`,
+          }
+        }
       }
 
       const recipeDefaults = await loadRecipeDefaults(ctx.channels)
@@ -223,31 +229,18 @@ export async function executeMcpWriteTool(
 
     case 'arrangeNodes': {
       const rawLayout = str(args.layout) || str(args.mode) || 'grid'
-      const layout =
-        rawLayout === 'row' ? 'horizontal' : rawLayout === 'column' ? 'vertical' : rawLayout
+      const layout = rawLayout === 'row' ? 'horizontal' : rawLayout === 'column' ? 'vertical' : rawLayout
       const explicitIds = strList(args.nodeIds)
-      const nodeIds =
-        explicitIds.length > 0
-          ? explicitIds
-          : store.getSelection().length >= 2
-            ? [...store.getSelection()]
-            : graph.nodes.filter((n) => !n.parentId).map((n) => n.id)
+      const nodeIds = explicitIds.length > 0 ? explicitIds : store.getSelection().length >= 2 ? [...store.getSelection()] : graph.nodes.filter((n) => !n.parentId).map((n) => n.id)
       return arrangeNodesInStore(store, { ...args, nodeIds, layout })
     }
 
     case 'connectNodes': {
-      const sourceId = str(args.sourceId)
-      const targetId = str(args.targetId)
+      const sourceId = str(args.sourceId), targetId = str(args.targetId)
       if (!sourceId || !targetId) return { ok: false, error: 'sourceId 与 targetId 必填' }
       if (!graph.nodes.some((n) => n.id === sourceId)) return { ok: false, error: `起点节点不存在：${sourceId}` }
       if (!graph.nodes.some((n) => n.id === targetId)) return { ok: false, error: `终点节点不存在：${targetId}` }
-      store.dispatch({
-        kind: 'edge.connect',
-        source: sourceId,
-        target: targetId,
-        ...(str(args.sourcePort) ? { sourcePort: str(args.sourcePort) } : {}),
-        ...(str(args.targetPort) ? { targetPort: str(args.targetPort) } : {}),
-      })
+      store.dispatch({ kind: 'edge.connect', source: sourceId, target: targetId, ...(str(args.sourcePort) ? { sourcePort: str(args.sourcePort) } : {}), ...(str(args.targetPort) ? { targetPort: str(args.targetPort) } : {}) })
       await store.flush()
       return { ok: true, sourceId, targetId }
     }

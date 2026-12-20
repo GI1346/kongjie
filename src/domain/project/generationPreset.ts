@@ -397,10 +397,13 @@ export function resolveForNode(
         ...byRecency.filter((c) => lookupRecipe(c.id).model !== model),
       ]
     : byRecency
+  let fallback: ResolvedRecipe | null = null
   for (const c of candidates) {
     const resolved = resolveRecipe(lookupRecipe(c.id), [c], category)
-    if (resolved) return resolved
+    if (resolved && !resolved.substituted) return resolved
+    if (resolved && !fallback) fallback = resolved
   }
+  if (fallback) return fallback
 
   /** 第 3 档：第一个可用渠道的首模型。 */
   return firstUsableChannel(channels, category)
