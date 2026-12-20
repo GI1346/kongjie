@@ -37,6 +37,7 @@ export function wrapSelection(
   ids: readonly string[],
   type: 'group',
   label: string,
+  title?: string,
 ): WrapOutcome {
   const graph = store.getSnapshot()
   const wanted = new Set(ids)
@@ -72,6 +73,7 @@ export function wrapSelection(
   const maxY = Math.max(...tops.map((n) => n.y + n.h)) + PAD
 
   const size = { w: maxX - minX, h: maxY - minY }
+  const cleanTitle = typeof title === 'string' ? title.trim() : ''
 
   store.beginPlan(containerId, label)
   try {
@@ -82,6 +84,7 @@ export function wrapSelection(
       id: containerId,
       at: { x: minX, y: minY },
       size,
+      ...(cleanTitle ? { title: cleanTitle } : {}),
     })
     for (const n of tops) {
       const current = store.getSnapshot()
@@ -103,7 +106,7 @@ export function wrapSelection(
  *
  * @returns 新分组的节点 id；没有可收的节点时返回 null（兼容既有调用方）
  */
-export function groupNodes(store: CanvasStore, ids: readonly string[]): string | null {
-  const r = wrapSelection(store, ids, 'group', '打组')
+export function groupNodes(store: CanvasStore, ids: readonly string[], title?: string): string | null {
+  const r = wrapSelection(store, ids, 'group', '打组', title)
   return r.ok ? r.containerId : null
 }

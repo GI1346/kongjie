@@ -9,7 +9,7 @@ $ErrorActionPreference = 'Stop'
 [Console]::InputEncoding = [System.Text.UTF8Encoding]::new($false)
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 
-$DEFAULT_INSTRUCTIONS = "Kongjie Canvas (空界画布) MCP Server. Call get_workspace_overview first to understand Kongjie workspaces (canvas/projects/ecommerce/storyboard/skills/inspirations/history), then call other discovery tools (list_projects, list_models, list_presets, list_skills, list_inspirations, list_my_assets, get_canvas_defaults) on demand."
+$DEFAULT_INSTRUCTIONS = "空界 Canvas MCP 仅读写当前已打开的画布（不跨项目、不切页）。先调 pingGateway / readGraph 看精简结构，按需查 listModels / listPresets / listSkills。runNode / runFrom / runGroup 异步返回 started，勿重发。轮询用 readGraph 看 hasOutput 与 naturalWidth×naturalHeight；批量出图仅用 readImage 抽检 2–3 张。"
 
 function Resolve-GatewayConfig {
   $envUrl = $env:QINGHUA_CANVAS_URL
@@ -139,11 +139,27 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
         $metaKey = $request.params._meta.idempotencyKey
         $idempotencyKey = if ($metaKey) { [string]$metaKey } else { "mcp:$($request.id)" }
         $response = Invoke-GatewayAction -Name $name -Arguments $arguments -IdempotencyKey $idempotencyKey
-        Write-Rpc -Id $request.id -Result ([ordered]@{
-          content = @(@{
+        if ($response.ok -ne $false -and $null -ne $response.result -and $response.result.imageBase64) {
+          $imgData = [string]$response.result.imageBase64
+          $imgMime = if ($response.result.previewMime) { [string]$response.result.previewMime } elseif ($response.result.mime) { [string]$response.result.mime } else { 'image/jpeg' }
+          $meta = [ordered]@{}
+          foreach ($prop in $response.result.PSObject.Properties) {
+            if ($prop.Name -ne 'imageBase64' -and $prop.Name -ne 'dataUrl') {
+              $meta[$prop.Name] = $prop.Value
+            }
+          }
+          $contentBlocks = @(
+            @{ type = 'text'; text = (@{ ok = $true; result = $meta } | ConvertTo-Json -Depth 32) },
+            @{ type = 'image'; data = $imgData; mimeType = $imgMime }
+          )
+        } else {
+          $contentBlocks = @(@{
             type = 'text'
             text = ($response | ConvertTo-Json -Depth 64)
           })
+        }
+        Write-Rpc -Id $request.id -Result ([ordered]@{
+          content = $contentBlocks
           isError = ($response.ok -eq $false)
         })
       }

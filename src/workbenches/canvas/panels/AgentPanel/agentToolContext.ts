@@ -44,6 +44,8 @@ export interface AgentToolBase {
   ecommerceTypographyRequired?: boolean
   /** 显式参考分析失败；存在时不出写画布 / 生成工具。 */
   referenceAnalysisBlockedIds?: readonly string[]
+  /** 已启用渠道列表（供参数契约与模型能力摘要复用）。 */
+  enabledChannels?: AgentToolContext['enabledChannels']
 }
 
 export interface ComposeAgentToolContextInput {
@@ -98,6 +100,7 @@ export function composeAgentToolContext(
     ...(base.referenceAnalysisBlockedIds?.length
       ? { referenceAnalysisBlockedIds: base.referenceAnalysisBlockedIds }
       : {}),
+    ...(base.enabledChannels ? { enabledChannels: base.enabledChannels } : {}),
     resolveNodeIds: (ids) => {
       const aliases = input.resolveAliases()
       return ids.map((id) => aliases?.get(id) ?? id)

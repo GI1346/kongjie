@@ -19,7 +19,7 @@ import {
 
 export interface AgentCanvasRunDeps {
   store: Pick<CanvasStore, 'getSnapshot' | 'flush'>
-  execution: Pick<CanvasExecutionApi, 'runNode'>
+  execution: Pick<CanvasExecutionApi, 'runNode'> & Partial<Pick<CanvasExecutionApi, 'runGroup'>>
   channels: Pick<ChannelStore, 'getState' | 'protocolCatalog'>
   platform: Pick<PlatformKit, 'storage'>
   contextAssets: readonly GenerationContextAsset[]
@@ -193,4 +193,58 @@ export async function runAgentCanvasNodes(
     out.push(...outcomes)
   }
   return out
+}
+
+/** 整组原地并发运行并对账 RunRecord（自动跳过纯静态提示词，绝不产生空壳节点）。 */
+export async function runAgentCanvasGroup(
+  deps: AgentCanvasRunDeps,
+  input: {
+    sessionId: string
+    memberIds: readonly string[]
+    executableNodeIds: readonly string[]
+    signal?: AbortSignal
+  },
+): Promise<AgentRunNodesResult> {
+  const { store, execution, platform, setRunTasksFor } = deps
+  const { sessionId, memberIds, executableNodeIds } = input
+  if (!execution.runGroup) {
+    return executableNodeIds.map((nodeId) => ({
+      nodeId,
+      ok: false,
+      error: '当前画布未接入整组并发执行能力',
+    }))
+  }
+  const titleOf = (id: string): string =>
+    (store.getSnapshot().nodes.find((item) => item.id === id)?.title ?? '').trim()
+  setRunTasksFor(
+    sessionId,
+    createAgentRunTasks(executableNodeIds.map((id) => ({ nodeId: id, title: titleOf(id) || id }))),
+  )
+  setRunTasksFor(sessionId, (current) => startAgentRunWave(current, [...executableNodeIds]))
+  const projectId = store.getSnapshot().projectId
+  const beforeRows = (await platform.storage.query('runRecords', { projectId })) as unknown as RunRecord[]
+  const beforeIds = new Set(beforeRows.map((record) => record.id))
+  try {
+    await execution.runGroup(memberIds)
+  } catch (error) {
+    const message = agentCanvasFailureText(error)
+    for (const id of executableNodeIds) {
+      setRunTasksFor(sessionId, (current) => finishAgentRunTask(current, id, { ok: false, error: message }))
+    }
+    if (error instanceof CanvasRunPreflightError) {
+      return executableNodeIds.map((nodeId) => ({ nodeId, title: titleOf(nodeId) || undefined, ok: false, error: message }))
+    }
+    throw error
+  }
+  await store.flush()
+  const afterRows = (await platform.storage.query('runRecords', { projectId })) as unknown as RunRecord[]
+  const outcomes = executableNodeIds.map((id) => {
+    const base = agentRunOutcomeOf(afterRows, id, beforeIds, undefined, [id])
+    const title = titleOf(id)
+    setRunTasksFor(sessionId, (current) =>
+      finishAgentRunTask(current, id, { ok: base.ok, ...(base.error ? { error: base.error } : {}) }),
+    )
+    return title ? { ...base, title } : base
+  })
+  return outcomes
 }

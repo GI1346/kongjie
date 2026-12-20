@@ -5,20 +5,10 @@ import type { NodeSnapshot } from '../canvas/model/node'
 export const MUTATION_PRECONDITION_KEY = '__lightCanvasPrecondition'
 
 export const MUTATION_PRECONDITION_TOOLS = new Set([
-  'applyPlan',
-  'applyCanvasBatch',
-  'renameNode',
-  'updateNode',
-  'deleteNodes',
-  'deleteEdges',
-  'moveNodes',
-  'arrangeNodes',
-  'resizeNodes',
-  'compareNodes',
-  'sliceImage',
-  'splitGrid',
-  'runNode',
-  'runFrom',
+  'applyPlan', 'applyCanvasBatch', 'renameNode', 'updateNode',
+  'deleteNodes', 'deleteEdges', 'moveNodes', 'arrangeNodes', 'resizeNodes',
+  'compareNodes', 'sliceImage', 'splitGrid', 'manageGroups',
+  'runNode', 'runFrom', 'runGroup',
 ])
 
 export type MutationTargetKind = 'node' | 'edge'
@@ -196,11 +186,8 @@ function targetsForTool(
     return nodeIds.length > 0 ? { nodeIds, edgeIds: [] } : { problems: ['缺少 nodeId'] }
   }
   if (
-    name === 'deleteNodes' ||
-    name === 'moveNodes' ||
-    name === 'arrangeNodes' ||
-    name === 'resizeNodes' ||
-    name === 'runNode'
+    name === 'deleteNodes' || name === 'moveNodes' ||
+    name === 'arrangeNodes' || name === 'resizeNodes' || name === 'runNode'
   ) {
     const nodeIds = [...new Set(stringsOf(args.nodeIds))]
     return nodeIds.length > 0 ? { nodeIds, edgeIds: [] } : { problems: ['缺少 nodeIds'] }
@@ -247,6 +234,27 @@ function targetsForTool(
   if (name === 'sliceImage' || name === 'splitGrid') {
     const nodeId = typeof args.nodeId === 'string' ? args.nodeId.trim() : ''
     return nodeId ? { nodeIds: [nodeId], edgeIds: [] } : { problems: ['缺少 nodeId'] }
+  }
+  if (name === 'manageGroups') {
+    const action = typeof args.action === 'string' ? args.action.trim() : ''
+    if (action === 'group') {
+      const nodeIds = [...new Set(stringsOf(args.nodeIds))]
+      return nodeIds.length > 0 ? { nodeIds, edgeIds: [] } : { problems: ['缺少 nodeIds'] }
+    }
+    if (action === 'ungroup') {
+      const groupId = typeof args.groupId === 'string' ? args.groupId.trim() : ''
+      return groupId ? { nodeIds: [groupId], edgeIds: [] } : { problems: ['缺少 groupId'] }
+    }
+    return { problems: ['action 只支持 group / ungroup'] }
+  }
+  if (name === 'runGroup') {
+    const groupId = typeof args.groupId === 'string' ? args.groupId.trim() : ''
+    const ids = new Set<string>(stringsOf(args.memberIds))
+    if (groupId) {
+      ids.add(groupId)
+      for (const n of graph.nodes) if (n.parentId === groupId) ids.add(n.id)
+    }
+    return ids.size > 0 ? { nodeIds: [...ids], edgeIds: [] } : { problems: ['缺少 groupId 或 memberIds'] }
   }
   return { nodeIds: [], edgeIds: [] }
 }

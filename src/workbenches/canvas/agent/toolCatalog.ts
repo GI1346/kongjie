@@ -2,6 +2,7 @@ import { AGENT_NODE_TYPES } from '../../../domain/agent/plan'
 import type { ToolDeclaration } from '../../../domain/shared/execution/types'
 import { agentToolDefinitionOf, type AgentToolName } from '../../../domain/agent/toolRegistry'
 import { AGENT_TASK_STEP_STATUSES } from '../../../domain/agent/taskPlan'
+import { AGENT_GROUP_CAPABILITY_QUERIES, AGENT_GROUP_TOOL_DECLARATIONS } from './agentGroupTools'
 
 /**
  * Agent 的工具集（设计文档 §5 / §5.1）。
@@ -192,9 +193,10 @@ export const AGENT_TOOLS: readonly ToolDeclaration[] = [
               data: {
                 type: 'object',
                 description:
-                  '节点正文与参数，**必须用画布的键名**：提示词节点写 data.text，' +
-                  '生成 / 批量 / 分组节点写 data.prompt；比例 data.ratio、清晰度 data.resolution、' +
-                  '画质 data.quality、张数 data.count。写错不会报错，但那个框是空的、也跑不出图。',
+                  '节点正文与参数：提示词节点写 data.text / skillId；生成节点写 data.prompt / ratio(aspectRatio) / ' +
+                  'resolution / quality(含 gemini-nano-banana-3 的 8K、seedream-5-5 的 1.5K|2K|3K) / ' +
+                  'outputMode("standard"|"raster_layer"|"svg_layer"，seedream-5-5 禁分层) / customSize(16倍数如1024x1536) / ' +
+                  'background("auto"|"transparent") / count(1-20，缺省1) / presetId / channelId / channelName / model。',
               },
               order: { type: 'integer', description: '第几步，从 0 起（坐标不用给，系统自己排）' },
             },
@@ -239,10 +241,8 @@ export const AGENT_TOOLS: readonly ToolDeclaration[] = [
   {
     name: 'updateNode',
     description:
-      '改某个节点的**生成参数**（比例 / 张数 / 模型 / 时长），会先让用户确认。' +
-      '**不要用它改画面内容（提示词）**：出过图的节点，正文就是上一版的记录，' +
-      '覆盖掉用户就再也看不到上次写了什么。' +
-      '要改画面就新建一个生成节点、用 attach 把旧图接成它的上游，把新提示词写在新节点上。',
+      '改节点的生成参数（比例/aspectRatio、清晰度/quality 含 8K 与 1.5K|2K|3K、outputMode 分层、customSize、background、count 1-20、presetId、skillId、channelId/channelName、model），会先让用户确认。' +
+      '**不要用它改已出图节点的提示词正文**：要改画面就新建生成节点并 attach 旧图。',
     parameters: {
       type: 'object',
       properties: {
@@ -666,6 +666,7 @@ export const AGENT_TOOLS: readonly ToolDeclaration[] = [
       required: ['nodeId', 'rows', 'cols'],
     },
   },
+  ...AGENT_GROUP_TOOL_DECLARATIONS,
 ]
 
 /** 「联网」开关控制的工具：关闭时整组不暴露给模型。 */
@@ -776,6 +777,7 @@ const CAPABILITY_QUERY_GROUPS: readonly {
     terms: ['计划', '步骤', '确认'],
     names: ['proposeTaskPlan', 'updateTaskStep', 'requestTaskConfirmation'],
   },
+  ...AGENT_GROUP_CAPABILITY_QUERIES,
 ]
 
 /**

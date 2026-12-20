@@ -6,6 +6,7 @@ import {
 } from '../../../domain/agent/plan'
 import type { CanvasStore } from '../../../state/workbenches/canvas/store'
 import type { GenerationContextAsset } from '../../../domain/canvas/model/node'
+import type { Channel } from '../../../domain/project/channel'
 import type { Rect } from '../../../domain/agent/landing'
 import type { AppError } from '../../../shared/result'
 import { downstreamOf } from '../../../domain/canvas/graph/upstreamOf'
@@ -50,6 +51,12 @@ import {
   updateAgentTaskPlanStep,
   type AgentTaskPlan,
 } from '../../../domain/agent/taskPlan'
+import {
+  formatEnabledModelCapabilitiesSummary,
+  normalizeAgentPlanParams,
+  normalizeAgentUpdatePatch,
+} from './agentParamContract'
+import { manageGroupsInStore, resolveGroupRunTargets } from './agentGroupTools'
 import {
   asRecord,
   asStringArray,
@@ -96,6 +103,15 @@ export interface AgentToolContext {
     nodeIds: string[],
     signal?: AbortSignal,
   ) => Promise<AgentRunOutcome[]>
+  /** 整组原地并发执行；自动跳过纯静态提示词、绝不产生空壳节点。 */
+  runGroup?: (
+    memberIds: readonly string[],
+    signal?: AbortSignal,
+  ) => Promise<AgentRunOutcome[]>
+  /** 停止指定节点 / 分组 / 全部运行中任务。 */
+  stopRun?: (input: { nodeId?: string; groupId?: string }) => { stopped: string; stoppedNodeIds: string[] }
+  /** 当前已启用渠道列表（脱敏读取能力与参数校验，复用 mcpParamResolver）。 */
+  enabledChannels?: () => readonly Channel[]
   /** Agent 回合取消信号；确认后执行的付费/写操作也必须跟随停止。 */
   signal?: AbortSignal
   /** 把本轮 applyPlan 产生的 localId 别名解析成真实节点 id（确定性兜底） */
@@ -117,68 +133,30 @@ export interface AgentToolContext {
   ecommerceTypographyRequired?: boolean
   /** 显式参考分析失败时禁止创建计划与运行生成。 */
   referenceAnalysisBlockedIds?: readonly string[]
-  /**
-   * 新建节点要补的默认数据（渠道 + 模型 + 生成参数）。
-   *
-   * 解析默认值要读渠道库（异步），而工具执行器在画布层、拿不到渠道 store，
-   * 所以由界面层把「解析」这件事注入进来 —— 解出来的东西**与用户手建节点同源**
-   * （两条路都走 `channels.defaultForNewNode`），不会出现「手建的能用、agent 建的
-   * 点了没反应」这种分叉。
-   *
-   * 不给也能跑，但那意味着建出来的生成节点没渠道没模型。
-   */
+  /** 新建节点默认数据（与手建节点同源，由界面层注入）。 */
   defaultsForNewNode?: (
     types: readonly AgentNodeType[],
   ) => Promise<Partial<Record<AgentNodeType, Record<string, unknown>>>>
-  /**
-   * **生成节点该用哪个模型** —— 用户在对话窗上点选的图片 / 视频档
-   * （用户 2026-10-03：「我创作面板有什么模型就用什么模型…模型有三个选项」）。
-   *
-   * 按节点的 `data.mode` 选：视频节点给视频模型，其余给图片模型。
-   * 返回 undefined 就保持渠道默认配方不动。
-   *
-   * 与 `defaultsForNewNode` 一样由界面层注入：工具层认得节点，但不认得渠道 store。
-   */
+  /** 按节点 mode 选取的图片 / 视频生成配方。 */
   recipeForGenerated?: (
     type: AgentNodeType,
     node: { data: Record<string, unknown> },
   ) => { channelId: string; model: string } | undefined
-  /**
-   * 仅在本轮用户明确 @ 了图片 / 视频模型时提供。它必须压过参考图继承的旧模型，
-   * 并参与 applyPlan 落前自检。
-   */
+  /** 本轮用户明确 @ 的图片 / 视频模型（优先于参考图继承值）。 */
   explicitRecipeForGenerated?: (
     type: AgentNodeType,
     node: { data: Record<string, unknown> },
   ) => { channelId: string; model: string } | undefined
-  /** 当前项目套件里带角色的图片；只写入新建生成节点，供最终生图模型直接读取。 */
+  /** 当前项目套件里带角色的图片；只写入新建生成节点。 */
   contextAssetsForGenerated?: (
     type: AgentNodeType,
     node: { data: Record<string, unknown> },
   ) => readonly GenerationContextAsset[] | undefined
-  /**
-   * 逻辑模型 → 能提供它的渠道。`updateNode` 只接受用户点选的模型，
-   * 渠道必须和创建面板一样由系统反查，不能让模型自己填。
-   */
+  /** 逻辑模型 → 能提供它的渠道。 */
   channelIdForModel?: (model: string) => string | undefined
-
-  /**
-   * **当前画布上选中的节点用的是哪个模型**（按类别；没有选中 / 选中项没有模型时返回空串）。
-   *
-   * 用户 2026-10-16：「改成跟随选中」。agent 建生成节点时，模型要**优先跟随用户刚选中的
-   * 那个节点**，而不是 Agent 面板里那档默认值 —— 真机上用户要香蕉 2、却建成了
-   * 清单第一个（GPT Image 2.5），根因就是默认值只能取「列表第一个」。
-   */
+  /** 当前画布选中节点使用的模型（按类别）。 */
   selectedModelOf?: (kind: 'image' | 'video') => string
-
-  /**
-   * 模型名 → 它是哪一类（`image` / `video` / `chat`）。由界面层注入（那边有渠道目录）。
-   *
-   * 只为一件事：**生成节点的 `mode` 以模型为准**。真模型（Agnes 2.5 Pro）会把视频节点
-   * 写成 `mode: "image"`（它把「生成节点」当默认档），只写对 `model: "Agnes Video 2.0"`；
-   * 而执行层是按 `mode` 走图片 / 视频两条链的 —— 不纠正的话，视频模型被塞进生图链路，
-   * 点了生成**一个请求都发不出去**（用户 2026-10-03 让我用 agent 做视频时实测到的）。
-   */
+  /** 模型名 → 类别（image / video / chat）。 */
   categoryOfModel?: (model: string) => 'image' | 'video' | 'chat' | undefined
   /** 像素级裁剪 / 提取选区；由画布宿主注入，工具层不碰 AssetPort 与 Canvas。 */
   sliceImage?: (
@@ -276,10 +254,13 @@ export async function executeReadTool(
 ): Promise<unknown> {
   const a = asRecord(args)
   switch (name) {
-    case 'readCapabilities':
-      return discoverAgentTools(
-        typeof a.query === 'string' ? a.query : '',
-      ).result
+    case 'readCapabilities': {
+      const base = discoverAgentTools(typeof a.query === 'string' ? a.query : '').result
+      const modelSummary = ctx.enabledChannels
+        ? formatEnabledModelCapabilitiesSummary(ctx.enabledChannels())
+        : ''
+      return modelSummary ? { ...base, modelCapabilitiesSummary: modelSummary } : base
+    }
     case 'readGraph':
       return readGraphSummary(ctx.store, a.scope, ctx.selectedIds?.() ?? [])
     case 'readAsset':
@@ -369,7 +350,7 @@ export async function executeConfirmedTool(
   if (
     activeStep?.resultsReadyAt &&
     !activeStep.reviewApprovedAt &&
-    (name === 'applyPlan' || name === 'runNode' || name === 'runFrom')
+    (name === 'applyPlan' || name === 'runNode' || name === 'runFrom' || name === 'runGroup')
   ) {
     return {
       ok: false,
@@ -508,13 +489,13 @@ export async function executeConfirmedTool(
       const aligned = ctx.categoryOfModel
         ? alignGenerationMode(plan, ctx.categoryOfModel)
         : { plan, notes: [] }
-      const finalPlan = aligned.plan
-      /**
-       * 先把「新建节点的默认数据」解出来，再交给纯函数建命令。
-       *
-       * 只解**计划里真用到的类型**：一次对话可能只建生成节点，没必要去问聊天模型。
-       * 复用（attach）的节点不新建，也就不需要默认值。
-       */
+      const paramCheck = normalizeAgentPlanParams(aligned.plan, {
+        store: ctx.store,
+        enabledChannels: ctx.enabledChannels,
+        channelIdForModel: ctx.channelIdForModel,
+      })
+      if (!paramCheck.ok) return { ok: false, problems: paramCheck.problems }
+      const finalPlan = paramCheck.plan
       const needed = [...new Set(finalPlan.nodes.map((n) => n.type))]
       const defaults = ctx.defaultsForNewNode ? await ctx.defaultsForNewNode(needed) : undefined
       const applied = applyAgentPlan(ctx.store, finalPlan, ctx.origin, {
@@ -568,16 +549,6 @@ export async function executeConfirmedTool(
       }
     }
     case 'updateNode': {
-      /**
-       * **批量改：一次确认**（用户 2026-10-06 第七批 #187）。
-       *
-       * 用户原话：「我说八张都改模型的时候还需要我一个一个的确认，这不符合逻辑，
-       * 这种改动应该一次性让我确认即可」。原来只收单个 `nodeId`，模型只能一次改一个 ——
-       * 真机截图里「八张都改刚刚的那个模型」后面跟了 **7 次**「已改节点参数」和 7 次确认。
-       *
-       * 现在补上 `nodeIds`（复数）：同一个 patch **一次改完整批**，确认卡也只弹一次。
-       * 一次意图 = 一次确认。
-       */
       const ids = [
         ...new Set([
           ...asStringArray(a.nodeIds),
@@ -588,19 +559,23 @@ export async function executeConfirmedTool(
       const graph = ctx.store.getSnapshot()
       const missing = ids.filter((id) => !graph.nodes.some((n) => n.id === id))
       if (missing.length > 0) return { ok: false, problems: [`节点不存在：${missing.join('、')}`] }
-      /**
-       * `channelId` 是内部实现，Agent 无权直接指定。先剥掉，再由模型反查补回。
-       * 这样模型即使把某个内置渠道 id 写进 patch，也不会改变真实路由。
-       */
-      const patch = { ...asRecord(a.data) }
-      delete patch.channelId
+      const targets = graph.nodes.filter((node) => ids.includes(node.id))
+      const rawData = { ...asRecord(a.data) }
+      const hasEnabledChannels = Boolean(ctx.enabledChannels && ctx.enabledChannels().length > 0)
+      if (!hasEnabledChannels) delete rawData.channelId
+      const contract = normalizeAgentUpdatePatch(targets, rawData, {
+        store: ctx.store,
+        enabledChannels: ctx.enabledChannels,
+        channelIdForModel: ctx.channelIdForModel,
+      })
+      if (!contract.ok) return { ok: false, problems: contract.problems }
+      const patch = contract.patch
       const requestedModel =
         typeof patch.model === 'string' ? patch.model.trim() : undefined
       const requestedCategory = requestedModel
         ? ctx.categoryOfModel?.(requestedModel)
         : undefined
       if (requestedCategory) {
-        const targets = graph.nodes.filter((node) => ids.includes(node.id))
         const incompatible = targets.filter((node) => {
           const expected = expectedModelCategoryOfNode(node)
           return expected !== undefined && expected !== requestedCategory
@@ -625,7 +600,9 @@ export async function executeConfirmedTool(
           ? patch
           : requestedModel
             ? (() => {
-                const channelId = ctx.channelIdForModel?.(requestedModel)
+                const channelId =
+                  (typeof patch.channelId === 'string' && patch.channelId) ||
+                  ctx.channelIdForModel?.(requestedModel)
                 return channelId
                   ? { ...patch, model: requestedModel, channelId }
                   : null
@@ -637,21 +614,6 @@ export async function executeConfirmedTool(
           problems: [`没有可用渠道提供模型「${requestedModel}」，请先在后台勾选并配置映射`],
         }
       }
-      /**
-       * ★★ **出过图的节点，正文是历史记录，不许覆盖**（用户 2026-10-05 第五批第 4 条：
-       * 「agent 提出的需求应该先新建节点，然后把提示词放在新建节点上，而不是把提示词覆盖
-       * 原有的节点，这样才会有原本的记录，否则第一个图片的提示词直接被覆盖了」）。
-       *
-       * 这是**确定性拦截**，不靠提示词自觉：真机上模型就是走了 `updateNode` 把
-       * 「小猫钓鱼」那句提示词整句换成了「小狗钓鱼」，用户回头再也看不到上一版写了什么。
-       * 拦下来之后把「该怎么做」一并告诉它（循环会把 problems 回填给模型），
-       * 它下一轮就会改成「新建节点 + attach 旧图」。
-       *
-       * 只拦**正文**（`prompt` / `text`）：比例 / 张数 / 模型这些参数本来就是我们让
-       * 用户随时改的（用户也确实会点名要改）。
-       *
-       * 批量时**一个不合格就整批不动**：改一半比不改更难收拾。
-       */
       const touchesText = 'prompt' in routedPatch || 'text' in routedPatch
       if (touchesText) {
         const blocked = graph.nodes.filter(
@@ -743,6 +705,42 @@ export async function executeConfirmedTool(
       return deleteNodesInStore(ctx.store, a)
     case 'deleteEdges':
       return deleteEdgesInStore(ctx.store, a)
+    case 'manageGroups':
+      return manageGroupsInStore(ctx.store, a, ctx.resolveNodeIds)
+    case 'runGroup': {
+      const blocked = referenceAnalysisBlockedProblems('runGroup', ctx)
+      if (blocked.length > 0) return { ok: false, problems: blocked }
+      const resolved = resolveGroupRunTargets(ctx.store.getSnapshot(), a, ctx.resolveNodeIds)
+      if (!resolved.ok) return { ok: false, problems: resolved.problems }
+      const ratioProblems = generationRatioProblems(
+        ctx.store.getSnapshot().nodes,
+        resolved.resolved.executableNodeIds,
+        ctx.uniformImageRatio,
+      )
+      if (ratioProblems.length > 0) return { ok: false, problems: ratioProblems }
+      if (!ctx.runGroup) return { ok: false, problems: ['当前画布未接入整组并发执行能力'] }
+      const outcomes = await ctx.runGroup(resolved.resolved.memberIds, ctx.signal)
+      const savedPlan = outcomes.some((o) => o.ok)
+        ? await markCurrentPlanResultsReady(ctx, activePlan)
+        : undefined
+      return {
+        ok: outcomes.every((o) => o.ok),
+        groupId: resolved.resolved.groupId,
+        executableNodeIds: resolved.resolved.executableNodeIds,
+        skippedStaticPromptIds: resolved.resolved.skippedStaticPromptIds,
+        outcomes,
+        ...(savedPlan ? { plan: savedPlan } : {}),
+      }
+    }
+    case 'stopRun': {
+      if (!ctx.stopRun) return { ok: false, problems: ['当前画布未接入停止任务能力'] }
+      const rawNodeId = typeof a.nodeId === 'string' ? a.nodeId.trim() : ''
+      const rawGroupId = typeof a.groupId === 'string' ? a.groupId.trim() : ''
+      const nodeId = rawNodeId && ctx.resolveNodeIds ? ctx.resolveNodeIds([rawNodeId])[0] : rawNodeId
+      const groupId = rawGroupId && ctx.resolveNodeIds ? ctx.resolveNodeIds([rawGroupId])[0] : rawGroupId
+      const stopped = ctx.stopRun({ ...(nodeId ? { nodeId } : {}), ...(groupId ? { groupId } : {}) })
+      return { ok: true, ...stopped }
+    }
     case 'compareNodes':
       return compareNodesInStore(ctx.store, a)
     case 'sliceImage': {

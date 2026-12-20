@@ -675,6 +675,8 @@ export interface AgentPromptExtras {
     image?: GenerationAvailability
     video?: GenerationAvailability
   }
+  /** 当前已启用中转站的精简模型能力摘要（脱敏不含 Key），按需供规划与参数校验参考。 */
+  modelCapabilitiesSummary?: string
   /**
    * 路线 B：渠道不支持原生 tools 时，改成"每次只输出一个 JSON 工具调用"。
    * 这里要把工具声明再列一遍，模型才知道 `tool` 能填什么。
@@ -936,6 +938,13 @@ export function buildAgentSystemPromptWithContext(
         ].join('\n'),
       )
     }
+  }
+
+  if (extras.modelCapabilitiesSummary?.trim()) {
+    parts.push([
+      '## 当前已启用中转站模型能力摘要',
+      extras.modelCapabilitiesSummary.trim(),
+    ].join('\n'))
   }
 
   if (extras.jsonToolFallback) {

@@ -157,6 +157,9 @@ const TOOL_LABEL: Record<string, string> = {
   compareNodes: '已创建对比',
   sliceImage: '图片选区已处理',
   splitGrid: '已宫格切分',
+  manageGroups: '分组已更新',
+  runGroup: '已整组并发运行',
+  stopRun: '已停止运行任务',
 }
 
 const TOOL_RUNNING_LABEL: Record<string, string> = {
@@ -183,12 +186,16 @@ const TOOL_RUNNING_LABEL: Record<string, string> = {
   compareNodes: '正在创建对比',
   sliceImage: '正在处理图片选区',
   splitGrid: '正在切分宫格',
+  manageGroups: '正在管理分组',
+  runGroup: '正在整组并发运行',
+  stopRun: '正在停止运行任务',
 }
 
 const TOOL_PENDING_LABEL: Record<string, string> = {
   applyPlan: '准备创建节点和连线',
   runNode: '等待确认后生成',
   runFrom: '等待确认后运行下游链',
+  runGroup: '等待确认后整组运行',
   requestTaskConfirmation: '等待你确认',
   askQuestions: '准备问题卡',
 }
@@ -230,6 +237,9 @@ const TOOL_LABEL_FAILED: Record<string, string> = {
   compareNodes: '创建对比失败',
   sliceImage: '图片选区处理失败',
   splitGrid: '宫格切分失败',
+  manageGroups: '分组操作失败',
+  runGroup: '整组运行失败',
+  stopRun: '停止任务失败',
 }
 
 export function toolLabel(tool: string): string {
@@ -633,7 +643,8 @@ export function describeToolResult(
       }
     }
     case 'runNode':
-    case 'runFrom': {
+    case 'runFrom':
+    case 'runGroup': {
       const outcomes = asArray(r.outcomes).map(asRecord)
       return {
         lines: outcomes.length
@@ -718,11 +729,15 @@ export function describeToolResult(
     }
     case 'splitGrid': {
       const ids = asArray(r.nodeIds).map(String)
-      return {
-        lines: failed ? problems : [`已切分为 ${ids.length} 个节点`],
-        nodeIds: ids,
-        failed,
-      }
+      return { lines: failed ? problems : [`已切分为 ${ids.length} 个节点`], nodeIds: ids, failed }
+    }
+    case 'manageGroups': {
+      const action = r.action === 'ungroup' ? 'ungroup' : 'group'
+      const line = action === 'group' ? `已打组（${asArray(r.memberIds).length} 个成员）` : `已解组（释放 ${Number(r.releasedCount ?? 0)} 个节点）`
+      return { lines: failed ? problems : [line], nodeIds: typeof r.groupId === 'string' && action === 'group' ? [r.groupId] : [], failed }
+    }
+    case 'stopRun': {
+      return { lines: failed ? problems : [`已停止任务：${clean(r.stopped ?? 'all')}`], nodeIds: [], failed }
     }
     default: {
       return { lines: failed ? problems : [], nodeIds: [], failed }

@@ -29,6 +29,9 @@ export type AgentToolName =
   | 'compareNodes'
   | 'sliceImage'
   | 'splitGrid'
+  | 'manageGroups'
+  | 'runGroup'
+  | 'stopRun'
 
 export interface AgentToolDefinition {
   name: AgentToolName
@@ -45,7 +48,7 @@ export interface AgentToolDefinition {
  * 且不是删除 / 改已有节点这类破坏性画布操作，也不是记忆写入。
  * 靠“不是少数几个例外的都算”已经造成过误判；这里反向收口成白名单。
  */
-const AUTO_CONFIRM_ALLOWED = new Set<AgentToolName>(['runNode', 'runFrom'])
+const AUTO_CONFIRM_ALLOWED = new Set<AgentToolName>(['runNode', 'runFrom', 'runGroup'])
 
 export const AGENT_TOOL_GROUP_LABELS: Record<AgentToolCategory, string> = {
   'agent-internal': 'Agent 内部',
@@ -101,8 +104,11 @@ export const AGENT_TOOL_DEFINITIONS: readonly AgentToolDefinition[] = [
   { name: 'compareNodes', category: 'canvas', access: 'write', sideEffect: 'canvas' },
   { name: 'sliceImage', category: 'canvas', access: 'write', sideEffect: 'canvas' },
   { name: 'splitGrid', category: 'canvas', access: 'write', sideEffect: 'canvas' },
+  { name: 'manageGroups', category: 'canvas', access: 'write', sideEffect: 'canvas' },
   { name: 'runNode', category: 'canvas', access: 'confirm', sideEffect: 'paid' },
   { name: 'runFrom', category: 'canvas', access: 'confirm', sideEffect: 'paid' },
+  { name: 'runGroup', category: 'canvas', access: 'confirm', sideEffect: 'paid' },
+  { name: 'stopRun', category: 'canvas', access: 'write', sideEffect: 'none' },
   {
     name: 'proposeTaskPlan',
     category: 'agent-internal',

@@ -1,6 +1,4 @@
-import { NON_API_MODEL } from '../../../domain/canvas/model/generationSource'
-import { useEffect, useRef } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useEffect } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import type { ChannelStore } from '../../../state/channel/channelStore'
@@ -9,43 +7,17 @@ import { detectRuntime } from '../../../platform'
 import { usePlatform } from '../../../app/providers/PlatformProvider'
 import { useChannels } from '../../../app/providers/ChannelStoreProvider'
 import { useSkillsOptional } from '../../../app/providers/SkillStoreProvider'
-import type { AgentNodeType } from '../../../domain/agent/plan'
-import {
-  channelIdForLogical,
-  capabilityOfLogical,
-} from '../../../domain/project/modelCatalog'
-import type { Rect } from '../../../domain/agent/landing'
-import { resolveDefaults } from '../../../features/canvas/createNodeWithDefaults'
-import { getMcpAllowWriteAndGenerate } from '../../../state/ui/agentBridgeState'
+import { getAgentBridgeState, getMcpAllowWriteAndGenerate } from '../../../state/ui/agentBridgeState'
 import { useCanvasExecution, type CanvasExecutionApi } from '../execution/CanvasExecutionProvider'
 import {
-  executeConfirmedTool,
-  executeReadTool,
-  type AgentToolContext,
-} from './tools'
-import {
+  CANVAS_OPTIONAL_READ_TOOLS,
   MCP_READ_TOOL_NAMES,
-  MCP_WORKSPACE_READ_TOOLS,
-  MCP_WORKSPACE_WRITE_TOOLS,
   MCP_WRITE_TOOL_NAMES,
+  NO_CANVAS_OPEN_ERROR,
   mcpCapabilitiesPayload,
 } from './mcpToolCatalog'
 import { executeMcpReadTool } from './mcpReadHandlers'
 import { executeMcpWriteTool } from './mcpWriteHandlers'
-import { executeMcpWorkspaceReadTool } from './mcpWorkspaceReadHandlers'
-import { executeMcpWorkspaceWriteTool } from './mcpWorkspaceWriteHandlers'
-
-const LEGACY_READ_TOOLS = new Set(['readGraph', 'readAsset', 'readResult'])
-const LEGACY_WRITE_TOOLS = new Set(['applyPlan', 'moveNodes', 'arrangeNodes'])
-const CANVAS_OPTIONAL_READ_TOOLS = new Set([
-  'ping_gateway',
-  'get_project_meta',
-  'list_models',
-  'list_presets',
-  'list_skills',
-  'get_skill_detail',
-  'list_inspirations',
-])
 
 const EMPTY_CANVAS_STORE_SHIM = {
   getSnapshot: () => ({ projectId: '', nodes: [], edges: [] }),
@@ -71,6 +43,7 @@ export interface CanvasGatewayExecutor {
   read: (tool: string, args: unknown) => Promise<unknown>
   write: (tool: string, args: unknown) => Promise<unknown>
   allowWrite?: () => boolean
+  isCanvasOpen?: () => boolean
 }
 
 export async function handleCanvasGatewayTool(
@@ -81,17 +54,20 @@ export async function handleCanvasGatewayTool(
     return { ok: true, result: executor.capabilities() }
   }
   const tool = request.tool
-  const isRead = MCP_READ_TOOL_NAMES.has(tool) || LEGACY_READ_TOOLS.has(tool)
-  const isLegacyWrite = LEGACY_WRITE_TOOLS.has(tool)
-  const isMcpWrite = MCP_WRITE_TOOL_NAMES.has(tool)
+  const isRead = MCP_READ_TOOL_NAMES.has(tool)
+  const isWrite = MCP_WRITE_TOOL_NAMES.has(tool)
 
-  if (!isRead && !isLegacyWrite && !isMcpWrite) {
+  if (!isRead && !isWrite) {
     return {
       ok: false,
-      error: `工具 ${tool} 未开放给外部 Canvas MCP；删改和付费生成必须在应用内确认。`,
+      error: `工具 ${tool} 未开放给外部 Canvas MCP（当前仅开放当前画布的 25 项工具）。`,
     }
   }
-  if (isMcpWrite && !(executor.allowWrite ? executor.allowWrite() : getMcpAllowWriteAndGenerate())) {
+  const canvasOpen = executor.isCanvasOpen ? executor.isCanvasOpen() : true
+  if (!canvasOpen && !CANVAS_OPTIONAL_READ_TOOLS.has(tool)) {
+    return { ok: false, error: NO_CANVAS_OPEN_ERROR }
+  }
+  if (isWrite && !(executor.allowWrite ? executor.allowWrite() : getMcpAllowWriteAndGenerate())) {
     return {
       ok: false,
       error: `当前处于「只读观察」模式，写入/生成工具 ${tool} 已被拦截。请在空界「外部 Agent 桥接中心」顶部切换为「全能力操控」。`,
@@ -101,11 +77,7 @@ export async function handleCanvasGatewayTool(
     const result = isRead
       ? await executor.read(tool, request.arguments)
       : await executor.write(tool, request.arguments)
-    if (
-      result &&
-      typeof result === 'object' &&
-      (result as { ok?: unknown }).ok === false
-    ) {
+    if (result && typeof result === 'object' && (result as { ok?: unknown }).ok === false) {
       const raw = result as { error?: unknown; reason?: unknown; problems?: unknown }
       const problems = Array.isArray(raw.problems)
         ? raw.problems.filter((item): item is string => typeof item === 'string')
@@ -125,73 +97,6 @@ export async function handleCanvasGatewayTool(
       ok: false,
       error: error instanceof Error ? error.message : String(error),
     }
-  }
-}
-
-function viewportWorldOf(viewport: { x: number; y: number; zoom: number }): Rect {
-  const surface = document.querySelector<HTMLElement>('[data-canvas-surface]')
-  const rect = surface?.getBoundingClientRect()
-  const width = rect?.width ?? window.innerWidth
-  const height = rect?.height ?? window.innerHeight
-  return {
-    x: viewport.x,
-    y: viewport.y,
-    w: width / Math.max(0.01, viewport.zoom),
-    h: height / Math.max(0.01, viewport.zoom),
-  }
-}
-
-function buildLegacyContext(
-  store: CanvasStore,
-  channels: ChannelStore,
-): AgentToolContext {
-  const world = viewportWorldOf(store.getViewport())
-  const selectedModelOf = (kind: 'image' | 'video'): string => {
-    const allChannels = channels.getState().channels
-    for (const id of store.getSelection()) {
-      const node = store.getSnapshot().nodes.find((item) => item.id === id)
-      const model =
-        typeof (node?.data as { model?: unknown } | undefined)?.model === 'string'
-          ? String((node?.data as { model?: string }).model).trim()
-          : ''
-      if (!model) continue
-      const category = capabilityOfLogical(allChannels, model)?.category
-      if (kind === 'video' ? category === 'video' : category !== 'video') return model
-    }
-    return ''
-  }
-  return {
-    store,
-    origin: { x: world.x + world.w / 2, y: world.y + world.h / 2 },
-    viewportWorld: world,
-    selectedIds: () => store.getSelection(),
-    selectedModelOf,
-    defaultsForNewNode: async (types) => {
-      const out: Partial<Record<AgentNodeType, Record<string, unknown>>> = {}
-      for (const type of types) {
-        out[type] = await resolveDefaults({ channels, type })
-      }
-      return out
-    },
-    recipeForGenerated: (type, node) => {
-      if (type !== 'generation') return undefined
-      const kind = node.data.mode === 'video' ? 'video' : 'image'
-      const planned = typeof node.data.model === 'string' ? node.data.model.trim() : ''
-      const model = [planned, selectedModelOf(kind)].find((item) => item && !NON_API_MODEL.test(item))
-      if (!model) return undefined
-      const channelId = channelIdForLogical(channels.enabledChannels(), model)
-      return channelId ? { channelId, model } : undefined
-    },
-    channelIdForModel: (model) => channelIdForLogical(channels.enabledChannels(), model),
-    categoryOfModel: (model) => {
-      const category = capabilityOfLogical(channels.getState().channels, model)?.category
-      return category === 'image' || category === 'video' || category === 'chat'
-        ? category
-        : undefined
-    },
-    runNodes: async () => {
-      throw new Error('请使用 Canvas MCP 工具 run_node / run_group 触发执行')
-    },
   }
 }
 
@@ -217,17 +122,11 @@ export function CanvasGatewayBridge({
   return null
 }
 
-/** 挂在 App 路由级：全工作区常驻监听本机 Canvas MCP 网关事件。 */
+/** 挂在 App 路由级：监听本机 Canvas MCP 网关事件，严格仅读写当前已打开的画布页面。 */
 export function WorkspaceGatewayHost() {
   const platform = usePlatform()
   const channels = useChannels()
   const skills = useSkillsOptional()
-  const navigate = useNavigate()
-  const location = useLocation()
-  const locationRef = useRef(location.pathname)
-  locationRef.current = location.pathname
-  const navigateRef = useRef(navigate)
-  navigateRef.current = navigate
 
   useEffect(() => {
     if (detectRuntime() !== 'desktop') return
@@ -237,63 +136,26 @@ export function WorkspaceGatewayHost() {
       const run = async () => {
         const payload = event.payload
         const binding = activeCanvasBinding
+        const projectName = getAgentBridgeState().projectMeta?.projectName ?? null
         const response = await handleCanvasGatewayTool(
           { tool: payload.tool, arguments: payload.arguments },
           {
+            isCanvasOpen: () => Boolean(binding),
             allowWrite: () => getMcpAllowWriteAndGenerate(),
             capabilities: () =>
               mcpCapabilitiesPayload(getMcpAllowWriteAndGenerate(), Boolean(binding)),
-            read: (tool, args) => {
-              if (MCP_WORKSPACE_READ_TOOLS.has(tool)) {
-                return executeMcpWorkspaceReadTool(tool, args, {
-                  store: binding?.store ?? null,
-                  channels,
-                  skills,
-                  platform,
-                  currentRoute: locationRef.current,
-                })
-              }
-              if (LEGACY_READ_TOOLS.has(tool)) {
-                if (!binding) {
-                  return Promise.resolve({
-                    ok: false,
-                    error: '当前未打开画布项目，请先调用 open_project 或 create_project 打开画布',
-                  })
-                }
-                return executeReadTool(tool, args, buildLegacyContext(binding.store, channels))
-              }
-              if (!binding && !CANVAS_OPTIONAL_READ_TOOLS.has(tool)) {
-                return Promise.resolve({
-                  ok: false,
-                  error: '当前未打开画布项目，请先调用 open_project / create_project 或 navigate_view({ view: "canvas" }) 打开画布',
-                })
-              }
-              return executeMcpReadTool(tool, args, {
+            read: (tool, args) =>
+              executeMcpReadTool(tool, args, {
                 store: binding?.store ?? EMPTY_CANVAS_STORE_SHIM,
                 channels,
                 execution: binding?.execution,
                 skills,
                 platform,
-              })
-            },
+                canvasOpen: Boolean(binding),
+                projectName,
+              }),
             write: (tool, args) => {
-              if (MCP_WORKSPACE_WRITE_TOOLS.has(tool)) {
-                return executeMcpWorkspaceWriteTool(tool, args, {
-                  store: binding?.store ?? null,
-                  channels,
-                  platform,
-                  navigate: (to) => navigateRef.current(to),
-                })
-              }
-              if (!binding) {
-                return Promise.resolve({
-                  ok: false,
-                  error: '当前未打开画布项目，请先调用 open_project / create_project 或 navigate_view({ view: "canvas" }) 打开画布',
-                })
-              }
-              if (LEGACY_WRITE_TOOLS.has(tool)) {
-                return executeConfirmedTool(tool, args, buildLegacyContext(binding.store, channels))
-              }
+              if (!binding) return Promise.resolve({ ok: false, error: NO_CANVAS_OPEN_ERROR })
               return executeMcpWriteTool(tool, args, {
                 store: binding.store,
                 channels,
@@ -314,8 +176,7 @@ export function WorkspaceGatewayHost() {
       }
       if (
         event.payload.tool === '__capabilities' ||
-        MCP_READ_TOOL_NAMES.has(event.payload.tool) ||
-        LEGACY_READ_TOOLS.has(event.payload.tool)
+        MCP_READ_TOOL_NAMES.has(event.payload.tool)
       ) {
         void run()
       } else {

@@ -26,7 +26,7 @@ import { composeAgentToolContext } from './agentToolContext'
 import { createAgentToolExecution } from './agentToolExecution'
 import { createAgentToolResearch } from './agentToolResearch'
 import { createAgentToolDefaults } from './agentToolDefaults'
-import { runAgentCanvasNodes } from './agentCanvasRun'
+import { runAgentCanvasGroup, runAgentCanvasNodes } from './agentCanvasRun'
 import { originOf, viewportWorldOf } from './agentPanelViewHelpers'
 import type { AgentPanelRefs } from './useAgentPanelRefs'
 import type { AgentPanelSessionModel } from './useAgentPanelSessionModel'
@@ -165,6 +165,7 @@ export function useAgentPanelToolModel({
         channels,
         setRunTasksFor,
         runCanvasNodes: runAgentCanvasNodes,
+        runCanvasGroup: runAgentCanvasGroup,
         cropAsset,
         extractSelection,
         splitNodeToGrid,
@@ -199,6 +200,7 @@ export function useAgentPanelToolModel({
                   session.agentTask.referenceReview.blockedIds,
               }
             : {}),
+          enabledChannels: () => enabled,
         },
         plan: sessionId
           ? createAgentToolPlanPorts({

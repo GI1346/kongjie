@@ -16660,10 +16660,10 @@
     {
       "module": "src/workbenches/canvas/agent/mcpToolCatalog.ts",
       "owner": "canvas-mcp-bridge",
-      "responsibility": "定义 Canvas MCP 全量只读发现与画布操控工具清单、JSON Schema 及权限门控能力描述。",
+      "responsibility": "定义当前画布 25 项直白 Canvas MCP 工具（8 只读 + 17 操控）、极简 Schema、精简指南与权限门控能力描述。",
       "owns": [
-        "只读与写入两类 Canvas MCP 工具元数据清单",
-        "按权限状态动态生成 __capabilities 响应结构"
+        "8 只读与 17 操控单画布 Canvas MCP 工具元数据清单",
+        "未开画布错误文案、精简操作指南与 __capabilities 响应生成"
       ],
       "doesNotOwn": [
         "工具具体执行逻辑",
@@ -16671,8 +16671,11 @@
       ],
       "publicApi": [
         "McpToolSchema",
+        "NO_CANVAS_OPEN_ERROR",
+        "MCP_WORKSPACE_INSTRUCTIONS",
         "MCP_READ_TOOLS",
         "MCP_WRITE_TOOLS",
+        "CANVAS_OPTIONAL_READ_TOOLS",
         "MCP_ALL_TOOLS",
         "MCP_READ_TOOL_NAMES",
         "MCP_WRITE_TOOL_NAMES",
@@ -16686,14 +16689,14 @@
     {
       "module": "src/workbenches/canvas/agent/mcpReadHandlers.ts",
       "owner": "canvas-mcp-bridge",
-      "responsibility": "实现 Canvas MCP 全部只读发现工具（画布状态、节点详情、模型脱敏目录、预设、技能库、灵感库与读图质检）。",
+      "responsibility": "实现 Canvas MCP 8 项单画布只读工具（探活、精简图摘要、单节点详情、缩略图抽检、运行状态、脱敏模型目录、预设与分页技能库）。",
       "owns": [
-        "16 项只读 Canvas MCP 工具的查询与脱敏投影",
-        "素材 Base64 Data URL 编码返回"
+        "8 项只读 Canvas MCP 工具的查询、分页与脱敏投影",
+        "readGraph 精简节点字段与 readNodeDetail/readImage 元数据组装"
       ],
       "doesNotOwn": [
         "画布写命令与任务执行",
-        "外部客户端配置文件写入"
+        "图片缩放重编码底层实现"
       ],
       "publicApi": [
         "McpReadContext",
@@ -16702,61 +16705,19 @@
       "test": [
         "src/workbenches/canvas/agent/mcpFullToolset.test.ts"
       ],
-      "budget": 430
-    },
-    {
-      "module": "src/workbenches/canvas/agent/mcpWorkspaceReadHandlers.ts",
-      "owner": "canvas-mcp-bridge",
-      "responsibility": "实现 Canvas MCP 全工作区只读发现工具（工作区总览指南、项目列表、灵感详情、我的素材库与画布默认值）。",
-      "owns": [
-        "5 项工作区级只读发现工具的查询与脱敏投影",
-        "跨项目/素材/套件/默认值的只读聚合"
-      ],
-      "doesNotOwn": [
-        "画布节点级读写与任务执行",
-        "项目与默认值写操作"
-      ],
-      "publicApi": [
-        "McpWorkspaceReadContext",
-        "executeMcpWorkspaceReadTool"
-      ],
-      "test": [
-        "src/workbenches/canvas/agent/mcpWorkspaceTools.test.ts"
-      ],
-      "budget": 360
-    },
-    {
-      "module": "src/workbenches/canvas/agent/mcpWorkspaceWriteHandlers.ts",
-      "owner": "canvas-mcp-bridge",
-      "responsibility": "实现 Canvas MCP 全工作区操控工具（新建/切换/重命名项目、素材放画布、写默认值、工作区导航、视口聚焦与撤销重做）。",
-      "owns": [
-        "9 项工作区与视口操控工具的命令派发与路由切换",
-        "我的素材与历史资产到画布节点的事务化落位"
-      ],
-      "doesNotOwn": [
-        "只读发现工具",
-        "外部客户端配置文件写入"
-      ],
-      "publicApi": [
-        "McpWorkspaceWriteContext",
-        "executeMcpWorkspaceWriteTool"
-      ],
-      "test": [
-        "src/workbenches/canvas/agent/mcpWorkspaceTools.test.ts"
-      ],
-      "budget": 440
+      "budget": 350
     },
     {
       "module": "src/workbenches/canvas/agent/mcpWriteHandlers.ts",
       "owner": "canvas-mcp-bridge",
-      "responsibility": "实现 Canvas MCP 全量画布操控与并发执行工具（1-to-1 UI 参数校验、16 倍数自定义尺寸对齐、事务撤销与整组并发运行）。",
+      "responsibility": "实现 Canvas MCP 13 项画布编排工具（applyPlan、updateNode、排版、连线、分组、对比与切图）并委托 4 项运行控制工具。",
       "owns": [
-        "15 项画布编排与执行 MCP 工具命令派发",
-        "渠道模型解析、缺省回退与参数归一化"
+        "13 项当前画布编排工具的命令派发与 CanvasStore 事务落地",
+        "与自带 Agent 共用参数校验、分组管理与图形变更函数"
       ],
       "doesNotOwn": [
-        "权限弹窗 UI 渲染",
-        "Rust 本机 HTTP 网关监听"
+        "跨项目或页面切换操作",
+        "异步后台运行队列与防重入状态维护"
       ],
       "publicApi": [
         "McpWriteContext",
@@ -16766,7 +16727,7 @@
       "test": [
         "src/workbenches/canvas/agent/mcpFullToolset.test.ts"
       ],
-      "budget": 445
+      "budget": 320
     },
     {
       "module": "src/features/settings/agentBridge/bridgeClientCatalog.ts",
@@ -16966,9 +16927,9 @@
     {
       "module": "src/workbenches/canvas/agent/mcpParamResolver.ts",
       "owner": "canvas-mcp-bridge",
-      "responsibility": "解析与校验 Canvas MCP 写入工具的渠道、模型、16 倍数自定义尺寸、预设与参考图参数。",
+      "responsibility": "解析与校验自带 Agent 与 Canvas MCP 共用的渠道、模型、清晰度档位、双分层、16 倍数自定义像素、预设与参考图参数。",
       "owns": [
-        "1-to-1 画布参数归一化与 16 倍数对齐",
+        "1-to-1 画布参数归一化、清晰度档位与分层能力校验及 16 倍数对齐",
         "渠道与模型显式匹配及缺省回退链解析"
       ],
       "doesNotOwn": [
@@ -16977,6 +16938,7 @@
       ],
       "publicApi": [
         "McpParamResolveContext",
+        "validateModelResolutionTier",
         "snapCustomSize",
         "resolveChannelAndModel",
         "buildGenerationPatch",
@@ -16985,7 +16947,103 @@
       "test": [
         "src/workbenches/canvas/agent/mcpFullToolset.test.ts"
       ],
-      "budget": 220
+      "budget": 280
+    },
+    {
+      "module": "src/workbenches/canvas/agent/agentParamContract.ts",
+      "owner": "canvas-agent-tools",
+      "responsibility": "复用 mcpParamResolver 为自带 Agent 的 applyPlan 与 updateNode 提供新模型参数校验，并生成脱敏中转站模型能力摘要。",
+      "owns": [
+        "applyPlan 与 updateNode 的 8K/双分层/Seedream 5.5/自定义像素/张数 参数校验与归一化",
+        "已启用中转站精简模型能力摘要拼装"
+      ],
+      "doesNotOwn": [
+        "画布命令派发与持久化",
+        "MCP 网关路由"
+      ],
+      "publicApi": [
+        "AgentParamContractContext",
+        "normalizeAgentPlanParams",
+        "normalizeAgentUpdatePatch",
+        "formatEnabledModelCapabilitiesSummary"
+      ],
+      "test": [
+        "src/workbenches/canvas/agent/tools.test.ts"
+      ],
+      "budget": 260
+    },
+    {
+      "module": "src/workbenches/canvas/agent/agentGroupTools.ts",
+      "owner": "canvas-agent-tools",
+      "responsibility": "提供自带 Agent 与 Canvas MCP 共用的分组打组/解组、整组可执行目标解析与运行停止工具逻辑及按需加载声明。",
+      "owns": [
+        "manageGroups、runGroup、stopRun 的工具声明与能力查询词组",
+        "打组/解组事务封装、整组跳过静态提示词解析与取消运行调度"
+      ],
+      "doesNotOwn": [
+        "付费确认弹窗 UI 渲染",
+        "执行引擎网络请求"
+      ],
+      "publicApi": [
+        "AGENT_GROUP_TOOL_DECLARATIONS",
+        "AGENT_GROUP_CAPABILITY_QUERIES",
+        "manageGroupsInStore",
+        "ResolvedGroupRunTargets",
+        "resolveGroupRunTargets",
+        "stopCanvasRunsInExecution"
+      ],
+      "test": [
+        "src/workbenches/canvas/agent/tools.test.ts"
+      ],
+      "budget": 240
+    },
+    {
+      "module": "src/workbenches/canvas/agent/mcpImageCompress.ts",
+      "owner": "canvas-mcp-bridge",
+      "responsibility": "为 Canvas MCP readImage 与 readNodeDetail 解析素材磁盘文件路径并执行长边 <= 640px 的 JPEG 缩略图压缩。",
+      "owns": [
+        "素材磁盘路径解析与回环地址回退",
+        "保留原图尺寸元数据的 640px JPEG 缩略图压缩"
+      ],
+      "doesNotOwn": [
+        "画布节点状态读写",
+        "素材库表写入"
+      ],
+      "publicApi": [
+        "MCP_IMAGE_MAX_EDGE",
+        "MCP_IMAGE_JPEG_QUALITY",
+        "resolveAssetDiskPath",
+        "mcpPreviewTargetSize",
+        "McpPreparedImage",
+        "compressImageForMcp"
+      ],
+      "test": [
+        "src/workbenches/canvas/agent/mcpFullToolset.test.ts"
+      ],
+      "budget": 200
+    },
+    {
+      "module": "src/workbenches/canvas/agent/mcpRunHandlers.ts",
+      "owner": "canvas-mcp-bridge",
+      "responsibility": "实现 Canvas MCP 4 项异步运行控制工具（runNode、runFrom、runGroup、stopRun）及运行中防重入守卫。",
+      "owns": [
+        "runNode/runFrom/runGroup 的毫秒级异步启动与 already_running 防重入",
+        "stopRun 取消运行与在飞任务标记清理"
+      ],
+      "doesNotOwn": [
+        "画布节点编排与参数校验",
+        "只读状态投影"
+      ],
+      "publicApi": [
+        "McpRunContext",
+        "MCP_RUN_TOOL_NAMES",
+        "resetMcpInFlightRunsForTests",
+        "executeMcpRunTool"
+      ],
+      "test": [
+        "src/workbenches/canvas/agent/mcpFullToolset.test.ts"
+      ],
+      "budget": 200
     }
   ]
 }

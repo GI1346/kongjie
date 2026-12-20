@@ -98,6 +98,7 @@ import { referenceReviewPrompt } from '../../../../domain/agent/referenceReview'
 import { chooseAgentSkillsForTurn } from '../../agent/agentSkillSelection'
 import { reviewTurnReferences } from './agentTurnReferenceReview'
 import { classifyAgentGenerationFlow } from '../../agent/agentGenerationFlow'
+import { formatEnabledModelCapabilitiesSummary } from '../../agent/agentParamContract'
 
 export interface AgentTurnContextTrace {
   digest: string
@@ -878,6 +879,9 @@ export async function prepareAgentTurnRequest(
       ...(mentions.length > 0 ? { mentions } : {}),
       ...(Object.keys(mediaModels).length > 0 ? { mediaModels } : {}),
       generationAvailability: input.generationAvailability,
+      ...(formatEnabledModelCapabilitiesSummary(input.channels)
+        ? { modelCapabilitiesSummary: formatEnabledModelCapabilitiesSummary(input.channels) }
+        : {}),
       autoRun: input.session.autoRun === true,
       ...(contextPrompt ? { contextBundle: contextPrompt } : {}),
       ...(activeTaskPlan

@@ -28,6 +28,8 @@ import {
   type AgentToolContext,
 } from '../../agent/tools'
 import { getAgentWebResearch } from '../../../../state/ui/agentWebResearch'
+import { formatEnabledModelCapabilitiesSummary } from '../../agent/agentParamContract'
+import { resolveGroupRunTargets } from '../../agent/agentGroupTools'
 import { runPreflightProblems } from '../../agent/runPreflight'
 import { stripMentionMarkup } from '../../text/MentionEditor'
 import { originOf } from './agentPanelViewHelpers'
@@ -360,7 +362,10 @@ export function assembleAgentLoopDeps(
         loaded.push(tool)
       }
       ports.setTurnTools(session.id, loaded)
-      return discovered
+      const modelSummary = formatEnabledModelCapabilitiesSummary(ports.channels.getState().channels)
+      return modelSummary
+        ? { ...discovered, result: { ...discovered.result, modelCapabilitiesSummary: modelSummary } }
+        : discovered
     },
     toolMode,
     inputs,
@@ -407,6 +412,26 @@ export function assembleAgentLoopDeps(
         }
         preparedArgs =
           name === 'runFrom' ? { ...record, nodeIds: targets } : record
+      }
+      if (name === 'runGroup') {
+        const aliases = ports.planAliasesFor(session.id)
+        const resolved = resolveGroupRunTargets(
+          ports.store.getSnapshot(),
+          record,
+          aliases ? (ids) => ids.map((id) => aliases.get(id) ?? id) : undefined,
+        )
+        if (!resolved.ok) {
+          return { ok: false as const, result: { ok: false, problems: resolved.problems } }
+        }
+        const problems = runPreflightProblems(
+          resolved.resolved.executableNodeIds,
+          ports.store.getSnapshot(),
+          ports.channels.getState().channels,
+          ports.channels.protocolCatalog(),
+        )
+        if (problems.length > 0) {
+          return { ok: false as const, result: { ok: false, problems } }
+        }
       }
       if (!MUTATION_PRECONDITION_TOOLS.has(name)) {
         return { ok: true as const }

@@ -70,8 +70,8 @@ const EVIDENCE_TOOL_NAMES: Record<CanvasActionCategory, readonly string[]> = {
   rename: ['renameNode', 'applyCanvasBatch'],
   delete: ['deleteNodes', 'deleteEdges', 'applyCanvasBatch'],
   move: ['moveNodes', 'arrangeNodes', 'resizeNodes', 'applyCanvasBatch'],
-  // applyPlan 只是建工作流，**不是真的生成**；"已生成/已出图"必须有 runNode / runFrom
-  generate: ['runNode', 'runFrom'],
+  // applyPlan 只是建工作流，**不是真的生成**；"已生成/已出图"必须有 runNode / runFrom / runGroup
+  generate: ['runNode', 'runFrom', 'runGroup'],
   connect: ['applyPlan'],
   generic: [...AGENT_WRITE_TOOL_NAMES, ...AGENT_CONFIRM_TOOL_NAMES],
 }

@@ -8,10 +8,14 @@ import type {
   SplitInput,
 } from '../../../../features/canvas/splitToGrid'
 import type { AgentToolContext } from '../../agent/tools'
+import { resolveGroupRunTargets, stopCanvasRunsInExecution } from '../../agent/agentGroupTools'
+import type { CanvasExecutionApi } from '../../execution/CanvasExecutionProvider'
 import type { AgentCanvasRunDeps } from './agentCanvasRun'
 import { imageContextAssets } from './agentToolContextAssets'
 
 type RunNodes = NonNullable<AgentToolContext['runNodes']>
+type RunGroup = NonNullable<AgentToolContext['runGroup']>
+type StopRun = NonNullable<AgentToolContext['stopRun']>
 type SliceImage = NonNullable<AgentToolContext['sliceImage']>
 type SplitGrid = NonNullable<AgentToolContext['splitGrid']>
 
@@ -19,7 +23,7 @@ export interface AgentToolCanvasOpsInput {
   sessionId: string
   store: ExtractDeps['store']
   platform: ExtractDeps['platform']
-  execution: AgentCanvasRunDeps['execution']
+  execution: AgentCanvasRunDeps['execution'] & Partial<Pick<CanvasExecutionApi, 'cancel' | 'nodeStates'>>
   channels: AgentCanvasRunDeps['channels']
   setRunTasksFor: AgentCanvasRunDeps['setRunTasksFor']
   runCanvasNodes: (
@@ -30,6 +34,15 @@ export interface AgentToolCanvasOpsInput {
       signal?: AbortSignal
     },
   ) => ReturnType<RunNodes>
+  runCanvasGroup?: (
+    deps: AgentCanvasRunDeps,
+    input: {
+      sessionId: string
+      memberIds: readonly string[]
+      executableNodeIds: readonly string[]
+      signal?: AbortSignal
+    },
+  ) => ReturnType<RunGroup>
   cropAsset: (
     deps: ExtractDeps,
     input: ExtractInput,
@@ -53,6 +66,8 @@ export interface AgentToolCanvasOpsInput {
 
 export interface AgentToolCanvasOps {
   runNodes: RunNodes
+  runGroup?: RunGroup
+  stopRun?: StopRun
   sliceImage: SliceImage
   splitGrid: SplitGrid
 }
@@ -86,6 +101,40 @@ export function createAgentToolCanvasOps(
           ...(signal ? { signal } : {}),
         },
       ),
+    ...(input.runCanvasGroup
+      ? {
+          runGroup: (memberIds: readonly string[], signal?: AbortSignal) => {
+            const resolved = resolveGroupRunTargets(input.store.getSnapshot(), { memberIds })
+            const executableNodeIds = resolved.ok ? resolved.resolved.executableNodeIds : []
+            return input.runCanvasGroup!(
+              {
+                store: input.store,
+                execution: input.execution,
+                channels: input.channels,
+                platform: input.platform,
+                contextAssets: imageContextAssets(input.getContextAssets()),
+                setRunTasksFor: input.setRunTasksFor,
+              },
+              {
+                sessionId: input.sessionId,
+                memberIds,
+                executableNodeIds,
+                ...(signal ? { signal } : {}),
+              },
+            )
+          },
+        }
+      : {}),
+    ...(input.execution.cancel && input.execution.nodeStates
+      ? {
+          stopRun: (args: { nodeId?: string; groupId?: string }) =>
+            stopCanvasRunsInExecution(
+              input.store.getSnapshot(),
+              { cancel: input.execution.cancel!, nodeStates: input.execution.nodeStates! },
+              args,
+            ),
+        }
+      : {}),
     sliceImage: (nodeId, mode, rect, ratio) => {
       const run =
         mode === 'crop' ? input.cropAsset : input.extractSelection

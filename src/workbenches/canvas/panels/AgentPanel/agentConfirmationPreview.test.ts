@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { registerAllSpecs } from '../../../../domain/canvas/nodeSpecs'
 import type { CanvasStore } from '../../../../state/workbenches/canvas/store'
 import { previewOf } from './agentConfirmationPreview'
+
+registerAllSpecs()
 
 function storeOf(input: {
   nodes?: {
@@ -238,5 +241,46 @@ describe('previewOf', () => {
     expect(preview?.title).toBe('要取消 2 条连线？')
     expect(preview?.lines).toEqual(['A → B', 'B → C'])
     expect(preview?.action).toBe('取消这些连线')
+  })
+
+  it('★ runGroup 确认卡展示分组标题、可执行节点路由与自动跳过的静态提示词', () => {
+    const channels = [
+      {
+        id: 'ch-1',
+        name: '空界中转',
+        enabled: true,
+        models: [{ id: 'gemini-nano-banana-3', category: 'image' as const, inputTypes: ['text' as const] }],
+        modelCache: [],
+      },
+    ]
+    const preview = previewOf(
+      {
+        kind: 'awaitingConfirm',
+        request: {
+          callId: 'call-grp',
+          name: 'runGroup',
+          args: { groupId: 'g-1' },
+        },
+      },
+      storeOf({
+        nodes: [
+          { id: 'g-1', title: '夏日海报组', type: 'group', data: { childIds: ['p-static', 'n-gen'] } },
+          { id: 'p-static', title: '纯文字说明', type: 'prompt', data: { text: '静态提示词' } },
+          {
+            id: 'n-gen',
+            title: '8K 主视觉',
+            type: 'generation',
+            data: { mode: 'image', prompt: '夏日海滩主视觉', channelId: 'ch-1', model: 'gemini-nano-banana-3' },
+          },
+        ].map((n) => (n.id === 'g-1' ? n : { ...n, parentId: 'g-1' })),
+      }),
+      channels,
+    )
+
+    expect(preview?.title).toContain('夏日海报组')
+    expect(preview?.lines.join('\n')).toContain('8K 主视觉')
+    expect(preview?.lines.join('\n')).toContain('自动跳过 1 个静态提示词')
+    expect(preview?.lines.join('\n')).toContain('原地并发运行 1 个可执行节点（会花钱')
+    expect(preview?.action).toBe('批准整组运行')
   })
 })

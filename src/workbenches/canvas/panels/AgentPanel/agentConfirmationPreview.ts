@@ -4,6 +4,7 @@ import {
 } from '../../../../domain/project/modelCatalog'
 import type { CanvasStore } from '../../../../state/workbenches/canvas/store'
 import { runFromNodeIds } from '../../agent/tools'
+import { resolveGroupRunTargets } from '../../agent/agentGroupTools'
 import type { AgentPanelStatus } from './AgentActivityViews'
 import { readableConfirmationLines } from './agentConfirmationText'
 
@@ -140,6 +141,32 @@ export function previewOf(
       title: '要把这条下游流程跑完？',
       lines: [`将运行 ${resolved.ids.length} 个节点：${names.join(' → ')}`, '会花钱'],
       action: '批准运行',
+    }
+  }
+  if (name === 'runGroup') {
+    const graph = store.getSnapshot()
+    const resolved = resolveGroupRunTargets(graph, a)
+    if (!resolved.ok) {
+      return {
+        tool: name,
+        title: '这个分组不能整组运行',
+        lines: resolved.problems,
+        action: '知道了',
+      }
+    }
+    const { groupTitle, executableNodeIds, skippedStaticPromptIds } = resolved.resolved
+    const execNodes = executableNodeIds.flatMap((id) => {
+      const node = graph.nodes.find((item) => item.id === id)
+      return node ? [node] : []
+    })
+    return {
+      tool: name,
+      title: groupTitle ? `是否整组并发运行「${groupTitle}」？` : '是否整组并发运行选中节点？',
+      lines: [
+        ...execNodes.map((node) => runRouteLine(node.title || node.id, node.data, channels)),
+        `共原地并发运行 ${executableNodeIds.length} 个可执行节点（会花钱${skippedStaticPromptIds.length ? `，自动跳过 ${skippedStaticPromptIds.length} 个静态提示词` : ''}）`,
+      ],
+      action: '批准整组运行',
     }
   }
   if (name === 'rememberMemory') {

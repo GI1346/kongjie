@@ -10,7 +10,7 @@ export interface ConfirmedPlanConstraints {
 }
 
 export function referenceAnalysisBlockedProblems(
-  tool: 'applyPlan' | 'runNode' | 'runFrom',
+  tool: 'applyPlan' | 'runNode' | 'runFrom' | 'runGroup',
   ctx: ConfirmedPlanConstraints,
 ): string[] {
   const count = ctx.referenceAnalysisBlockedIds?.length ?? 0
@@ -22,7 +22,7 @@ export function referenceAnalysisBlockedProblems(
     ]
   }
   return [
-    `显式参考分析尚未完成，不能${tool === 'runNode' ? '开始生成' : '运行下游链'}。`,
+    `显式参考分析尚未完成，不能${tool === 'runFrom' ? '运行下游链' : tool === 'runGroup' ? '整组运行' : '开始生成'}。`,
     '请先重试参考分析，或明确跳过。',
   ]
 }

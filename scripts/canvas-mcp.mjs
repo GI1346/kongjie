@@ -67,11 +67,23 @@ function error(id, code, message) {
   write({ jsonrpc: '2.0', id, error: { code, message } })
 }
 
+const DEFAULT_INSTRUCTIONS =
+  '空界 Canvas MCP 仅读写当前已打开的画布（不跨项目、不切页）。先调 pingGateway / readGraph 看精简结构，按需查 listModels / listPresets / listSkills。runNode / runFrom / runGroup 异步返回 started，勿重发。轮询用 readGraph 看 hasOutput 与 naturalWidth×naturalHeight；批量出图仅用 readImage 抽检 2–3 张。'
+
 async function handle(message) {
   if (!message || message.jsonrpc !== '2.0') return
   if (message.id === undefined) return
   try {
     if (message.method === 'initialize') {
+      let instructions = DEFAULT_INSTRUCTIONS
+      try {
+        const caps = await gatewayFetch('/capabilities')
+        if (typeof caps?.result?.instructions === 'string' && caps.result.instructions.trim()) {
+          instructions = caps.result.instructions
+        }
+      } catch {
+        // gateway not ready yet
+      }
       result(message.id, {
         protocolVersion: '2024-11-05',
         capabilities: { tools: {} },
@@ -79,6 +91,7 @@ async function handle(message) {
           name: 'kongjie-canvas',
           version: packageVersion,
         },
+        instructions,
       })
       return
     }
@@ -107,13 +120,28 @@ async function handle(message) {
           ),
         }),
       })
+      const payloadResult = response?.result
+      const content =
+        response?.ok !== false &&
+        payloadResult &&
+        typeof payloadResult === 'object' &&
+        typeof payloadResult.imageBase64 === 'string' &&
+        payloadResult.imageBase64
+          ? (() => {
+              const { imageBase64, dataUrl: _dataUrl, ...meta } = payloadResult
+              void _dataUrl
+              return [
+                { type: 'text', text: JSON.stringify({ ok: true, result: meta }, null, 2) },
+                {
+                  type: 'image',
+                  data: imageBase64,
+                  mimeType: payloadResult.previewMime || payloadResult.mime || 'image/jpeg',
+                },
+              ]
+            })()
+          : [{ type: 'text', text: JSON.stringify(response, null, 2) }]
       result(message.id, {
-        content: [
-          {
-            type: 'text',
-            text: JSON.stringify(response, null, 2),
-          },
-        ],
+        content,
         isError: response?.ok === false,
       })
       return

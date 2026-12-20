@@ -1,5 +1,5 @@
 import type { CanvasStore } from '../../../state/workbenches/canvas/store'
-import type { ChannelStore } from '../../../state/channel/channelStore'
+import type { Channel } from '../../../domain/project/channel'
 import type {
   GenerationContextAsset,
   GenerationData,
@@ -11,7 +11,7 @@ import { presetById } from '../../../domain/canvas/layout/presets'
 
 export interface McpParamResolveContext {
   store: CanvasStore
-  channels: ChannelStore
+  channels?: { enabledChannels: () => readonly Channel[] }
 }
 
 const asObj = (v: unknown): Record<string, unknown> =>
@@ -19,6 +19,29 @@ const asObj = (v: unknown): Record<string, unknown> =>
 const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
 const num = (v: unknown): number | undefined =>
   typeof v === 'number' && Number.isFinite(v) ? v : undefined
+
+const TIER_RE = /^(512|1k|1\.5k|2k|3k|4k|8k)$/i
+
+export function validateModelResolutionTier(
+  modelId: string,
+  resolution: string,
+  channelId: string,
+  ctx: Pick<McpParamResolveContext, 'channels'>,
+): { ok: true } | { ok: false; error: string } {
+  const res = resolution.trim()
+  if (!modelId || !res || res === 'auto' || !TIER_RE.test(res)) return { ok: true }
+  const ch = ctx.channels?.enabledChannels().find((c) => c.id === channelId)
+  const spec = imageParamsFor(
+    modelId,
+    ch ? { protocol: ch.protocol, providerId: ch.id, baseUrl: ch.baseUrl } : undefined,
+  )
+  if (!spec || spec.sizes.length === 0) return { ok: true }
+  if (spec.sizes.some((s) => s.toLowerCase() === res.toLowerCase())) return { ok: true }
+  return {
+    ok: false,
+    error: `模型「${modelId}」不支持清晰度档位：${res}（仅支持 ${spec.sizes.join(' / ')}）`,
+  }
+}
 
 export function snapCustomSize(
   raw: string,
@@ -38,7 +61,7 @@ export function resolveChannelAndModel(
   mode: 'image' | 'video',
   ctx: McpParamResolveContext,
 ): { ok: true; channelId: string; model: string } | { ok: false; error: string; available?: unknown } {
-  const enabled = ctx.channels.enabledChannels()
+  const enabled = ctx.channels?.enabledChannels() ?? []
   const reqChannelId = str(args.channelId)
   const reqChannelName = str(args.channelName)
   const reqModel = str(args.model)
@@ -110,7 +133,8 @@ export function buildGenerationPatch(
   isCreate: boolean,
   existing?: Partial<GenerationData>,
 ): { ok: true; patch: Record<string, unknown> } | { ok: false; error: string; available?: unknown } {
-  const mode: 'image' | 'video' = str(args.mode) === 'video' ? 'video' : 'image'
+  const mode: 'image' | 'video' =
+    str(args.mode) === 'video' ? 'video' : !isCreate && args.mode === undefined && existing?.mode === 'video' ? 'video' : 'image'
   const patch: Record<string, unknown> = {}
   if (isCreate || args.mode !== undefined) patch.mode = mode
   if (typeof args.prompt === 'string') patch.prompt = args.prompt
@@ -125,6 +149,8 @@ export function buildGenerationPatch(
   const aspectRatio = str(args.aspectRatio ?? args.ratio)
   if (aspectRatio) patch.ratio = aspectRatio
 
+  const modelId = (typeof patch.model === 'string' ? patch.model : existing?.model) ?? ''
+  const channelId = (typeof patch.channelId === 'string' ? patch.channelId : existing?.channelId) ?? ''
   const customSize = str(args.customSize), quality = str(args.quality)
   if (customSize) {
     const snapped = snapCustomSize(customSize)
@@ -132,12 +158,18 @@ export function buildGenerationPatch(
     patch.resolution = snapped.size
   } else {
     if (quality) {
-      if (/^(1k|1\.5k|2k|3k|4k|8k)$/i.test(quality)) patch.resolution = quality.toLowerCase()
+      if (TIER_RE.test(quality)) patch.resolution = quality.toLowerCase()
       else if (quality === '原尺寸' || quality === 'auto') patch.resolution = 'auto'
       else patch.quality = quality
     }
     const resolution = str(args.resolution)
-    if (resolution) patch.resolution = resolution
+    if (resolution) {
+      patch.resolution = TIER_RE.test(resolution) ? resolution.toLowerCase() : resolution
+    }
+  }
+  if (typeof patch.resolution === 'string') {
+    const tierCheck = validateModelResolutionTier(modelId, patch.resolution, channelId, ctx)
+    if (!tierCheck.ok) return tierCheck
   }
   const background = str(args.background)
   if (background) patch.background = background
@@ -145,10 +177,8 @@ export function buildGenerationPatch(
     const rawMode = str(args.outputMode).toLowerCase()
     if (!['standard', 'raster_layer', 'svg_layer'].includes(rawMode)) return { ok: false, error: `无效的 outputMode：${rawMode}（仅支持 standard / raster_layer / svg_layer）` }
     const nextMode = rawMode as ImageOutputMode
-    const modelId = (typeof patch.model === 'string' ? patch.model : existing?.model) ?? ''
-    const channelId = (typeof patch.channelId === 'string' ? patch.channelId : existing?.channelId) ?? ''
     if (modelId && nextMode !== 'standard') {
-      const ch = ctx.channels.enabledChannels().find((c) => c.id === channelId)
+      const ch = ctx.channels?.enabledChannels().find((c) => c.id === channelId)
       const spec = imageParamsFor(modelId, ch ? { protocol: ch.protocol, providerId: ch.id, baseUrl: ch.baseUrl } : undefined)
       if (spec && (spec.supportsLayering === false || (nextMode === 'raster_layer' && !spec.supportsRasterLayer) || (nextMode === 'svg_layer' && !spec.supportsSvgLayer))) return { ok: false, error: `模型「${modelId}」不支持输出模式：${nextMode}` }
     }
@@ -159,8 +189,9 @@ export function buildGenerationPatch(
   if (count !== undefined) patch.count = Math.max(1, Math.min(20, Math.round(count)))
   else if (isCreate) patch.count = 1
 
-  if (args.presetId !== undefined) {
-    const pid = str(args.presetId)
+  const rawPreset = args.presetId !== undefined ? args.presetId : args.preset
+  if (rawPreset !== undefined) {
+    const pid = str(rawPreset)
     if (!pid) {
       patch.preset = undefined
     } else {

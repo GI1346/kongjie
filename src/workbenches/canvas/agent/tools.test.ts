@@ -81,6 +81,7 @@ describe('工具声明', () => {
       'curateReferences',
       'deleteEdges',
       'deleteNodes',
+      'manageGroups',
       'moveNodes',
       'proposeTaskPlan',
       'readAsset',
@@ -95,9 +96,11 @@ describe('工具声明', () => {
       'researchDesign',
       'resizeNodes',
       'runFrom',
+      'runGroup',
       'runNode',
       'sliceImage',
       'splitGrid',
+      'stopRun',
       'updateNode',
       'updateTaskStep',
       'visualReview',
@@ -2239,5 +2242,280 @@ describe('电商 Agent 硬门禁', () => {
     expect(runResult.ok).toBe(false)
     expect(runResult.problems?.join(' ')).toContain('不能开始生成')
     expect(runNodes).not.toHaveBeenCalled()
+  })
+})
+
+describe('自带 Agent 能力升级：新模型参数契约、分组与整组并发', () => {
+  const ch65536 = {
+    id: 'ch_builtin_65536_task',
+    name: '65536 · 任务',
+    protocol: '65536-task',
+    baseUrl: 'https://task.65536.space',
+    credentialRef: 'secret-key-must-not-leak',
+    enabled: true,
+    priority: 1,
+    weight: 1,
+    models: [
+      { id: 'gemini-nano-banana-3', category: 'image', inputTypes: ['text', 'image'] },
+      { id: 'seedream-5-5', category: 'image', inputTypes: ['text', 'image'] },
+      { id: 'gpt-4o', category: 'chat', inputTypes: ['text'] },
+    ],
+    credentialGroups: [],
+  } as unknown as import('../../../domain/project/channel').Channel
+
+  it('applyPlan / updateNode 正式接入 8K、双分层(SVG_LAYERING)、seedream-5-5(1.5K|2K|3K & 禁分层)、customSize、background、count 与 presetId/skillId', async () => {
+    const { store, ctx } = setup()
+    const upgradedCtx: AgentToolContext = {
+      ...ctx,
+      enabledChannels: () => [ch65536],
+      channelIdForModel: (m) => (m === 'gemini-nano-banana-3' || m === 'seedream-5-5' ? ch65536.id : undefined),
+    }
+
+    // 1. gemini-nano-banana-3：8K + svg_layer + background=transparent + count(未传默认1)
+    const nb3Plan = (await executeConfirmedTool(
+      'applyPlan',
+      {
+        summary: '香蕉 3 8K SVG 分层海报',
+        nodes: [
+          {
+            localId: 'p1',
+            type: 'prompt',
+            title: '文案提示词',
+            data: { text: '极简潮流海报', skillId: 'skill-poster' },
+            order: 0,
+          },
+          {
+            localId: 'g1',
+            type: 'generation',
+            title: '香蕉3 8K 分层',
+            data: {
+              mode: 'image',
+              prompt: '极简潮流海报',
+              channelName: '65536 · 任务',
+              model: 'gemini-nano-banana-3',
+              quality: '8K',
+              aspectRatio: '16:9',
+              background: 'transparent',
+              outputMode: 'svg_layer',
+            },
+            order: 1,
+          },
+          {
+            localId: 'g2',
+            type: 'generation',
+            title: '自定义像素',
+            data: {
+              mode: 'image',
+              prompt: '16 倍数自定义尺寸',
+              model: 'gemini-nano-banana-3',
+              customSize: '1020x1540',
+              count: 3,
+            },
+            order: 1,
+          },
+        ],
+        edges: [
+          { source: 'p1', target: 'g1' },
+          { source: 'p1', target: 'g2' },
+        ],
+      },
+      upgradedCtx,
+    )) as { ok: boolean; resolvedNodes: { localId: string; nodeId: string }[] }
+
+    expect(nb3Plan.ok).toBe(true)
+    const g1Id = nb3Plan.resolvedNodes.find((n) => n.localId === 'g1')!.nodeId
+    const g2Id = nb3Plan.resolvedNodes.find((n) => n.localId === 'g2')!.nodeId
+    const p1Id = nb3Plan.resolvedNodes.find((n) => n.localId === 'p1')!.nodeId
+
+    expect(store.getSnapshot().nodes.find((n) => n.id === g1Id)?.data).toMatchObject({
+      channelId: ch65536.id,
+      model: 'gemini-nano-banana-3',
+      resolution: '8k',
+      ratio: '16:9',
+      background: 'transparent',
+      outputMode: 'svg_layer',
+      count: 1,
+    })
+    expect(store.getSnapshot().nodes.find((n) => n.id === g2Id)?.data).toMatchObject({
+      resolution: '1024x1536',
+      count: 3,
+    })
+    expect(store.getSnapshot().nodes.find((n) => n.id === p1Id)?.data).toMatchObject({
+      skillId: 'skill-poster',
+    })
+
+    // 2. updateNode 切换为 raster_layer，再切换至 seedream-5-5 1.5K/3K 并拦截分层和 8K
+    const toRaster = (await executeConfirmedTool(
+      'updateNode',
+      { nodeId: g1Id, data: { outputMode: 'raster_layer' } },
+      upgradedCtx,
+    )) as { ok: boolean }
+    expect(toRaster.ok).toBe(true)
+    expect((store.getSnapshot().nodes.find((n) => n.id === g1Id)?.data as Record<string, unknown>).outputMode).toBe(
+      'raster_layer',
+    )
+
+    const sdBadLayer = (await executeConfirmedTool(
+      'applyPlan',
+      {
+        summary: 'Seedream 非法分层',
+        nodes: [
+          {
+            localId: 'sd1',
+            type: 'generation',
+            title: '非法分层',
+            data: { mode: 'image', prompt: '测试', model: 'seedream-5-5', quality: '2K', outputMode: 'svg_layer' },
+            order: 0,
+          },
+        ],
+        edges: [],
+      },
+      upgradedCtx,
+    )) as { ok: boolean; problems?: string[] }
+    expect(sdBadLayer.ok).toBe(false)
+    expect(sdBadLayer.problems?.join(' ')).toContain('seedream-5-5')
+
+    const sdBad8k = (await executeConfirmedTool(
+      'applyPlan',
+      {
+        summary: 'Seedream 非法 8K',
+        nodes: [
+          {
+            localId: 'sd2',
+            type: 'generation',
+            title: '非法8K',
+            data: { mode: 'image', prompt: '测试', model: 'seedream-5-5', quality: '8K' },
+            order: 0,
+          },
+        ],
+        edges: [],
+      },
+      upgradedCtx,
+    )) as { ok: boolean; problems?: string[] }
+    expect(sdBad8k.ok).toBe(false)
+    expect(sdBad8k.problems?.join(' ')).toContain('1.5K')
+
+    const sdOk = (await executeConfirmedTool(
+      'applyPlan',
+      {
+        summary: 'Seedream 5.5 1.5K',
+        nodes: [
+          {
+            localId: 'sd3',
+            type: 'generation',
+            title: 'Seedream 1.5K',
+            data: { mode: 'image', prompt: '电影感人像', model: 'seedream-5-5', quality: '1.5K' },
+            order: 0,
+          },
+        ],
+        edges: [],
+      },
+      upgradedCtx,
+    )) as { ok: boolean; resolvedNodes: { localId: string; nodeId: string }[] }
+    expect(sdOk.ok).toBe(true)
+    const sd3Id = sdOk.resolvedNodes[0]!.nodeId
+    expect(store.getSnapshot().nodes.find((n) => n.id === sd3Id)?.data).toMatchObject({
+      model: 'seedream-5-5',
+      resolution: '1.5k',
+      count: 1,
+    })
+
+    const sdTo3k = (await executeConfirmedTool(
+      'updateNode',
+      { nodeId: sd3Id, data: { quality: '3K' } },
+      upgradedCtx,
+    )) as { ok: boolean }
+    expect(sdTo3k.ok).toBe(true)
+    expect((store.getSnapshot().nodes.find((n) => n.id === sd3Id)?.data as Record<string, unknown>).resolution).toBe(
+      '3k',
+    )
+  })
+
+  it('readCapabilities 按需加载 manageGroups / runGroup / stopRun 并附带脱敏中转站模型能力摘要', async () => {
+    const { ctx } = setup()
+    const capGroup = (await executeReadTool(
+      'readCapabilities',
+      { query: '帮我把这几张图打组并整组并发运行，必要时停止任务' },
+      { ...ctx, enabledChannels: () => [ch65536] },
+    )) as { ok: boolean; loaded: string[]; modelCapabilitiesSummary?: string }
+    expect(capGroup.ok).toBe(true)
+    expect(capGroup.loaded).toEqual(expect.arrayContaining(['manageGroups', 'runGroup', 'stopRun']))
+    expect(capGroup.modelCapabilitiesSummary).toContain('gemini-nano-banana-3')
+    expect(capGroup.modelCapabilitiesSummary).toContain('8K')
+    expect(capGroup.modelCapabilitiesSummary).toContain('seedream-5-5')
+    expect(capGroup.modelCapabilitiesSummary).toContain('禁分层')
+    expect(capGroup.modelCapabilitiesSummary).not.toContain('secret-key-must-not-leak')
+  })
+
+  it('manageGroups 免费落地打组与解组且支持单步 Ctrl+Z；runGroup 跳过纯静态提示词无空壳；stopRun 停止任务', async () => {
+    const { store, ctx } = setup()
+    const staticPromptId = addNode(store, 'prompt', { text: '纯静态背景描述' }, '静态提示词')
+    const gen1Id = addNode(
+      store,
+      'generation',
+      { mode: 'image', prompt: '画面 A', channelId: ch65536.id, model: 'gemini-nano-banana-3' },
+      '镜头 A',
+    )
+    const gen2Id = addNode(
+      store,
+      'generation',
+      { mode: 'image', prompt: '画面 B', channelId: ch65536.id, model: 'seedream-5-5' },
+      '镜头 B',
+    )
+
+    // 1. manageGroups(group) → 单步 Ctrl+Z 可撤销
+    const grouped = (await executeConfirmedTool(
+      'manageGroups',
+      { action: 'group', nodeIds: [staticPromptId, gen1Id, gen2Id], title: '主视觉工作组' },
+      ctx,
+    )) as { ok: boolean; groupId: string; memberIds: string[] }
+    expect(grouped.ok).toBe(true)
+    expect(grouped.memberIds).toHaveLength(3)
+    expect(store.getSnapshot().nodes.find((n) => n.id === grouped.groupId)?.title).toBe('主视觉工作组')
+
+    store.undo()
+    expect(store.getSnapshot().nodes.some((n) => n.type === 'group')).toBe(false)
+    store.redo()
+    expect(store.getSnapshot().nodes.some((n) => n.id === grouped.groupId)).toBe(true)
+
+    // 2. runGroup：原地并发且跳过纯静态提示词，绝不产生空壳节点
+    const nodesBeforeRun = store.getSnapshot().nodes.length
+    const runGroupMock = vi.fn(async () => [
+      { nodeId: gen1Id, ok: true },
+      { nodeId: gen2Id, ok: true },
+    ])
+    const stopRunMock = vi.fn(({ groupId }: { nodeId?: string; groupId?: string }) => ({
+      stopped: groupId || 'all',
+      stoppedNodeIds: [grouped.groupId, gen1Id, gen2Id],
+    }))
+    const runRes = (await executeConfirmedTool(
+      'runGroup',
+      { groupId: grouped.groupId },
+      { ...ctx, runGroup: runGroupMock, stopRun: stopRunMock },
+    )) as { ok: boolean; executableNodeIds: string[]; skippedStaticPromptIds: string[] }
+    expect(runRes.ok).toBe(true)
+    expect(runRes.executableNodeIds).toEqual(expect.arrayContaining([gen1Id, gen2Id]))
+    expect(runRes.executableNodeIds).not.toContain(staticPromptId)
+    expect(runRes.skippedStaticPromptIds).toContain(staticPromptId)
+    expect(runGroupMock).toHaveBeenCalledTimes(1)
+    expect(store.getSnapshot().nodes.length).toBe(nodesBeforeRun)
+
+    // 3. stopRun
+    const stopRes = (await executeConfirmedTool(
+      'stopRun',
+      { groupId: grouped.groupId },
+      { ...ctx, stopRun: stopRunMock },
+    )) as { ok: boolean; stopped: string }
+    expect(stopRes).toMatchObject({ ok: true, stopped: grouped.groupId })
+    expect(stopRunMock).toHaveBeenCalledWith({ groupId: grouped.groupId })
+
+    // 4. manageGroups(ungroup) 释放成员原位
+    const ungrouped = (await executeConfirmedTool(
+      'manageGroups',
+      { action: 'ungroup', groupId: grouped.groupId },
+      ctx,
+    )) as { ok: boolean; releasedCount: number }
+    expect(ungrouped).toMatchObject({ ok: true, releasedCount: 3 })
+    expect(store.getSnapshot().nodes.some((n) => n.type === 'group')).toBe(false)
   })
 })

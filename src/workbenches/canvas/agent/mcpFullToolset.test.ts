@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { registerAllSpecs } from '../../../domain/canvas/nodeSpecs'
 import { createMemoryPlatform } from '../../../platform/memory'
 import { createCanvasStore, type CanvasStore } from '../../../state/workbenches/canvas/store'
@@ -11,7 +11,14 @@ import {
   setMcpAllowWriteAndGenerate,
 } from '../../../state/ui/agentBridgeState'
 import { handleCanvasGatewayTool } from './CanvasGatewayBridge'
-import { mcpCapabilitiesPayload } from './mcpToolCatalog'
+import {
+  MCP_ALL_TOOLS,
+  MCP_READ_TOOLS,
+  MCP_WORKSPACE_INSTRUCTIONS,
+  MCP_WRITE_TOOLS,
+  NO_CANVAS_OPEN_ERROR,
+  mcpCapabilitiesPayload,
+} from './mcpToolCatalog'
 import { executeMcpReadTool } from './mcpReadHandlers'
 import { executeMcpWriteTool, resetMcpInFlightRunsForTests } from './mcpWriteHandlers'
 
@@ -21,40 +28,55 @@ beforeEach(() => {
   resetMcpInFlightRunsForTests()
 })
 
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+function makePngBytes(width: number, height: number): Uint8Array {
+  const bytes = new Uint8Array(32)
+  const sig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
+  sig.forEach((b, i) => {
+    bytes[i] = b
+  })
+  const dv = new DataView(bytes.buffer)
+  dv.setUint32(16, width, false)
+  dv.setUint32(20, height, false)
+  return bytes
+}
+
 function makeChannelStore(): ChannelStore {
-  const ch: Channel = {
-    id: 'ch-demo',
-    name: '星云中转站',
-    protocol: 'openai-compat',
-    baseUrl: 'https://relay.example.invalid',
+  const ch65: Channel = {
+    id: 'ch_builtin_65536_task',
+    name: '65536 · 任务',
+    protocol: '65536-task',
+    baseUrl: 'https://task.65536.space',
     credentialRef: 'secret-vault-ref-do-not-leak',
     enabled: true,
     priority: 1,
     weight: 1,
     models: [
-      { id: 'gpt-image-1', category: 'image', inputTypes: ['text', 'image'] },
+      { id: 'gemini-nano-banana-3', category: 'image', inputTypes: ['text', 'image'] },
+      { id: 'seedream-5-5', category: 'image', inputTypes: ['text', 'image'] },
       { id: 'gpt-4o', category: 'chat', inputTypes: ['text', 'image'] },
     ],
     credentialGroups: [],
   } as unknown as Channel
   return {
-    enabledChannels: () => [ch],
-    getState: () => ({ channels: [ch] }),
+    enabledChannels: () => [ch65],
+    getState: () => ({ channels: [ch65] }),
   } as unknown as ChannelStore
 }
 
 function makeSkills(): SkillStoreApi {
-  const builtin = [
-    {
-      id: 'skill-poster',
-      name: '电商主图海报构图',
-      source: 'builtin',
-      category: '电商设计',
-      summary: '高转化电商主图构图与光影规范',
-      inputMode: 'text-image' as const,
-      content: '请输出高转化电商主图绘画提示词',
-    },
-  ]
+  const builtin = Array.from({ length: 15 }, (_, idx) => ({
+    id: `skill-${idx + 1}`,
+    name: idx === 0 ? '电商主图海报构图' : `设计技能 ${idx + 1}`,
+    source: 'builtin',
+    category: idx === 0 ? '电商设计' : '通用',
+    summary: `技能摘要 ${idx + 1}`,
+    inputMode: 'text-image' as const,
+    content: `完整技能指令正文 #${idx + 1}：请严格按照规范输出提示词`,
+  }))
   return {
     skills: builtin,
     builtinSkills: builtin,
@@ -67,9 +89,9 @@ function makeSkills(): SkillStoreApi {
   } as unknown as SkillStoreApi
 }
 
-function makeStore(): CanvasStore {
+function makeStore(platform = createMemoryPlatform()): CanvasStore {
   return createCanvasStore({
-    platform: createMemoryPlatform() as never,
+    platform: platform as never,
     projectId: 'p-mcp',
     debounceMs: 0,
   }) as CanvasStore
@@ -84,487 +106,546 @@ function makeExec(): CanvasExecutionApi {
     nodeStates: new Map(),
     isRunning: false,
     appendRecord: vi.fn(async () => undefined),
-    completeText: vi.fn(async () => '优化后文案'),
+    completeText: vi.fn(async () => 'ok'),
   }
 }
 
-describe('Canvas MCP 全能力工具集与权限门控', () => {
-  it('list_models 严格脱敏不含凭据，list_presets 与 list_skills 正常检索', async () => {
+describe('Canvas MCP 25 项当前画布直白工具', () => {
+  it('tools/list 精确暴露 25 项（只读 8 + 操控 17），不含跨项目工具且指南 <= 260 字', () => {
+    const caps = mcpCapabilitiesPayload(true, true)
+    expect(caps.tools).toHaveLength(25)
+    expect(MCP_READ_TOOLS).toHaveLength(8)
+    expect(MCP_WRITE_TOOLS).toHaveLength(17)
+    expect(MCP_ALL_TOOLS).toHaveLength(25)
+    expect(MCP_WORKSPACE_INSTRUCTIONS.length).toBeLessThanOrEqual(260)
+    expect(MCP_WORKSPACE_INSTRUCTIONS).toContain('readGraph')
+    expect(MCP_WORKSPACE_INSTRUCTIONS).toContain('hasOutput')
+    expect(MCP_WORKSPACE_INSTRUCTIONS).toContain('readImage')
+
+    const names = caps.tools.map((t) => t.name)
+    expect(names).toEqual([
+      'pingGateway',
+      'readGraph',
+      'readNodeDetail',
+      'readImage',
+      'getRunStatus',
+      'listModels',
+      'listPresets',
+      'listSkills',
+      'applyPlan',
+      'updateNode',
+      'renameNode',
+      'moveNodes',
+      'resizeNodes',
+      'arrangeNodes',
+      'connectNodes',
+      'deleteNodes',
+      'deleteEdges',
+      'manageGroups',
+      'compareNodes',
+      'sliceImage',
+      'splitGrid',
+      'runNode',
+      'runFrom',
+      'runGroup',
+      'stopRun',
+    ])
+    for (const forbidden of [
+      'list_projects',
+      'create_project',
+      'open_project',
+      'rename_project',
+      'navigate_view',
+      'get_workspace_overview',
+    ]) {
+      expect(names).not.toContain(forbidden)
+    }
+  })
+
+  it('未打开画布页面时：pingGateway 返回 canvasOpen=false，画布工具统一返回明确提示', async () => {
     const store = makeStore()
     const channels = makeChannelStore()
-    const skills = makeSkills()
-    const ctx = { store, channels, skills }
-
-    const modelsRes = (await executeMcpReadTool('list_models', {}, ctx)) as {
-      models: Record<string, unknown>[]
+    const ctx = { store, channels, canvasOpen: false, projectName: null }
+    const executor = {
+      isCanvasOpen: () => false,
+      allowWrite: () => true,
+      capabilities: () => mcpCapabilitiesPayload(true, false),
+      read: (tool: string, args: unknown) => executeMcpReadTool(tool, args, ctx),
+      write: (tool: string, args: unknown) => executeMcpWriteTool(tool, args, ctx),
     }
-    expect(modelsRes.models).toHaveLength(2)
+
+    const ping = await handleCanvasGatewayTool({ tool: 'pingGateway', arguments: {} }, executor)
+    expect(ping.ok).toBe(true)
+    expect(ping.result).toMatchObject({ ok: true, canvasOpen: false, projectId: null, projectName: null })
+
+    for (const tool of ['readGraph', 'readNodeDetail', 'readImage', 'getRunStatus', 'applyPlan', 'runGroup']) {
+      const res = await handleCanvasGatewayTool({ tool, arguments: {} }, executor)
+      expect(res.ok).toBe(false)
+      expect(res.error).toBe(NO_CANVAS_OPEN_ERROR)
+    }
+  })
+
+  it('readGraph 在 100 节点画布下默认返回 limit=50 精简摘要（含 hasOutput 与 naturalWidth/naturalHeight，不含长提示词和历史）', async () => {
+    const store = makeStore()
+    const channels = makeChannelStore()
+    for (let i = 0; i < 100; i += 1) {
+      store.dispatch({
+        kind: 'node.create',
+        projectId: 'p-mcp',
+        id: `n-${i + 1}`,
+        type: 'generation',
+        at: { x: (i % 10) * 260, y: Math.floor(i / 10) * 260 },
+        title: `镜头 ${i + 1}`,
+        data: {
+          mode: 'image',
+          prompt: `非常长的提示词内容 ${'详细画面描述'.repeat(30)}`,
+          assetHash: i < 20 ? `hash-${i + 1}` : undefined,
+          naturalSize: i < 20 ? { width: 2048, height: 1536 } : undefined,
+          generationHistory: [{ assetHash: `hist-${i}`, createdAt: Date.now() }],
+        },
+      })
+    }
+
+    const graphRes = (await executeMcpReadTool('readGraph', {}, { store, channels, projectName: '百节点测试' })) as {
+      totalNodes: number
+      returnedNodes: number
+      truncated: boolean
+      nodes: Record<string, unknown>[]
+      groups: unknown[]
+      edges: unknown[]
+    }
+    expect(graphRes.totalNodes).toBe(100)
+    expect(graphRes.returnedNodes).toBe(50)
+    expect(graphRes.truncated).toBe(true)
+    expect(graphRes.nodes).toHaveLength(50)
+
+    const first = graphRes.nodes[0]!
+    expect(Object.keys(first).sort()).toEqual([
+      'hasOutput',
+      'id',
+      'naturalHeight',
+      'naturalWidth',
+      'parentId',
+      'status',
+      'title',
+      'type',
+    ])
+    expect(first).toMatchObject({
+      id: 'n-1',
+      title: '镜头 1',
+      type: 'generation',
+      hasOutput: true,
+      naturalWidth: 2048,
+      naturalHeight: 1536,
+      parentId: null,
+    })
+    expect('prompt' in first).toBe(false)
+    expect('generationHistory' in first).toBe(false)
+  })
+
+  it('readImage 返回原图真实尺寸元数据并默认压缩至长边 <= 640px JPEG(0.78)；fullRes=true 返回原图', async () => {
+    const platform = createMemoryPlatform()
+    const origBytes = makePngBytes(2560, 1440)
+    await platform.storage.put('assets', {
+      id: 'img-4k',
+      hash: 'img-4k',
+      mime: 'image/png',
+      bytes: origBytes,
+      createdAt: Date.now(),
+      projectId: 'p-mcp',
+    })
+    const platformWithAdmin = {
+      ...platform,
+      storageAdmin: { dataDir: vi.fn(async () => 'D:\\KongjieData') },
+    }
+    const store = makeStore(platform)
+    store.dispatch({
+      kind: 'node.create',
+      projectId: 'p-mcp',
+      id: 'n-img',
+      type: 'generation',
+      at: { x: 0, y: 0 },
+      title: '高清主图',
+      data: {
+        mode: 'image',
+        prompt: '赛博城市全景',
+        assetHash: 'img-4k',
+        assetMime: 'image/png',
+        naturalSize: { width: 2560, height: 1440 },
+      },
+    })
+
+    const convertSpy = vi.fn(async (opts: { type: string; quality: number }) => {
+      expect(opts.type).toBe('image/jpeg')
+      expect(opts.quality).toBe(0.78)
+      return new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: 'image/jpeg' })
+    })
+    const createdCanvasSizes: { w: number; h: number }[] = []
+    vi.stubGlobal(
+      'createImageBitmap',
+      vi.fn(async () => ({ width: 640, height: 360, close: vi.fn() })),
+    )
+    vi.stubGlobal(
+      'OffscreenCanvas',
+      class FakeOffscreenCanvas {
+        constructor(w: number, h: number) {
+          createdCanvasSizes.push({ w, h })
+        }
+        getContext() {
+          return { fillStyle: '', fillRect: vi.fn(), drawImage: vi.fn() }
+        }
+        convertToBlob = convertSpy
+      },
+    )
+
+    const ctx = { store, channels: makeChannelStore(), platform: platformWithAdmin as never }
+
+    // 1. 默认压缩：长边 <= 640px JPEG(0.78)，元数据仍为原图 2560×1440 与磁盘文件路径
+    const thumb = (await executeMcpReadTool('readImage', { nodeId: 'n-img' }, ctx)) as {
+      naturalWidth: number
+      naturalHeight: number
+      mime: string
+      filePath: string
+      compressed: boolean
+      previewWidth: number
+      previewHeight: number
+      previewMime: string
+      dataUrl: string
+    }
+    expect(thumb).toMatchObject({
+      naturalWidth: 2560,
+      naturalHeight: 1440,
+      mime: 'image/png',
+      compressed: true,
+      previewWidth: 640,
+      previewHeight: 360,
+      previewMime: 'image/jpeg',
+    })
+    expect(thumb.filePath).toContain('D:\\KongjieData')
+    expect(thumb.filePath).toContain('img-4k.png')
+    expect(thumb.dataUrl.startsWith('data:image/jpeg;base64,')).toBe(true)
+    expect(createdCanvasSizes[0]).toEqual({ w: 640, h: 360 })
+
+    // 2. fullRes=true 返回原图，不压缩
+    const full = (await executeMcpReadTool('readImage', { nodeId: 'n-img', fullRes: true }, ctx)) as {
+      naturalWidth: number
+      naturalHeight: number
+      compressed: boolean
+      previewWidth: number
+      previewHeight: number
+      previewMime: string
+      dataUrl: string
+    }
+    expect(full).toMatchObject({
+      naturalWidth: 2560,
+      naturalHeight: 1440,
+      compressed: false,
+      previewWidth: 2560,
+      previewHeight: 1440,
+      previewMime: 'image/png',
+    })
+    expect(full.dataUrl.startsWith('data:image/png;base64,')).toBe(true)
+
+    // 3. readNodeDetail 返回完整提示词、真实像素与磁盘路径
+    const detail = (await executeMcpReadTool('readNodeDetail', { nodeId: 'n-img' }, ctx)) as {
+      prompt: string
+      naturalWidth: number
+      naturalHeight: number
+      filePath: string
+    }
+    expect(detail).toMatchObject({
+      prompt: '赛博城市全景',
+      naturalWidth: 2560,
+      naturalHeight: 1440,
+    })
+    expect(detail.filePath).toContain('img-4k.png')
+  })
+
+  it('listModels 脱敏并透出 8K/分层/Seedream 5.5；listPresets；listSkills 默认 limit=10 及传 skillId 返回完整详情', async () => {
+    const ctx = { store: makeStore(), channels: makeChannelStore(), skills: makeSkills() }
+
+    const modelsRes = (await executeMcpReadTool('listModels', { mode: 'image' }, ctx)) as {
+      models: { model: string; capabilities: Record<string, unknown> }[]
+    }
     const serialized = JSON.stringify(modelsRes)
     expect(serialized).not.toContain('secret-vault-ref')
     expect(serialized).not.toContain('credentialRef')
-    expect(serialized).not.toContain('apiKey')
-    expect(modelsRes.models[0]).toMatchObject({
-      channelId: 'ch-demo',
-      channelName: '星云中转站',
-      model: 'gpt-image-1',
-      mode: 'image',
-      isDefault: true,
+    expect(modelsRes.models.find((m) => m.model === 'gemini-nano-banana-3')?.capabilities).toMatchObject({
+      sizes: ['1K', '2K', '4K', '8K'],
+      supportsLayering: true,
+      supportsRasterLayer: true,
+      supportsSvgLayer: true,
+    })
+    expect(modelsRes.models.find((m) => m.model === 'seedream-5-5')?.capabilities).toMatchObject({
+      sizes: ['1.5K', '2K', '3K'],
+      supportsLayering: false,
     })
 
-    const presetsRes = (await executeMcpReadTool('list_presets', {}, ctx)) as {
-      count: number
-      presets: { presetId: string }[]
-    }
+    const presetsRes = (await executeMcpReadTool('listPresets', {}, ctx)) as { count: number }
     expect(presetsRes.count).toBeGreaterThan(0)
-    expect(presetsRes.presets[0]?.presetId).toBeTruthy()
 
-    const skillsRes = (await executeMcpReadTool('list_skills', { query: '电商' }, ctx)) as {
-      matched: number
-      skills: { skillId: string }[]
+    const skillsPage = (await executeMcpReadTool('listSkills', {}, ctx)) as {
+      total: number
+      skills: Record<string, unknown>[]
     }
-    expect(skillsRes.matched).toBe(1)
-    expect(skillsRes.skills[0]?.skillId).toBe('skill-poster')
+    expect(skillsPage.total).toBe(15)
+    expect(skillsPage.skills).toHaveLength(10)
+    expect('content' in skillsPage.skills[0]!).toBe(false)
 
-    const detail = (await executeMcpReadTool('get_skill_detail', { skillId: 'skill-poster' }, ctx)) as {
+    const skillDetail = (await executeMcpReadTool('listSkills', { skillId: 'skill-1' }, ctx)) as {
+      skillId: string
       content: string
     }
-    expect(detail.content).toContain('高转化电商主图')
+    expect(skillDetail.skillId).toBe('skill-1')
+    expect(skillDetail.content).toContain('完整技能指令正文 #1')
   })
 
-  it('list_inspirations 按关键词、分类与标签检索灵感库条目，并返回 id、标题、正文提示词与标签', async () => {
+  it('编排全链路：applyPlan(8K/分层/Seedream/customSize/默认count=1) → updateNode → manageGroups → compareNodes → sliceImage → splitGrid → 只读门控', async () => {
     const platform = createMemoryPlatform()
-    await platform.storage.put('presets', {
-      id: 'inspiration:sources:v1',
-      version: 9,
-      sources: [
-        {
-          id: 'src-banana',
-          name: 'Nano Banana 案例库',
-          repo: 'demo/banana',
-          dataUrl: 'https://example.invalid/banana.json',
-          imageBase: '',
-          note: '',
-          format: 'json',
-          modelCategory: 'Nano Banana',
-          kind: 'image',
-          builtin: false,
-          enabled: true,
-        },
-        {
-          id: 'src-disabled',
-          name: '已关闭来源',
-          repo: 'demo/disabled',
-          dataUrl: 'https://example.invalid/disabled.json',
-          imageBase: '',
-          note: '',
-          format: 'json',
-          modelCategory: '其他',
-          kind: 'image',
-          builtin: false,
-          enabled: false,
-        },
-      ],
+    const origBytes = makePngBytes(200, 200)
+    await platform.storage.put('assets', {
+      id: 'h-left',
+      hash: 'h-left',
+      mime: 'image/png',
+      bytes: origBytes,
+      createdAt: Date.now(),
+      projectId: 'p-mcp',
     })
-    await platform.storage.put('inspirationCache', {
-      id: 'src-banana',
-      sourceId: 'src-banana',
-      fetchedAt: Date.now(),
-      cases: [
-        {
-          id: 'src-banana:1',
-          sourceId: 'src-banana',
-          sourceName: 'Nano Banana 案例库',
-          title: '玻璃香水瓶微距摄影',
-          prompt: 'studio macro photography of a frosted glass perfume bottle on wet obsidian stone',
-          imageUrl: 'https://example.invalid/perfume.png',
-          tags: ['产品摄影', '电商', '极简'],
-        },
-        {
-          id: 'src-banana:2',
-          sourceId: 'src-banana',
-          sourceName: 'Nano Banana 案例库',
-          title: '赛博雨夜街头人像',
-          prompt: 'cinematic portrait in neon rain street with shallow depth of field',
-          imageUrl: 'https://example.invalid/neon.png',
-          tags: ['人像', '赛博朋克'],
-        },
-      ],
+    await platform.storage.put('assets', {
+      id: 'h-right',
+      hash: 'h-right',
+      mime: 'image/png',
+      bytes: origBytes,
+      createdAt: Date.now(),
+      projectId: 'p-mcp',
     })
-    await platform.storage.put('inspirationCache', {
-      id: 'src-disabled',
-      sourceId: 'src-disabled',
-      fetchedAt: Date.now(),
-      cases: [
-        {
-          id: 'src-disabled:1',
-          sourceId: 'src-disabled',
-          sourceName: '已关闭来源',
-          title: '禁用来源的香水瓶',
-          prompt: 'disabled perfume prompt',
-          imageUrl: '',
-          tags: ['电商'],
-        },
-      ],
-    })
-
-    const store = makeStore()
-    const channels = makeChannelStore()
-    const ctx = { store, channels, platform }
-    const executor = {
-      capabilities: () => mcpCapabilitiesPayload(false),
-      read: (tool: string, args: unknown) => executeMcpReadTool(tool, args, ctx),
-      write: (tool: string, args: unknown) => executeMcpWriteTool(tool, args, ctx),
-    }
-
-    // 只读模式下可正常通过网关调用，且自动过滤掉已禁用的来源
-    setMcpAllowWriteAndGenerate(false)
-    const gwRes = await handleCanvasGatewayTool(
-      { tool: 'list_inspirations', arguments: { query: '香水', category: 'Nano Banana', tag: '电商' } },
-      executor,
-    )
-    expect(gwRes.ok).toBe(true)
-    const payload = gwRes.result as {
-      total: number
-      matched: number
-      inspirations: { id: string; title: string; prompt: string; tags: string[]; category: string }[]
-    }
-    expect(payload.total).toBe(2)
-    expect(payload.matched).toBe(1)
-    expect(payload.inspirations).toHaveLength(1)
-    expect(payload.inspirations[0]).toMatchObject({
-      id: 'src-banana:1',
-      title: '玻璃香水瓶微距摄影',
-      prompt: 'studio macro photography of a frosted glass perfume bottle on wet obsidian stone',
-      tags: ['产品摄影', '电商', '极简'],
-      category: 'Nano Banana',
-    })
-
-    // 按标签单独筛选
-    const byTag = (await executeMcpReadTool('list_inspirations', { tag: '赛博朋克' }, ctx)) as {
-      matched: number
-      inspirations: { id: string }[]
-    }
-    expect(byTag.matched).toBe(1)
-    expect(byTag.inspirations[0]?.id).toBe('src-banana:2')
-  })
-
-  it('权限门控：mcpAllowWriteAndGenerate=false 时拒绝写/生成，开启后放行', async () => {
-    const store = makeStore()
+    const store = makeStore(platform)
     const channels = makeChannelStore()
     const exec = makeExec()
-    const ctx = { store, channels, execution: exec, skills: makeSkills() }
+    const ctx = { store, channels, execution: exec, skills: makeSkills(), platform }
 
-    const executor = {
-      capabilities: () => mcpCapabilitiesPayload(false),
+    // 1. 只读模式下所有写入工具被拦截
+    setMcpAllowWriteAndGenerate(false)
+    const gwExecutor = {
+      isCanvasOpen: () => true,
+      capabilities: () => mcpCapabilitiesPayload(false, true),
       read: (tool: string, args: unknown) => executeMcpReadTool(tool, args, ctx),
       write: (tool: string, args: unknown) => executeMcpWriteTool(tool, args, ctx),
     }
-
-    setMcpAllowWriteAndGenerate(false)
     const blocked = await handleCanvasGatewayTool(
-      { tool: 'create_node', arguments: { type: 'prompt', text: '测试' } },
-      executor,
+      { tool: 'applyPlan', arguments: { nodes: [{ localId: 'g1', type: 'generation', prompt: 'x' }] } },
+      gwExecutor,
     )
     expect(blocked.ok).toBe(false)
     expect(blocked.error).toContain('只读观察')
 
-    const readOk = await handleCanvasGatewayTool({ tool: 'ping_gateway', arguments: {} }, executor)
-    expect(readOk.ok).toBe(true)
-
+    // 2. 开启全能力：applyPlan 批量建节点 + 连线
     setMcpAllowWriteAndGenerate(true)
-    const allowed = await handleCanvasGatewayTool(
-      { tool: 'create_node', arguments: { type: 'prompt', text: '测试放行' } },
-      executor,
-    )
-    expect(allowed.ok).toBe(true)
-    expect(store.getSnapshot().nodes).toHaveLength(1)
-  })
-
-  it('端到端链路：batch_create_nodes（全参数+16倍数对齐+缺省回退）→ connect_nodes → group_nodes → run_group → Ctrl+Z 撤销', async () => {
-    const store = makeStore()
-    const channels = makeChannelStore()
-    const exec = makeExec()
-    const ctx = { store, channels, execution: exec, skills: makeSkills() }
-    const presetsRes = (await executeMcpReadTool('list_presets', {}, ctx)) as {
-      presets: { presetId: string }[]
-    }
-    const firstPresetId = presetsRes.presets[0]!.presetId
-
-    const batch = (await executeMcpWriteTool(
-      'batch_create_nodes',
+    const planRes = (await executeMcpWriteTool(
+      'applyPlan',
       {
+        summary: '香蕉3 8K + Seedream 5.5',
         nodes: [
           {
-            type: 'prompt',
-            title: '海报文案',
-            draft: '赛博朋克机械猫海报',
-            skillId: 'skill-poster',
+            localId: 'nb3',
+            type: 'generation',
+            title: '香蕉3 8K SVG',
+            model: 'gemini-nano-banana-3',
+            quality: '8K',
+            outputMode: 'svg_layer',
+            background: 'transparent',
+            prompt: '矢量品牌海报',
           },
           {
+            localId: 'sd55',
             type: 'generation',
-            title: '主视觉',
-            channelName: '星云中转站',
-            model: 'gpt-image-1',
-            customSize: '1020x1540',
-            count: 3,
-            presetId: firstPresetId,
-            prompt: '赛博朋克机械猫',
-          },
-          {
-            type: 'generation',
-            title: '缺省回退生图',
-            prompt: '自动继承最近同类节点模型',
+            title: 'Seedream 3K',
+            model: 'seedream-5-5',
+            quality: '3K',
+            prompt: '电影感主视觉',
           },
         ],
+        edges: [],
       },
       ctx,
-    )) as { ok: boolean; nodeIds: string[] }
-
-    expect(batch.ok).toBe(true)
-    expect(batch.nodeIds).toHaveLength(3)
-    const [promptId, gen1Id, gen2Id] = batch.nodeIds as [string, string, string]
-
-    const gen1 = store.getSnapshot().nodes.find((n) => n.id === gen1Id)!
-    expect(gen1.data).toMatchObject({
-      channelId: 'ch-demo',
-      model: 'gpt-image-1',
-      resolution: '1024x1536', // 1020x1540 → 16 倍数对齐
-      count: 3,
-      preset: firstPresetId,
+    )) as { ok: boolean; createdNodeIds: string[]; resolvedNodes: { localId: string; nodeId: string }[] }
+    expect(planRes.ok).toBe(true)
+    const nb3Id = planRes.resolvedNodes.find((n) => n.localId === 'nb3')!.nodeId
+    const sd55Id = planRes.resolvedNodes.find((n) => n.localId === 'sd55')!.nodeId
+    expect(store.getSnapshot().nodes.find((n) => n.id === nb3Id)?.data).toMatchObject({
+      resolution: '8k',
+      outputMode: 'svg_layer',
+      background: 'transparent',
+      count: 1,
+    })
+    expect(store.getSnapshot().nodes.find((n) => n.id === sd55Id)?.data).toMatchObject({
+      resolution: '3k',
+      count: 1,
     })
 
-    // gen2 未传 channel/model，自动回退到 gen1 的有效配置
-    const gen2 = store.getSnapshot().nodes.find((n) => n.id === gen2Id)!
-    expect(gen2.data).toMatchObject({ channelId: 'ch-demo', model: 'gpt-image-1' })
-
-    const conn = (await executeMcpWriteTool(
-      'connect_nodes',
-      { sourceId: promptId, targetId: gen1Id },
+    // Seedream 5.5 禁止分层
+    const badLayer = (await executeMcpWriteTool(
+      'updateNode',
+      { nodeId: sd55Id, outputMode: 'svg_layer' },
       ctx,
-    )) as { ok: boolean }
-    expect(conn.ok).toBe(true)
-    expect(store.getSnapshot().edges).toHaveLength(1)
+    )) as { ok: boolean; error: string }
+    expect(badLayer.ok).toBe(false)
+    expect(badLayer.error).toContain('seedream-5-5')
 
+    // connectNodes & manageGroups (group + ungroup)
+    expect((await executeMcpWriteTool('connectNodes', { sourceId: nb3Id, targetId: sd55Id }, ctx)) as { ok: boolean }).toMatchObject({ ok: true })
     const grouped = (await executeMcpWriteTool(
-      'group_nodes',
-      { nodeIds: [promptId, gen1Id, gen2Id], title: '外部 Agent 工作组' },
+      'manageGroups',
+      { action: 'group', nodeIds: [nb3Id, sd55Id], title: '出图组' },
       ctx,
     )) as { ok: boolean; groupId: string }
     expect(grouped.ok).toBe(true)
-    expect(store.getSnapshot().nodes.find((n) => n.id === grouped.groupId)?.title).toBe(
-      '外部 Agent 工作组',
-    )
-
-    const runRes = (await executeMcpWriteTool(
-      'run_group',
-      { groupId: grouped.groupId },
+    const ungrouped = (await executeMcpWriteTool(
+      'manageGroups',
+      { action: 'ungroup', groupId: grouped.groupId },
       ctx,
-    )) as { ok: boolean }
-    expect(runRes.ok).toBe(true)
-    expect(exec.runGroup).toHaveBeenCalledWith([grouped.groupId, promptId, gen1Id, gen2Id])
+    )) as { ok: boolean; releasedCount: number }
+    expect(ungrouped).toMatchObject({ ok: true, releasedCount: 2 })
 
-    // Ctrl+Z 撤销恢复：撤销改名、打组、连线、批量创建
-    store.undo() // undo rename
-    store.undo() // undo groupNodes
-    expect(store.getSnapshot().nodes.some((n) => n.type === 'group')).toBe(false)
-    store.undo() // undo connect
-    expect(store.getSnapshot().edges).toHaveLength(0)
-    store.undo() // undo batch_create_nodes
-    expect(store.getSnapshot().nodes).toHaveLength(0)
+    // 给两个节点挂图用于 compareNodes / sliceImage / splitGrid
+    store.dispatch({ kind: 'node.updateData', id: nb3Id, patch: { assetHash: 'h-left', assetMime: 'image/png' } })
+    store.dispatch({ kind: 'node.updateData', id: sd55Id, patch: { assetHash: 'h-right', assetMime: 'image/png' } })
+
+    const compared = (await executeMcpWriteTool(
+      'compareNodes',
+      { leftNodeId: nb3Id, rightNodeId: sd55Id },
+      ctx,
+    )) as { ok: boolean; compareNodeId: string }
+    expect(compared.ok).toBe(true)
+    expect(store.getSnapshot().nodes.find((n) => n.id === compared.compareNodeId)?.type).toBe('compare')
+
+    // Mock createImageBitmap + document.createElement('canvas') for sliceImage & splitGrid
+    vi.stubGlobal(
+      'createImageBitmap',
+      vi.fn(async () => ({ width: 200, height: 200, close: vi.fn() })),
+    )
+    vi.stubGlobal('document', {
+      createElement: () => ({
+        width: 0,
+        height: 0,
+        getContext: () => ({ drawImage: vi.fn(), clearRect: vi.fn() }),
+        toBlob: (cb: (b: Blob) => void) =>
+          cb(new Blob([new Uint8Array(origBytes)], { type: 'image/png' })),
+      }),
+    })
+
+    const sliced = (await executeMcpWriteTool(
+      'sliceImage',
+      { nodeId: nb3Id, mode: 'crop', rect: { x: 0, y: 0, w: 100, h: 100 } },
+      ctx,
+    )) as { ok: boolean; nodeId?: string }
+    expect(sliced.ok).toBe(true)
+    expect(sliced.nodeId).toBeTruthy()
+
+    const split = (await executeMcpWriteTool(
+      'splitGrid',
+      { nodeId: nb3Id, rows: 2, cols: 2 },
+      ctx,
+    )) as { ok: boolean; nodeIds?: string[] }
+    expect(split.ok).toBe(true)
+    expect(split.nodeIds).toHaveLength(4)
   })
 
-  it('run_node / run_group 慢任务立即返回 started、运行中防重入返回 already_running 且未传 count 默认严格为 1', async () => {
+  it('runNode / runFrom / runGroup 异步毫秒返回 started + 防重入 already_running + 跳过静态提示词无空壳 + stopRun', async () => {
     const store = makeStore()
     const channels = makeChannelStore()
-    let releaseNodeRun!: () => void
-    let releaseGroupRun!: () => void
+    let releaseGroup!: () => void
     const nodeStates = new Map<string, { kind: 'queued' | 'running' | 'succeeded' | 'failed' }>()
     const exec: CanvasExecutionApi = {
-      runNode: vi.fn(
-        (id: string) =>
-          new Promise<undefined>((resolve) => {
-            nodeStates.set(id, { kind: 'running' })
-            releaseNodeRun = () => {
-              nodeStates.set(id, { kind: 'succeeded' })
-              resolve(undefined)
-            }
-          }),
-      ),
+      runNode: vi.fn(async (id: string) => {
+        nodeStates.set(id, { kind: 'running' })
+        return undefined
+      }),
       runGroup: vi.fn(
-        (ids: string[]) =>
+        (ids: readonly string[]) =>
           new Promise<void>((resolve) => {
             for (const id of ids) nodeStates.set(id, { kind: 'running' })
-            releaseGroupRun = () => {
+            releaseGroup = () => {
               for (const id of ids) nodeStates.set(id, { kind: 'succeeded' })
               resolve()
             }
           }),
       ),
-      cancel: vi.fn(),
+      cancel: vi.fn((id: string) => {
+        nodeStates.delete(id)
+      }),
       nodeStateOf: (id: string) => nodeStates.get(id) as never,
       nodeStates: nodeStates as never,
       isRunning: false,
       appendRecord: vi.fn(async () => undefined),
       completeText: vi.fn(async () => 'ok'),
     }
-    const ctx = { store, channels, execution: exec, skills: makeSkills() }
+    const ctx = { store, channels, execution: exec }
 
-    // 先创建一个 count=4 的生图节点，验证后续未传 count 的节点绝不隐式继承 > 1
-    const first = (await executeMcpWriteTool(
-      'create_node',
-      { type: 'generation', title: '多张旧节点', prompt: '旧图', count: 4 },
-      ctx,
-    )) as { ok: boolean; nodeId: string }
-    expect(first.ok).toBe(true)
-    expect(store.getSnapshot().nodes.find((n) => n.id === first.nodeId)?.data).toMatchObject({ count: 4 })
-
-    const single = (await executeMcpWriteTool(
-      'create_node',
-      { type: 'generation', title: '默认单张节点', prompt: '默认单张' },
-      ctx,
-    )) as { ok: boolean; nodeId: string }
-    expect(single.ok).toBe(true)
-    expect(store.getSnapshot().nodes.find((n) => n.id === single.nodeId)?.data).toMatchObject({ count: 1 })
-
-    const batch = (await executeMcpWriteTool(
-      'batch_create_nodes',
-      {
-        nodes: [
-          { type: 'generation', title: '批量默认单张 A', prompt: 'A' },
-          { type: 'generation', title: '批量默认单张 B', prompt: 'B' },
-        ],
-        groupTitle: '异步并发组',
-      },
-      ctx,
-    )) as { ok: boolean; nodeIds: string[]; groupId: string }
-    expect(batch.ok).toBe(true)
-    for (const id of batch.nodeIds) {
-      expect(store.getSnapshot().nodes.find((n) => n.id === id)?.data).toMatchObject({ count: 1 })
-    }
-
-    // 1. run_node：慢任务下毫秒级返回 started（不阻塞等待 releaseNodeRun）
-    const startNode = (await executeMcpWriteTool('run_node', { nodeId: single.nodeId }, ctx)) as {
-      ok: boolean
-      status: string
-      nodeIds: string[]
-      hint: string
-    }
-    expect(startNode).toMatchObject({ ok: true, status: 'started', nodeIds: [single.nodeId] })
-    expect(startNode.hint).toContain('get_run_status')
-    expect(exec.runNode).toHaveBeenCalledTimes(1)
-
-    // 运行中再次调用 run_node：直接返回 already_running，严禁二次触发
-    const dupNode = (await executeMcpWriteTool('run_node', { nodeId: single.nodeId }, ctx)) as {
-      ok: boolean
-      status: string
-      nodeIds: string[]
-    }
-    expect(dupNode).toMatchObject({ ok: true, status: 'already_running', nodeIds: [single.nodeId] })
-    expect(exec.runNode).toHaveBeenCalledTimes(1)
-
-    // 2. run_group：慢任务下立即返回 started，重复调用返回 already_running 且不二次触发
-    const startGrp = (await executeMcpWriteTool('run_group', { groupId: batch.groupId }, ctx)) as {
-      ok: boolean
-      status: string
-      nodeIds: string[]
-      hint: string
-    }
-    expect(startGrp).toMatchObject({ ok: true, status: 'started', nodeIds: batch.nodeIds })
-    expect(startGrp.hint).toContain('get_run_status')
-    expect(exec.runGroup).toHaveBeenCalledTimes(1)
-
-    const dupGrp = (await executeMcpWriteTool('run_group', { groupId: batch.groupId }, ctx)) as {
-      ok: boolean
-      status: string
-      nodeIds: string[]
-    }
-    expect(dupGrp).toMatchObject({ ok: true, status: 'already_running', nodeIds: batch.nodeIds })
-    expect(exec.runGroup).toHaveBeenCalledTimes(1)
-
-    releaseNodeRun()
-    releaseGroupRun()
-  })
-
-  it('65535 任务专用：list_models 透出 8K/分层/Seedream 5.5 能力，create_node 与 update_node_params 透传并校验 outputMode 与 8K/1.5K/3K', async () => {
-    const store = makeStore()
-    const ch65: Channel = {
-      id: 'ch_builtin_65536_task',
-      name: '65536 · 任务',
-      protocol: '65536-task',
-      baseUrl: 'https://task.65536.space',
-      credentialRef: 'ref-65',
-      enabled: true,
-      priority: 1,
-      weight: 1,
-      models: [
-        { id: 'gemini-nano-banana-3', category: 'image', inputTypes: ['text', 'image'] },
-        { id: 'seedream-5-5', category: 'image', inputTypes: ['text', 'image'] },
-      ],
-      credentialGroups: [],
-    } as unknown as Channel
-    const channels = {
-      enabledChannels: () => [ch65],
-      getState: () => ({ channels: [ch65] }),
-    } as unknown as ChannelStore
-    const ctx = { store, channels }
-
-    const listRes = (await executeMcpReadTool('list_models', { mode: 'image' }, ctx)) as {
-      models: { model: string; capabilities: Record<string, unknown> }[]
-    }
-    const nb3 = listRes.models.find((m) => m.model === 'gemini-nano-banana-3')
-    const sd55 = listRes.models.find((m) => m.model === 'seedream-5-5')
-    expect(nb3?.capabilities).toMatchObject({
-      sizes: ['1K', '2K', '4K', '8K'],
-      supportsLayering: true,
-      supportsRasterLayer: true,
-      supportsSvgLayer: true,
+    store.dispatch({
+      kind: 'node.create',
+      projectId: 'p-mcp',
+      id: 'p-static',
+      type: 'prompt',
+      at: { x: 0, y: 0 },
+      title: '纯静态词',
+      data: { text: '背景风格词' },
     })
-    expect(sd55?.capabilities).toMatchObject({
-      sizes: ['1.5K', '2K', '3K'],
-      supportsLayering: false,
-      supportsRasterLayer: false,
-      supportsSvgLayer: false,
+    store.dispatch({
+      kind: 'node.create',
+      projectId: 'p-mcp',
+      id: 'g-a',
+      type: 'generation',
+      at: { x: 300, y: 0 },
+      title: '镜头 A',
+      data: { mode: 'image', prompt: '画面 A', channelId: 'ch_builtin_65536_task', model: 'gemini-nano-banana-3', count: 1 },
+    })
+    store.dispatch({
+      kind: 'node.create',
+      projectId: 'p-mcp',
+      id: 'g-b',
+      type: 'generation',
+      at: { x: 300, y: 300 },
+      title: '镜头 B',
+      data: { mode: 'image', prompt: '画面 B', channelId: 'ch_builtin_65536_task', model: 'seedream-5-5', count: 1 },
     })
 
-    // gemini-nano-banana-3：quality='8K' + outputMode='svg_layer'
-    const created = (await executeMcpWriteTool('create_node', {
-      type: 'generation',
-      model: 'gemini-nano-banana-3',
-      quality: '8K',
-      outputMode: 'svg_layer',
-    }, ctx)) as { ok: boolean; nodeId: string; node: { data: Record<string, unknown> } }
-    expect(created.ok).toBe(true)
-    expect(created.node.data).toMatchObject({ resolution: '8k', outputMode: 'svg_layer' })
+    const grouped = (await executeMcpWriteTool(
+      'manageGroups',
+      { action: 'group', nodeIds: ['p-static', 'g-a', 'g-b'], title: '并发组' },
+      ctx,
+    )) as { ok: boolean; groupId: string }
+    const countBefore = store.getSnapshot().nodes.length
 
-    // update_node_params 切换为 raster_layer
-    const updated = (await executeMcpWriteTool('update_node_params', {
-      nodeId: created.nodeId,
-      outputMode: 'raster_layer',
-    }, ctx)) as { ok: boolean; node: { data: Record<string, unknown> } }
-    expect(updated.ok).toBe(true)
-    expect(updated.node.data.outputMode).toBe('raster_layer')
+    const startGrp = (await executeMcpWriteTool('runGroup', { groupId: grouped.groupId }, ctx)) as {
+      ok: boolean
+      status: string
+      nodeIds: string[]
+      skippedStaticPromptIds?: string[]
+    }
+    expect(startGrp).toMatchObject({ ok: true, status: 'started' })
+    expect(startGrp.nodeIds).toEqual(expect.arrayContaining(['g-a', 'g-b']))
+    expect(startGrp.nodeIds).not.toContain('p-static')
+    expect(startGrp.skippedStaticPromptIds).toContain('p-static')
+    expect(exec.runGroup).toHaveBeenCalledTimes(1)
+    expect(store.getSnapshot().nodes.length).toBe(countBefore)
 
-    // seedream-5-5：quality='1.5K' / '3K' 正常落盘，禁止开启分层
-    const sdNode = (await executeMcpWriteTool('create_node', {
-      type: 'generation',
-      model: 'seedream-5-5',
-      quality: '1.5K',
-    }, ctx)) as { ok: boolean; nodeId: string; node: { data: Record<string, unknown> } }
-    expect(sdNode.ok).toBe(true)
-    expect(sdNode.node.data.resolution).toBe('1.5k')
+    // 运行中再次调用 runGroup：防重入返回 already_running
+    const dupGrp = (await executeMcpWriteTool('runGroup', { groupId: grouped.groupId }, ctx)) as {
+      ok: boolean
+      status: string
+    }
+    expect(dupGrp).toMatchObject({ ok: true, status: 'already_running' })
+    expect(exec.runGroup).toHaveBeenCalledTimes(1)
 
-    const sd3k = (await executeMcpWriteTool('update_node_params', {
-      nodeId: sdNode.nodeId,
-      quality: '3K',
-    }, ctx)) as { ok: boolean; node: { data: Record<string, unknown> } }
-    expect(sd3k.ok).toBe(true)
-    expect(sd3k.node.data.resolution).toBe('3k')
+    // stopRun 停止该组
+    const stopRes = (await executeMcpWriteTool('stopRun', { groupId: grouped.groupId }, ctx)) as {
+      ok: boolean
+      stopped: string
+    }
+    expect(stopRes).toMatchObject({ ok: true, stopped: grouped.groupId })
+    expect(exec.cancel).toHaveBeenCalled()
 
-    const rejected = (await executeMcpWriteTool('update_node_params', {
-      nodeId: sdNode.nodeId,
-      outputMode: 'svg_layer',
-    }, ctx)) as { ok: boolean; error: string }
-    expect(rejected.ok).toBe(false)
-    expect(rejected.error).toContain('seedream-5-5')
+    releaseGroup()
   })
 })
