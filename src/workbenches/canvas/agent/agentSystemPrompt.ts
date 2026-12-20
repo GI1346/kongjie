@@ -544,14 +544,22 @@ function buildLightCurrentState(
   return lines.join('\n')
 }
 
+const VIDEO_GENERATION_CONTRACT = [
+  '## 图片与视频节点共用契约',
+  '图片与视频共用 `generation` 节点：生图传 `mode: "image"`，生视频传 `mode: "video"`（在 `applyPlan` / `updateNode` 中传入视频 `model`、`durationSec`/`seconds`、`size`/`resolution`、`ratio`/`aspectRatio`、`videoMode` 首尾帧或参考图等参数），绝不要说“没有建视频节点的专属工具”。',
+].join('\n')
+
 /** 组装系统提示词。④ 段每次请求重算，①②③ 固定 */
 export function buildAgentSystemPrompt(
   summary: GraphSummary,
   inherited?: { ratio?: string; count?: number; model?: string },
 ): string {
-  return [IDENTITY_AND_RULES, buildCanvasVocabulary(), buildCurrentState(summary, inherited)].join(
-    '\n\n',
-  )
+  return [
+    IDENTITY_AND_RULES,
+    VIDEO_GENERATION_CONTRACT,
+    buildCanvasVocabulary(),
+    buildCurrentState(summary, inherited),
+  ].join('\n\n')
 }
 
 export function buildLightAgentSystemPrompt(
@@ -567,6 +575,7 @@ export function buildLightAgentSystemPrompt(
       : '本次按简单生成处理：不加载无关画布内容。'
   return [
     LIGHT_IDENTITY_AND_RULES,
+    VIDEO_GENERATION_CONTRACT,
     requestLine,
     buildLightCurrentState(summary, inherited),
   ].join('\n\n')

@@ -443,23 +443,38 @@ export function createOpenAiVideoAdapter(
     return out
   }
 
+  const referenceAudioUrls = async (request: VideoRunRequest): Promise<string[]> => {
+    const out: string[] = []
+    for (const input of request.inputs) {
+      if (input.kind !== 'asset' || !input.mime.startsWith('audio/')) continue
+      if (out.length >= 3) break
+      const payload = await deps.assets.read(input.assetHash).catch(() => null)
+      if (!payload || payload.bytes.length === 0) continue
+      const mime = payload.mime || input.mime
+      const hosted = await deps.hosting
+        ?.upload({
+          blob: new Blob([new Uint8Array(payload.bytes) as BlobPart], { type: mime }),
+          name: `${input.assetHash.slice(0, 12)}.${fileExtensionOf(mime)}`,
+        })
+        .catch(() => null)
+      out.push(hosted?.url ?? `data:${mime};base64,${bytesToBase64(payload.bytes)}`)
+    }
+    return out
+  }
+
   const poll = async (
     taskId: string,
     videoId: string | null,
     model: string,
     signal: AbortSignal,
   ): Promise<unknown> => {
-    /**
-     * 候选顺序照官方推荐排：`/agnesapi?video_id=` 在前，再回落两条 REST 路由。
-     * 线上这一环实际认的是 `{base}/videos/{task_id}`，而它拿 `video_id` 查会回
-     * `task_not_exist` —— 所以是「谁先给出有效载荷用谁」，不写死一条。
-     */
+    const isAgnesModel = /^agnes-video/i.test(model) || config.protocol === 'agnes'
     const candidates = [
       videoId
         ? `${root}/agnesapi?video_id=${encodeURIComponent(videoId)}&model_name=${encodeURIComponent(model)}`
         : null,
       `${submitUrl}/${encodeURIComponent(taskId)}`,
-      videoId ? `${submitUrl}/${encodeURIComponent(videoId)}` : null,
+      videoId && videoId !== taskId ? `${submitUrl}/${encodeURIComponent(videoId)}` : null,
     ].filter((u): u is string => !!u)
     const startedAt = now()
     let backoffSteps = 0
@@ -482,6 +497,8 @@ export function createOpenAiVideoAdapter(
                 rateLimited = true
                 backoffSteps = Math.min(backoffSteps + 1, 3)
               }
+              // Agnes /agnesapi 瞬时失败只延迟重查同一个 video_id，不切回落路由、绝不重发创建
+              if (isAgnesModel && videoId && url.includes('/agnesapi')) break
               continue
             }
             throw acceptedAfterSubmit(
@@ -497,6 +514,7 @@ export function createOpenAiVideoAdapter(
           if (signal.aborted) throw e
           if (e instanceof ChannelError && e.appError.kind === 'execution') throw e
           lastFailure = errorTextOf(e)
+          if (isAgnesModel && videoId && url.includes('/agnesapi')) break
         }
       }
       if (payload) {
@@ -639,18 +657,21 @@ export function createOpenAiVideoAdapter(
      * （发 `1280x720`，回填 `1280x704`）。所以**先发哪一套由模型的 `dialect` 决定**
      * （见 `domain/canvas/layout/videoParams.ts`），另一套留作 400 时的回落。
      */
+    const isAgnes30 = request.model.toLowerCase().includes('agnes-video-3.0')
+    const isAgnes25Flash = request.model.toLowerCase().includes('agnes-video-2.5-flash')
+    const refAudios = isReference && isAgnes25Flash ? await referenceAudioUrls(request) : []
+    const cappedRefImages = isAgnes25Flash ? refUris.slice(0, 5) : refUris
     const tierBody: Record<string, unknown> = {
       model: request.model,
       prompt: request.prompt,
       mode: serverMode,
       seconds: String(agnesVideoSeconds(safeSeconds)),
       size: agnesVideoSizeTier(safeSize),
+      ...(isAgnes30 ? { n: 1 } : {}),
       ...(safeRatio ? { aspect_ratio: safeRatio } : {}),
-      /** 2.5 文档那套：首尾帧一对、参考图一组 */
-      ...(isFramePair
-        ? { first_frame: keyframeImages[0], last_frame: keyframeImages[1] }
-        : {}),
-      ...(isReference ? { images: refUris } : {}),
+      ...(isFramePair ? { first_frame: keyframeImages[0], last_frame: keyframeImages[1] } : {}),
+      ...(isReference ? { images: cappedRefImages } : {}),
+      ...(refAudios.length > 0 ? { audios: refAudios } : {}),
     }
     /** 老式部署 / LiteLLM 中转只认「OpenAI 视频」那套（像素 + 帧数）；2.0 也认这套 */
     const pixelBody: Record<string, unknown> = {
@@ -741,18 +762,32 @@ export function createOpenAiVideoAdapter(
       if (res.status === 408 || res.status === 429 || res.status >= 500) {
         throw acceptedAfterSubmit(`视频提交结果未知：HTTP ${res.status} ${detail}`)
       }
+      const hasInlineDataUri = refUris.some((u) => u.startsWith('data:')) || refAudios.some((u) => u.startsWith('data:'))
+      if (
+        (res.status === 400 || res.status === 422) &&
+        hasInlineDataUri &&
+        /base64|data:|url|http|image|frame|audio/i.test(detail)
+      ) {
+        throw new ChannelError({
+          kind: 'http',
+          status: res.status,
+          body: `Agnes 视频接口拒收 Base64 参考素材，请在「设置 → 素材传输」配置公网图床后重试（原始错误：${detail.slice(0, 160)}）`,
+        })
+      }
       const { error } = classifyError(null, res.status, detail)
       throw new ChannelError(error)
     }
     const submitted = await res.json<Record<string, unknown>>().catch(() => null)
     const direct = collectVideoUrls(submitted)
     const final = direct.length > 0 ? submitted : await (async () => {
-      // 轮询键是 task_id（次选 id）；video_id 只给另一套部署的 /agnesapi 用
-      const taskId = submitted?.task_id ?? submitted?.id
-      if (typeof taskId !== 'string' || !taskId) {
-        throw acceptedAfterSubmit('视频任务已提交，但响应里没有 task_id')
+      const videoId = typeof submitted?.video_id === 'string' && submitted.video_id ? submitted.video_id : null
+      const taskId =
+        (typeof submitted?.task_id === 'string' && submitted.task_id) ||
+        (typeof submitted?.id === 'string' && submitted.id) ||
+        videoId
+      if (!taskId) {
+        throw acceptedAfterSubmit('视频任务已提交，但响应里没有 video_id 或 task_id')
       }
-      const videoId = typeof submitted?.video_id === 'string' ? submitted.video_id : null
       return poll(taskId, videoId, request.model, signal)
     })()
 

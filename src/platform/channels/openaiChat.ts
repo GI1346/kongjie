@@ -240,6 +240,7 @@ function mergeSoonStudioCatalog(
 type ContentPart =
   | { type: 'text'; text: string }
   | { type: 'image_url'; image_url: { url: string; detail?: 'auto' | 'low' | 'high' } }
+  | { type: 'video_url'; video_url: { url: string } }
 
 /** Uint8Array → base64。分块拼接：一次性 `String.fromCharCode(...bytes)` 在大图上会爆栈 */
 function toBase64(bytes: Uint8Array): string {
@@ -511,7 +512,25 @@ export function createOpenAiChatAdapter(config: OpenAiChatConfig, deps: ChannelD
         },
       })
     }
+    if (/^agnes-/i.test(request.model) || config.protocol === 'agnes') {
+      for (const item of request.inputs) {
+        if (item.kind !== 'asset' || !item.mime.startsWith('video/')) continue
+        const payload = await deps.assets.read(item.assetHash)
+        if (!payload || payload.bytes.length === 0) continue
+        parts.push({
+          type: 'video_url',
+          video_url: { url: `data:${payload.mime || 'video/mp4'};base64,${toBase64(payload.bytes)}` },
+        })
+      }
+    }
     return parts
+  }
+
+  const chatTemplateKwargs = (request: TextRunRequest): Record<string, unknown> => {
+    const raw = request.params?.chat_template_kwargs
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) return { chat_template_kwargs: raw }
+    if (request.params?.enableThinking === true) return { chat_template_kwargs: { enable_thinking: true } }
+    return {}
   }
 
   const completeGeminiNative = async (
@@ -653,6 +672,7 @@ export function createOpenAiChatAdapter(config: OpenAiChatConfig, deps: ChannelD
         model: request.model,
         messages,
         stream: true,
+        ...chatTemplateKwargs(request),
         ...(request.tools?.length
           ? {
               tools: request.tools.map((tool) => ({
@@ -797,6 +817,7 @@ export function createOpenAiChatAdapter(config: OpenAiChatConfig, deps: ChannelD
       body: {
         model: request.model,
         messages,
+        ...chatTemplateKwargs(request),
         // 温度刻意不设：让服务端用默认值。写死 0.7 会让「优化提示词」这类
         // 需要确定性的任务变得不稳定，而用户并没有要求可调温度。
         /**

@@ -758,4 +758,108 @@ describe('Canvas MCP 25 项当前画布直白工具', () => {
 
     releaseGroup()
   })
+
+  it('Agnes 全模型能力透出 listModels，且 applyPlan 正常创建 generation(mode="video") 节点并校验视频规格', async () => {
+    const store = makeStore()
+    const agnesChannel = {
+      id: 'ch-agnes',
+      name: 'Agnes',
+      protocol: 'agnes',
+      baseUrl: 'https://apihub.agnes-ai.com/v1',
+      enabled: true,
+      models: [
+        { id: 'agnes-3.0-pro', category: 'chat', inputTypes: ['text', 'image'] },
+        { id: 'agnes-image-2.5-flash', category: 'image', inputTypes: ['text', 'image'] },
+        { id: 'agnes-video-2.5-flash', category: 'video', inputTypes: ['text', 'image'] },
+        { id: 'agnes-video-3.0-preview', category: 'video', inputTypes: ['text'] },
+      ],
+      modelCache: [],
+    } as unknown as Channel
+    const channels = {
+      enabledChannels: () => [agnesChannel],
+      getState: () => ({ channels: [agnesChannel], recipeMemory: {}, modelDisplayNames: {} }),
+    } as unknown as ChannelStore
+
+    const listed = (await executeMcpReadTool('listModels', {}, { store, channels })) as {
+      models: { model: string; mode: string; capabilities: Record<string, unknown> }[]
+    }
+    const agnesImg = listed.models.find((m) => m.model === 'agnes-image-2.5-flash')
+    expect(agnesImg?.capabilities).toMatchObject({ sizes: ['1K', '2K', '3K', '4K'], maxCount: 20 })
+    const agnesVid25f = listed.models.find((m) => m.model === 'agnes-video-2.5-flash')
+    expect(agnesVid25f?.capabilities).toMatchObject({
+      sizes: ['720P'],
+      seconds: { min: 4, max: 12, default: 5 },
+    })
+    const agnesVid30 = listed.models.find((m) => m.model === 'agnes-video-3.0-preview')
+    expect(agnesVid30?.capabilities).toMatchObject({
+      sizes: ['1080P'],
+      modes: ['text'],
+    })
+
+    // applyPlan 创建 generation(mode="video") 节点
+    const planRes = (await executeMcpWriteTool(
+      'applyPlan',
+      {
+        summary: 'Agnes 视频节点测试',
+        nodes: [
+          {
+            localId: 'v1',
+            type: 'generation',
+            mode: 'video',
+            title: 'Agnes 2.5 Flash 视频',
+            model: 'agnes-video-2.5-flash',
+            size: '720P',
+            seconds: '6',
+            ratio: '16:9',
+            videoMode: 'keyframe',
+            prompt: '无人机航拍海湾',
+          },
+          {
+            localId: 'v2',
+            type: 'generation',
+            mode: 'video',
+            title: 'Agnes 3.0 Preview 视频',
+            model: 'agnes-video-3.0-preview',
+            seconds: 5,
+            ratio: '21:9',
+            prompt: '雪山云海延时',
+          },
+        ],
+        edges: [],
+      },
+      { store, channels },
+    )) as { ok: boolean; resolvedNodes: { localId: string; nodeId: string }[] }
+    expect(planRes.ok).toBe(true)
+    const v1 = store.getSnapshot().nodes.find(
+      (n) => n.id === planRes.resolvedNodes.find((r) => r.localId === 'v1')!.nodeId,
+    )
+    expect(v1?.type).toBe('generation')
+    expect(v1?.data).toMatchObject({
+      mode: 'video',
+      model: 'agnes-video-2.5-flash',
+      size: '720P',
+      durationSec: 6,
+      ratio: '16:9',
+      videoMode: 'first-last-frame',
+    })
+    const v2 = store.getSnapshot().nodes.find(
+      (n) => n.id === planRes.resolvedNodes.find((r) => r.localId === 'v2')!.nodeId,
+    )
+    expect(v2?.data).toMatchObject({
+      mode: 'video',
+      model: 'agnes-video-3.0-preview',
+      size: '1080P',
+      durationSec: 5,
+      ratio: '21:9',
+    })
+
+    // agnes-video-3.0-preview 仅支持 text 模式，传入 keyframe 应拒绝
+    const badMode = (await executeMcpWriteTool(
+      'updateNode',
+      { nodeId: v2!.id, videoMode: 'keyframe' },
+      { store, channels },
+    )) as { ok: boolean; error: string }
+    expect(badMode.ok).toBe(false)
+    expect(badMode.error).toContain('agnes-video-3.0-preview')
+  })
 })

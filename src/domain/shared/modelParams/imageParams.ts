@@ -361,13 +361,13 @@ const MIDJOURNEY_RATIOS = ['1:1', '9:16', '16:9', '3:4', '4:3', '3:2', '2:3'] as
 
 export const IMAGE_PARAM_SPECS: Record<string, ImageParamSpec> = {
   'agnes-image-2.0-flash': {
-    sizes: ['1024x1024', '1024x768', '768x1024'],
-    ratios: [],
+    sizes: AGNES_IMAGE_TIERS,
+    ratios: AGNES_IMAGE_RATIOS,
     qualities: [],
     backgrounds: [],
     counts: IMAGE_COUNTS,
     maxReferenceImages: 4,
-    dialect: 'pixel',
+    dialect: 'tier',
   },
   'agnes-image-2.1-flash': {
     sizes: AGNES_IMAGE_TIERS,

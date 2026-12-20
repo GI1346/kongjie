@@ -7,6 +7,7 @@ import type {
 } from '../../../domain/canvas/model/node'
 import { CUSTOM_SIZE_SNAP, parseCustomSize } from '../../../domain/canvas/layout/customSize'
 import { imageParamsFor, type ImageOutputMode } from '../../../domain/canvas/layout/imageParams'
+import { videoParamsFor } from '../../../domain/canvas/layout/videoParams'
 import { presetById } from '../../../domain/canvas/layout/presets'
 
 export interface McpParamResolveContext {
@@ -146,11 +147,53 @@ export function buildGenerationPatch(
     if (resolved.model) patch.model = resolved.model
   }
 
+  const modelId = (typeof patch.model === 'string' ? patch.model : existing?.model) ?? ''
+  const channelId = (typeof patch.channelId === 'string' ? patch.channelId : existing?.channelId) ?? ''
+
+  if (mode === 'video') {
+    const vSpec = modelId ? videoParamsFor(modelId) : undefined
+    const rawRatio = str(args.aspectRatio ?? args.ratio)
+    if (rawRatio) {
+      if (vSpec && vSpec.ratios.length > 0 && !vSpec.ratios.includes(rawRatio)) {
+        return { ok: false, error: `视频模型「${modelId}」不支持比例：${rawRatio}（仅支持 ${vSpec.ratios.join(' / ')}）` }
+      }
+      patch.ratio = rawRatio
+    }
+    const rawSize = str(args.size) || str(args.resolution) || str(args.quality)
+    if (rawSize) {
+      const matched = vSpec?.sizes.find((s) => s.toLowerCase() === rawSize.toLowerCase())
+      if (vSpec && vSpec.sizes.length > 0 && !matched) {
+        return { ok: false, error: `视频模型「${modelId}」不支持分辨率：${rawSize}（仅支持 ${vSpec.sizes.join(' / ')}）` }
+      }
+      patch.size = patch.resolution = matched ?? rawSize
+    } else if (isCreate && vSpec?.sizes.length === 1) {
+      patch.size = patch.resolution = vSpec.sizes[0]
+    }
+    const rawSec = num(args.durationSec) ?? num(args.seconds) ?? (typeof args.seconds === 'string' && Number.isFinite(Number(args.seconds)) ? Number(args.seconds) : undefined)
+    if (rawSec !== undefined) {
+      if (vSpec?.seconds && (rawSec < vSpec.seconds.min || rawSec > vSpec.seconds.max)) {
+        return { ok: false, error: `视频模型「${modelId}」时长需在 ${vSpec.seconds.min}–${vSpec.seconds.max} 秒之间` }
+      }
+      patch.durationSec = Math.round(rawSec)
+    }
+    const rawVideoMode = str(args.videoMode) || str(args.refMode)
+    if (rawVideoMode) {
+      const norm = rawVideoMode === 'keyframe' ? 'first-last-frame' : rawVideoMode === 'reference' ? 'all-purpose' : rawVideoMode
+      if (vSpec && vSpec.modes.length > 0 && !vSpec.modes.includes(norm as never)) {
+        return { ok: false, error: `视频模型「${modelId}」不支持模式：${rawVideoMode}（仅支持 ${vSpec.modes.join(' / ')}）` }
+      }
+      patch.videoMode = norm
+    }
+    if (typeof args.generateAudio === 'boolean') patch.generateAudio = args.generateAudio
+    const count = num(args.count)
+    if (count !== undefined) patch.count = Math.max(1, Math.min(20, Math.round(count)))
+    else if (isCreate) patch.count = 1
+    return { ok: true, patch }
+  }
+
   const aspectRatio = str(args.aspectRatio ?? args.ratio)
   if (aspectRatio) patch.ratio = aspectRatio
 
-  const modelId = (typeof patch.model === 'string' ? patch.model : existing?.model) ?? ''
-  const channelId = (typeof patch.channelId === 'string' ? patch.channelId : existing?.channelId) ?? ''
   const customSize = str(args.customSize), quality = str(args.quality)
   if (customSize) {
     const snapped = snapCustomSize(customSize)

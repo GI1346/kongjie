@@ -17,32 +17,14 @@ export interface AgentParamContractContext {
 }
 
 const GENERATION_CONTRACT_KEYS = new Set([
-  'mode',
-  'prompt',
-  'channelId',
-  'channelName',
-  'model',
-  'aspectRatio',
-  'ratio',
-  'customSize',
-  'quality',
-  'resolution',
-  'background',
-  'outputMode',
-  'count',
-  'presetId',
-  'preset',
-  'contextAssets',
+  'mode', 'prompt', 'channelId', 'channelName', 'model', 'aspectRatio', 'ratio',
+  'customSize', 'quality', 'resolution', 'size', 'seconds', 'durationSec',
+  'videoMode', 'refMode', 'generateAudio', 'background', 'outputMode', 'count',
+  'presetId', 'preset', 'contextAssets',
 ])
 
 const PROMPT_CONTRACT_KEYS = new Set([
-  'text',
-  'draft',
-  'skillId',
-  'llmOutputMode',
-  'channelId',
-  'channelName',
-  'model',
+  'text', 'draft', 'skillId', 'llmOutputMode', 'channelId', 'channelName', 'model',
 ])
 
 function resolveCtxOf(ctx: AgentParamContractContext): McpParamResolveContext {
@@ -245,7 +227,9 @@ export function formatEnabledModelCapabilitiesSummary(
         const vSpec = videoParamsFor(m.id)
         const tags = [
           vSpec?.sizes?.length ? `清晰度:${vSpec.sizes.join('/')}` : '',
-          vSpec?.ratios?.length ? `比例:${vSpec.ratios.slice(0, 5).join('/')}` : '',
+          vSpec?.seconds ? `时长:${vSpec.seconds.min}-${vSpec.seconds.max}s` : '',
+          vSpec?.ratios?.length ? `比例:${vSpec.ratios.slice(0, 6).join('/')}` : '',
+          vSpec?.modes?.length ? `模式:${vSpec.modes.join('/')}` : '',
         ].filter(Boolean)
         lines.push(`- [视频] ${m.id}（渠道：${ch.name}）${tags.length ? `｜${tags.join(' · ')}` : ''}`)
       } else {

@@ -144,6 +144,15 @@ export const VIDEO_PARAM_SPECS: Record<string, VideoParamSpec> = {
     supportsAudio: false,
     dialect: 'agnes-tier',
   },
+  'agnes-video-3.0-preview': {
+    ratios: AGNES_VIDEO_RATIOS,
+    sizes: ['1080P'],
+    seconds: AGNES_VIDEO_SECONDS,
+    counts: [1],
+    modes: ['text'],
+    supportsAudio: false,
+    dialect: 'agnes-tier',
+  },
   'agnes-video-v2.0': {
     ratios: AGNES_VIDEO_RATIOS,
     sizes: ['720p', '1080p'],
@@ -298,6 +307,7 @@ const ALIASES: Record<string, string> = {
   'Agnes Video 2.0': 'agnes-video-v2.0',
   'Agnes Video 2.5': 'agnes-video-2.5',
   'Agnes Video 2.5 Flash': 'agnes-video-2.5-flash',
+  'Agnes Video 3.0 Preview': 'agnes-video-3.0-preview',
   '即梦 2.5': 'seedance-2.5',
   'doubao-seedance-2.5': 'seedance-2.5',
   'doubao-seedance-2.0': 'seedance-2.0',
@@ -347,6 +357,7 @@ export function videoParamsFor(model: string): VideoParamSpec | undefined {
   if (lower.includes('gemini-omni') || lower.includes('omni-flash')) {
     return VIDEO_PARAM_SPECS['gemini-omni-1.1-flash']
   }
+  if (lower.includes('agnes-video-3.0')) return VIDEO_PARAM_SPECS['agnes-video-3.0-preview']
   if (lower.includes('agnes-video-2.5-flash')) return VIDEO_PARAM_SPECS['agnes-video-2.5-flash']
   if (lower.includes('agnes-video-2.5')) return VIDEO_PARAM_SPECS['agnes-video-2.5']
   if (lower.includes('agnes-video-2.0') || lower.includes('agnes-video-v2.0')) {

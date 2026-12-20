@@ -9,17 +9,8 @@ import { imageParamsFor } from './imageParams'
  * 给的两张参考面板（图一 GPT、图二 香蕉）拍板 —— 那两张就是「用户要看到什么」。
  */
 describe('imageParamsFor · 图片模型各自的参数能力', () => {
-  it('★★ Agnes Image 2.0 Flash 是**像素**方言：3 个像素尺寸、没有 ratio / quality', () => {
-    const spec = imageParamsFor('agnes-image-2.0-flash')
-    expect(spec?.dialect).toBe('pixel')
-    expect(spec?.sizes).toEqual(['1024x1024', '1024x768', '768x1024'])
-    expect(spec?.ratios).toEqual([])
-    expect(spec?.qualities).toEqual([])
-    expect(spec?.backgrounds).toEqual([])
-  })
-
-  it('★★ Agnes Image 2.1 / 2.5 Flash 是**档位**方言：1K–4K + 8 档画幅，没有 quality', () => {
-    for (const model of ['agnes-image-2.1-flash', 'agnes-image-2.5-flash']) {
+  it('★★ Agnes Image 2.0 / 2.1 / 2.5 Flash 统一为**档位**方言：1K–4K（含 3K）+ 8 档画幅', () => {
+    for (const model of ['agnes-image-2.0-flash', 'agnes-image-2.1-flash', 'agnes-image-2.5-flash']) {
       const spec = imageParamsFor(model)
       expect(spec?.dialect).toBe('tier')
       expect(spec?.sizes).toEqual(['1K', '2K', '3K', '4K'])

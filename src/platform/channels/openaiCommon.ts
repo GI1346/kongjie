@@ -224,51 +224,56 @@ export function toModelCapability(
   categoryHint?: ModelCapability['category'],
 ): ModelCapability {
   const id = modelId.toLowerCase()
+  const isAgnesSys1 = /^agnes-sys1(?:[-.]|$)/.test(id)
+  const isAgnesChat = !isAgnesSys1 && /^agnes-\d/.test(id) && !id.includes('image') && !id.includes('video')
   const category: ModelCapability['category'] =
     categoryHint ??
-    (id.includes('tts') || id.includes('speech') || id.includes('voice')
-      ? 'audio'
-      : id.includes('video') ||
-          ['seedance', 'sd-v2', 'kling', 'veo', 'sora', 'hailuo', 'pika', 'runway', 'luma', 'wan'].some(
-            (mark) => id.includes(mark),
-          )
-        ? 'video'
-        : id.includes('image') ||
-            [
-              'banana',
-              'nano',
-              'flux',
-              'midjourney',
-              'dall-e',
-              'stable-diffusion',
-              'sdxl',
-              'imagen',
-              'seedream',
-              'seedvr2',
-              'recraft',
-              'ideogram',
-              'gpt-image',
-            ].some((mark) => id.includes(mark))
-          ? 'image'
-              : [
-                'chat',
-                'gpt-',
-                'codex-',
-                'claude',
-                'gemini',
-                'deepseek',
-                'glm',
-                'qwen',
-                'grok',
-                'llama',
-                'mistral',
+    (isAgnesSys1
+      ? 'unknown'
+      : id.includes('tts') || id.includes('speech') || id.includes('voice')
+        ? 'audio'
+        : id.includes('video') ||
+            ['seedance', 'sd-v2', 'kling', 'veo', 'sora', 'hailuo', 'pika', 'runway', 'luma', 'wan'].some(
+              (mark) => id.includes(mark),
+            )
+          ? 'video'
+          : id.includes('image') ||
+              [
+                'banana',
+                'nano',
+                'flux',
+                'midjourney',
+                'dall-e',
+                'stable-diffusion',
+                'sdxl',
+                'imagen',
+                'seedream',
+                'seedvr2',
+                'recraft',
+                'ideogram',
+                'gpt-image',
               ].some((mark) => id.includes(mark))
-            ? 'chat'
-            : 'unknown')
+            ? 'image'
+            : isAgnesChat ||
+                [
+                  'chat',
+                  'gpt-',
+                  'codex-',
+                  'claude',
+                  'gemini',
+                  'deepseek',
+                  'glm',
+                  'qwen',
+                  'grok',
+                  'llama',
+                  'mistral',
+                ].some((mark) => id.includes(mark))
+              ? 'chat'
+              : 'unknown')
   return {
     id: modelId,
     category,
-    inputTypes: category === 'chat' || category === 'audio' ? ['text'] : ['text', 'image'],
+    inputTypes: category === 'audio' ? ['text'] : category === 'chat' ? (isAgnesChat ? ['text', 'image'] : ['text']) : ['text', 'image'],
     ...(category === 'audio'
       ? {
           voices: [

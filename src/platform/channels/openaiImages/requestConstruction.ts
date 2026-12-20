@@ -148,10 +148,7 @@ export function postGenerations(
 }
 
 export function postSpecGenerations(
-  core: Pick<
-    OpenAiImagesCore,
-    'config' | 'deps' | 'imagesUrl' | 'imageResponseFormat'
-  >,
+  core: Pick<OpenAiImagesCore, 'config' | 'deps' | 'imagesUrl' | 'imageResponseFormat'>,
   request: ImageRunRequest,
   size: string,
   spec: ImageParamSpec,
@@ -159,25 +156,14 @@ export function postSpecGenerations(
   signal: AbortSignal,
 ) {
   const wantedRatio = ratioOfPixels(request.params.size ?? request.params.resolution) ?? (typeof request.params.ratio === 'string' ? request.params.ratio : '')
-  const ratio = declaredRatio(wantedRatio,spec.ratios) ?? spec.ratios[0]
+  const ratio = declaredRatio(wantedRatio, spec.ratios) ?? spec.ratios[0]
+  const isAgnes = /^agnes-image/i.test(request.model) || core.config.protocol === 'agnes'
+  const baseBody = { model: request.model, prompt: request.prompt, size, ...(spec.dialect === 'tier' && ratio ? { ratio } : {}) }
+  const body = isAgnes
+    ? { ...baseBody, extra_body: { response_format: core.imageResponseFormat, ...(images.length > 0 ? { image: images } : {}) } }
+    : { ...baseBody, ...(images.length > 0 ? { image: images } : {}), response_format: core.imageResponseFormat }
   return core.deps.network.request(
-    {
-      url: core.imagesUrl,
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...authHeader(core.config.apiKey),
-      },
-      body: {
-        model: request.model,
-        prompt: request.prompt,
-        size,
-        ...(spec.dialect === 'tier' && ratio ? { ratio } : {}),
-        ...(images.length > 0 ? { image: images } : {}),
-        response_format: core.imageResponseFormat,
-      },
-      timeoutMs: IMAGE_GENERATE_TIMEOUT_MS,
-    },
+    { url: core.imagesUrl, method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeader(core.config.apiKey) }, body, timeoutMs: IMAGE_GENERATE_TIMEOUT_MS },
     signal,
   )
 }

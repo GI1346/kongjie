@@ -1644,18 +1644,24 @@ describe('openaiImages adapter / 生图参数（size 像素化、quality 透传�
     expect(body.quality).toBeUndefined()
   })
 
-  it('★★ Agnes Image 2.0 Flash：尺寸是像素、且不发 ratio（它没有 ratio 参数）', async () => {
+  it('★★ Agnes Image 2.0 Flash：统一档位方言（1K–4K + ratio），response_format 在 extra_body 内', async () => {
     const calls: { url: string; body: unknown }[] = []
     await adapter(calls).generateImage(
-      { ...request([], 1), model: 'agnes-image-2.0-flash', params: { count: 1, resolution: '1024x768', ratio: '16:9' } },
+      { ...request([], 1), model: 'agnes-image-2.0-flash', params: { count: 1, resolution: '3k', ratio: '16:9' } },
       signal,
     )
     const body = calls[0]!.body as Record<string, unknown>
-    expect(body).toMatchObject({ model: 'agnes-image-2.0-flash', size: '1024x768' })
-    expect(body.ratio).toBeUndefined()
+    expect(body).toMatchObject({
+      model: 'agnes-image-2.0-flash',
+      size: '3K',
+      ratio: '16:9',
+      extra_body: { response_format: 'b64_json' },
+    })
+    expect(body.response_format).toBeUndefined()
+    expect(body.tags).toBeUndefined()
   })
 
-  it('★ Agnes 图片带参考图时改为 JSON `image` + Data URI（文档明写支持 Base64）', async () => {
+  it('★ Agnes 图片带参考图时放在 extra_body.image 且不发顶层 response_format / tags', async () => {
     const calls: { url: string; body: unknown }[] = []
     const platform = platformWithAssets([{ id: 'h1', bytes: new Uint8Array([1, 2, 3]), mime: 'image/png' }])
     const a = createOpenAiImagesAdapter(cfg, {
@@ -1672,7 +1678,13 @@ describe('openaiImages adapter / 生图参数（size 像素化、quality 透传�
     )
     const body = calls[0]!.body as Record<string, unknown>
     expect(calls[0]!.url).toBe('https://x/v1/images/generations')
-    expect(body.image).toEqual([`data:image/png;base64,${bytesToB64(new Uint8Array([1, 2, 3]))}`])
+    expect(body.image).toBeUndefined()
+    expect(body.response_format).toBeUndefined()
+    expect(body.tags).toBeUndefined()
+    expect(body.extra_body).toEqual({
+      response_format: 'b64_json',
+      image: [`data:image/png;base64,${bytesToB64(new Uint8Array([1, 2, 3]))}`],
+    })
   })
 
   it('★ 清单外的模型完全不受影响（仍走通用 OpenAI 口径：n + quality + 比例换算）', async () => {

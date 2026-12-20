@@ -618,6 +618,8 @@ describe('改图语义', () => {
 
   it('★ 硬规则里也写明了「节点名不是画面描述」', () => {
     const p = buildAgentSystemPrompt(empty)
+    expect(p).toContain('图片与视频共用 `generation` 节点')
+    expect(p).toContain('mode: "video"')
     expect(p).toContain('绝对不要把节点名当内容')
     /** 正文可能过时这条也必须常驻（不是只有带了 extras 才说） */
     expect(p).toContain('图文不一致时以图为准')
