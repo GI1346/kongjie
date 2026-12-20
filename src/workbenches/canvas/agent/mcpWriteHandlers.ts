@@ -2,6 +2,11 @@ import type { CanvasStore } from '../../../state/workbenches/canvas/store'
 import type { ChannelStore } from '../../../state/channel/channelStore'
 import type { PlatformKit } from '../../../platform/ports'
 import type { GenerationData } from '../../../domain/canvas/model/node'
+import { assetNodeSize } from '../../../domain/canvas/layout/assetNodeSize'
+import { generationSpec } from '../../../domain/canvas/nodeSpecs/generation'
+import { assetMimeOfName } from '../../../domain/shared/assetLocation'
+import { fingerprintBytes } from '../../../domain/shared/hash'
+import { imageSizeFromHeader } from '../../../domain/shared/imageSize'
 import { cropAsset, extractSelection } from '../../../features/canvas/extractSelection'
 import { splitNodeToGrid } from '../../../features/canvas/splitToGrid'
 import { groupNodes } from '../../../features/canvas/groupNodes'
@@ -11,8 +16,6 @@ import type { SkillStoreApi } from '../../../app/providers/SkillStoreContext'
 import {
   arrangeNodesInStore,
   compareNodesInStore,
-  deleteEdgesInStore,
-  deleteNodesInStore,
   moveNodesInStore,
   renameNodeInStore,
   resizeNodesInStore,
@@ -32,13 +35,27 @@ export interface McpWriteContext {
   execution?: CanvasExecutionApi
   skills?: SkillStoreApi
   platform?: PlatformKit
+  readLocalFile?: (filePath: string) => Promise<Uint8Array>
 }
 
 const asObj = (v: unknown): Record<string, unknown> =>
   v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {}
 const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
+const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)
 const strList = (v: unknown): string[] =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).map((x) => x.trim()) : []
+
+function inferMediaMime(explicit: string, dataUriMime: string, fileHint: string): string {
+  const raw = (explicit || dataUriMime).split(';')[0]!.trim().toLowerCase()
+  if (raw) return raw
+  if (/\.svg$/i.test(fileHint)) return 'image/svg+xml'
+  return assetMimeOfName(fileHint) ?? ''
+}
+
+function titleFromFileHint(hint: string): string {
+  const base = hint.split(/[\\/]/).pop()?.replace(/\.[^.]+$/, '').trim() ?? ''
+  return base ? base.slice(0, 32) : '导入素材'
+}
 
 const FLAT_NODE_META_KEYS = new Set(['localId', 'local_id', 'id', 'key', 'type', 'title', 'order', 'data'])
 
@@ -221,11 +238,95 @@ export async function executeMcpWriteTool(
       return { ok: true, sourceId, targetId }
     }
 
-    case 'deleteNodes':
-      return deleteNodesInStore(store, args)
+    case 'deleteItems': {
+      const nodeIds = [...new Set(strList(args.nodeIds))].filter((id) => graph.nodes.some((n) => n.id === id))
+      const edgeIdSet = new Set(strList(args.edgeIds).filter((id) => graph.edges.some((e) => e.id === id)))
+      for (const pair of Array.isArray(args.pairs) ? args.pairs.map(asObj) : []) {
+        const src = str(pair.source), dst = str(pair.target)
+        for (const e of graph.edges) if (e.source === src && e.target === dst) edgeIdSet.add(e.id)
+      }
+      const edgeIds = [...edgeIdSet]
+      if (nodeIds.length === 0 && edgeIds.length === 0) {
+        return { ok: false, error: '请提供有效的 nodeIds 或 edgeIds' }
+      }
+      store.beginPlan(createId('mcp-del'), `MCP 删除 ${nodeIds.length} 节点 / ${edgeIds.length} 连线`)
+      try {
+        for (const id of edgeIds) store.dispatch({ kind: 'edge.remove', id })
+        if (nodeIds.length > 0) store.dispatch({ kind: 'node.delete', ids: nodeIds })
+      } finally {
+        store.endPlan()
+      }
+      await store.flush()
+      return { ok: true, deletedNodeIds: nodeIds, deletedEdgeIds: edgeIds }
+    }
 
-    case 'deleteEdges':
-      return deleteEdgesInStore(store, args)
+    case 'importLocalAsset': {
+      const filePath = str(args.filePath)
+      const rawBase64 = str(args.base64)
+      let bytes: Uint8Array | null = null
+      let dataUriMime = ''
+      if (rawBase64) {
+        const m = /^data:([^;]+);base64,/i.exec(rawBase64)
+        if (m) dataUriMime = m[1]!
+        const cleaned = rawBase64.replace(/^data:[^;]+;base64,/i, '')
+        try {
+          const decoded = atob(cleaned)
+          bytes = Uint8Array.from(decoded, (ch) => ch.charCodeAt(0))
+        } catch {
+          return { ok: false, error: '无效的 base64 素材数据' }
+        }
+      } else if (filePath) {
+        try {
+          if (ctx.readLocalFile) {
+            bytes = await ctx.readLocalFile(filePath)
+          } else {
+            const fs = await import('@tauri-apps/plugin-fs')
+            bytes = await fs.readFile(filePath)
+          }
+        } catch (err) {
+          return { ok: false, error: `读取本地文件失败：${err instanceof Error ? err.message : String(err)}` }
+        }
+      } else {
+        return { ok: false, error: 'importLocalAsset 需要提供 filePath 或 base64' }
+      }
+      if (!bytes || bytes.length === 0) return { ok: false, error: '导入素材内容为空' }
+      const mime = inferMediaMime(str(args.mime), dataUriMime, filePath || str(args.name))
+      if (!mime.startsWith('image/') && !mime.startsWith('video/') && !mime.startsWith('audio/')) {
+        return { ok: false, error: `不支持的素材类型：${mime || '未知'}（仅支持图片/视频/音频）` }
+      }
+      const mediaKind = mime.startsWith('video/') ? 'video' : mime.startsWith('audio/') ? 'audio' : 'image'
+      const hash = (await fingerprintBytes(bytes).catch(() => '')) || createId('mcp-asset')
+      const naturalSize = mediaKind === 'image' ? imageSizeFromHeader(bytes) : null
+      const size = assetNodeSize(naturalSize)
+      const autoOrigin = nextOriginForPlan(store)
+      const at = { x: num(args.x) ?? autoOrigin.x, y: num(args.y) ?? autoOrigin.y }
+      const id = createId('node')
+      const title = str(args.title) || str(args.name) || titleFromFileHint(filePath)
+      const data: GenerationData = {
+        ...generationSpec.createDefaultData(),
+        mode: mediaKind === 'video' ? 'video' : 'image',
+        assetHash: hash,
+        assetMime: mime,
+        assetOrigin: 'upload',
+        ...(naturalSize ? { naturalSize } : {}),
+        thumbOrder: [hash],
+      }
+      store.beginPlan(createId('mcp-import'), `MCP 导入素材 ${title}`)
+      try {
+        store.dispatch({
+          kind: 'asset.put',
+          asset: { hash, mime, bytes, ...(naturalSize ?? {}), createdAt: Date.now(), projectId: graph.projectId },
+        })
+        store.dispatch({ kind: 'node.create', projectId: graph.projectId, id, type: 'generation', at, title, size, data })
+      } finally {
+        store.endPlan()
+      }
+      await store.flush()
+      return {
+        ok: true, nodeId: id, assetHash: hash, mime, mediaKind,
+        naturalWidth: naturalSize?.width ?? null, naturalHeight: naturalSize?.height ?? null,
+      }
+    }
 
     case 'manageGroups':
       return manageGroupsInStore(store, args)

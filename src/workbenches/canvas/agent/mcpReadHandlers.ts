@@ -83,15 +83,24 @@ export async function executeMcpReadTool(
 
     case 'readGraph': {
       const compact = args.compact !== false
-      const limit = typeof args.limit === 'number' && args.limit > 0 ? Math.min(200, Math.floor(args.limit)) : 50
+      const limit = typeof args.limit === 'number' && args.limit > 0 ? Math.min(200, Math.floor(args.limit)) : 100
       const offset = typeof args.offset === 'number' && args.offset >= 0 ? Math.floor(args.offset) : 0
-      const [typeFilter, groupFilter, query] = [str(args.type), str(args.groupId), str(args.query).toLowerCase()]
-      const selectedSet = args.scope === 'selection' ? new Set(ctx.store.getSelection()) : null
+      const [typeFilter, groupFilter, query, scope] = [
+        str(args.type), str(args.groupId), str(args.query).toLowerCase(), str(args.scope) || 'all',
+      ]
+      const selectedSet = scope === 'selection' ? new Set(ctx.store.getSelection()) : null
+      let groupMemberSet: Set<string> | null = null
+      if (scope === 'group' || groupFilter) {
+        if (!groupFilter) return { ok: false, error: 'scope="group" 时请提供 groupId' }
+        const grp = graph.nodes.find((n) => n.id === groupFilter && n.type === 'group')
+        if (!grp) return { ok: false, error: `分组不存在：${groupFilter}` }
+        groupMemberSet = new Set(childIdsOfNode(grp, graph))
+      }
 
       const filtered = graph.nodes.filter((n) => {
         if (selectedSet && !selectedSet.has(n.id)) return false
+        if (groupMemberSet && !groupMemberSet.has(n.id) && n.parentId !== groupFilter) return false
         if (typeFilter && n.type !== typeFilter) return false
-        if (groupFilter && n.parentId !== groupFilter) return false
         if (query && !n.title.toLowerCase().includes(query) && !n.id.toLowerCase().includes(query)) return false
         return true
       })
@@ -110,6 +119,7 @@ export async function executeMcpReadTool(
         ...(e.sourcePort ? { sourcePort: e.sourcePort } : {}),
         ...(e.targetPort ? { targetPort: e.targetPort } : {}),
       }))
+      const hasMore = offset + nodes.length < filtered.length
       return {
         projectId: graph.projectId,
         projectName: ctx.projectName || graph.projectId,
@@ -117,7 +127,9 @@ export async function executeMcpReadTool(
         returnedNodes: nodes.length,
         offset,
         limit,
-        truncated: offset + nodes.length < filtered.length,
+        hasMore,
+        nextOffset: hasMore ? offset + nodes.length : null,
+        truncated: hasMore,
         nodes,
         groups,
         edges,

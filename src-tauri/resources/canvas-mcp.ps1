@@ -136,6 +136,20 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
         $name = [string]$request.params.name
         if ([string]::IsNullOrWhiteSpace($name)) { throw 'tools/call is missing a tool name' }
         $arguments = if ($null -eq $request.params.arguments) { @{} } else { $request.params.arguments }
+        if ($name -eq 'importLocalAsset' -and $arguments.filePath -and -not $arguments.base64) {
+          $fp = ([string]$arguments.filePath).Trim()
+          if (-not (Test-Path -LiteralPath $fp -PathType Leaf)) {
+            throw "Local asset file not found: $fp"
+          }
+          $bytes = [System.IO.File]::ReadAllBytes($fp)
+          if ($bytes.Length -gt 67108864) {
+            throw 'Local asset exceeds 64MB limit'
+          }
+          $nextArgs = [ordered]@{}
+          foreach ($prop in $arguments.PSObject.Properties) { $nextArgs[$prop.Name] = $prop.Value }
+          $nextArgs['base64'] = [Convert]::ToBase64String($bytes)
+          $arguments = $nextArgs
+        }
         $metaKey = $request.params._meta.idempotencyKey
         $idempotencyKey = if ($metaKey) { [string]$metaKey } else { "mcp:$($request.id)" }
         $response = Invoke-GatewayAction -Name $name -Arguments $arguments -IdempotencyKey $idempotencyKey

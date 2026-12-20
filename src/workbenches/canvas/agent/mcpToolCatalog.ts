@@ -27,7 +27,7 @@ export const MCP_WORKSPACE_INSTRUCTIONS =
 /** 只读工具（8 个 · 始终开放） */
 export const MCP_READ_TOOLS: readonly McpToolSchema[] = [
   { name: 'pingGateway', description: '探活并返回当前是否已打开画布及项目名', access: 'read', category: 'read', inputSchema: obj() },
-  { name: 'readGraph', description: '读取当前画布精简结构（默认compact=true,limit=50，不含长提示词与历史）', access: 'read', category: 'read', inputSchema: obj({ compact: b, limit: n, offset: n, type: s, groupId: s, query: s, scope: { type: 'string', enum: ['all', 'selection'] } }) },
+  { name: 'readGraph', description: '读取当前画布精简结构（默认compact=true,limit=100，支持offset分页与all/selection/group筛选，返回totalNodes/hasMore/nextOffset）', access: 'read', category: 'read', inputSchema: obj({ compact: b, limit: n, offset: n, type: s, groupId: s, query: s, scope: { type: 'string', enum: ['all', 'selection', 'group'] } }) },
   { name: 'readNodeDetail', description: '按nodeId读取单节点完整提示词、参数、真实像素、文件路径与报错', access: 'read', category: 'read', inputSchema: obj({ nodeId: s }, ['nodeId']) },
   { name: 'readImage', description: '读取单节点成图抽检（默认缩放<=640px JPEG，元数据保留原图尺寸；fullRes=true返原图）', access: 'read', category: 'read', inputSchema: obj({ nodeId: s, assetHash: s, fullRes: b }) },
   { name: 'getRunStatus', description: '查询指定节点、分组或当前画布的实时运行状态', access: 'read', category: 'read', inputSchema: obj({ nodeId: s, nodeIds: sa, groupId: s }) },
@@ -45,8 +45,8 @@ export const MCP_WRITE_TOOLS: readonly McpToolSchema[] = [
   { name: 'resizeNodes', description: '统一宽高或等比缩放节点（保持原比例）', access: 'write', category: 'write', inputSchema: obj({ nodeIds: sa, width: n, height: n, scale: n, useMax: b }, ['nodeIds']) },
   { name: 'arrangeNodes', description: '按horizontal/vertical/grid自动排版节点', access: 'write', category: 'write', inputSchema: obj({ nodeIds: sa, layout: { type: 'string', enum: ['horizontal', 'vertical', 'grid'] }, gap: n, columns: n }) },
   { name: 'connectNodes', description: '给已有节点建立连线', access: 'write', category: 'write', inputSchema: obj({ sourceId: s, targetId: s, sourcePort: s, targetPort: s }, ['sourceId', 'targetId']) },
-  { name: 'deleteNodes', description: '删除指定节点及关联连线（支持Ctrl+Z）', access: 'write', category: 'write', inputSchema: obj({ nodeIds: sa }, ['nodeIds']) },
-  { name: 'deleteEdges', description: '删除指定连线（edgeIds或source/target对）', access: 'write', category: 'write', inputSchema: obj({ edgeIds: sa, pairs: { type: 'array', items: { type: 'object' } } }) },
+  { name: 'deleteItems', description: '删除指定节点与/或连线（同时支持nodeIds与edgeIds，支持Ctrl+Z）', access: 'write', category: 'write', inputSchema: obj({ nodeIds: sa, edgeIds: sa, pairs: { type: 'array', items: { type: 'object' } } }) },
+  { name: 'importLocalAsset', description: '将本机图片/视频/音频导入当前画布成为节点（支持filePath或base64，支持Ctrl+Z）', access: 'write', category: 'write', inputSchema: obj({ filePath: s, base64: s, mime: s, title: s, name: s, x: n, y: n }) },
   { name: 'manageGroups', description: '分组管理：action=group打组 / ungroup解组（支持Ctrl+Z）', access: 'write', category: 'write', inputSchema: obj({ action: { type: 'string', enum: ['group', 'ungroup'] }, nodeIds: sa, groupId: s, title: s }, ['action']) },
   { name: 'compareNodes', description: '将两张图片节点建为A/B对比节点', access: 'write', category: 'write', inputSchema: obj({ leftNodeId: s, rightNodeId: s }, ['leftNodeId', 'rightNodeId']) },
   { name: 'sliceImage', description: '对图片节点执行选区提取(extract)或像素裁剪(crop)', access: 'write', category: 'write', inputSchema: obj({ nodeId: s, mode: { type: 'string', enum: ['extract', 'crop'] }, rect: obj({ x: n, y: n, w: n, h: n }, ['x', 'y', 'w', 'h']), ratio: s }, ['nodeId', 'mode', 'rect']) },

@@ -24,8 +24,8 @@ const CAPABILITIES: readonly CapabilityItem[] = [
   },
   {
     id: 'orchestrate',
-    title: '布局打组、切图与并发运行',
-    detail: '移动缩放排版 / 连线删改 / 打组解组 / A/B 对比 / 裁剪切宫格 / 整组原地并发',
+    title: '素材导入、打组切图与并发运行',
+    detail: '导入本机图文音 / 移动缩放排版 / 连线删改 / 打组解组 / 对比裁剪切宫格 / 整组并发',
     requiresWrite: true,
   },
   {

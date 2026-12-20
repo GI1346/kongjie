@@ -16710,9 +16710,9 @@
     {
       "module": "src/workbenches/canvas/agent/mcpWriteHandlers.ts",
       "owner": "canvas-mcp-bridge",
-      "responsibility": "实现 Canvas MCP 13 项画布编排工具（applyPlan、updateNode、排版、连线、分组、对比与切图）并委托 4 项运行控制工具。",
+      "responsibility": "实现 Canvas MCP 13 项画布编排工具（applyPlan、updateNode、deleteItems、importLocalAsset、排版、连线、分组、对比与切图）并委托 4 项运行控制工具。",
       "owns": [
-        "13 项当前画布编排工具的命令派发与 CanvasStore 事务落地",
+        "13 项当前画布编排工具的命令派发、本地图文音素材导入与 CanvasStore 事务落地",
         "与自带 Agent 共用参数校验、分组管理与图形变更函数"
       ],
       "doesNotOwn": [
@@ -16727,7 +16727,7 @@
       "test": [
         "src/workbenches/canvas/agent/mcpFullToolset.test.ts"
       ],
-      "budget": 320
+      "budget": 400
     },
     {
       "module": "src/features/settings/agentBridge/bridgeClientCatalog.ts",

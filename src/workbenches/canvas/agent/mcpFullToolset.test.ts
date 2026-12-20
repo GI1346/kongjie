@@ -139,8 +139,8 @@ describe('Canvas MCP 25 项当前画布直白工具', () => {
       'resizeNodes',
       'arrangeNodes',
       'connectNodes',
-      'deleteNodes',
-      'deleteEdges',
+      'deleteItems',
+      'importLocalAsset',
       'manageGroups',
       'compareNodes',
       'sliceImage',
@@ -157,6 +157,8 @@ describe('Canvas MCP 25 项当前画布直白工具', () => {
       'rename_project',
       'navigate_view',
       'get_workspace_overview',
+      'deleteNodes',
+      'deleteEdges',
     ]) {
       expect(names).not.toContain(forbidden)
     }
@@ -185,10 +187,10 @@ describe('Canvas MCP 25 项当前画布直白工具', () => {
     }
   })
 
-  it('readGraph 在 100 节点画布下默认返回 limit=50 精简摘要（含 hasOutput 与 naturalWidth/naturalHeight，不含长提示词和历史）', async () => {
+  it('readGraph 在 120 节点大画布下默认 limit=100 分页返回 totalNodes/hasMore/nextOffset，并支持 offset 与 group/selection 筛选', async () => {
     const store = makeStore()
     const channels = makeChannelStore()
-    for (let i = 0; i < 100; i += 1) {
+    for (let i = 0; i < 120; i += 1) {
       store.dispatch({
         kind: 'node.create',
         projectId: 'p-mcp',
@@ -206,20 +208,29 @@ describe('Canvas MCP 25 项当前画布直白工具', () => {
       })
     }
 
-    const graphRes = (await executeMcpReadTool('readGraph', {}, { store, channels, projectName: '百节点测试' })) as {
+    // 第 1 页：默认 limit=100
+    const page1 = (await executeMcpReadTool('readGraph', {}, { store, channels, projectName: '120节点大画布' })) as {
       totalNodes: number
       returnedNodes: number
+      offset: number
+      limit: number
+      hasMore: boolean
+      nextOffset: number | null
       truncated: boolean
       nodes: Record<string, unknown>[]
       groups: unknown[]
       edges: unknown[]
     }
-    expect(graphRes.totalNodes).toBe(100)
-    expect(graphRes.returnedNodes).toBe(50)
-    expect(graphRes.truncated).toBe(true)
-    expect(graphRes.nodes).toHaveLength(50)
+    expect(page1.totalNodes).toBe(120)
+    expect(page1.returnedNodes).toBe(100)
+    expect(page1.offset).toBe(0)
+    expect(page1.limit).toBe(100)
+    expect(page1.hasMore).toBe(true)
+    expect(page1.nextOffset).toBe(100)
+    expect(page1.truncated).toBe(true)
+    expect(page1.nodes).toHaveLength(100)
 
-    const first = graphRes.nodes[0]!
+    const first = page1.nodes[0]!
     expect(Object.keys(first).sort()).toEqual([
       'hasOutput',
       'id',
@@ -241,6 +252,49 @@ describe('Canvas MCP 25 项当前画布直白工具', () => {
     })
     expect('prompt' in first).toBe(false)
     expect('generationHistory' in first).toBe(false)
+
+    // 第 2 页：按 nextOffset=100 拉取剩余 20 节点
+    const page2 = (await executeMcpReadTool(
+      'readGraph',
+      { offset: page1.nextOffset },
+      { store, channels, projectName: '120节点大画布' },
+    )) as typeof page1
+    expect(page2.totalNodes).toBe(120)
+    expect(page2.returnedNodes).toBe(20)
+    expect(page2.offset).toBe(100)
+    expect(page2.hasMore).toBe(false)
+    expect(page2.nextOffset).toBeNull()
+    expect(page2.nodes[0]?.id).toBe('n-101')
+    expect(page2.nodes[19]?.id).toBe('n-120')
+
+    // scope='group' 与 groupId 筛选
+    const grpRes = (await executeMcpWriteTool(
+      'manageGroups',
+      { action: 'group', nodeIds: ['n-1', 'n-2', 'n-3'], title: '首屏组' },
+      { store, channels },
+    )) as { ok: boolean; groupId: string }
+    expect(grpRes.ok).toBe(true)
+    const groupScoped = (await executeMcpReadTool(
+      'readGraph',
+      { scope: 'group', groupId: grpRes.groupId },
+      { store, channels },
+    )) as typeof page1
+    expect(groupScoped.totalNodes).toBe(3)
+    expect(groupScoped.hasMore).toBe(false)
+    expect(groupScoped.nextOffset).toBeNull()
+    expect(groupScoped.nodes.map((n) => n.id).sort()).toEqual(['n-1', 'n-2', 'n-3'])
+
+    // scope='selection' 筛选
+    store.setSelection(['n-5', 'n-6'])
+    const selScoped = (await executeMcpReadTool(
+      'readGraph',
+      { scope: 'selection' },
+      { store, channels },
+    )) as typeof page1
+    expect(selScoped.totalNodes).toBe(2)
+    expect(selScoped.hasMore).toBe(false)
+    expect(selScoped.nextOffset).toBeNull()
+    expect(selScoped.nodes.map((n) => n.id).sort()).toEqual(['n-5', 'n-6'])
   })
 
   it('readImage 返回原图真实尺寸元数据并默认压缩至长边 <= 640px JPEG(0.78)；fullRes=true 返回原图', async () => {
@@ -549,6 +603,62 @@ describe('Canvas MCP 25 项当前画布直白工具', () => {
     )) as { ok: boolean; nodeIds?: string[] }
     expect(split.ok).toBe(true)
     expect(split.nodeIds).toHaveLength(4)
+
+    // importLocalAsset：图片（filePath + PNG 尺寸解析）、视频（base64）、音频（base64），支持 Ctrl+Z
+    const importedImg = (await executeMcpWriteTool(
+      'importLocalAsset',
+      { filePath: 'D:\\素材\\封面.png' },
+      { ...ctx, readLocalFile: vi.fn(async () => origBytes) },
+    )) as { ok: boolean; nodeId: string; mime: string; mediaKind: string; naturalWidth: number; naturalHeight: number }
+    expect(importedImg).toMatchObject({
+      ok: true,
+      mime: 'image/png',
+      mediaKind: 'image',
+      naturalWidth: 200,
+      naturalHeight: 200,
+    })
+    expect(store.getSnapshot().nodes.find((n) => n.id === importedImg.nodeId)?.title).toBe('封面')
+
+    const importedVideo = (await executeMcpWriteTool(
+      'importLocalAsset',
+      { base64: btoa('fake-mp4-bytes'), mime: 'video/mp4', title: '片头视频' },
+      ctx,
+    )) as { ok: boolean; nodeId: string; mime: string; mediaKind: string }
+    expect(importedVideo).toMatchObject({ ok: true, mime: 'video/mp4', mediaKind: 'video' })
+    expect(store.getSnapshot().nodes.find((n) => n.id === importedVideo.nodeId)?.data).toMatchObject({
+      mode: 'video',
+      assetMime: 'video/mp4',
+      assetOrigin: 'upload',
+    })
+
+    const importedAudio = (await executeMcpWriteTool(
+      'importLocalAsset',
+      { base64: `data:audio/mpeg;base64,${btoa('fake-mp3-bytes')}`, title: '配乐' },
+      ctx,
+    )) as { ok: boolean; nodeId: string; mime: string; mediaKind: string }
+    expect(importedAudio).toMatchObject({ ok: true, mime: 'audio/mpeg', mediaKind: 'audio' })
+    expect(store.getSnapshot().nodes.find((n) => n.id === importedAudio.nodeId)?.data).toMatchObject({
+      assetMime: 'audio/mpeg',
+      assetOrigin: 'upload',
+    })
+
+    // deleteItems 同时删除节点与连线，并支持 Ctrl+Z 一次撤销
+    const edgeToDel = store.getSnapshot().edges[0]!
+    const deleted = (await executeMcpWriteTool(
+      'deleteItems',
+      { nodeIds: [importedAudio.nodeId], edgeIds: [edgeToDel.id] },
+      ctx,
+    )) as { ok: boolean; deletedNodeIds: string[]; deletedEdgeIds: string[] }
+    expect(deleted).toEqual({
+      ok: true,
+      deletedNodeIds: [importedAudio.nodeId],
+      deletedEdgeIds: [edgeToDel.id],
+    })
+    expect(store.getSnapshot().nodes.some((n) => n.id === importedAudio.nodeId)).toBe(false)
+    expect(store.getSnapshot().edges.some((e) => e.id === edgeToDel.id)).toBe(false)
+    store.undo()
+    expect(store.getSnapshot().nodes.some((n) => n.id === importedAudio.nodeId)).toBe(true)
+    expect(store.getSnapshot().edges.some((e) => e.id === edgeToDel.id)).toBe(true)
   })
 
   it('runNode / runFrom / runGroup 异步毫秒返回 started + 防重入 already_running + 跳过静态提示词无空壳 + stopRun', async () => {

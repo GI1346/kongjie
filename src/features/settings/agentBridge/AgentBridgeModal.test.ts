@@ -91,7 +91,12 @@ describe('AgentBridgeModal · 外部 Agent 桥接中心', () => {
     })
     const toolsList = tree.root.find((el) => el.props['data-bridge-tools-list'] === true)
     expect(toolsList).toBeDefined()
-    expect(collectText(toolsList)).toContain('仅当前画布')
+    const toolsText = collectText(toolsList)
+    expect(toolsText).toContain('仅当前画布')
+    expect(toolsText).toContain('deleteItems')
+    expect(toolsText).toContain('importLocalAsset')
+    expect(toolsText).not.toContain('deleteNodes')
+    expect(toolsText).not.toContain('deleteEdges')
   })
 
   it('continue-project 提示词与 YAML 渲染自动剥离 \\\\?\\ 并区分 DeepSeek Harness 命名空间', () => {

@@ -22,7 +22,7 @@ describe('CanvasGatewayBridge · 25 项当前画布直白工具门控', () => {
       result: { tool: 'readGraph', nodes: 2 },
     })
 
-    for (const tool of ['applyPlan', 'moveNodes', 'deleteNodes', 'manageGroups', 'runNode', 'runGroup', 'stopRun']) {
+    for (const tool of ['applyPlan', 'moveNodes', 'deleteItems', 'importLocalAsset', 'manageGroups', 'runNode', 'runGroup', 'stopRun']) {
       const blocked = await handleCanvasGatewayTool({ tool, arguments: {} }, port)
       expect(blocked.ok).toBe(false)
       expect(blocked.error).toContain('只读观察')

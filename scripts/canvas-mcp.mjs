@@ -109,11 +109,22 @@ async function handle(message) {
     if (message.method === 'tools/call') {
       const name = String(message.params?.name ?? '').trim()
       if (!name) throw new Error('tools/call 缺少工具名')
+      const callArgs =
+        message.params?.arguments && typeof message.params.arguments === 'object'
+          ? { ...message.params.arguments }
+          : {}
+      if (name === 'importLocalAsset' && typeof callArgs.filePath === 'string' && callArgs.filePath.trim() && !callArgs.base64) {
+        const bytes = readFileSync(callArgs.filePath.trim())
+        if (bytes.byteLength > 64 * 1024 * 1024) {
+          throw new Error('本地素材超过 64MB 上限，请压缩后再导入')
+        }
+        callArgs.base64 = bytes.toString('base64')
+      }
       const response = await gatewayFetch('/action', {
         method: 'POST',
         body: JSON.stringify({
           name,
-          arguments: message.params?.arguments ?? {},
+          arguments: callArgs,
           idempotencyKey: String(
             message.params?._meta?.idempotencyKey ??
               (message.id === undefined ? '' : `mcp:${message.id}`),
