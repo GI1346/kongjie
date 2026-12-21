@@ -71,6 +71,15 @@
   transform: translateY(-50%);
 }
 
+/* 模型菜单跨出面板时，左右调宽热区不能盖住渠道列表。 */
+.panelFrame:has(
+  [data-param-chip='agent-chat-model'][aria-expanded='true'],
+  [data-param-chip='agent-model'][aria-expanded='true']
+) .resizeHandle {
+  visibility: hidden;
+  pointer-events: none;
+}
+
 .resizeHandle::before {
   position: absolute;
   top: 50%;

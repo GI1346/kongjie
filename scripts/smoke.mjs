@@ -41892,11 +41892,22 @@ async function g735(browser) {
     JSON.stringify(scrollbarChrome),
   )
   const resizeHandle = page.locator('[data-agent-resize]')
+  for (const picker of ['agent-chat-model', 'agent-model']) {
+    const chip = page.locator(`[data-param-chip="${picker}"]`)
+    await chip.click()
+    await page.locator(`[data-param-popup="${picker}"]`).waitFor()
+    const width = await resizeHandle.getAttribute('aria-valuenow')
+    await resizeHandle.dispatchEvent('keydown', { key: 'ArrowLeft' })
+    rec(g, `${picker} 展开时隐藏调宽手柄并阻止键盘调宽`,
+      await resizeHandle.isHidden() && (await resizeHandle.getAttribute('aria-valuenow')) === width)
+    await page.keyboard.press('Escape')
+    await resizeHandle.waitFor({ state: 'visible' })
+  }
   const resizeBox = await resizeHandle.boundingBox()
   rec(
     g,
     'Agent 左右拖动命中区已扩大且视觉把手保持细窄',
-    resizeBox.width >= 40 &&
+    Math.round(resizeBox.width) === 36 &&
       resizeBox.height >= 96 &&
       resizeBox.height <= 220,
     `命中区=${Math.round(resizeBox.width)}×${Math.round(resizeBox.height)}`,

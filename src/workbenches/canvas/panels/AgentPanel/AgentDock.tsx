@@ -271,7 +271,7 @@ export function AgentDock({
 
   const onResizePointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
     const current = shellRef.current
-    if (!current) return
+    if (!current || getComputedStyle(event.currentTarget).visibility !== 'visible') return
     beginDrag(event, {
       kind: 'resize',
       startX: event.clientX,
@@ -293,7 +293,7 @@ export function AgentDock({
 
   const onResizeKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
     const current = shellRef.current
-    if (!current) return
+    if (!current || getComputedStyle(event.currentTarget).visibility !== 'visible') return
     if (event.key === 'ArrowLeft') {
       event.preventDefault()
       saveWidth(current.width + 16)
