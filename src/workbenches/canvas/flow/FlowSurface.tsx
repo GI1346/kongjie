@@ -40,7 +40,6 @@ import {
 } from './FlowNode'
 import {
   childrenByParent,
-  type MarqueeRect,
 } from './flowGraph'
 import type { NodeSnapshot } from '../../../domain/canvas/model/node'
 import { directUpstream } from '../../../domain/canvas/graph/upstreamOf'
@@ -96,7 +95,6 @@ import { VIEWPORT_EPSILON } from './flowSurfaceViewport'
 import { createDebouncedViewportSaver, writeProjectSavedViewport } from './flowViewportPersistence'
 import {
   FLOATING_SELECTORS,
-  marqueeBetween,
 } from './flowSurfacePointer'
 import {
   blockNativeNodeDrag,
@@ -122,13 +120,11 @@ import {
   applyFlowEdgeChanges,
   applyFlowNodeChanges,
   beginFlowNodeDrag,
-  beginSelectionMarquee,
   finishFlowNodeDrag,
   flowEdgeIdsOf,
   flowNodeIdsOf,
   routeFlowNodeEvent,
   scheduleFlowNodeMeasurement,
-  selectionFromMarquee,
 } from './flowSurfaceFlowActionCoordinator'
 import {
   derivedPropsFor,
@@ -141,6 +137,7 @@ import { childEdgeIdSet } from './childEdges'
 import { useStableGraphMemo } from '../useNodeDerivedMaps'
 import { createFlowNodePositionBatcher } from './flowNodePositionBatcher'
 import { writeFlowNodeDomPositions } from './flowNodeDomPositions'
+import { useFlowMarquee } from './useFlowMarquee'
 import { useFlowGestureWindow } from './useFlowGestureWindow'
 import { useFlowNodeDragDomFollow } from './useFlowNodeDragDomFollow'
 import { FlowViewportController } from './FlowViewportController'
@@ -251,10 +248,7 @@ function FlowSurfaceInner({
   /** 指针是否正按着（拖节点 / 框选 / 拉线中）—— 只给美工刀的互斥锁用，与 `pressAtRef` 无关 */
   const interactingRef = useRef(false)
   const nodeSelectStampRef = useRef(false)
-  /** 框选矩形（世界坐标）；结束时用 store 真实矩形兜底裁剪。 */
-  const selectionMarqueeRef = useRef<MarqueeRect | null>(null)
-  const selectionStartRef = useRef<Point | null>(null)
-  const selectionBaselineRef = useRef<string[]>([])
+  const { selectionMarqueeRef, selectionBaselineRef, updateSelectionMarquee, onSelectionStart, onSelectionEnd } = useFlowMarquee(store)
   const actionPorts = useMemo(
     () => ({
       setSelection: (ids: string[]) => store.setSelection(ids),
@@ -668,54 +662,6 @@ function FlowSurfaceInner({
       updateNodeInternals,
     })
   }, [measurementKey, updateNodeInternals])
-
-  const updateSelectionMarquee = useCallback(
-    (event: MouseEvent | ReactPointerEvent<HTMLDivElement>) => {
-      if (!selectionStartRef.current) return
-      const point = pointerWorldPointDom(event, store)
-      if (!point) return
-      const start = selectionStartRef.current
-      selectionMarqueeRef.current = marqueeBetween(start, point)
-    },
-    [store],
-  )
-
-  const onSelectionStart = useCallback(
-    (event: ReactMouseEvent) => {
-      const point = pointerWorldPointDom(event.nativeEvent, store)
-      if (!point) return
-      const session = beginSelectionMarquee({
-        point,
-        selection: store.getSelection(),
-        shiftKey: event.shiftKey,
-      })
-      store.setSelectionMarqueeActive(true)
-      selectionStartRef.current = session.start
-      selectionBaselineRef.current = session.baseline
-      selectionMarqueeRef.current = session.marquee
-    },
-    [store],
-  )
-
-  const onSelectionEnd = useCallback(
-    (event: ReactMouseEvent) => {
-      updateSelectionMarquee(event.nativeEvent)
-      const marquee = selectionMarqueeRef.current
-      const baseline = selectionBaselineRef.current
-      selectionStartRef.current = null
-      if (!marquee) { store.setSelectionMarqueeActive(false); return }
-      /** 等 RF 的 select change 落完，再按 store 几何裁掉框外节点。 */
-      window.requestAnimationFrame(() => {
-        const ids = selectionFromMarquee({ graph: store.getSnapshot(), marquee, baseline })
-        if (ids.length > 0) store.setSelectionAsMulti(ids)
-        else store.setSelection(ids)
-        selectionMarqueeRef.current = null
-        selectionBaselineRef.current = []
-        store.setSelectionMarqueeActive(false)
-      })
-    },
-    [store, updateSelectionMarquee],
-  )
 
   const onNodesChange = useCallback(
     (changes: NodeChange<RFNode<FlowNodeData>>[]) => {

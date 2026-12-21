@@ -1,3 +1,4 @@
+import { createPointerDrag } from './lightboxPointerDrag'
 import type { Viewport } from '../../../domain/canvas/geometry/coords'
 import type { Rect } from '../../../domain/canvas/geometry/rect'
 import {
@@ -63,37 +64,8 @@ export interface LightboxCropPorts {
   subscribePointerDrag(handlers: LightboxCropPointerDragHandlers): () => void
 }
 
-interface ActivePointerDrag {
-  active: boolean
-  release: () => void
-}
-
 export function createLightboxCropActions(ports: LightboxCropPorts) {
-  let activeDrag: ActivePointerDrag | null = null
-
-  const releaseActiveDrag = () => {
-    const current = activeDrag
-    if (!current?.active) return
-    current.active = false
-    activeDrag = null
-    current.release()
-  }
-
-  const beginPointerDrag = (
-    onMove: (point: { clientX: number; clientY: number }) => void,
-  ) => {
-    releaseActiveDrag()
-    const current: ActivePointerDrag = { active: true, release: () => undefined }
-    activeDrag = current
-    const end = () => {
-      if (!current.active) return
-      current.active = false
-      if (activeDrag === current) activeDrag = null
-      current.release()
-    }
-    current.release = ports.subscribePointerDrag({ onMove, onUp: end })
-    if (!current.active) current.release()
-  }
+  const { beginPointerDrag, releaseActiveDrag } = createPointerDrag(ports)
 
   const pointAt = (
     state: LightboxCropState,

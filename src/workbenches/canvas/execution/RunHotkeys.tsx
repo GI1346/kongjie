@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { useCanvasStore } from '../storeContext'
-import { useCanvasExecution } from './CanvasExecutionProvider'
+import { useCanvasExecution } from './canvasExecutionContext'
 import { isTextEntryElement, isActivationTarget } from '../../../features/shared/textTarget'
 
 /**

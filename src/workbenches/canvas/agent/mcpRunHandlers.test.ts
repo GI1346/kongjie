@@ -14,10 +14,8 @@ function setup(runNode: CanvasExecutionApi['runNode']) {
     kind: 'node.create', id, type: 'generation', projectId: 'batch', at: { x: 0, y: 0 },
     data: { mode: 'image', prompt: id },
   })
-  const graph = store.getSnapshot()
-  vi.spyOn(store, 'getSnapshot').mockReturnValue({ ...graph, edges: [
-    { id: 'ac', source: 'a', target: 'c' }, { id: 'bd', source: 'b', target: 'd' },
-  ] as typeof graph.edges })
+  store.dispatch({ kind: 'edge.connect', source: 'a', target: 'c' })
+  store.dispatch({ kind: 'edge.connect', source: 'b', target: 'd' })
   const execution: CanvasExecutionApi = {
     runNode, cancel: vi.fn(), runGroup: vi.fn(), appendRecord: vi.fn(), completeText: vi.fn(),
     isRunning: false, nodeStates: new Map(), nodeStateOf: () => undefined,

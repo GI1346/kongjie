@@ -575,6 +575,146 @@
   "moduleMoves": [],
   "modules": [
     {
+      "module": "src/workbenches/canvas/flow/useFlowMarquee.ts",
+      "owner": "canvas-flow",
+      "responsibility": "将画布框选的起点、基线、世界坐标和结束后的选区回写封装为钩子。",
+      "owns": [
+        "框选过程的引用和开始、移动、结束回调"
+      ],
+      "doesNotOwn": [
+        "不处理节点拖放、连线或界面渲染"
+      ],
+      "publicApi": [
+        "useFlowMarquee"
+      ],
+      "test": [
+        "src/workbenches/canvas/flow/flowSurfacePointer.test.ts",
+        "src/workbenches/canvas/flow/flowSurfaceFlowActionCoordinator.test.ts"
+      ],
+      "budget": 110
+    },
+    {
+      "module": "src/workbenches/canvas/lightbox/lightboxPointerDrag.ts",
+      "owner": "canvas-lightbox",
+      "responsibility": "统一管理灯箱视口和选区拖动期间的指针订阅和释放。",
+      "owns": [
+        "新拖动与卸载时清理上一次订阅，防止多次释放"
+      ],
+      "doesNotOwn": [
+        "不计算手势坐标或修改灯箱的状态"
+      ],
+      "publicApi": [
+        "createPointerDrag"
+      ],
+      "test": [
+        "src/workbenches/canvas/lightbox/lightboxCropActionCoordinator.test.ts",
+        "src/workbenches/canvas/lightbox/lightboxViewportGestureCoordinator.test.ts"
+      ],
+      "budget": 70
+    },
+    {
+      "module": "src/workbenches/canvas/execution/canvasExecutionContext.ts",
+      "owner": "canvas-execution",
+      "responsibility": "提供执行上下文、节点调度接口和快捷键消费入口，避免反向依赖宿主。",
+      "owns": [
+        "画布执行 API 的类型和 React 上下文读取"
+      ],
+      "doesNotOwn": [
+        "不调度引擎或注册快捷键"
+      ],
+      "publicApi": [
+        "CanvasExecutionApi",
+        "CanvasExecutionContext",
+        "useCanvasExecution"
+      ],
+      "test": [
+        "src/workbenches/canvas/execution/CanvasExecutionProvider.runPreflight.test.ts"
+      ],
+      "budget": 200
+    },
+    {
+      "module": "src/workbenches/canvas/panels/AgentPanel/conversationToolLabels.ts",
+      "owner": "canvas-agent",
+      "responsibility": "对话工具执行前、执行中、成功或失败后的标题映射。",
+      "owns": [
+        "工具名和状态对应的文本、未知工具默认标题"
+      ],
+      "doesNotOwn": [
+        "不解析运行结果或操作画布"
+      ],
+      "publicApi": [
+        "toolLabel",
+        "toolLabelOf",
+        "toolRunningLabel",
+        "toolPendingLabel"
+      ],
+      "test": [
+        "src/workbenches/canvas/panels/AgentPanel/conversation.test.ts"
+      ],
+      "budget": 200
+    },
+    {
+      "module": "src/workbenches/canvas/panels/panelEvents.ts",
+      "owner": "canvas-panels",
+      "responsibility": "将创作面板与情绪面板发出的语义事件翻译成画布命令和执行调用。",
+      "owns": [
+        "将创作面板与情绪面板发出的语义事件翻译成画布命令和执行调用。"
+      ],
+      "doesNotOwn": [
+        "不决定面板布局、不直接渲染组件或分配模型渠道"
+      ],
+      "publicApi": [
+        "handlePanelEvent"
+      ],
+      "test": [
+        "src/workbenches/canvas/panels/panelModel.test.ts",
+        "scripts/smoke.mjs"
+      ],
+      "budget": 450
+    },
+    {
+      "module": "src/workbenches/canvas/panels/panelFaceDetection.ts",
+      "owner": "canvas-panels",
+      "responsibility": "构建识别候选和平台依赖，管理情绪面板后台识别和同节点去重。",
+      "owns": [
+        "构建识别候选和平台依赖，管理情绪面板后台识别和同节点去重。"
+      ],
+      "doesNotOwn": [
+        "不决定面板布局、不直接渲染组件或分配模型渠道"
+      ],
+      "publicApi": [
+        "faceDepsOf",
+        "detectFaceInBackground"
+      ],
+      "test": [
+        "src/workbenches/canvas/panels/panelModel.test.ts",
+        "scripts/smoke.mjs"
+      ],
+      "budget": 450
+    },
+    {
+      "module": "src/workbenches/canvas/panels/panelReferences.ts",
+      "owner": "canvas-panels",
+      "responsibility": "构建上游引用、预设和面板数据，维护素材显隐和排序命令。",
+      "owns": [
+        "构建上游引用、预设和面板数据，维护素材显隐和排序命令。"
+      ],
+      "doesNotOwn": [
+        "不决定面板布局、不直接渲染组件或分配模型渠道"
+      ],
+      "publicApi": [
+        "buildPanelModel",
+        "toggleThumb",
+        "toggleGroupPrompt",
+        "reorderThumbs"
+      ],
+      "test": [
+        "src/workbenches/canvas/panels/panelModel.test.ts",
+        "scripts/smoke.mjs"
+      ],
+      "budget": 450
+    },
+    {
       "module": "src/platform/channels/channelPollDelay.ts",
       "owner": "platform-channels",
       "responsibility": "集中处理渠道轮询间隔的定时器及取消监听生命周期。",

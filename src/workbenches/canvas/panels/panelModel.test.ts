@@ -1,3 +1,7 @@
+import { createMemoryPlatform } from '../../../platform/memory'
+import { registerAllSpecs } from '../../../domain/canvas/nodeSpecs'
+import { createCanvasStore } from '../../../state/workbenches/canvas/store'
+import { buildPanelModel, toggleThumb } from './panelReferences'
 import { describe, expect, it } from 'vitest'
 import { manualRecipeForEvent, promptReferenceThumb } from './panelModel'
 
@@ -30,4 +34,27 @@ it('API 面板按模态保存用户选参，数量、网页渠道和自动切换
   expect(manualRecipeForEvent('generation', { type: 'setCount', count: 4, recipe })).toBeUndefined()
   expect(manualRecipeForEvent('generation', { ...ev, recipe: { ...recipe, model: 'web:a' } })).toBeUndefined()
   expect(manualRecipeForEvent('generation', { type: 'setMode', mode: 'image', keepModel: false, recipe })).toBeUndefined()
+})
+
+it('上游参考图按指定顺序投影，隐藏只作用于当前节点，文案不回填草稿', () => {
+  registerAllSpecs()
+  const projectId = 'panel-projection'
+  const store = createCanvasStore({ platform: createMemoryPlatform(), projectId, debounceMs: 0 })
+  for (const id of ['a', 'b', 'out', 'text']) {
+    store.dispatch({
+      kind: 'node.create', projectId, id, at: { x: 0, y: 0 },
+      type: id === 'text' ? 'prompt' : 'generation',
+      data: id === 'text' ? { text: '上游正文' } : id === 'out'
+        ? { mode: 'image', prompt: '', inputOrder: ['b', 'text', 'a'] }
+        : { mode: 'image', assetHash: id },
+    })
+  }
+  for (const source of ['text', 'a', 'b']) store.dispatch({ kind: 'edge.connect', source, target: 'out' })
+  const node = (id: string) => store.getSnapshot().nodes.find(n => n.id === id)!
+  expect(buildPanelModel(node('text'), store.getSnapshot()).prompt).toBe('')
+  toggleThumb('upstream', 'a', node('out'), store)
+  const model = buildPanelModel(node('out'), store.getSnapshot())
+  expect(model.thumbs.map(t => [t.id, t.visible])).toEqual([['b', true], ['text', true], ['a', false]])
+  expect(model.prompt).toBe('')
+  expect(store.getSnapshot().edges).toHaveLength(3)
 })

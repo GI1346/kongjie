@@ -1,3 +1,4 @@
+import { createPointerDrag } from './lightboxPointerDrag'
 import type { Viewport } from '../../../domain/canvas/geometry/coords'
 import type { Rect } from '../../../domain/canvas/geometry/rect'
 import { splitRatioAt } from './lightboxEditState'
@@ -49,39 +50,10 @@ export interface LightboxViewportGesturePorts {
   subscribePointerDrag(handlers: LightboxViewportPointerDragHandlers): () => void
 }
 
-interface ActivePointerDrag {
-  active: boolean
-  release(): void
-}
-
 export function createLightboxViewportGestureCoordinator(
   ports: LightboxViewportGesturePorts,
 ) {
-  let activeDrag: ActivePointerDrag | null = null
-
-  const releaseActiveDrag = () => {
-    const current = activeDrag
-    if (!current?.active) return
-    current.active = false
-    activeDrag = null
-    current.release()
-  }
-
-  const beginPointerDrag = (
-    onMove: (point: { clientX: number; clientY: number }) => void,
-  ) => {
-    releaseActiveDrag()
-    const current: ActivePointerDrag = { active: true, release: () => undefined }
-    activeDrag = current
-    const end = () => {
-      if (!current.active) return
-      current.active = false
-      if (activeDrag === current) activeDrag = null
-      current.release()
-    }
-    current.release = ports.subscribePointerDrag({ onMove, onUp: end })
-    if (!current.active) current.release()
-  }
+  const { beginPointerDrag, releaseActiveDrag } = createPointerDrag(ports)
 
   const watchStage = (assetHash: string | undefined) => {
     if (!assetHash) {
