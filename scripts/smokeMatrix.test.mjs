@@ -1,4 +1,5 @@
 import path from 'node:path'
+import { ALL_GROUPS } from './smoke/groups.mjs'
 import { describe, expect, it } from 'vitest'
 import {
   CRITICAL_SMOKE_GROUPS,
@@ -10,6 +11,13 @@ import {
 } from './smoke-matrix.mjs'
 
 describe('smoke-matrix isolation plan', () => {
+  it('loads each registered browser group exactly once and retains critical entry points', () => {
+    const names = ALL_GROUPS.map(group => group.name)
+    expect(new Set(names).size).toBe(names.length)
+    expect(names.every(name => /^g\d+$/.test(name))).toBe(true)
+    expect(names).toEqual(expect.arrayContaining([...CRITICAL_SMOKE_GROUPS, 'g17', 'g95', 'g1205']))
+  })
+
   it('keeps one deterministic critical gate for the settings-sensitive groups', () => {
     expect(CRITICAL_SMOKE_GROUPS).toEqual(['g8', 'g44', 'g45', 'g74'])
   })

@@ -143,7 +143,7 @@
         "AssetsPage CSS Module"
       ],
       "test": [
-        "scripts/smoke.mjs#G90"
+        "scripts/smoke/assets.mjs#G90"
       ],
       "budget": 130
     },
@@ -198,7 +198,7 @@
         "电商工作台路由页面"
       ],
       "test": [
-        "scripts/smoke.mjs#G116"
+        "scripts/smoke/ecommerce.mjs#G116"
       ],
       "budget": 1020
     },
@@ -217,7 +217,7 @@
         "电商页面工作台"
       ],
       "test": [
-        "scripts/smoke.mjs#G116"
+        "scripts/smoke/ecommerce.mjs#G116"
       ],
       "budget": 987
     },
@@ -235,7 +235,7 @@
         "ProjectsPage CSS Module"
       ],
       "test": [
-        "scripts/smoke.mjs#G85"
+        "scripts/smoke/shell.mjs#G85"
       ],
       "budget": 288
     },
@@ -271,7 +271,7 @@
         "SettingsPage CSS Module"
       ],
       "test": [
-        "scripts/smoke.mjs#G53"
+        "scripts/smoke/generation.mjs#G53"
       ],
       "budget": 210
     },
@@ -309,7 +309,7 @@
         "SkillsPage CSS Module"
       ],
       "test": [
-        "scripts/smoke.mjs#G94"
+        "scripts/smoke/workflows.mjs#G94"
       ],
       "budget": 110
     },
@@ -441,7 +441,7 @@
         "画布灯箱层"
       ],
       "test": [
-        "scripts/smoke.mjs#G795"
+        "scripts/smoke/assets.mjs#G795"
       ],
       "budget": 1060
     },
@@ -495,7 +495,7 @@
         "EcommerceStudio CSS Module"
       ],
       "test": [
-        "scripts/smoke.mjs#G116"
+        "scripts/smoke/ecommerce.mjs#G116"
       ],
       "budget": 321
     },
@@ -13546,7 +13546,7 @@
       ],
       "test": [
         "src/pages/SettingsPage/settingsPage/SettingsChannelOverlays.test.ts",
-        "scripts/smoke.mjs#g74"
+        "scripts/smoke/routing.mjs#g74"
       ],
       "budget": 140
     },

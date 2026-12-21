@@ -11,6 +11,8 @@ import { createWriteStream, existsSync, mkdirSync, readFileSync, writeFileSync }
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
+import { ALL_GROUPS } from './smoke/groups.mjs'
+
 const ROOT = process.cwd()
 const SMOKE = path.join(ROOT, 'scripts/smoke.mjs')
 const STORE_EXE = path.join(ROOT, 'shared-store/target/debug/qinghua-store.exe')
@@ -131,16 +133,7 @@ async function main() {
     process.exit(1)
   }
 
-  const smokeSource = readFileSync(SMOKE, 'utf8')
-  const allGroupsMatch = smokeSource.match(/const ALL_GROUPS = \[([^\]]+)\]/)
-  if (!allGroupsMatch) {
-    console.error('无法从 scripts/smoke.mjs 解析 ALL_GROUPS')
-    process.exit(1)
-  }
-  const allGroups = allGroupsMatch[1]
-    .split(',')
-    .map((item) => item.trim())
-    .filter(Boolean)
+  const allGroups = ALL_GROUPS.map(group => group.name)
 
   const args = process.argv.slice(2)
   let groups = allGroups
