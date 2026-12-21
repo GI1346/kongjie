@@ -403,7 +403,7 @@
   margin: 0 0 5px 6px;
   padding: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-icon-button);
   background: transparent;
   color: var(--text-2);
   cursor: pointer;

@@ -434,11 +434,11 @@ describe('素材段与技能段', () => {
     expect(p).toContain('不要因为第一张失败就暂停其余节点')
   })
 
-  it('★★ 生成节点不许自己写 channelId，改模型只传 model', () => {
+  it('★★ 未指定中转站用记忆，指定时按渠道名，不编造渠道 ID', () => {
     const p = buildAgentSystemPrompt({ nodes: [], edges: [] })
-    expect(p).toContain('生成节点不要自己写 `channelId`')
+    expect(p).toContain('未指定中转站时省略（系统按最近记忆解析）')
     expect(p).toContain('updateNode.data')
-    expect(p).toContain('硬编码渠道会让请求发到错误站点')
+    expect(p).toContain('明确指定时写 `channelName`，勿编造 `channelId`')
   })
 })
 

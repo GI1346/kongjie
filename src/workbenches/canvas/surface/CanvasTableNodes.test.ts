@@ -1,3 +1,4 @@
+import { parseHTML } from 'linkedom'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
@@ -63,7 +64,10 @@ it('both nodes leave all three blank bands draggable while protecting actual con
 it('shows media and final prompt before running, and exposes the real model alongside its display name', () => {
   const html = renderToStaticMarkup(createElement(ConcurrentNodeView, props(runner)))
   expect(html).toContain('data-concurrent-row="row-1"')
-  expect(html).not.toContain('待运行')
+  // 全并发按钮的说明含“待运行”，行内容仍需在执行前显示真实预览。
+  const { document } = parseHTML(html)
+  const row = document.querySelector('[data-concurrent-row="row-1"]')
+  expect(row?.textContent).not.toContain('待运行')
   expect(html).not.toContain('0 图')
   expect(html).not.toContain('<select')
   expect(html).toContain('https://example.invalid/hash-1')

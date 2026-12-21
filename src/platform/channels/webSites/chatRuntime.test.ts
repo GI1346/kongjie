@@ -28,6 +28,7 @@ interface FakeSite {
 function loadSite(spec: ChatSiteSpec | string, html: string, nativeBridge?: object, tick: (ms: number) => void = () => {}): { site: FakeSite; document: Document } {
   const { document, window } = parseHTML(`<!doctype html><html><body>${html}</body></html>`)
   const proto = (window as unknown as { Element: { prototype: Record<string, unknown> } }).Element.prototype
+  proto.scrollIntoView = () => undefined
   proto.getBoundingClientRect = () => ({ top: 10, left: 10, right: 210, bottom: 90, width: 200, height: 80 })
   const fakeWindow = Object.assign(window, {
     getComputedStyle: () => ({ display: 'block', visibility: 'visible', opacity: '1', filter: 'none' }),

@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import * as webChannels from '../../domain/shared/webChannels'
 import { createMemoryPlatform } from '../memory'
 import { createWebChannelAdapter } from './webChannelAdapter'
 import { clearMemoryFlowCardRefsForTest } from './webChannelFlowRefs'
@@ -8,9 +9,19 @@ import type { AgentBrowserPort } from '../agentBrowser'
 import type { BrowserViewPort } from '../browserView'
 import type { ResolvedChannelConfig } from './registry'
 
+// 元宝保留独立驱动，空界默认四站不包含它。仅为这两条兼容性测试提供站点。
+function withYuanbaoDriver() {
+  const defaults = webChannels.defaultWebChannels()
+  return vi.spyOn(webChannels, 'defaultWebChannels').mockReturnValue([...defaults, {
+    id: 'yuanbao', name: '腾讯元宝', shortLabel: '元宝', url: configFor('yuanbao').baseUrl,
+    enabled: true, ready: true, description: '元宝驱动测试',
+    models: [{ id: 'hy-image-3.5-preview', name: 'Hy Image', category: 'image', hint: 'AI 生图' }],
+  }])
+}
+
 function configFor(siteId: 'flow' | 'doubao' | 'yuanbao' | 'gemini'): ResolvedChannelConfig {
   const urls = {
-    flow: 'https://labs.google/fx/tools/flow',
+    flow: 'https://flow.google.com',
     doubao: 'https://www.doubao.com/chat/',
     yuanbao: 'https://yuanbao.tencent.com/chat/naQivTmsDa',
     gemini: 'https://gemini.google.com/app',
@@ -416,7 +427,7 @@ describe('webChannelAdapter', () => {
 
   it('元宝返回 stale-bundle 时自动绕过缓存硬刷新一次后继续出图', async () => {
     const mem = createMemoryPlatform()
-    await createWebChannelStore(mem.storage).toggleSite('yuanbao', true)
+    onTestFinished(withYuanbaoDriver().mockRestore)
     const stale = JSON.stringify({ status: 'error', code: 'yuanbao-stale-bundle', message: '当前版本过低' })
     const ok = JSON.stringify({ status: 'ok', assets: [{ dataUrl: 'data:image/png;base64,iVBORw0KGgoBAgME', mime: 'image/png' }] })
     const viewPort = browserViewMock({})
@@ -480,6 +491,7 @@ describe('webChannelAdapter', () => {
 
   it('元宝与 Gemini 回传下载原图或升档大图时，从图像文件头解析真实像素尺寸而非沿用缩略图尺寸', async () => {
     const mem = createMemoryPlatform()
+    onTestFinished(withYuanbaoDriver().mockRestore)
     // 1920x1080 PNG header (IHDR: 0x00000780 x 0x00000438)
     const png1920 = Uint8Array.from([
       0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
@@ -499,7 +511,7 @@ describe('webChannelAdapter', () => {
           assets: [{ dataUrl: `data:image/png;base64,${b64}`, width: 480, height: 270 }],
         }),
       })
-      const model = siteId === 'yuanbao' ? 'hy-image-3.5-preview' : 'imagen'
+      const model = siteId === 'yuanbao' ? 'hy-image-3.5-preview' : 'image'
       const out = await adapter.generateImage(
         { kind: 'image', channelId: `web:${siteId}`, model, prompt: '短发美女', inputs: [], params: {} },
         new AbortController().signal,
