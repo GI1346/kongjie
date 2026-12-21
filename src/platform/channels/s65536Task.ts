@@ -161,8 +161,8 @@ export function createS65536TaskAdapter(config: ResolvedChannelConfig, deps: Cha
     return value && typeof value === 'object' && !Array.isArray(value) ? value as TaskResult : {}
   }
 
-  async function download(url: URL, authorized: boolean, signal: AbortSignal): Promise<{ bytes: Uint8Array; mime: string }> {
-    const request = { url: url.href, method: 'GET' as const, ...(authorized ? { headers } : {}), timeoutMs: 60_000 }
+  async function download(url: URL, authorized: boolean, signal: AbortSignal, timeoutMs: number): Promise<{ bytes: Uint8Array; mime: string }> {
+    const request = { url: url.href, method: 'GET' as const, ...(authorized ? { headers } : {}), timeoutMs }
     try {
       const res = await deps.network.request(request, signal)
       if (res.status < 200 || res.status >= 300) throw new ChannelError(classifyError(null, res.status, await res.text().catch(() => '')).error)
@@ -198,7 +198,7 @@ export function createS65536TaskAdapter(config: ResolvedChannelConfig, deps: Cha
         const inlineData = decodeImageDataUri(rawUrl), url = inlineData ? undefined : mediaUrl(rawUrl, root)
         currentUrl = url
         let payload: { bytes: Uint8Array; mime: string } | undefined = inlineData
-        if (!payload && url) { try { payload = await download(url, false, signal) } catch (error) { if (!item?.b64_json) throw error } }
+        if (!payload && url) { try { payload = await download(url, false, signal, 180_000) } catch (error) { if (!item?.b64_json) throw error } }
         else if (!payload && rawUrl && !item?.b64_json) throw Error(`结果地址无效（${String(rawUrl).slice(0, 80)}）`)
         const sourceHint = typeof rawUrl === 'string' ? rawUrl : ''
         if ((!payload?.bytes.length || !imageType(payload.bytes, payload.mime, sourceHint)) && item?.b64_json) payload = { bytes: Uint8Array.from(atob(item.b64_json), (char) => char.charCodeAt(0)), mime: '' }
@@ -229,7 +229,7 @@ export function createS65536TaskAdapter(config: ResolvedChannelConfig, deps: Cha
       const url = mediaUrl(raw, root)
       if (!url || (protectedDownload && url.origin !== new URL(root).origin)) continue
       try {
-        const { bytes, mime } = await download(url, protectedDownload, signal)
+        const { bytes, mime } = await download(url, protectedDownload, signal, 300_000)
         if (bytes.length && (mime.startsWith('video/') || !mime || mime === 'application/octet-stream')) {
           return [{ hash: await fingerprintBytes(bytes), bytes, mime: mime.startsWith('video/') ? mime : 'video/mp4' }]
         }
@@ -263,7 +263,9 @@ export function createS65536TaskAdapter(config: ResolvedChannelConfig, deps: Cha
         res = await s65536Request(deps, { url: `${base}/tasks/${encodeURIComponent(taskId)}`, method: 'GET', headers, timeoutMs: Math.min(20_000, deadline - Date.now()) }, signal)
       } catch {
         abortIfNeeded(signal)
-        throw accepted(`任务 ${taskId} 已受理，轮询连接中断`)
+        if (delay >= 8_000) throw accepted(`任务 ${taskId} 已受理，多次查询连接中断，请勿重复提交`)
+        delay *= 2
+        continue
       }
       abortIfNeeded(signal)
       if (res.status === 402) throw accepted(`任务 ${taskId}：${httpMessage(402)}`)
@@ -292,11 +294,17 @@ export function createS65536TaskAdapter(config: ResolvedChannelConfig, deps: Cha
       res = await s65536Request(deps, {
         url: `${base}/tasks`, method: 'POST', headers: { ...headers, 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
         body: { kind: request.kind, ...(request.kind === 'video' ? { operation: 'generate' } : {}), model: request.model, input },
-        timeoutMs: 30_000,
+        timeoutMs: 120_000,
       }, signal)
-    } catch {
+    } catch (error) {
       abortIfNeeded(signal)
-      throw accepted('提交任务时连接中断，无法确认上游是否已受理')
+      const app = asAppError(error)
+      const detail = app?.kind === 'network' ? app.detail : String(error)
+      const reason = /timeout|timed out|超时/i.test(detail) ? '提交任务超时（等待上限 120 秒）'
+        : /proxy|代理连接/i.test(detail) ? '代理连接失败，请检查 VPN 或尝试强制直连'
+        : /dns|域名解析/i.test(detail) ? '中转站域名解析失败'
+        : '提交任务时连接中断'
+      throw accepted(`${reason}，无法确认上游是否已受理，请勿重复提交`)
     }
     abortIfNeeded(signal)
     if ([408, 429].includes(res.status) || res.status >= 500) throw accepted(`任务提交结果未知：${httpMessage(res.status)}`)

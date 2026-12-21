@@ -85,6 +85,7 @@ export function createTauriRemoteBytes(): RemoteBytesPort {
           contentType: req.contentType ?? '',
           multipart: req.multipart ?? [],
           timeoutMs: req.timeoutMs,
+          ...(req.forceDirect ? { forceDirect: true } : {}),
           ...(req.publicOnly ? { publicOnly: true } : {}),
           ...(req.maxResponseBytes ? { maxResponseBytes: req.maxResponseBytes } : {}),
           ...(requestId ? { requestId } : {}),
@@ -156,6 +157,7 @@ export function createTauriRemoteBytes(): RemoteBytesPort {
         headers: req.headers ?? {},
         body: req.body ?? '',
         timeoutMs: req.timeoutMs,
+        ...(req.forceDirect ? { forceDirect: true } : {}),
         onEvent,
       })
       command.catch((error) => {
@@ -164,13 +166,13 @@ export function createTauriRemoteBytes(): RemoteBytesPort {
           type: 'error',
           error: {
             kind: 'network',
-            detail: 'dns',
+            detail: /超时|timed out/i.test(String(error)) ? 'timeout' : 'dns',
             sendPhase: 'unknown',
           },
         })
         ended = true
         notify()
-        console.debug('[agent-stream] shell stream failed', error)
+        console.debug('[agent-stream] shell stream failed')
       })
       try {
         while (true) {

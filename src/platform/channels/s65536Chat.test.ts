@@ -104,3 +104,18 @@ describe('65536 chat adapter', () => {
     expect(req).toHaveBeenCalledTimes(1)
   })
 })
+
+it('scopes direct streaming and keeps explicit caller timeouts', async () => {
+  const platform = createMemoryPlatform()
+  const stream = vi.fn<ChannelDeps['network']['stream']>(async function* () {
+    yield { type: 'done' as const }
+  })
+  const deps = { ...platform, network: { ...platform.network, stream } }
+  for (const direct of [true, false]) {
+    const adapter = createChannelAdapter({ ...cfg, forceDirect: direct }, deps)
+    await collect(adapter.streamChat!({ ...request, timeoutMs: direct ? 300_000 : undefined }, signal()))
+  }
+  expect(stream.mock.calls[0]?.[0]).toMatchObject({ forceDirect: true, timeoutMs: 300_000 })
+  expect(stream.mock.calls[1]?.[0].forceDirect).toBeFalsy()
+  expect(stream.mock.calls[1]?.[0].timeoutMs).toBe(180_000)
+})

@@ -347,3 +347,25 @@ describe('createFetchNetwork · 跨域回落（对账 #518）', () => {
     }
   })
 })
+
+it('routes direct requests through the desktop bridge without a browser fallback', async () => {
+  const calls: string[] = []
+  const signal = new AbortController().signal
+  const req = { url: 'https://api.example.invalid/tasks', method: 'POST' as const, forceDirect: true, timeoutMs: 120_000 }
+  const network = createFetchNetwork({
+    async request(r) {
+      expect(r).toMatchObject(req)
+      calls.push('submit')
+      return { status: 202, headers: {}, text: '{}' }
+    },
+    async *stream(r) {
+      expect(r).toMatchObject(req)
+      calls.push('stream')
+      yield { type: 'done' }
+    },
+  })
+  expect((await network.request(req, signal)).status).toBe(202)
+  for await (const chunk of network.stream(req, signal)) expect(chunk.type).toBe('done')
+  expect(calls).toEqual(['submit', 'stream'])
+  await expect(createFetchNetwork().request(req, signal)).rejects.toMatchObject({ detail: 'blocked' })
+})

@@ -22,6 +22,7 @@ export function resolvedChannelConfig(
 ): ResolvedChannelConfig {
   return {
     id: channel.id,
+    ...(channel.forceDirect ? { forceDirect: true } : {}),
     protocol: channel.protocol,
     protocolDefinition: protocolById(channel.protocol, catalog),
     baseUrl: channel.baseUrl,

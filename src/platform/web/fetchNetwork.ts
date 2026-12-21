@@ -69,7 +69,7 @@ function toAppError(e: unknown, signal: AbortSignal): AppError {
   }
   if (e && typeof e === 'object' && 'kind' in e) return e as AppError
   const name = e instanceof Error ? e.name : ''
-  if (name === 'AbortError' || name === 'TimeoutError') {
+  if (name === 'AbortError' || name === 'TimeoutError' || (typeof e === 'string' && /超时|timed out/i.test(e))) {
     return { kind: 'network', detail: 'timeout', sendPhase: 'unknown' }
   }
   return { kind: 'network', detail: 'dns', sendPhase: 'unknown' }
@@ -207,6 +207,7 @@ export function createFetchNetwork(remote?: {
         headers,
         ...(typeof body === 'string' ? { body } : bodyFields),
         timeoutMs: req.timeoutMs,
+        ...(req.forceDirect ? { forceDirect: true } : {}),
         ...(req.publicOnly ? { publicOnly: true } : {}),
         ...(req.maxResponseBytes ? { maxResponseBytes: req.maxResponseBytes } : {}),
       },
@@ -241,7 +242,7 @@ export function createFetchNetwork(remote?: {
           sendPhase: 'not-sent',
         } satisfies AppError
       }
-      if (req.publicOnly) {
+      if (req.publicOnly || req.forceDirect) {
         /**
          * 浏览器无法固定 DNS，也无法阻止重定向后重新解析到内网。
          * 没有桌面壳时只能失败关闭，不能把“字面量看起来公开”当成安全边界。
@@ -305,6 +306,7 @@ export function createFetchNetwork(remote?: {
     },
 
     async *stream(req: NetworkRequest, signal: AbortSignal): AsyncIterable<StreamChunk> {
+      if (req.forceDirect && !remote?.stream) throw new Error('强制直连需要桌面端')
       if (remote?.stream) {
         for await (const chunk of remote.stream(
           {
@@ -317,6 +319,7 @@ export function createFetchNetwork(remote?: {
                 ? {}
                 : { body: JSON.stringify(req.body) }),
             timeoutMs: req.timeoutMs,
+            ...(req.forceDirect ? { forceDirect: true } : {}),
           },
           signal,
         )) {

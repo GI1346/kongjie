@@ -109,6 +109,20 @@ export function createChannelAdapter(
   if (siteIdOfWebProtocol(config.protocol)) return createWebChannelAdapter(config, deps)
 
   const family = config.protocolDefinition?.family ?? LEGACY_FAMILY[config.protocol]
+  if (config.forceDirect && (family === 'openai-compatible' || family === 'async-task' || family === 'declarative-http')) {
+    const { network, remoteBytes } = deps
+    const request = remoteBytes?.request?.bind(remoteBytes)
+    deps = {
+      ...deps,
+      network: {
+        request: (req, signal) => network.request({ ...req, forceDirect: true }, signal),
+        stream: (req, signal) => network.stream({ ...req, forceDirect: true }, signal),
+      },
+      remoteBytes: request ? {
+        request: (req, signal) => request({ ...req, forceDirect: true }, signal),
+      } : remoteBytes,
+    }
+  }
   switch (family) {
     case 'mock':
       return createMockChannel()

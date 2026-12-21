@@ -337,3 +337,44 @@ describe('65536 async task adapter', () => {
     }
   })
 })
+
+it('keeps a single paid submission and resumes transient polling errors with the same id', async () => {
+  const { req, adapter } = harness()
+  req.mockResolvedValueOnce(submitted()).mockRejectedValueOnce({ kind: 'network', detail: 'timeout' })
+    .mockResolvedValueOnce(json({ status: 'done', result_urls: ['https://cdn.example.cn/out.gif'] }))
+    .mockResolvedValueOnce(bytes(gif, 'image/gif'))
+  const result = adapter.generateImage(image, signal())
+  await vi.advanceTimersByTimeAsync(6000)
+  await expect(result).resolves.toHaveLength(1)
+  expect(req.mock.calls.map(([r]) => r.method)).toEqual(['POST', 'GET', 'GET', 'GET'])
+  expect(req.mock.calls[0]?.[0].timeoutMs).toBe(120_000)
+  expect(req.mock.calls[1]?.[0].url).toBe(req.mock.calls[2]?.[0].url)
+  expect(req.mock.calls[3]?.[0].timeoutMs).toBe(180_000)
+})
+
+it('keeps direct mode for native submit, polling and video download', async () => {
+  const platform = createMemoryPlatform()
+  const post = vi.fn().mockResolvedValue({ status: 202, headers: {}, text: '{"task_id":"t"}' })
+  const get = vi.fn().mockResolvedValueOnce(readyVideo()).mockResolvedValueOnce(bytes(gif, 'video/mp4'))
+  const adapter = createChannelAdapter({ ...cfg, forceDirect: true }, {
+    ...platform, remoteBytes: { request: post }, network: { ...platform.network, request: get },
+  })
+  const pending = adapter.generateVideo!(video, signal())
+  await vi.advanceTimersByTimeAsync(4000)
+  await pending
+  expect(post).toHaveBeenCalledTimes(1)
+  expect(post.mock.calls[0]?.[0]).toMatchObject({ forceDirect: true, timeoutMs: 120_000 })
+  expect(get.mock.calls[0]?.[0]).toMatchObject({ forceDirect: true })
+  expect(get.mock.calls[1]?.[0]).toMatchObject({ forceDirect: true, timeoutMs: 300_000 })
+})
+
+it.each([['请求超时', '120 秒'], ['代理连接失败', 'VPN'], ['域名解析失败', '域名解析']])(
+  'reports %s without resubmitting', async (error, message) => {
+    const { req, adapter } = harness()
+    req.mockRejectedValueOnce(error)
+    await expect(adapter.generateImage(image, signal())).rejects.toMatchObject({
+      appError: { detail: 'accepted', message: expect.stringContaining(message) },
+    })
+    expect(req).toHaveBeenCalledTimes(1)
+  },
+)

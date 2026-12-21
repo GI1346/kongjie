@@ -115,6 +115,7 @@ const toChannel = (row: Record<string, unknown>): Channel => {
     icon: (row.icon as string | null) ?? null,
     protocol,
     baseUrl: (row.baseUrl as string) ?? '',
+    ...(row.forceDirect === true ? { forceDirect: true } : {}),
     credentialRef,
     tokenTail,
     /**

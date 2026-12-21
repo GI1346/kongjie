@@ -218,6 +218,7 @@ export interface StoragePort {
 }
 
 export interface NetworkRequest {
+  forceDirect?: boolean
   url: string
   /** `HEAD` 是给「测连通性」用的（对账 #260）：只要响应头，不取正文 */
   method?: 'GET' | 'POST' | 'PUT' | 'DELETE' | 'HEAD'
@@ -785,6 +786,7 @@ export interface RemoteBytesPort {
 
 /** 通用 HTTP 的请求（形状与 `NetworkRequest` 对齐，省去一层转换） */
 export interface RemoteTextRequest {
+  forceDirect?: boolean
   url: string
   method?: 'GET' | 'POST' | 'PUT' | 'DELETE' | 'HEAD'
   headers?: Record<string, string>
@@ -907,6 +909,7 @@ export interface PlatformKit {
 
 /** 渠道配置的「安全形态」：明文令牌由凭据层在调用前注入，业务代码与 UI 全程不接触 */
 export interface SafeChannelConfig {
+  forceDirect?: boolean
   id: string
   protocol: string
   /**

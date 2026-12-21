@@ -5,6 +5,19 @@ import { createChannelRepository } from './channelRepository'
 import { workflowEntriesRowId } from '../../domain/project/workflowParams'
 
 describe('channelRepository', () => {
+  it('persists direct routing per channel and supports reverting to system settings', async () => {
+    const p = createMemoryPlatform()
+    const repo = createChannelRepository(p.storage, p.credentials)
+    await repo.seedBuiltins()
+    await repo.update('ch_builtin_65536_task', { forceDirect: true })
+    const reopened = createChannelRepository(p.storage, p.credentials)
+    await reopened.seedBuiltins()
+    expect((await reopened.get('ch_builtin_65536_task'))?.forceDirect).toBe(true)
+    expect((await reopened.get('ch_builtin_65536_chat'))?.forceDirect).toBeFalsy()
+    await reopened.update('ch_builtin_65536_task', { forceDirect: false })
+    expect((await repo.get('ch_builtin_65536_task'))?.forceDirect).toBeFalsy()
+  })
+
   it('首次补齐内置渠道只批量写一次，不逐行放大存储请求', async () => {
     const p = createMemoryPlatform()
     const repo = createChannelRepository(p.storage, p.credentials)

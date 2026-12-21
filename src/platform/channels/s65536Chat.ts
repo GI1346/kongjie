@@ -4,10 +4,11 @@ import type { NetworkRequest, StreamChunk } from '../ports'
 import { bytesToBase64 } from './base64'
 import { prepareModelImageInput } from './chatImageInput'
 import { createOpenAiChatAdapter, type OpenAiChatConfig } from './openaiChat'
-import { authHeader, CHAT_TIMEOUT_MS, classifyError, openAiBaseUrl, upstreamAuthFailureOf } from './openaiCommon'
+import { authHeader, classifyError, openAiBaseUrl, upstreamAuthFailureOf } from './openaiCommon'
 import { abortIfNeeded, s65536Catalog, s65536Delay, s65536Request } from './s65536Common'
 import { ChannelError, type ChannelAdapter, type ChannelDeps, type TextResult, type TextRunRequest } from './types'
 
+const CHAT_TIMEOUT_MS = 180_000
 const BACKOFF = [250, 900] as const
 const output = (chunk: StreamChunk) => Boolean(chunk.text || chunk.reasoning || chunk.toolCall || chunk.toolCallDeltas?.length)
 const requiresResponses = (error: unknown) => {
@@ -102,6 +103,7 @@ export function createS65536ChatAdapter(config: OpenAiChatConfig, deps: ChannelD
     ...chat,
     ...s65536Catalog(base, config.apiKey, deps, ['chat']),
     async completeText(request, signal) {
+      request = { ...request, timeoutMs: request.timeoutMs ?? CHAT_TIMEOUT_MS }
       abortIfNeeded(signal)
       try { return await chat.completeText(request, signal) }
       catch (error) { if (!requiresResponses(error)) throw error }
@@ -118,6 +120,7 @@ export function createS65536ChatAdapter(config: OpenAiChatConfig, deps: ChannelD
       return responsesResult(await res.json().catch(() => null))
     },
     async *streamChat(request, signal) {
+      request = { ...request, timeoutMs: request.timeoutMs ?? CHAT_TIMEOUT_MS }
       abortIfNeeded(signal)
       let emitted = false
       try {

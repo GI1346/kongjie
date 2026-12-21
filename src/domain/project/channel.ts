@@ -29,6 +29,7 @@ export interface Channel {
   icon: string | null
   /** 协议决定走哪个适配器（platform/channels/registry 注册） */
   protocol: string
+  forceDirect?: boolean
   baseUrl: string
   /**
    * 凭据引用：明文令牌由凭据层在调用前注入，业务表只存 ref（产品文档 §8）。

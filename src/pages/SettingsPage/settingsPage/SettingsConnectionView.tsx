@@ -22,6 +22,8 @@ export type SettingsConnectionViewProps = {
   statusLine: ReactNode
   statusTone: Parameters<typeof noticeA11y>[0]
   showMockNote: boolean
+  networkMode?: 'system' | 'direct'
+  onNetworkModeChange?: (value: string) => void
   credentialField?: ReactNode
   newProtoOpen: boolean
   hiddenBuiltinProtocolCount: number
@@ -60,6 +62,8 @@ export function SettingsConnectionView({
   statusLine,
   statusTone,
   showMockNote,
+  networkMode,
+  onNetworkModeChange,
   credentialField,
   newProtoOpen,
   hiddenBuiltinProtocolCount,
@@ -191,6 +195,23 @@ export function SettingsConnectionView({
             options={protocolChoices}
           />
         </label>
+        {networkMode && onNetworkModeChange && (
+          <label className={styles.field}>
+            <span className={styles.label}>网络连接</span>
+            <ChoicePicker
+              name="settings-network-mode"
+              value={networkMode}
+              ariaLabel="网络连接"
+              className={styles.protocolPicker}
+              disabled={busy}
+              onChange={onNetworkModeChange}
+              options={[
+                { value: 'system', label: '跟随系统' },
+                { value: 'direct', label: '强制直连' },
+              ]}
+            />
+          </label>
+        )}
       </div>
 
       {protocol === 'comfyui-local' && (

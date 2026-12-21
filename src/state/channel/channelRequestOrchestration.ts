@@ -183,7 +183,7 @@ export function createChannelRequestOrchestration(deps: {
             params: {},
             tools,
             messages: outboundMessages,
-            timeoutMs: timeoutMs ?? AGENT_CHAT_TIMEOUT_MS,
+            timeoutMs: timeoutMs ?? (ch.protocol === '65536-chat' ? 300_000 : AGENT_CHAT_TIMEOUT_MS),
           },
           hints: {
             modelIsUpstream: isFrozenRoute(route) || modelIsUpstream,

@@ -145,6 +145,7 @@ pub(crate) async fn fetch_stream(
     headers: Option<std::collections::HashMap<String, String>>,
     body: Option<String>,
     timeout_ms: Option<u64>,
+    force_direct: Option<bool>,
     on_event: Channel<FetchStreamEvent>,
     state: State<'_, FetchStreamCancels>,
 ) -> Result<(), String> {
@@ -158,7 +159,9 @@ pub(crate) async fn fetch_stream(
         .map_err(|_| "流式请求状态锁已损坏".to_string())?
         .insert(stream_id.clone(), cancelled.clone());
 
-    let client = system_proxy::apply_to_builder(reqwest::Client::builder())
+    let direct = force_direct.unwrap_or(false);
+    let mut trace = crate::network_route::Trace::new(&url, "POST", direct, true);
+    let client = crate::network_route::client(direct)
         .timeout(Duration::from_millis(timeout_ms.unwrap_or(180_000)))
         .build()
         .map_err(|err| err.to_string())?;
@@ -178,7 +181,8 @@ pub(crate) async fn fetch_stream(
     }
 
     let result = async {
-        let mut response = req.send().await.map_err(|err| err.to_string())?;
+        let mut response = req.send().await.map_err(crate::network_route::transport_error)?;
+        trace.status = Some(response.status().as_u16());
         let status = response.status().as_u16();
         if !response.status().is_success() {
             let text = response.text().await.unwrap_or_default();
@@ -241,6 +245,7 @@ pub(crate) async fn fetch_stream(
             .map_err(|err| err.to_string())
     }
     .await;
+    trace.finish(result.as_ref().err());
 
     if let Ok(mut map) = state.0.lock() {
         map.remove(&stream_id);
@@ -369,11 +374,11 @@ async fn send_fetch_request(
             return Err("请求已取消".into());
         }
         tokio::select! {
-            result = request.send() => result.map_err(|error| error.to_string()),
+            result = request.send() => result.map_err(crate::network_route::transport_error),
             _ = wait_for_fetch_cancel(request_id) => Err("请求已取消".into()),
         }
     } else {
-        request.send().await.map_err(|error| error.to_string())
+        request.send().await.map_err(crate::network_route::transport_error)
     }
 }
 
@@ -700,6 +705,7 @@ pub(crate) async fn fetch_text(
     content_type: Option<String>,
     multipart: Option<Vec<FetchMultipartPart>>,
     timeout_ms: Option<u64>,
+    force_direct: Option<bool>,
     public_only: Option<bool>,
     max_response_bytes: Option<u64>,
     request_id: Option<String>,
@@ -712,6 +718,33 @@ pub(crate) async fn fetch_text(
     if request_id.as_deref().is_some_and(fetch_text_is_cancelled) {
         return Err("请求已取消".into());
     }
+    let direct = force_direct.unwrap_or(false);
+    let mut trace = crate::network_route::Trace::new(&url, &verb, direct, false);
+    let result = fetch_via_route(
+        url, verb, headers, body, body_base64, content_type, multipart, timeout_ms,
+        direct, public_only, max_response_bytes, request_id, &mut trace,
+    ).await;
+    trace.status = result.as_ref().ok().map(|r| r.status);
+    trace.finish(result.as_ref().err());
+    result
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn fetch_via_route(
+    url: String,
+    verb: String,
+    headers: Option<std::collections::HashMap<String, String>>,
+    body: Option<String>,
+    body_base64: Option<String>,
+    content_type: Option<String>,
+    multipart: Option<Vec<FetchMultipartPart>>,
+    timeout_ms: Option<u64>,
+    direct: bool,
+    public_only: Option<bool>,
+    max_response_bytes: Option<u64>,
+    request_id: Option<String>,
+    trace: &mut crate::network_route::Trace,
+) -> Result<FetchedText, String> {
     let total_timeout_ms = timeout_ms.unwrap_or(10000);
     let public_only = public_only.unwrap_or(false);
     if public_only && verb != "GET" && verb != "HEAD" {
@@ -719,7 +752,7 @@ pub(crate) async fn fetch_text(
     }
     if public_only {
         // 每次请求读一次代理设置（环境变量优先，其次 Windows 系统代理），用户开关代理即时生效。
-        let proxies = system_proxy::current();
+        let proxies = crate::network_route::settings(direct);
         let can_fallback_direct = !proxies.is_empty();
         let first_timeout = if can_fallback_direct {
             total_timeout_ms.min(20_000)
@@ -746,6 +779,7 @@ pub(crate) async fn fetch_text(
         if !should_retry {
             return first;
         }
+        trace.route = "proxy->direct";
         let direct = fetch_public_only_once(
             &url,
             &verb,
@@ -770,7 +804,7 @@ pub(crate) async fn fetch_text(
     let has_binary_body = body_base64.as_ref().is_some_and(|value| !value.is_empty());
     let has_text_body = body.as_ref().is_some_and(|value| !value.is_empty());
     if (verb == "GET" || verb == "HEAD") && !has_multipart && !has_binary_body && !has_text_body {
-        let proxies = system_proxy::current();
+        let proxies = crate::network_route::settings(direct);
         let parsed = reqwest::Url::parse(&url).ok();
         let primary_uses_proxy = parsed.as_ref().is_some_and(|u| {
             u.host_str()
@@ -804,7 +838,7 @@ pub(crate) async fn fetch_text(
             max_response_bytes,
             request_id.as_deref(),
             |force_fresh_http1| {
-                let mut builder = system_proxy::apply_to_builder(reqwest::Client::builder())
+                let mut builder = crate::network_route::client(direct)
                     .timeout(std::time::Duration::from_millis(first_timeout));
                 if force_fresh_http1 {
                     builder = builder.http1_only().pool_max_idle_per_host(0);
@@ -823,6 +857,7 @@ pub(crate) async fn fetch_text(
         if !should_retry {
             return first;
         }
+        trace.route = if primary_uses_proxy { "proxy->direct" } else { "direct->proxy" };
         let second = send_safe_get_or_head_with_retry(
             &url,
             &verb,
@@ -857,7 +892,7 @@ pub(crate) async fn fetch_text(
         };
     }
 
-    let client = system_proxy::apply_to_builder(reqwest::Client::builder())
+    let client = crate::network_route::client(direct)
         .timeout(std::time::Duration::from_millis(total_timeout_ms))
         .build()
         .map_err(|err| err.to_string())?;

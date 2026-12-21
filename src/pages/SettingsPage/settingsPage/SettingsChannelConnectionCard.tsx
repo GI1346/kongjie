@@ -1,8 +1,8 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useChannels } from '../../../app/providers/ChannelStoreProvider'
 import { usePlatform } from '../../../app/providers/PlatformProvider'
 import type { Channel, ChannelCredentialGroup } from '../../../domain/project/channel'
-import type { ProtocolCatalog } from '../../../domain/project/protocol'
+import { protocolById, type ProtocolCatalog } from '../../../domain/project/protocol'
 import type { NoticeTone } from '../../../domain/ui/notice'
 import {
   protocolOptionsFor,
@@ -78,6 +78,8 @@ export function SettingsChannelConnectionCard({
   onVerify,
 }: SettingsChannelConnectionCardProps) {
   const channels = useChannels()
+  const [failedChannel, setFailedChannel] = useState<string>()
+  const saveFailed = failedChannel === channel.id
   const platform = usePlatform()
   const draft = useChannelProtocolDraft({
     channels,
@@ -122,9 +124,17 @@ export function SettingsChannelConnectionCard({
           visibleProtocolOptions={visibleProtocolOptions}
           pendingProtocols={pendingProtocols}
           referencedProtocolIds={referencedProtocolIds}
-          statusLine={statusLine}
-          statusTone={statusTone}
+          statusLine={saveFailed ? '网络连接设置保存失败，请重新选择' : statusLine}
+          statusTone={saveFailed ? 'error' : statusTone}
           showMockNote={showMockNote}
+          networkMode={['openai-compatible', 'async-task', 'declarative-http'].includes(
+            protocolById(protocol, catalog)?.family ?? '',
+          ) ? channel.forceDirect ? 'direct' : 'system' : undefined}
+          onNetworkModeChange={(value) => {
+            setFailedChannel(undefined)
+            void channels.update(channel.id, { forceDirect: value === 'direct' })
+              .catch(() => setFailedChannel(channel.id))
+          }}
           credentialField={
             <SettingsCredentialFieldView
               channels={channels}
