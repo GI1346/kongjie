@@ -59,6 +59,7 @@ export type CanvasRunPreflightResult =
   | CanvasRunLaunchFailure
 
 export interface CanvasRunPreflightInput {
+  strictChannel?: boolean
   plan: RunPlan
   signal?: AbortSignal
   channels: () => readonly Channel[]
@@ -206,7 +207,7 @@ export async function prepareCanvasRun(
     const routed = resolveNodeRoute(sources, logical, explicitChannelId, {
       strategy,
       random: input.random ?? Math.random(),
-      fallbackFromExplicit: true,
+      fallbackFromExplicit: !input.strictChannel,
     })
     if (!routed.ok) {
       const channelName =

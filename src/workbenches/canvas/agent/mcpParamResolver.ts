@@ -1,24 +1,18 @@
-import type { CanvasStore } from '../../../state/workbenches/canvas/store'
-import type { Channel } from '../../../domain/project/channel'
-import type { GenerationContextAsset, GenerationData, NodeType } from '../../../domain/canvas/model/node'
-import { CUSTOM_SIZE_SNAP, parseCustomSize } from '../../../domain/canvas/layout/customSize'
+import { resolveChannelAndModel, type McpParamResolveContext } from './mcpChannelSelection'
+export type { McpParamResolveContext } from './mcpChannelSelection'
+import type { GenerationContextAsset, GenerationData } from '../../../domain/canvas/model/node'
+import { CUSTOM_SIZE_SNAP, parseCustomSize, pixelResolutionTier, ratioOfPixels } from '../../../domain/canvas/layout/customSize'
 import { imageParamsFor, type ImageOutputMode } from '../../../domain/canvas/layout/imageParams'
 import { videoParamsFor } from '../../../domain/canvas/layout/videoParams'
 import { presetById } from '../../../domain/canvas/layout/presets'
-
-export interface McpParamResolveContext {
-  store: CanvasStore
-  channels?: { enabledChannels: () => readonly Channel[] }
-  recipeDefaults?: Partial<
-    Record<'image' | 'video' | 'chat', { channelId: string; model: string; params?: Record<string, unknown>; substituted?: boolean } | null>
-  >
-  preferredChannelId?: string
-}
 
 const asObj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {})
 const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
 const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)
 
+const qualityCodes: Record<string, string> = {
+  自动: 'auto', 低: 'low', 中: 'medium', 标准: 'medium', 高: 'high', 超高: 'xhigh', 极致: 'max',
+}
 const TIER_RE = /^(512|1k|1\.5k|2k|3k|4k|8k)$/i
 const INHERIT_IMAGE_KEYS = [
   'ratio', 'resolution', 'quality', 'background', 'outputMode', 'mjStylize', 'mjWeird', 'mjChaos', 'mjPersonalize',
@@ -47,103 +41,6 @@ export function snapCustomSize(raw: string): { ok: true; size: string } | { ok: 
   return { ok: true, size: `${w}x${h}` }
 }
 
-const normChannelKey = (v: string): string => v.toLowerCase().replace(/[\s·\-_]+/g, '')
-
-function matchEnabledChannel(
-  enabled: readonly Channel[],
-  reqChannelId: string,
-  reqChannelName: string,
-  reqChannelAlias: string,
-): { ok: true; channel: Channel } | { ok: false; error: string; available: unknown } {
-  const available = enabled.map((c) => ({ channelId: c.id, channelName: c.name }))
-  const names = enabled.map((c) => c.name).join(' / ') || '无'
-  if (reqChannelId) {
-    const hit = enabled.find((c) => c.id === reqChannelId)
-    return hit ? { ok: true, channel: hit } : { ok: false, error: `未找到已启用渠道：${reqChannelId}（当前已启用渠道：${names}）`, available }
-  }
-  const raw = reqChannelName || reqChannelAlias
-  if (reqChannelAlias && !reqChannelName) {
-    const aliasId = enabled.find((c) => c.id === raw)
-    if (aliasId) return { ok: true, channel: aliasId }
-  }
-  const lower = raw.toLowerCase(), key = normChannelKey(raw)
-  const tiers = [
-    enabled.filter((c) => c.name.toLowerCase() === lower),
-    key ? enabled.filter((c) => normChannelKey(c.name) === key) : [],
-    key ? enabled.filter((c) => normChannelKey(c.name).includes(key)) : [],
-  ]
-  for (const hits of tiers) {
-    if (hits.length === 1) return { ok: true, channel: hits[0]! }
-    if (hits.length > 1) return { ok: false, error: `渠道名「${raw}」存在歧义，命中多个已启用渠道（${hits.map((c) => c.name).join(' / ')}），请指定完整名称或 channelId`, available }
-  }
-  return { ok: false, error: `未找到已启用渠道：${raw}（当前已启用渠道：${names}）`, available }
-}
-
-export function resolveChannelAndModel(
-  args: Record<string, unknown>,
-  nodeType: NodeType,
-  mode: 'image' | 'video',
-  ctx: McpParamResolveContext,
-): { ok: true; channelId: string; model: string } | { ok: false; error: string; available?: unknown } {
-  const enabled = ctx.channels?.enabledChannels() ?? []
-  const [reqChannelId, reqChannelName, reqChannelAlias, reqModel] = [
-    str(args.channelId), str(args.channelName), str(args.channel), str(args.model),
-  ]
-  const wantedCategory: 'image' | 'video' | 'chat' = nodeType === 'prompt' ? 'chat' : mode
-  const hasExplicitChannel = Boolean(reqChannelId || reqChannelName || reqChannelAlias)
-
-  if (hasExplicitChannel || reqModel) {
-    let channel: Channel | undefined
-    if (hasExplicitChannel) {
-      const matched = matchEnabledChannel(enabled, reqChannelId, reqChannelName, reqChannelAlias)
-      if (!matched.ok) return matched
-      channel = matched.channel
-    }
-    if (reqModel) {
-      if (channel) {
-        const hit = channel.models.find((m) => m.id === reqModel)
-        if (!hit) return { ok: false, error: `渠道「${channel.name}」未启用模型：${reqModel}`, available: channel.models.map((m) => m.id) }
-        return { ok: true, channelId: channel.id, model: hit.id }
-      }
-      const owners = enabled.filter((c) => c.models.some((m) => m.id === reqModel))
-      if (owners.length === 0) {
-        return { ok: false, error: `没有已启用渠道提供模型：${reqModel}`, available: enabled.flatMap((c) => c.models.map((m) => ({ channelName: c.name, model: m.id }))) }
-      }
-      const rec = ctx.recipeDefaults?.[wantedCategory]
-      const recChId = rec && !rec.substituted ? rec.channelId : undefined
-      const owner = (recChId ? owners.find((c) => c.id === recChId) : undefined)
-        ?? (ctx.preferredChannelId ? owners.find((c) => c.id === ctx.preferredChannelId) : undefined)
-        ?? owners[0]!
-      return { ok: true, channelId: owner.id, model: reqModel }
-    }
-    if (channel) {
-      const rec = ctx.recipeDefaults?.[wantedCategory]
-      const recHit = rec && !rec.substituted && rec.channelId === channel.id ? channel.models.find((m) => m.id === rec.model && m.category === wantedCategory) : undefined
-      const firstModel = recHit ?? channel.models.find((m) => m.category === wantedCategory) ?? channel.models[0]
-      if (!firstModel) return { ok: false, error: `渠道「${channel.name}」下暂无已启用模型` }
-      return { ok: true, channelId: channel.id, model: firstModel.id }
-    }
-  }
-
-  // 缺省回退链：1. recipeCache 最近有效精确记忆 → 2. 当前画布最近有效同类节点 → 3. 全局已启用渠道默认模型
-  const rem = ctx.recipeDefaults?.[wantedCategory]
-  if (rem && !rem.substituted && rem.channelId && rem.model && enabled.some((c) => c.id === rem.channelId && c.models.some((m) => m.id === rem.model && m.category === wantedCategory))) {
-    return { ok: true, channelId: rem.channelId, model: rem.model }
-  }
-  const nodes = ctx.store.getSnapshot().nodes
-  for (let i = nodes.length - 1; i >= 0; i -= 1) {
-    const n = nodes[i]!
-    if (n.type !== nodeType || (nodeType === 'generation' && (n.data as Partial<GenerationData>).mode !== mode)) continue
-    const d = n.data as { channelId?: string; model?: string }
-    if (d.channelId?.trim() && d.model?.trim()) return { ok: true, channelId: d.channelId.trim(), model: d.model.trim() }
-  }
-  for (const ch of enabled) {
-    const m = ch.models.find((item) => item.category === wantedCategory)
-    if (m) return { ok: true, channelId: ch.id, model: m.id }
-  }
-  return { ok: true, channelId: '', model: '' }
-}
-
 function applyInheritedGenerationParams(
   patch: Record<string, unknown>,
   mode: 'image' | 'video',
@@ -155,6 +52,7 @@ function applyInheritedGenerationParams(
   const rec = ctx.recipeDefaults?.[mode]
   let src: Record<string, unknown> | null =
     rec && !rec.substituted && rec.channelId === channelId && rec.model === modelId && rec.params && Object.keys(rec.params).length > 0 ? rec.params : null
+  if (rec?.locked) src = rec.params ?? {}
   if (!src) {
     const nodes = ctx.store.getSnapshot().nodes
     for (let i = nodes.length - 1; i >= 0; i -= 1) {
@@ -171,7 +69,7 @@ function applyInheritedGenerationParams(
       if (!t) continue
       if (mode === 'image' && k === 'resolution') {
         const norm = TIER_RE.test(t) ? t.toLowerCase() : t
-        if (validateModelResolutionTier(modelId, norm, channelId, ctx).ok) patch.resolution = norm
+        if (rec?.locked || validateModelResolutionTier(modelId, norm, channelId, ctx).ok) patch.resolution = norm
       } else patch[k] = t
     } else if (typeof v === 'number' ? Number.isFinite(v) : typeof v === 'boolean') patch[k] = v
   }
@@ -233,16 +131,24 @@ export function buildGenerationPatch(
 
   const aspectRatio = str(args.aspectRatio ?? args.ratio)
   if (aspectRatio) patch.ratio = aspectRatio
-  const customSize = str(args.customSize), quality = str(args.quality)
+  const customSize = str(args.customSize)
+  const rawQuality = str(args.quality)
+  const quality = ctx.strict && Object.hasOwn(qualityCodes, rawQuality) ? qualityCodes[rawQuality]! : rawQuality
   if (customSize) {
     const snapped = snapCustomSize(customSize)
     if (!snapped.ok) return snapped
     patch.resolution = snapped.size
+    if (ctx.strict) {
+      const ratio = ratioOfPixels(snapped.size)
+      if (aspectRatio && aspectRatio !== ratio) return { ok: false, error: '自定义像素与比例不匹配' }
+      patch.ratio = ratio
+      if (quality && !TIER_RE.test(quality)) patch.quality = quality
+    }
   } else {
     if (quality) {
       if (TIER_RE.test(quality)) patch.resolution = quality.toLowerCase()
       else if (quality === '原尺寸') patch.resolution = 'auto'
-      else if (quality.toLowerCase() === 'auto') { patch.resolution = 'auto'; patch.quality = 'auto' }
+      else if (quality.toLowerCase() === 'auto') { if (!ctx.strict) patch.resolution = 'auto'; patch.quality = 'auto' }
       else patch.quality = quality
     }
     const resolution = str(args.resolution)
@@ -252,10 +158,26 @@ export function buildGenerationPatch(
     const tierCheck = validateModelResolutionTier(modelId, patch.resolution, channelId, ctx)
     if (!tierCheck.ok) return tierCheck
   }
+  if (ctx.strict && modelId) {
+    const ch = ctx.channels?.enabledChannels().find(c => c.id === channelId)
+    const spec = imageParamsFor(modelId, ch ? { protocol: ch.protocol, providerId: ch.id, baseUrl: ch.baseUrl } : undefined)
+    if (aspectRatio && !customSize && parseCustomSize(str(patch.resolution)) &&
+        ratioOfPixels(patch.resolution) !== aspectRatio) {
+      patch.resolution = pixelResolutionTier(patch.resolution, spec?.sizes)
+    }
+    const q = str(patch.quality)
+    if (q && q !== 'auto' && spec?.qualities?.length && !spec.qualities.some(value => value === q)) {
+      return { ok: false, error: `模型「${modelId}」不支持画质：${q}` }
+    }
+    const ratio = str(patch.ratio)
+    if (ratio && ratio !== 'auto' && !parseCustomSize(str(patch.resolution)) && spec?.ratios.length && !spec.ratios.some(value => value === ratio)) {
+      return { ok: false, error: `模型「${modelId}」不支持比例：${ratio}` }
+    }
+  }
   const background = str(args.background)
   if (background) patch.background = background
-  if (args.outputMode !== undefined) {
-    const rawMode = str(args.outputMode).toLowerCase()
+  if (args.outputMode !== undefined || (ctx.strict && patch.outputMode)) {
+    const rawMode = str(args.outputMode ?? patch.outputMode).toLowerCase()
     if (!['standard', 'raster_layer', 'svg_layer'].includes(rawMode)) return { ok: false, error: `无效的 outputMode：${rawMode}（仅支持 standard / raster_layer / svg_layer）` }
     const nextMode = rawMode as ImageOutputMode
     if (modelId && nextMode !== 'standard') {

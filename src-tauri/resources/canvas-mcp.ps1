@@ -9,7 +9,8 @@ $ErrorActionPreference = 'Stop'
 [Console]::InputEncoding = [System.Text.UTF8Encoding]::new($false)
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 
-$DEFAULT_INSTRUCTIONS = "仅读写当前已打开画布（不跨项目/不切页）。先调 pingGateway / readGraph 看结构，按需查 listModels / listPresets / listSkills。runNode / runFrom / runGroup 异步返回 started，勿重发；等出图直接调 getRunStatus（默认本机静默等最多 45 秒），无需自己执行 sleep 命令。查成图用 readGraph 看 hasOutput / filePath，按需 readImage 抽检。"
+$sessionId = [guid]::NewGuid().ToString('N')
+$DEFAULT_INSTRUCTIONS = "仅当前画布。readGraph 查锁定参数，按指定连线复用上游，生成只填额外要求。多张用 count，一次 runNode 并发，勿重发。getRunStatus 默认等 45 秒。"
 
 function Resolve-GatewayConfig {
   $envUrl = $env:QINGHUA_CANVAS_URL
@@ -218,7 +219,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
           $arguments = $nextArgs
         }
         $metaKey = $request.params._meta.idempotencyKey
-        $idempotencyKey = if ($metaKey) { [string]$metaKey } else { "mcp:$($request.id)" }
+        $idempotencyKey = if ($metaKey) { [string]$metaKey } else { "mcp:$($sessionId):$($request.id)" }
         if ($name -eq 'getRunStatus') {
           $waitSec = Resolve-WaitSec -CallArgs $arguments
           $pollIntervalMs = Resolve-PollIntervalMs
@@ -254,13 +255,13 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
             }
           }
           $contentBlocks = @(
-            @{ type = 'text'; text = (@{ ok = $true; result = $meta } | ConvertTo-Json -Depth 32) },
+            @{ type = 'text'; text = (@{ ok = $true; result = $meta } | ConvertTo-Json -Compress -Depth 32) },
             @{ type = 'image'; data = $imgData; mimeType = $imgMime }
           )
         } else {
           $contentBlocks = @(@{
             type = 'text'
-            text = ($response | ConvertTo-Json -Depth 64)
+            text = ($response | ConvertTo-Json -Compress -Depth 64)
           })
         }
         Write-Rpc -Id $request.id -Result ([ordered]@{

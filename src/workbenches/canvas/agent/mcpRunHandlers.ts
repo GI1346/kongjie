@@ -3,7 +3,7 @@ import { runWaves } from '../../../domain/canvas/graph/runWaves'
 import { asAppError, errorTextOf, type AppError } from '../../../shared/result'
 import type { CanvasExecutionApi } from '../execution/CanvasExecutionProvider'
 import { updateCanvasRunStates } from '../execution/canvasRunState'
-import { resolveGroupRunTargets, stopCanvasRunsInExecution } from './agentGroupTools'
+import { stopCanvasRunsInExecution } from './agentGroupTools'
 import { runFromNodeIds } from './tools'
 
 export interface McpRunContext {
@@ -11,10 +11,10 @@ export interface McpRunContext {
   execution?: CanvasExecutionApi
 }
 
-export const MCP_RUN_TOOL_NAMES = new Set<string>(['runNode', 'runFrom', 'runGroup', 'stopRun'])
+export const MCP_RUN_TOOL_NAMES = new Set<string>(['runNode', 'runFrom', 'stopRun'])
 
 const RUN_STARTED_HINT =
-  '任务已在后台启动，请间隔调用 getRunStatus 或 readGraph 轮询进度，切勿重复调用 runNode / runFrom / runGroup'
+  '任务已在后台启动，请间隔调用 getRunStatus 或 readGraph 轮询进度，切勿重复调用 runNode / runFrom'
 const RUN_ALREADY_RUNNING_HINT = '目标节点正在生成中，请直接用 getRunStatus 或 readGraph 查询进度'
 
 const inFlightMcpRuns = new Set<string>()
@@ -102,9 +102,9 @@ export async function executeMcpRunTool(
         }
       }
       const inPlace = args.inPlace === true
-      launchBackgroundRun(graph.projectId, nodeIds, store, async () => {
-        await Promise.all(nodeIds.map((id) => execution.runNode(id, { inPlace })))
-      })
+      for (const id of nodeIds) {
+        launchBackgroundRun(graph.projectId, [id], store, () => execution.runNode(id, { inPlace, strictChannel: true }))
+      }
       return {
         ok: true,
         status: 'started',
@@ -125,37 +125,10 @@ export async function executeMcpRunTool(
       const waves = runWaves(resolved.ids, graph.edges)
       launchBackgroundRun(graph.projectId, resolved.ids, store, async () => {
         for (const wave of waves) {
-          await Promise.all(wave.map((id) => execution.runNode(id)))
+          await Promise.all(wave.map((id) => execution.runNode(id, { strictChannel: true })))
         }
       })
       return { ok: true, status: 'started', nodeIds: resolved.ids, hint: RUN_STARTED_HINT }
-    }
-
-    case 'runGroup': {
-      const resolved = resolveGroupRunTargets(graph, args)
-      if (!resolved.ok) return { ok: false, error: resolved.error, problems: resolved.problems }
-      const { groupId, memberIds, executableNodeIds, skippedStaticPromptIds } = resolved.resolved
-      const busyIds = executableNodeIds.filter((id) => isNodeBusy(graph.projectId, id, execution))
-      if (busyIds.length > 0) {
-        return {
-          ok: true,
-          status: 'already_running',
-          groupId,
-          memberIds,
-          nodeIds: busyIds,
-          hint: RUN_ALREADY_RUNNING_HINT,
-        }
-      }
-      launchBackgroundRun(graph.projectId, executableNodeIds, store, () => execution.runGroup(memberIds))
-      return {
-        ok: true,
-        status: 'started',
-        groupId,
-        memberIds,
-        nodeIds: executableNodeIds,
-        ...(skippedStaticPromptIds.length > 0 ? { skippedStaticPromptIds } : {}),
-        hint: RUN_STARTED_HINT,
-      }
     }
 
     case 'stopRun': {

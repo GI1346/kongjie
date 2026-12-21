@@ -78,6 +78,11 @@ export async function executeMcpReadTool(
 
     case 'readGraph': {
       const compact = args.compact !== false
+      const locks = await ctx.channels.manualRecipes?.read()
+      const lockedParams = Object.fromEntries(Object.entries(locks ?? {}).map(([mode, rec]) => [
+        mode, { ...rec.params, channelId: rec.channelId, model: rec.model,
+          channelName: ctx.channels.enabledChannels().find(c => c.id === rec.channelId)?.name ?? null },
+      ]))
       const limit = typeof args.limit === 'number' && args.limit > 0 ? Math.min(200, Math.floor(args.limit)) : 100
       const offset = typeof args.offset === 'number' && args.offset >= 0 ? Math.floor(args.offset) : 0
       const [typeFilter, groupFilter, query, scope] = [
@@ -126,6 +131,7 @@ export async function executeMcpReadTool(
       return {
         projectId: graph.projectId,
         projectName: ctx.projectName || graph.projectId,
+        ...(offset === 0 && Object.keys(lockedParams).length ? { lockedParams } : {}),
         totalNodes: filtered.length,
         returnedNodes: nodes.length,
         offset,
@@ -235,14 +241,16 @@ export async function executeMcpReadTool(
     case 'listModels': {
       const modeFilter = str(args.mode)
       const enabled = ctx.channels.enabledChannels()
+      const locks = await ctx.channels.manualRecipes?.read()
       const preferredByMode: Record<string, { channelId: string; model: string }> = {}
       if (typeof ctx.channels.defaultForNewNode === 'function') {
         const cats = ['image', 'video', 'chat'] as const
         const resolved = await Promise.all(cats.map((c) => ctx.channels.defaultForNewNode({}, c).catch(() => null)))
         cats.forEach((cat, idx) => {
-          const rec = resolved[idx]
+          const rec = resolved[idx] ?? null
           const modeKey = cat === 'chat' ? 'text' : cat
-          if (rec && !rec.substituted && enabled.some((ch) => ch.id === rec.channelId && ch.models.some((m) => m.id === rec.model && m.category === cat))) {
+          if (locks?.[cat]) preferredByMode[modeKey] = locks[cat]
+          else if (rec && !rec.substituted && enabled.some((ch) => ch.id === rec.channelId && ch.models.some((m) => m.id === rec.model && m.category === cat))) {
             preferredByMode[modeKey] = { channelId: rec.channelId, model: rec.model }
           }
         })

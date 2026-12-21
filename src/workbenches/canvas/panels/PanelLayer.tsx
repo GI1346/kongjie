@@ -178,7 +178,18 @@ const workflowSources = useWorkflowPanelSources()
    * （架构 §4.7 ①）。情绪面板与创作面板走同一个函数，因为它们的参数事件完全同源
    * （`setModel` / `setRatio` / `setCount` / `run` / `setEmotion`）—— 各接一份必然漂移。
    */
-  const emitPanelEvent = (ev: PanelEvent) =>
+  const emitPanelEvent = (ev: PanelEvent) => {
+    if ('recipe' in ev && ev.recipe && ev.type !== 'setCount' &&
+        (isRecipeEdit(ev.type) || ['setDimensions', 'setOutputMode', 'selectSource'].includes(ev.type)) &&
+        (ev.type !== 'setMode' || (ev.keepModel && !ev.nextPick)) &&
+        (ev.type !== 'selectSource' || ev.pick.source === 'api')) {
+      const { channelId, model, params } = ev.recipe
+      const mode = visibleNode.type === 'prompt' ? 'chat' : params.mode === 'video' ? 'video' : 'image'
+      if (!model.startsWith('web:') && !model.startsWith('cli:')) {
+        void channels.manualRecipes?.save(mode, channelId, model, params)
+          .catch(() => store.notify('无法保存生成参数，下次启动后请重新选择', 'error'))
+      }
+    }
     handlePanelEvent(
       ev,
       visibleNode,
@@ -192,6 +203,7 @@ const workflowSources = useWorkflowPanelSources()
         void channels.rememberRecipe(channelId, model, params)
       },
     )
+  }
   const state = exec.nodeStateOf(visibleNode.id)
   const running = state?.kind === 'queued' || state?.kind === 'running'
   const error = state?.kind === 'failed' ? describeError(state.error) : null

@@ -102,6 +102,7 @@ export interface CanvasExecutionApi {
       alt?: boolean
       retryFailed?: boolean
       inPlace?: boolean
+      strictChannel?: boolean
       signal?: AbortSignal
       contextAssets?: readonly GenerationContextAsset[]
     },
@@ -421,6 +422,7 @@ export function CanvasExecutionProvider({
       plan: ReturnType<typeof buildRunPlan>,
       originNodeId: string | undefined,
       signal?: AbortSignal,
+      strictChannel = false,
     ) => {
       if (signal?.aborted) return canceledRun()
       /**
@@ -435,7 +437,7 @@ export function CanvasExecutionProvider({
        *    （那会拿一个可能已下线的名字去请求，失败原因极难定位）。
        */
       const preflight = await prepareCanvasRun({
-        plan,
+        plan, strictChannel,
         signal,
         channels: () => channels.getState().channels,
         currentChannels: () => channels.getState().channels,
@@ -675,6 +677,7 @@ export function CanvasExecutionProvider({
         alt?: boolean
         retryFailed?: boolean
         inPlace?: boolean
+        strictChannel?: boolean
         signal?: AbortSignal
         contextAssets?: readonly GenerationContextAsset[]
       },
@@ -820,7 +823,7 @@ export function CanvasExecutionProvider({
         explainEmptyPlan(nodeId)
         return
       }
-        const result = await launch(plan, nodeId, signal)
+        const result = await launch(plan, nodeId, signal, opts?.strictChannel)
         throwPreflightForCaller(result, signal)
         return result
       }).finally(linked.dispose)

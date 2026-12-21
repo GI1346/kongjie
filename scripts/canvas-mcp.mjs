@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 
+import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import readline from 'node:readline'
 
+const sessionId = randomUUID()
 const useDevelopmentConfig = process.argv.includes('--dev')
 const useReleaseGateConfig = process.argv.includes('--release-gate')
 const configPath = path.join(
@@ -68,7 +70,7 @@ function error(id, code, message) {
 }
 
 const DEFAULT_INSTRUCTIONS =
-  '仅读写当前已打开画布（不跨项目/不切页）。先调 pingGateway / readGraph 看结构，按需查 listModels / listPresets / listSkills。runNode / runFrom / runGroup 异步返回 started，勿重发；等出图直接调 getRunStatus（默认本机静默等最多 45 秒），无需自己执行 sleep 命令。查成图用 readGraph 看 hasOutput / filePath，按需 readImage 抽检。'
+  '仅当前画布。readGraph 查锁定参数，按指定连线复用上游，生成只填额外要求。多张用 count，一次 runNode 并发，勿重发。getRunStatus 默认等 45 秒。'
 
 function resolveWaitSec(args) {
   const raw = args?.waitSec
@@ -187,7 +189,7 @@ async function handle(message) {
             arguments: callArgs,
             idempotencyKey: String(
               message.params?._meta?.idempotencyKey ??
-                (message.id === undefined ? '' : `mcp:${message.id}`),
+                `mcp:${sessionId}:${message.id}`,
             ),
           }),
         })
@@ -203,7 +205,7 @@ async function handle(message) {
               const { imageBase64, dataUrl: _dataUrl, ...meta } = payloadResult
               void _dataUrl
               return [
-                { type: 'text', text: JSON.stringify({ ok: true, result: meta }, null, 2) },
+                { type: 'text', text: JSON.stringify({ ok: true, result: meta }) },
                 {
                   type: 'image',
                   data: imageBase64,
@@ -211,7 +213,7 @@ async function handle(message) {
                 },
               ]
             })()
-          : [{ type: 'text', text: JSON.stringify(response, null, 2) }]
+          : [{ type: 'text', text: JSON.stringify(response) }]
       result(message.id, {
         content,
         isError: response?.ok === false,

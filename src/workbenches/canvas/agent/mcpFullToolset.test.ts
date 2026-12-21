@@ -1,3 +1,6 @@
+import { buildRunPlan } from '../../../features/canvas/execution/buildRunPlan'
+import { groupNodes } from '../../../features/canvas/groupNodes'
+import { createManualRecipes } from '../../../state/channel/channelStore/manualRecipes'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { registerAllSpecs } from '../../../domain/canvas/nodeSpecs'
 import { createMemoryPlatform } from '../../../platform/memory'
@@ -113,13 +116,13 @@ function makeExec(): CanvasExecutionApi {
   }
 }
 
-describe('Canvas MCP 25 项当前画布直白工具', () => {
-  it('tools/list 精确暴露 25 项（只读 8 + 操控 17），applyPlan/updateNode 精确 Schema 对齐自带 Agent', () => {
+describe('Canvas MCP 23 项当前画布直白工具', () => {
+  it('tools/list 精确暴露 23 项（只读 8 + 操控 15），applyPlan/updateNode 精确 Schema 对齐自带 Agent', () => {
     const caps = mcpCapabilitiesPayload(true, true)
-    expect(caps.tools).toHaveLength(25)
+    expect(caps.tools).toHaveLength(23)
     expect(MCP_READ_TOOLS).toHaveLength(8)
-    expect(MCP_WRITE_TOOLS).toHaveLength(17)
-    expect(MCP_ALL_TOOLS).toHaveLength(25)
+    expect(MCP_WRITE_TOOLS).toHaveLength(15)
+    expect(MCP_ALL_TOOLS).toHaveLength(23)
     expect(MCP_WORKSPACE_INSTRUCTIONS.length).toBeLessThanOrEqual(500)
     expect(MCP_WORKSPACE_INSTRUCTIONS).toContain('readGraph')
     expect(MCP_WORKSPACE_INSTRUCTIONS).toContain('hasOutput')
@@ -184,17 +187,15 @@ describe('Canvas MCP 25 项当前画布直白工具', () => {
       'connectNodes',
       'deleteItems',
       'importLocalAsset',
-      'manageGroups',
       'compareNodes',
       'sliceImage',
       'splitGrid',
       'runNode',
       'runFrom',
-      'runGroup',
       'stopRun',
     ])
     for (const forbidden of [
-      'list_projects',
+      'manageGroups', 'runGroup', 'list_projects',
       'create_project',
       'open_project',
       'rename_project',
@@ -223,7 +224,7 @@ describe('Canvas MCP 25 项当前画布直白工具', () => {
     expect(ping.ok).toBe(true)
     expect(ping.result).toMatchObject({ ok: true, canvasOpen: false, projectId: null, projectName: null })
 
-    for (const tool of ['readGraph', 'readNodeDetail', 'readImage', 'getRunStatus', 'applyPlan', 'runGroup']) {
+    for (const tool of ['readGraph', 'readNodeDetail', 'readImage', 'getRunStatus', 'applyPlan', 'runNode']) {
       const res = await handleCanvasGatewayTool({ tool, arguments: {} }, executor)
       expect(res.ok).toBe(false)
       expect(res.error).toBe(NO_CANVAS_OPEN_ERROR)
@@ -313,15 +314,11 @@ describe('Canvas MCP 25 项当前画布直白工具', () => {
     expect(page2.nodes[19]?.id).toBe('n-120')
 
     // scope='group' 与 groupId 筛选
-    const grpRes = (await executeMcpWriteTool(
-      'manageGroups',
-      { action: 'group', nodeIds: ['n-1', 'n-2', 'n-3'], title: '首屏组' },
-      { store, channels },
-    )) as { ok: boolean; groupId: string }
-    expect(grpRes.ok).toBe(true)
+    const groupId = groupNodes(store, ['n-1', 'n-2', 'n-3'], '首屏组')
+    expect(groupId).toBeTruthy()
     const groupScoped = (await executeMcpReadTool(
       'readGraph',
-      { scope: 'group', groupId: grpRes.groupId },
+      { scope: 'group', groupId },
       { store, channels },
     )) as typeof page1
     expect(groupScoped.totalNodes).toBe(3)
@@ -499,7 +496,7 @@ describe('Canvas MCP 25 项当前画布直白工具', () => {
     expect(skillDetail.content).toContain('完整技能指令正文 #1')
   })
 
-  it('编排全链路：applyPlan(8K/分层/Seedream/customSize/默认count=1) → updateNode → manageGroups → compareNodes → sliceImage → splitGrid → 只读门控', async () => {
+  it('编排全链路：applyPlan(8K/分层/Seedream/customSize/默认count=1) → updateNode → compareNodes → sliceImage → splitGrid → 只读门控', async () => {
     const platform = createMemoryPlatform()
     const origBytes = makePngBytes(200, 200)
     await platform.storage.put('assets', {
@@ -591,20 +588,14 @@ describe('Canvas MCP 25 项当前画布直白工具', () => {
     expect(badLayer.ok).toBe(false)
     expect(badLayer.error).toContain('seedream-5-5')
 
-    // connectNodes & manageGroups (group + ungroup)
+    // connectNodes
     expect((await executeMcpWriteTool('connectNodes', { sourceId: nb3Id, targetId: sd55Id }, ctx)) as { ok: boolean }).toMatchObject({ ok: true })
-    const grouped = (await executeMcpWriteTool(
-      'manageGroups',
-      { action: 'group', nodeIds: [nb3Id, sd55Id], title: '出图组' },
-      ctx,
-    )) as { ok: boolean; groupId: string }
-    expect(grouped.ok).toBe(true)
-    const ungrouped = (await executeMcpWriteTool(
-      'manageGroups',
-      { action: 'ungroup', groupId: grouped.groupId },
-      ctx,
-    )) as { ok: boolean; releasedCount: number }
-    expect(ungrouped).toMatchObject({ ok: true, releasedCount: 2 })
+    for (const tool of ['manageGroups', 'runGroup']) {
+      expect(await executeMcpWriteTool(tool, { nodeIds: [nb3Id, sd55Id] }, ctx)).toMatchObject({ ok: false })
+    }
+    for (const plan of [{ nodes: [{ type: 'group' }] }, { groupTitle: 'test', nodes: [{ type: 'prompt', text: 'a' }] }]) {
+      expect(await executeMcpWriteTool('applyPlan', plan, ctx)).toMatchObject({ ok: false })
+    }
 
     // 给两个节点挂图用于 compareNodes / sliceImage / splitGrid
     store.dispatch({ kind: 'node.updateData', id: nb3Id, patch: { assetHash: 'h-left', assetMime: 'image/png' } })
@@ -706,26 +697,16 @@ describe('Canvas MCP 25 项当前画布直白工具', () => {
     expect(store.getSnapshot().edges.some((e) => e.id === edgeToDel.id)).toBe(true)
   })
 
-  it('runNode / runFrom / runGroup 异步毫秒返回 started + 防重入 already_running + 跳过静态提示词无空壳 + stopRun', async () => {
+  it('runNode 批量并发、防重入、独立停止', async () => {
     const store = makeStore()
     const channels = makeChannelStore()
-    let releaseGroup!: () => void
     const nodeStates = new Map<string, { kind: 'queued' | 'running' | 'succeeded' | 'failed' }>()
     const exec: CanvasExecutionApi = {
       runNode: vi.fn(async (id: string) => {
         nodeStates.set(id, { kind: 'running' })
         return undefined
       }),
-      runGroup: vi.fn(
-        (ids: readonly string[]) =>
-          new Promise<void>((resolve) => {
-            for (const id of ids) nodeStates.set(id, { kind: 'running' })
-            releaseGroup = () => {
-              for (const id of ids) nodeStates.set(id, { kind: 'succeeded' })
-              resolve()
-            }
-          }),
-      ),
+      runGroup: vi.fn(),
       cancel: vi.fn((id: string) => {
         nodeStates.delete(id)
       }),
@@ -765,43 +746,15 @@ describe('Canvas MCP 25 项当前画布直白工具', () => {
       data: { mode: 'image', prompt: '画面 B', channelId: 'ch_builtin_65536_task', model: 'seedream-5-5', count: 1 },
     })
 
-    const grouped = (await executeMcpWriteTool(
-      'manageGroups',
-      { action: 'group', nodeIds: ['p-static', 'g-a', 'g-b'], title: '并发组' },
-      ctx,
-    )) as { ok: boolean; groupId: string }
-    const countBefore = store.getSnapshot().nodes.length
-
-    const startGrp = (await executeMcpWriteTool('runGroup', { groupId: grouped.groupId }, ctx)) as {
-      ok: boolean
-      status: string
-      nodeIds: string[]
-      skippedStaticPromptIds?: string[]
-    }
-    expect(startGrp).toMatchObject({ ok: true, status: 'started' })
-    expect(startGrp.nodeIds).toEqual(expect.arrayContaining(['g-a', 'g-b']))
-    expect(startGrp.nodeIds).not.toContain('p-static')
-    expect(startGrp.skippedStaticPromptIds).toContain('p-static')
-    expect(exec.runGroup).toHaveBeenCalledTimes(1)
-    expect(store.getSnapshot().nodes.length).toBe(countBefore)
-
-    // 运行中再次调用 runGroup：防重入返回 already_running
-    const dupGrp = (await executeMcpWriteTool('runGroup', { groupId: grouped.groupId }, ctx)) as {
-      ok: boolean
-      status: string
-    }
-    expect(dupGrp).toMatchObject({ ok: true, status: 'already_running' })
-    expect(exec.runGroup).toHaveBeenCalledTimes(1)
-
-    // stopRun 停止该组
-    const stopRes = (await executeMcpWriteTool('stopRun', { groupId: grouped.groupId }, ctx)) as {
-      ok: boolean
-      stopped: string
-    }
-    expect(stopRes).toMatchObject({ ok: true, stopped: grouped.groupId })
-    expect(exec.cancel).toHaveBeenCalled()
-
-    releaseGroup()
+    const args = { nodeIds: ['g-a', 'g-b'] }
+    expect(await executeMcpWriteTool('runNode', args, ctx)).toMatchObject({ status: 'started' })
+    expect(exec.runNode).toHaveBeenCalledTimes(2)
+    expect(await executeMcpWriteTool('runNode', args, ctx)).toMatchObject({ status: 'already_running' })
+    expect(exec.runNode).toHaveBeenCalledTimes(2)
+    expect(await executeMcpWriteTool('stopRun', { nodeId: 'g-b' }, ctx)).toMatchObject({ stopped: 'g-b' })
+    expect(exec.cancel).toHaveBeenCalledWith('g-b')
+    expect(nodeStates.has('g-a')).toBe(true)
+    expect(exec.runGroup).not.toHaveBeenCalled()
   })
 
   it('Agnes 全模型能力透出 listModels，且 applyPlan 正常创建 generation(mode="video") 节点并校验视频规格', async () => {
@@ -1280,7 +1233,7 @@ describe('Canvas MCP 25 项当前画布直白工具', () => {
       model: 'gpt-image-2.6-flare',
       resolution: '2k',
       ratio: '2:3',
-      count: 2,
+      count: 1,
       quality: 'high',
     })
 
@@ -1311,7 +1264,7 @@ describe('Canvas MCP 25 项当前画布直白工具', () => {
       model: 'gpt-image-2.6-flare',
       resolution: '2k',
       ratio: '2:3',
-      count: 2,
+      count: 1,
       quality: 'high',
     })
 
@@ -1539,5 +1492,90 @@ describe('Canvas MCP 25 项当前画布直白工具', () => {
       resolution: '4k',
       ratio: '16:9',
     })
+  })
+  it('独立锁定两家同名模型，手动设置、显式锁定与临时覆盖在重开后仍隔离', async () => {
+    const { storage } = createMemoryPlatform()
+    const channels = makeChannelStore()
+    const model = 'gpt-image-2.6-flare'
+    const all = ['a', 'b'].map(id => ({
+      ...channels.enabledChannels()[0]!, id, name: '站' + id,
+      models: [{ id: model, category: 'image' as const, inputTypes: ['text' as const] }],
+    }))
+    channels.enabledChannels = () => all
+    channels.manualRecipes = createManualRecipes(storage)
+    const store = makeStore()
+    const ctx = { store, channels }
+    await channels.manualRecipes.save('image', 'b', model, {
+      quality: 'max', resolution: '4k', ratio: '1:1', prompt: '不保存', count: 8,
+    })
+    await channels.manualRecipes.save('chat', 'b', 'chat-model', {})
+    channels.manualRecipes = createManualRecipes(storage)
+    const graph = await executeMcpReadTool('readGraph', {}, ctx)
+    expect(graph).toMatchObject({ totalNodes: 0, lockedParams: { image: {
+      channelId: 'b', model, quality: 'max', resolution: '4k', ratio: '1:1',
+    }, chat: { model: 'chat-model' } } })
+    expect(JSON.stringify(graph)).not.toContain('不保存')
+    const create = async (data: Record<string, unknown>) => {
+      const r = await executeMcpWriteTool('applyPlan', { nodes: [{ data: { prompt: '猫', ...data } }] }, ctx)
+      expect(r).toMatchObject({ ok: true })
+      return store.getSnapshot().nodes.at(-1)!.data
+    }
+    expect(await create({ resolution: '2K', ratio: '9:16' })).toMatchObject({
+      channelId: 'b', model, quality: 'max', resolution: '2k', ratio: '9:16', count: 1,
+    })
+    expect(await create({})).toMatchObject({ channelId: 'b', resolution: '4k', ratio: '1:1' })
+    const lock = (params: Record<string, unknown>) =>
+      executeMcpWriteTool('updateNode', { lockDefaults: true, ...params }, ctx)
+    expect(await lock({ channelName: '站a', model, quality: 'high', ratio: '16:9', resolution: '2K' }))
+      .toMatchObject({ ok: true })
+    expect(await lock({ quality: '极致' })).toMatchObject({ ok: true })
+    expect(await lock({ model: 'missing' })).toMatchObject({ ok: false })
+    channels.manualRecipes = createManualRecipes(storage)
+    expect(await create({})).toMatchObject({ channelId: 'a', model, quality: 'max', resolution: '2k', ratio: '16:9' })
+    all.shift()
+    expect(await executeMcpWriteTool('applyPlan', { nodes: [{ prompt: '不能换站' }] }, ctx)).toMatchObject({ ok: false })
+  })
+
+  it('三段文案各四张，共用两张有序参考图，一次启动十二个独立请求', async () => {
+    const channels = makeChannelStore()
+    const store = makeStore()
+    for (const id of ['a','b']) store.dispatch({
+      kind: 'node.create', projectId: 'p-mcp', id, type: 'generation', at: { x: 0, y: 0 },
+      data: { mode: 'image', assetHash: id, assetMime: 'image/png' },
+    })
+    const attach = ['b','a'].map(localId => ({ localId, existingNodeId: localId }))
+    const nodes = [1,2,3].flatMap(i => [
+      { type: 'prompt', localId: 'p' + i, text: '文案' + i, order: 0 },
+      { type: 'generation', localId: 'g' + i, count: 4, prompt: '文案' + i + '\n补充', order: 1 },
+    ])
+    const edges = [1,2,3].flatMap(i => ['p' + i,'b','a'].map(source => ({ source, target: 'g' + i })))
+    const result = await executeMcpWriteTool('applyPlan', {
+      nodes: [...nodes, ...attach.map(a => ({ localId: a.localId, type: 'generation' }))], edges, attach,
+    }, { store, channels }) as { ok: boolean; generationIds: string[] }
+    expect(result).toMatchObject({ ok: true })
+    expect(result.generationIds).toHaveLength(12)
+    const snapshot = store.getSnapshot()
+    const slots = new Set<string>()
+    for (const [idx, id] of result.generationIds.entries()) {
+      const n = snapshot.nodes.find(n => n.id === id)!
+      slots.add([n.x,n.y].join(','))
+      expect(n.data).toMatchObject({ count: 1, prompt: '补充' })
+      const plan = buildRunPlan('node', { originNodeId: id }, snapshot, 'single')
+      const req = plan.tasks[0]!.request
+      expect(req.prompt).toBe('补充\n文案' + (Math.floor(idx / 4) + 1))
+      expect(req.inputs.flatMap(i => i.kind === 'asset' ? [i.assetHash] : [])).toEqual(['b','a'])
+    }
+    expect(slots.size).toBe(12)
+    const execution = makeExec()
+    let release!: () => void
+    const pending = new Promise<void>(resolve => { release = resolve })
+    execution.runNode = vi.fn(async () => { await pending; return undefined })
+    const args = { nodeIds: result.generationIds }
+    expect(await executeMcpWriteTool('runNode', args, { store, channels, execution })).toMatchObject({ status: 'started' })
+    expect(execution.runNode).toHaveBeenCalledTimes(12)
+    expect(await executeMcpWriteTool('runNode', args, { store, channels, execution })).toMatchObject({ status: 'already_running' })
+    release()
+    store.undo()
+    expect(store.getSnapshot().nodes).toHaveLength(2)
   })
 })

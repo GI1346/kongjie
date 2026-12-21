@@ -144,6 +144,7 @@ export interface ChannelStoreActions {
   detectProtocol(id: string, groupId?: string): Promise<string | null>
   refreshModels(id: string, groupId?: string): Promise<void>
   enabledChannels(): Channel[]
+  manualRecipes?: ReturnType<typeof createManualRecipes>
   rememberRecipe(channelId: string, model: string, params: Record<string, unknown>): Promise<void>
   setRecipeMemory(enabled: boolean): Promise<void>
   setDefaultRecipe(channelId: string, model: string, params: Record<string, unknown>): Promise<void>
@@ -191,6 +192,7 @@ import {
   withManualCategory,
   legacyRouteStrategyFor,
 } from './channelStore/modelProjections'
+import { createManualRecipes } from './channelStore/manualRecipes'
 import { createRecipeCache } from './channelStore/recipeCache'
 
 const createVanillaStore = createVanilla as unknown as StoreFactory
@@ -781,6 +783,7 @@ export function createChannelStore(
     detectProtocol,
     refreshModels,
     enabledChannels,
+    manualRecipes: createManualRecipes(platform.storage),
     rememberRecipe: rememberRecipeOfChannel,
     setRecipeMemory,
     setDefaultRecipe,

@@ -56,7 +56,7 @@ describe('canvas execution provider architecture', () => {
     expect(provider).toContain('linkRunSignal(runtime.engine, request.signal)')
     expect(provider).toContain('linkRunSignal(runtime.engine, opts?.signal)')
     expect(provider).toContain('linkRunSignal(runtime.engine)')
-    expect(provider).toContain('launch(plan, nodeId, signal)')
+    expect(provider).toContain('launch(plan, nodeId, signal, opts?.strictChannel)')
     expect(provider).toContain('applySelectedSkill(node, signal')
     expect(provider).toContain('applyComposeFromDraft(node, signal')
   })

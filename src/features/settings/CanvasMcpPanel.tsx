@@ -133,8 +133,7 @@ export function CanvasMcpPanel() {
           </div>
           <CanvasMcpConfigBlock config={info.mcpConfig} copy={(text) => void copy(text)} />
           <p className={styles.note}>
-            配置只调用随应用打包的 PowerShell 适配器；读取 Token 由适配器从本机网关配置完成，不写进 harness 配置。
-            画布必须处于打开状态；删除、改节点、付费生成和记忆写入不会开放给外部 MCP。
+            PowerShell 适配器从本机网关读取令牌。打开画布并开启「全能力操控」后，外部 Agent 可编辑节点、发起付费生成及跨项目锁定生成参数。
           </p>
         </>
       ) : null}

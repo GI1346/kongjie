@@ -86,6 +86,8 @@ export function applyAgentPlan(
       type: AgentPlan['nodes'][number]['type'],
       node: AgentPlan['nodes'][number],
     ) => readonly GenerationContextAsset[] | undefined
+    explicitWiring?: boolean
+    layoutBatch?: (plan: AgentPlan, rects: Record<string, Rect>, origin: { x: number; y: number }) => void
     viewportWorld?: Rect
   },
 ): ApplyAgentPlanResult {
@@ -95,6 +97,8 @@ export function applyAgentPlan(
   const { command, idOf } = buildLandingCommand({
     plan,
     graph,
+    explicitWiring: opts?.explicitWiring,
+    layoutBatch: opts?.layoutBatch,
     origin,
     ...(opts?.viewportWorld ? { viewportWorld: opts.viewportWorld } : {}),
     newId: () => createId('node'),

@@ -60,7 +60,7 @@ export async function handleCanvasGatewayTool(
   if (!isRead && !isWrite) {
     return {
       ok: false,
-      error: `工具 ${tool} 未开放给外部 Canvas MCP（当前仅开放当前画布的 25 项工具）。`,
+      error: `工具 ${tool} 未开放给外部 Canvas MCP（当前仅开放当前画布的 23 项工具）。`,
     }
   }
   const canvasOpen = executor.isCanvasOpen ? executor.isCanvasOpen() : true

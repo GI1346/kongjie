@@ -59,5 +59,7 @@ describe('delivery build boundaries', () => {
     expect(canvasMcpBlock).toContain('data-canvas-mcp-format="codex"')
     expect(canvasMcpConfig).not.toContain('token')
     expect(canvasMcpPanel).not.toContain('JSON.stringify(info)')
+    expect(canvasMcpPanel).toContain('开启「全能力操控」后')
+    expect(canvasMcpPanel).toContain('跨项目锁定生成参数')
   })
 })

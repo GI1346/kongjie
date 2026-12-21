@@ -77,12 +77,12 @@ describe('AgentBridgeModal · 外部 Agent 桥接中心', () => {
       return node.children.map((c) => collectText(c as TestRenderer.ReactTestInstance | string)).join('')
     }
 
-    // 切换查看全部工具抽屉，确认文案展示「共 25 项（只读 8 / 操控 17，仅当前画布）」
+    // 切换查看全部工具抽屉，确认文案展示「共 23 项（只读 8 / 操控 15，仅当前画布）」
     const capPanel = tree.root.find((el) => el.props['data-bridge-capabilities'] === true)
     const capText = collectText(capPanel)
-    expect(capText).toContain('25')
+    expect(capText).toContain('23')
     expect(capText).toContain('8')
-    expect(capText).toContain('17')
+    expect(capText).toContain('15')
     expect(capText).toContain('仅当前画布')
 
     const toggleToolsBtn = tree.root.find((el) => el.props['data-bridge-toggle-tools'] === true)
@@ -97,6 +97,8 @@ describe('AgentBridgeModal · 外部 Agent 桥接中心', () => {
     expect(toolsText).toContain('importLocalAsset')
     expect(toolsText).not.toContain('deleteNodes')
     expect(toolsText).not.toContain('deleteEdges')
+    expect(toolsText).not.toContain('manageGroups')
+    expect(toolsText).not.toContain('runGroup')
   })
 
   it('continue-project 提示词与 YAML 渲染自动剥离 \\\\?\\ 并区分 DeepSeek Harness 命名空间', () => {
@@ -120,7 +122,7 @@ describe('AgentBridgeModal · 外部 Agent 桥接中心', () => {
     )
     expect(dshPrompt).toContain('星环海报')
     expect(dshPrompt).toContain('12 个节点')
-    expect(dshPrompt).toContain('共 25 项')
+    expect(dshPrompt).toContain('共 23 项')
     expect(dshPrompt).toContain('仅当前画布')
     expect(dshPrompt).toContain('mcp__kongjie_canvas__pingGateway')
     expect(dshPrompt).toContain('mcp__kongjie_canvas__readGraph')

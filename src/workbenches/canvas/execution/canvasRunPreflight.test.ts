@@ -114,6 +114,16 @@ function inputOf(
 }
 
 describe('prepareCanvasRun', () => {
+  it('外部 MCP 锁定渠道已删除时拒绝改走另一家同名模型，普通画布保留原选路', async () => {
+    const { store, channels, createNode } = setup()
+    const originNodeId = createNode({ channelId: 'deleted' })
+    const makePlan = () => buildRunPlan('node', { originNodeId }, store.getSnapshot(), 'single')
+    const strict = inputOf(channels, makePlan(), { strictChannel: true })
+    expect(await prepareCanvasRun(strict)).toMatchObject({ ok: false })
+    expect(strict.resolveAdapter).not.toHaveBeenCalled()
+    expect(await prepareCanvasRun(inputOf(channels, makePlan()))).toMatchObject({ ok: true })
+  })
+
   it('成功时返回渠道与 Key 分组对应的适配器表和任务渠道', async () => {
     const { store, channels, createNode } = setup()
     const nodeId = createNode()

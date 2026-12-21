@@ -16658,11 +16658,71 @@
       "budget": 200
     },
     {
+      "module": "src/state/channel/channelStore/manualRecipes.ts",
+      "owner": "channel-store",
+      "responsibility": "分模态持久化画布用户或外部 MCP 明确锁定的生成参数。",
+      "owns": [
+        "手动配方字段过滤和串行写入"
+      ],
+      "doesNotOwn": [
+        "普通节点默认值与渠道执行调度"
+      ],
+      "publicApi": [
+        "RecipeMode",
+        "ManualRecipes",
+        "createManualRecipes"
+      ],
+      "test": [
+        "src/workbenches/canvas/agent/mcpFullToolset.test.ts"
+      ],
+      "budget": 100
+    },
+    {
+      "module": "src/workbenches/canvas/agent/mcpBatch.ts",
+      "owner": "canvas-mcp-bridge",
+      "responsibility": "校验外部编排多张任务范围并展开独立节点及上游关联。",
+      "owns": [
+        "独立节点拆分、有序输入与网格落位"
+      ],
+      "doesNotOwn": [
+        "执行器请求派发和内置助手编排"
+      ],
+      "publicApi": [
+        "expandMcpBatch",
+        "layoutMcpBatch",
+        "normalizeMcpApplyPlanArgs",
+        "withoutUpstreamText"
+      ],
+      "test": [
+        "src/workbenches/canvas/agent/mcpFullToolset.test.ts"
+      ],
+      "budget": 200
+    },
+    {
+      "module": "src/workbenches/canvas/agent/mcpChannelSelection.ts",
+      "owner": "canvas-mcp-bridge",
+      "responsibility": "解析画布渠道与模型，按模态校验手动锁定值。",
+      "owns": [
+        "渠道名称匹配和模型所有者选择"
+      ],
+      "doesNotOwn": [
+        "画布节点持久化以及实际发起请求"
+      ],
+      "publicApi": [
+        "McpParamResolveContext",
+        "resolveChannelAndModel"
+      ],
+      "test": [
+        "src/workbenches/canvas/agent/mcpFullToolset.test.ts"
+      ],
+      "budget": 180
+    },
+    {
       "module": "src/workbenches/canvas/agent/mcpToolCatalog.ts",
       "owner": "canvas-mcp-bridge",
-      "responsibility": "定义当前画布 25 项直白 Canvas MCP 工具（8 只读 + 17 操控）、极简 Schema、精简指南与权限门控能力描述。",
+      "responsibility": "定义当前画布 23 项直白 Canvas MCP 工具（8 只读 + 15 操控）、极简 Schema、精简指南与权限门控能力描述。",
       "owns": [
-        "8 只读与 17 操控单画布 Canvas MCP 工具元数据清单",
+        "8 只读与 15 操控单画布 Canvas MCP 工具元数据清单",
         "未开画布错误文案、精简操作指南与 __capabilities 响应生成"
       ],
       "doesNotOwn": [
@@ -16710,10 +16770,10 @@
     {
       "module": "src/workbenches/canvas/agent/mcpWriteHandlers.ts",
       "owner": "canvas-mcp-bridge",
-      "responsibility": "实现 Canvas MCP 13 项画布编排工具（applyPlan、updateNode、deleteItems、importLocalAsset、排版、连线、分组、对比与切图）并委托 4 项运行控制工具。",
+      "responsibility": "实现 Canvas MCP 12 项画布编排工具（applyPlan、updateNode、deleteItems、importLocalAsset、排版、连线、锁定参数、对比与切图）并委托 3 项运行控制工具。",
       "owns": [
-        "13 项当前画布编排工具的命令派发、本地图文音素材导入与 CanvasStore 事务落地",
-        "与自带 Agent 共用参数校验、分组管理与图形变更函数"
+        "12 项当前画布编排工具的命令派发、本地图文音素材导入与 CanvasStore 事务落地",
+        "与自带 Agent 共用参数校验与图形变更函数"
       ],
       "doesNotOwn": [
         "跨项目或页面切换操作",
@@ -16930,7 +16990,7 @@
       "responsibility": "解析与校验自带 Agent 与 Canvas MCP 共用的渠道、模型、清晰度档位、双分层、16 倍数自定义像素、视频规格、预设与参考图参数。",
       "owns": [
         "1-to-1 画布参数归一化、清晰度档位/分层与视频模式/时长校验及 16 倍数对齐",
-        "渠道与模型显式匹配及缺省回退链解析"
+        "锁定参数继承与显式字段覆盖"
       ],
       "doesNotOwn": [
         "画布 store 命令派发",
@@ -16940,7 +17000,6 @@
         "McpParamResolveContext",
         "validateModelResolutionTier",
         "snapCustomSize",
-        "resolveChannelAndModel",
         "buildGenerationPatch",
         "buildPromptPatch"
       ],
@@ -16975,7 +17034,7 @@
     {
       "module": "src/workbenches/canvas/agent/agentGroupTools.ts",
       "owner": "canvas-agent-tools",
-      "responsibility": "提供自带 Agent 与 Canvas MCP 共用的分组打组/解组、整组可执行目标解析与运行停止工具逻辑及按需加载声明。",
+      "responsibility": "提供自带 Agent 的打组、解组及整组运行工具，与 Canvas MCP 共享任务停止逻辑。",
       "owns": [
         "manageGroups、runGroup、stopRun 的工具声明与能力查询词组",
         "打组/解组事务封装、整组跳过静态提示词解析与取消运行调度"
@@ -17025,9 +17084,9 @@
     {
       "module": "src/workbenches/canvas/agent/mcpRunHandlers.ts",
       "owner": "canvas-mcp-bridge",
-      "responsibility": "实现 Canvas MCP 4 项异步运行控制工具（runNode、runFrom、runGroup、stopRun）及运行中防重入守卫。",
+      "responsibility": "实现 Canvas MCP 3 项异步运行控制工具（runNode、runFrom、stopRun）及运行中防重入守卫。",
       "owns": [
-        "runNode/runFrom/runGroup 的毫秒级异步启动与 already_running 防重入",
+        "runNode/runFrom 的毫秒级异步启动与 already_running 防重入",
         "stopRun 取消运行与在飞任务标记清理"
       ],
       "doesNotOwn": [

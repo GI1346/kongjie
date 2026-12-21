@@ -19,13 +19,13 @@ const CAPABILITIES: readonly CapabilityItem[] = [
   {
     id: 'params',
     title: '全参数建图与精准调参',
-    detail: 'applyPlan / updateNode 支持 8K · 双分层 · 自定义像素 · 透明底 · 张数 1–20 · 预设 · Skill',
+    detail: '锁定中转站、模型、画质、分辨率与比例，临时调整仅对本次生效',
     requiresWrite: true,
   },
   {
     id: 'orchestrate',
-    title: '素材导入、打组切图与并发运行',
-    detail: '导入本机图文音 / 移动缩放排版 / 连线删改 / 打组解组 / 对比裁剪切宫格 / 整组并发',
+    title: '素材导入、切图与多节点并发',
+    detail: '导入本机图文音 / 移动缩放排版 / 连线删改 / 对比裁剪切宫格 / 每张独立运行',
     requiresWrite: true,
   },
   {

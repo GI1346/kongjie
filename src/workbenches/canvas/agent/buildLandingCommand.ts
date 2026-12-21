@@ -41,6 +41,8 @@ export type ApplyPlanCommand = Extract<Command, { kind: 'agent.applyPlan' }>
 
 export interface BuildLandingInput {
   plan: AgentPlan
+  explicitWiring?: boolean
+  layoutBatch?: (plan: AgentPlan, rects: Record<string, Rect>, origin: { x: number; y: number }) => void
   /** 当前图（只为拿 projectId、已有节点做避让、以及 attach 的目标） */
   graph: { projectId: string } & AgentGraphView & { nodes: NodeSnapshot[] }
   /** 新节点落哪（§6：优先视口中心偏左；有选中节点则落在它右侧） */
@@ -293,11 +295,11 @@ export function buildLandingCommand(input: BuildLandingInput): LandingPayload {
    * 先补「漏掉的参考图连线」，再用**修过的计划**算落位。
    * 两步都只读计划 + 画布，不改用户的任何既有节点。
    */
-  const plan = withReferenceEdges(input.plan, input.graph)
+  const plan = input.explicitWiring ? input.plan : withReferenceEdges(input.plan, input.graph)
   const centered = input.viewportWorld
     ? centeredAgentPlanOrigin(plan, sizeOf, input.viewportWorld)
     : null
-  const origin = originBesideAttached(plan, input.graph, centered ?? input.origin)
+  const origin = input.explicitWiring ? input.origin : originBesideAttached(plan, input.graph, centered ?? input.origin)
   const { graph, newId } = input
 
   // ① 先把 localId → 真实 id 定下来（复用的指向既有节点，其余发新 id）
@@ -331,6 +333,8 @@ export function buildLandingCommand(input: BuildLandingInput): LandingPayload {
     return { id: n.id, type: n.type, x: r.x, y: r.y, w: r.w, h: r.h }
   })
   const rects = layoutAgentPlan(plan, existingWorld, sizeOf, origin)
+
+  input.layoutBatch?.(plan, rects, origin)
 
   // ③ 建节点快照。**复用节点不在这里** —— 它已经在画布上，这里只建新的
   const nodes: NodeSnapshot[] = []
@@ -366,7 +370,7 @@ export function buildLandingCommand(input: BuildLandingInput): LandingPayload {
          * 「沿用你 @ 的那张图的模型与参数」——压在渠道默认**之上**、计划数据**之下**。
          * 所以用户点名要换的东西照样赢，只有他没提的那些才继承。
          */
-        ...apiOnly(recipeFromAttached({ plan, graph, node })),
+        ...(input.explicitWiring ? {} : apiOnly(recipeFromAttached({ plan, graph, node }))),
         ...apiOnly(nonEmptyPlannedData(node.data)),
         ...apiOnly(input.explicitFor?.(node.type, node)),
         ...(node.type === 'generation' ? { source: 'api' } : {}),

@@ -12,8 +12,8 @@ function executor(opts?: { allowWrite?: boolean; canvasOpen?: boolean }) {
   }
 }
 
-describe('CanvasGatewayBridge · 25 项当前画布直白工具门控', () => {
-  it('只读模式放行 8 项只读工具并拦截 17 项画布操控/运行工具', async () => {
+describe('CanvasGatewayBridge · 23 项当前画布直白工具门控', () => {
+  it('只读模式放行 8 项只读工具并拦截 15 项画布操控/运行工具', async () => {
     const port = executor({ allowWrite: false, canvasOpen: true })
     expect(
       await handleCanvasGatewayTool({ tool: 'readGraph', arguments: {} }, port),
@@ -22,7 +22,7 @@ describe('CanvasGatewayBridge · 25 项当前画布直白工具门控', () => {
       result: { tool: 'readGraph', nodes: 2 },
     })
 
-    for (const tool of ['applyPlan', 'moveNodes', 'deleteItems', 'importLocalAsset', 'manageGroups', 'runNode', 'runGroup', 'stopRun']) {
+    for (const tool of ['applyPlan', 'moveNodes', 'deleteItems', 'importLocalAsset', 'runNode', 'stopRun']) {
       const blocked = await handleCanvasGatewayTool({ tool, arguments: {} }, port)
       expect(blocked.ok).toBe(false)
       expect(blocked.error).toContain('只读观察')
@@ -44,7 +44,7 @@ describe('CanvasGatewayBridge · 25 项当前画布直白工具门控', () => {
       'rename_project',
       'navigate_view',
       'get_workspace_overview',
-      'rememberMemory',
+      'rememberMemory', 'manageGroups', 'runGroup',
     ]) {
       const res = await handleCanvasGatewayTool({ tool: removed, arguments: {} }, port)
       expect(res.ok).toBe(false)
@@ -57,7 +57,7 @@ describe('CanvasGatewayBridge · 25 项当前画布直白工具门控', () => {
     const ping = await handleCanvasGatewayTool({ tool: 'pingGateway', arguments: {} }, port)
     expect(ping.ok).toBe(true)
 
-    for (const tool of ['readGraph', 'readNodeDetail', 'readImage', 'getRunStatus', 'applyPlan', 'runNode', 'runGroup']) {
+    for (const tool of ['readGraph', 'readNodeDetail', 'readImage', 'getRunStatus', 'applyPlan', 'runNode']) {
       const res = await handleCanvasGatewayTool({ tool, arguments: {} }, port)
       expect(res.ok).toBe(false)
       expect(res.error).toBe(NO_CANVAS_OPEN_ERROR)
@@ -65,16 +65,16 @@ describe('CanvasGatewayBridge · 25 项当前画布直白工具门控', () => {
     expect(port.write).not.toHaveBeenCalled()
   })
 
-  it('__capabilities 精确返回 25 项工具（只读 8 / 操控 17）', async () => {
+  it('__capabilities 精确返回 23 项工具（只读 8 / 操控 15）', async () => {
     const port = executor({ allowWrite: false, canvasOpen: true })
     const res = await handleCanvasGatewayTool({ tool: '__capabilities', arguments: {} }, port)
     expect(res.ok).toBe(true)
     const caps = res.result as ReturnType<typeof mcpCapabilitiesPayload>
-    expect(caps.tools).toHaveLength(25)
+    expect(caps.tools).toHaveLength(23)
     expect(MCP_READ_TOOLS).toHaveLength(8)
-    expect(MCP_WRITE_TOOLS).toHaveLength(17)
-    expect(MCP_ALL_TOOLS).toHaveLength(25)
-    expect(caps.denied).toHaveLength(17)
+    expect(MCP_WRITE_TOOLS).toHaveLength(15)
+    expect(MCP_ALL_TOOLS).toHaveLength(23)
+    expect(caps.denied).toHaveLength(15)
   })
 
   it('工具自身返回 ok=false 时，网关同步返回失败与错误文本', async () => {

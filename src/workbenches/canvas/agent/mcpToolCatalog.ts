@@ -16,11 +16,9 @@ const [s, n, b, sa] = [{ type: 'string' }, { type: 'number' }, { type: 'boolean'
 export const NO_CANVAS_OPEN_ERROR = '当前未打开画布页面，请先在空界中进入目标画布'
 
 export const MCP_WORKSPACE_INSTRUCTIONS =
-  '仅读写当前已打开画布（不跨项目/不切页）。先调 pingGateway / readGraph 看结构，按需查 listModels / listPresets / listSkills。' +
-  '1) 未指定模型/渠道/质量时省略 channelId/channelName/model/quality（自动沿用画布最近记忆与质量，勿自行挑模型）。' +
-  '2) 画布已有对应提示词或参考图节点时，即使只说“生成/出图”未提连线，也默认用 attach + edges 连到新建 generation 节点再 runNode（一提示词连一生成，勿孤立新建；已连上游提示词时下游 data.prompt 留空 ""，勿重复抄写）。' +
-  '3) 改已出图画面须新建生成节点并 attach+连线旧图，勿覆盖已出图正文。' +
-  '4) runNode / runFrom / runGroup 异步返 started 勿重发；等出图直接调 getRunStatus（默认本机静默等 45 秒），无需 sleep；查成图看 readGraph 的 hasOutput / filePath，按需 readImage 抽检。'
+  '仅当前画布。readGraph 看 lockedParams，生成只传用户指定字段。明确长期锁定用 updateNode(lockDefaults:true)。' +
+  '按指定顺序用 attach+edges 复用文案和图，歧义先问。data.prompt 只写新增要求，否则留空。改已出图另建节点。' +
+  '多张用 count 拆分，一次 runNode(nodeIds) 并发，勿逐张等或重发。getRunStatus 默认等 45 秒，无需 sleep。查 hasOutput，按需 readImage。'
 
 const APPLY_PLAN_SCHEMA = obj(
   {
@@ -31,12 +29,12 @@ const APPLY_PLAN_SCHEMA = obj(
       items: obj(
         {
           localId: { type: 'string', description: '计划内唯一临时 id，供 edges 与 attach 引用' },
-          type: { type: 'string', enum: [...AGENT_NODE_TYPES], description: '节点类型（常用 prompt / generation）' },
+          type: { type: 'string', enum: AGENT_NODE_TYPES.filter(t => t !== 'group'), description: '节点类型（常用 prompt / generation）' },
           title: { type: 'string', description: '节点短标题' },
           order: { type: 'integer', description: '步骤序号，从 0 起（系统自动排版）' },
           data: {
             type: 'object',
-            description: '提示词节点写 text；生成节点写 prompt/mode/ratio/resolution/quality/count/background/outputMode/customSize；已连线上游提示词节点时 prompt 留空 ""，勿重复抄写上游正文；未指定模型/渠道/质量时省略即可自动沿用画布记忆',
+            description: 'prompt写text。generation写prompt及用户指定的mode/model/channelId/ratio/resolution/quality/count(1–20)/background/outputMode/customSize',
           },
         },
         ['localId', 'type', 'data'],
@@ -52,7 +50,6 @@ const APPLY_PLAN_SCHEMA = obj(
       description: '复用画布已有节点作上游（挂载节点仍须放入 nodes 并配 edges 连线）',
       items: obj({ localId: { type: 'string', description: '计划内临时 localId' }, existingNodeId: { type: 'string', description: '画布已有节点真实 id（如 node_xxx）' } }, ['localId', 'existingNodeId']),
     },
-    groupTitle: s,
   },
   ['nodes'],
 )
@@ -69,10 +66,10 @@ export const MCP_READ_TOOLS: readonly McpToolSchema[] = [
   { name: 'listSkills', description: '分页检索技能库（默认limit=10返摘要；传skillId返完整详情）', access: 'read', category: 'read', inputSchema: obj({ skillId: s, query: s, source: s, category: s, limit: n, offset: n }) },
 ]
 
-/** 画布编排（13） + 运行控制（4） = 17 个操控工具（受 mcpAllowWriteAndGenerate 门控） */
+/** 画布编排（12） + 运行控制（3） = 15 个操控工具（受 mcpAllowWriteAndGenerate 门控） */
 export const MCP_WRITE_TOOLS: readonly McpToolSchema[] = [
-  { name: 'applyPlan', description: '批量建节点并连线（复用已有提示词/素材图用 attach+edges；连上游提示词时下游 prompt 留空 ""；未指定模型/渠道/质量请省略以沿用画布记忆）', access: 'write', category: 'write', inputSchema: APPLY_PLAN_SCHEMA },
-  { name: 'updateNode', description: '单个或批量修改节点提示词与生成参数（已出图节点禁止覆盖正文，改图请新建生成节点并 attach+连线旧图）', access: 'write', category: 'write', inputSchema: obj({ nodeId: s, nodeIds: sa, data: { type: 'object' }, prompt: s, text: s, draft: s, channelId: s, channelName: s, model: s, mode: s, quality: s, resolution: s, ratio: s, aspectRatio: s, customSize: s, background: s, outputMode: { type: 'string', enum: ['standard', 'raster_layer', 'svg_layer'] }, count: n, presetId: s, skillId: s }) },
+  { name: 'applyPlan', description: '批量建图。attach+edges复用上游，count按张拆节点，返回generationIds供一次并发', access: 'write', category: 'write', inputSchema: APPLY_PLAN_SCHEMA },
+  { name: 'updateNode', description: '改节点参数，已出图禁改正文。仅用户明确要求长期锁定时传lockDefaults:true和参数，省略节点ID', access: 'write', category: 'write', inputSchema: obj({ lockDefaults: b, nodeId: s, nodeIds: sa, data: { type: 'object' }, prompt: s, text: s, draft: s, channelId: s, channelName: s, model: s, mode: s, quality: s, resolution: s, ratio: s, aspectRatio: s, customSize: s, background: s, outputMode: { type: 'string', enum: ['standard', 'raster_layer', 'svg_layer'] }, count: n, presetId: s, skillId: s }) },
   { name: 'renameNode', description: '修改节点标题', access: 'write', category: 'write', inputSchema: obj({ nodeId: s, title: s }, ['nodeId', 'title']) },
   { name: 'moveNodes', description: '移动节点（positions精确坐标或dx/dy位移）', access: 'write', category: 'write', inputSchema: obj({ nodeIds: sa, positions: { type: 'array', items: { type: 'object' } }, dx: n, dy: n }, ['nodeIds']) },
   { name: 'resizeNodes', description: '统一宽高或等比缩放节点（保持原比例）', access: 'write', category: 'write', inputSchema: obj({ nodeIds: sa, width: n, height: n, scale: n, useMax: b }, ['nodeIds']) },
@@ -80,13 +77,11 @@ export const MCP_WRITE_TOOLS: readonly McpToolSchema[] = [
   { name: 'connectNodes', description: '给已有节点建立连线', access: 'write', category: 'write', inputSchema: obj({ sourceId: s, targetId: s, sourcePort: s, targetPort: s }, ['sourceId', 'targetId']) },
   { name: 'deleteItems', description: '删除指定节点与/或连线（同时支持nodeIds与edgeIds，支持Ctrl+Z）', access: 'write', category: 'write', inputSchema: obj({ nodeIds: sa, edgeIds: sa, pairs: { type: 'array', items: { type: 'object' } } }) },
   { name: 'importLocalAsset', description: '将本机图片/视频/音频导入当前画布成为节点（支持filePath或base64，支持Ctrl+Z）', access: 'write', category: 'write', inputSchema: obj({ filePath: s, base64: s, mime: s, title: s, name: s, x: n, y: n }) },
-  { name: 'manageGroups', description: '分组管理：action=group打组 / ungroup解组（支持Ctrl+Z）', access: 'write', category: 'write', inputSchema: obj({ action: { type: 'string', enum: ['group', 'ungroup'] }, nodeIds: sa, groupId: s, title: s }, ['action']) },
   { name: 'compareNodes', description: '将两张图片节点建为A/B对比节点', access: 'write', category: 'write', inputSchema: obj({ leftNodeId: s, rightNodeId: s }, ['leftNodeId', 'rightNodeId']) },
   { name: 'sliceImage', description: '对图片节点执行选区提取(extract)或像素裁剪(crop)', access: 'write', category: 'write', inputSchema: obj({ nodeId: s, mode: { type: 'string', enum: ['extract', 'crop'] }, rect: obj({ x: n, y: n, w: n, h: n }, ['x', 'y', 'w', 'h']), ratio: s }, ['nodeId', 'mode', 'rect']) },
   { name: 'splitGrid', description: '将图片节点按rows×cols宫格切图铺开', access: 'write', category: 'write', inputSchema: obj({ nodeId: s, rows: n, cols: n }, ['nodeId', 'rows', 'cols']) },
-  { name: 'runNode', description: '异步运行单个或指定节点（立即返回started，运行中返回already_running）', access: 'write', category: 'write', inputSchema: obj({ nodeId: s, nodeIds: sa, inPlace: b }) },
+  { name: 'runNode', description: '一次传全部独立nodeIds并发运行，返回started或already_running', access: 'write', category: 'write', inputSchema: obj({ nodeId: s, nodeIds: sa, inPlace: b }) },
   { name: 'runFrom', description: '异步沿连线运行下游可执行节点链（立即返回started，防重入）', access: 'write', category: 'write', inputSchema: obj({ nodeId: s, nodeIds: sa }) },
-  { name: 'runGroup', description: '异步整组原地并发运行（跳过静态提示词、绝不产生空壳节点，防重入）', access: 'write', category: 'write', inputSchema: obj({ groupId: s, memberIds: sa }) },
   { name: 'stopRun', description: '停止指定nodeId、groupId或全部运行中任务', access: 'write', category: 'write', inputSchema: obj({ nodeId: s, groupId: s }) },
 ]
 
