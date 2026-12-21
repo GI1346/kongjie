@@ -64,7 +64,7 @@ import {
 import { activateCanvasExecutionRuntime, peekCanvasExecutionRuntime } from './canvasExecutionRuntime'
 import { cliRouteDepsOf } from './cliSourceRoute'
 import { webChannelRouteDepsOf } from './webChannelRoute'
-import { adapterKey, canceledRun, CanvasRunPreflightError, prepareCanvasRun, type CanvasRunLaunchResult, type CanvasRunPreflightFailure } from './canvasRunPreflight'
+import { adapterKey, allTaskFailures, canceledRun, CanvasRunPreflightError, prepareCanvasRun, type CanvasRunLaunchResult, type CanvasRunPreflightFailure } from './canvasRunPreflight'
 import { useCanvasRunRecorder } from './useCanvasRunRecorder'
 import { createCanvasRunCallbacks } from './provider/runCallbacks'
 import { completeCanvasText, type CanvasTextRequest } from './provider/textExecution'
@@ -368,30 +368,14 @@ export function CanvasExecutionProvider({
       plan: ReturnType<typeof buildRunPlan>,
       failures: readonly CanvasRunPreflightFailure[],
     ): CanvasRunLaunchResult => {
-      const failureByTask = new Map(
-        failures.map((failure) => [failure.taskId, failure] as const),
-      )
-      const allFailures: CanvasRunPreflightFailure[] = plan.tasks.map((task) => {
-        const current = failureByTask.get(task.id)
-        if (current) return current
-        return {
-          taskId: task.id,
-          nodeId: task.nodeId,
-          error: {
-            kind: 'validation',
-            field: 'runPlan',
-            reason: '同批任务预检失败，整批未启动',
-          },
-          message: '同批任务预检失败，整批未启动',
-        }
-      })
+      const allFailures = allTaskFailures(plan, failures)
       if (plan.tasks.every((task) => task.concurrentOutput)) return { ok: false, canceled: false, failures: allFailures }
       const errorByNode = new Map<
         string,
         CanvasRunPreflightFailure['error']
       >()
       for (const failure of allFailures) {
-        if (!errorByNode.has(failure.nodeId) || failureByTask.has(failure.taskId)) {
+        if (!errorByNode.has(failure.nodeId) || failures.includes(failure)) {
           errorByNode.set(failure.nodeId, failure.error)
         }
       }
@@ -475,6 +459,7 @@ export function CanvasExecutionProvider({
       const taskToNode = new Map(
         plan.tasks.map((task) => [task.id, task.concurrentOutput?.targetId ?? task.nodeId] as const),
       )
+      let incomplete = false
       const taskChannels = preflight.taskChannels
       runtime.taskToNodeMaps.set(plan.id, taskToNode)
       runtime.nodeScopedRunCancellation.trackPlan(plan.id, [
@@ -551,7 +536,8 @@ export function CanvasExecutionProvider({
 
       const unbindAbort = bindAbortToCancel(signal, () => cancelRun(plan.id))
       try {
-        await startRun(plan)
+        const summary = await startRun(plan)
+        incomplete = summary.failed > 0 || summary.canceled > 0
         /**
          * `runEngine` 结束后，节点结果与 RunRecord 仍可能留在 store 的防抖队列里。
          * `runNode()` 的 Promise 只有在这里等到 flush 完成，调用方读 `runRecords`
@@ -601,7 +587,7 @@ export function CanvasExecutionProvider({
         runtime.adapterMaps.delete(plan.id)
         runtime.taskToNodeMaps.delete(plan.id)
       }
-      return { ok: true, planId: plan.id, executedNodeIds: [...new Set(taskToNode.values())] } as const
+      return { ok: true, planId: plan.id, ...(incomplete ? { incomplete } : {}), executedNodeIds: [...new Set(taskToNode.values())] } as const
     },
     [store, channels, repo, platform, generation, startRun, cancelRun, failPlan],
   )

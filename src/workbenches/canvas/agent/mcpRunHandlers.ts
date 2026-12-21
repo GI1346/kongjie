@@ -17,7 +17,7 @@ const RUN_STARTED_HINT =
   '任务已在后台启动，请间隔调用 getRunStatus 或 readGraph 轮询进度，切勿重复调用 runNode / runFrom'
 const RUN_ALREADY_RUNNING_HINT = '目标节点正在生成中，请直接用 getRunStatus 或 readGraph 查询进度'
 
-const inFlightMcpRuns = new Set<string>()
+const inFlightMcpRuns = new Map<string, AbortController>()
 const runKeyOf = (projectId: string, nodeId: string) => `${projectId}:${nodeId}`
 
 export function resetMcpInFlightRunsForTests(): void {
@@ -30,42 +30,46 @@ function isNodeBusy(projectId: string, nodeId: string, execution: CanvasExecutio
   return state?.kind === 'running' || state?.kind === 'queued'
 }
 
-function clearInFlightKeys(projectId: string, nodeIds?: readonly string[]): void {
-  if (!nodeIds) {
-    const prefix = `${projectId}:`
-    for (const key of [...inFlightMcpRuns]) if (key.startsWith(prefix)) inFlightMcpRuns.delete(key)
-    return
-  }
-  for (const id of nodeIds) inFlightMcpRuns.delete(runKeyOf(projectId, id))
-}
-
-function launchBackgroundRun(
-  projectId: string,
-  nodeIds: readonly string[],
+/** 每个节点各自持有取消句柄，包含尚未开始的下游。互不依赖的节点同时派发。 */
+async function launchBackgroundRun(
+  waves: string[][],
   store: CanvasStore,
-  run: () => Promise<unknown>,
-): void {
-  for (const id of nodeIds) inFlightMcpRuns.add(runKeyOf(projectId, id))
-  const handleError = (error: unknown) => {
-    const msg = errorTextOf(error)
-    const appError: AppError = asAppError(error) ?? { kind: 'validation', field: 'execution', reason: msg }
-    updateCanvasRunStates(projectId, (prev) => {
-      const next = new Map(prev)
-      for (const id of nodeIds) {
-        if (next.get(id)?.kind !== 'succeeded') {
-          next.set(id, { kind: 'failed', error: appError, attempts: 1 })
-        }
+  execution: CanvasExecutionApi,
+  inPlace = false,
+): Promise<void> {
+  const { projectId, edges } = store.getSnapshot()
+  const blocked = new Set<string>()
+  const controllers = new Map<string, AbortController>()
+  for (const id of waves.flat()) {
+    const controller = new AbortController()
+    controllers.set(id, controller)
+    inFlightMcpRuns.set(runKeyOf(projectId, id), controller)
+  }
+
+  async function runOne(id: string) {
+    const { signal } = controllers.get(id)!
+    try {
+      if (signal.aborted || edges.some(edge => edge.target === id && blocked.has(edge.source))) {
+        blocked.add(id)
+        updateCanvasRunStates(projectId, prev => new Map(prev).set(id, { kind: 'canceled' }))
+        return
       }
-      return next
-    })
-    store.notify(`后台生成启动失败：${msg}`, 'error')
+      const result = await execution.runNode(id, { inPlace, strictChannel: true, signal })
+      if (signal.aborted || (result && (!result.ok || result.incomplete))) blocked.add(id)
+    } catch (error) {
+      blocked.add(id)
+      if (signal.aborted) return
+      const msg = errorTextOf(error)
+      const appError: AppError = asAppError(error) ?? { kind: 'validation', field: 'execution', reason: msg }
+      updateCanvasRunStates(projectId, prev => new Map(prev).set(id, { kind: 'failed', error: appError, attempts: 1 }))
+      store.notify(`后台生成启动失败：${msg}`, 'error')
+    } finally {
+      const key = runKeyOf(projectId, id)
+      if (inFlightMcpRuns.get(key)?.signal === signal) inFlightMcpRuns.delete(key)
+    }
   }
-  try {
-    void Promise.resolve(run()).catch(handleError).finally(() => clearInFlightKeys(projectId, nodeIds))
-  } catch (error) {
-    handleError(error)
-    clearInFlightKeys(projectId, nodeIds)
-  }
+
+  for (const wave of waves) await Promise.all(wave.map(runOne))
 }
 
 const asObj = (v: unknown): Record<string, unknown> =>
@@ -91,26 +95,16 @@ export async function executeMcpRunTool(
       if (nodeIds.length === 0) return { ok: false, error: '缺少 nodeId 或 nodeIds' }
       const missing = nodeIds.filter((id) => !graph.nodes.some((n) => n.id === id))
       if (missing.length > 0) return { ok: false, error: `节点不存在：${missing.join('、')}` }
-      const busyIds = nodeIds.filter((id) => isNodeBusy(graph.projectId, id, execution))
-      if (busyIds.length > 0) {
-        return {
-          ok: true,
-          status: 'already_running',
-          ...(nodeIds.length === 1 ? { nodeId: nodeIds[0] } : {}),
-          nodeIds: busyIds,
-          hint: RUN_ALREADY_RUNNING_HINT,
-        }
-      }
-      const inPlace = args.inPlace === true
-      for (const id of nodeIds) {
-        launchBackgroundRun(graph.projectId, [id], store, () => execution.runNode(id, { inPlace, strictChannel: true }))
-      }
+      const busyIds = nodeIds.filter(id => isNodeBusy(graph.projectId, id, execution))
+      const ready = nodeIds.filter(id => !busyIds.includes(id))
+      if (ready.length) void launchBackgroundRun([ready], store, execution, args.inPlace === true)
       return {
         ok: true,
-        status: 'started',
+        status: ready.length ? 'started' : 'already_running',
         ...(nodeIds.length === 1 ? { nodeId: nodeIds[0] } : {}),
-        nodeIds,
-        hint: RUN_STARTED_HINT,
+        nodeIds: ready.length ? ready : busyIds,
+        ...(ready.length && busyIds.length ? { alreadyRunningIds: busyIds } : {}),
+        hint: ready.length ? RUN_STARTED_HINT : RUN_ALREADY_RUNNING_HINT,
       }
     }
 
@@ -123,18 +117,23 @@ export async function executeMcpRunTool(
         return { ok: true, status: 'already_running', nodeIds: busyIds, hint: RUN_ALREADY_RUNNING_HINT }
       }
       const waves = runWaves(resolved.ids, graph.edges)
-      launchBackgroundRun(graph.projectId, resolved.ids, store, async () => {
-        for (const wave of waves) {
-          await Promise.all(wave.map((id) => execution.runNode(id, { strictChannel: true })))
-        }
-      })
+      void launchBackgroundRun(waves, store, execution)
       return { ok: true, status: 'started', nodeIds: resolved.ids, hint: RUN_STARTED_HINT }
     }
 
     case 'stopRun': {
       const res = stopCanvasRunsInExecution(graph, execution, args)
-      if (res.stopped === 'all') clearInFlightKeys(graph.projectId)
-      else clearInFlightKeys(graph.projectId, res.stoppedNodeIds)
+      if (res.stopped === 'all') {
+        const prefix = graph.projectId + ':'
+        for (const [key, controller] of inFlightMcpRuns) {
+          if (!key.startsWith(prefix)) continue
+          controller.abort()
+          const id = key.slice(prefix.length)
+          if (!res.stoppedNodeIds.includes(id)) res.stoppedNodeIds.push(id)
+        }
+      } else {
+        for (const id of res.stoppedNodeIds) inFlightMcpRuns.get(runKeyOf(graph.projectId, id))?.abort()
+      }
       return { ok: true, ...res }
     }
 

@@ -47,6 +47,7 @@ export type CanvasRunLaunchResult =
       planId: string
       /** 本次计划真实触达的节点；新建承载节点与原地复用节点都在这里。 */
       executedNodeIds: readonly string[]
+      incomplete?: boolean
     }
   | CanvasRunLaunchFailure
 
@@ -114,7 +115,7 @@ export function adapterKey(
   return `${channelId}\u0000${credentialGroupId ?? ''}\u0000${kind}`
 }
 
-function allTaskFailures(
+export function allTaskFailures(
   plan: RunPlan,
   failures: readonly CanvasRunPreflightFailure[],
 ): CanvasRunPreflightFailure[] {

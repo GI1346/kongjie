@@ -22,7 +22,7 @@ export function createManualRecipes(storage: StoragePort) {
         const recipe = recipeFromRow(row)
         if (recipe.channelId && recipe.model) cache[mode] ??= recipe
       })).then(() => undefined).catch(error => { loading = undefined; throw error })
-      await loading
+      await Promise.all([loading, writes])
       return { ...cache }
     },
     save(mode: RecipeMode, channelId: string, model: string, values: Record<string, unknown>) {
@@ -30,8 +30,11 @@ export function createManualRecipes(storage: StoragePort) {
       const params = Object.fromEntries(fields.flatMap(key =>
         values[key] == null ? [] : [[key, values[key]]]))
       const recipe = { channelId, model, params, savedAt: Date.now() }
-      cache[mode] = recipe
-      const write = writes.then(() => storage.put('presets', { id: rowId(mode), ...recipe } as never))
+      // 仅发布已持久化的参数。失败时保留上一次成功值，后续写入仍按顺序执行。
+      const write = writes.then(async () => {
+        await storage.put('presets', { id: rowId(mode), ...recipe } as never)
+        cache[mode] = recipe
+      })
       writes = write.then(() => undefined, () => undefined)
       return write
     },
