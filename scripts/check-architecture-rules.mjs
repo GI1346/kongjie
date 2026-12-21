@@ -43,6 +43,16 @@ try {
     'export const storyboardCanvasHostProbe = true\n',
   )
 
+  write('src/loop/a.ts', "import './b'\n")
+  write('src/loop/b.ts', "import './a'\n")
+  write('src/allowed/types.ts', "import type { T } from './value'\nexport type U = T\n")
+  write('src/allowed/value.ts', "import './types'\nexport type T = number\n")
+  write('src/allowed/lazy.ts', "export const load = () => import('./entry')\n")
+  write('src/allowed/entry.ts', "import './lazy'\n")
+  write('src/workbenches/canvas/nodes/a/a.ts', "import '../b/b'\nimport './helper'\n")
+  write('src/workbenches/canvas/nodes/a/helper.ts', 'export const helper = true\n')
+  write('src/workbenches/canvas/nodes/b/b.ts', 'export const b = true\n')
+
   const config = {
     forbidden: baseConfig.forbidden,
     options: {
@@ -81,7 +91,12 @@ try {
     },
   )
   const output = `${run.stdout}\n${run.stderr}`
+  if (output.includes('src/allowed/') || output.includes('nodes/a/helper.ts')) {
+    throw new Error(`合法依赖触发了架构告警\n${output}`)
+  }
   const expectedRules = [
+    'no-runtime-cycles',
+    'no-node-cross-talk',
     'app-shell-no-workbench',
     'storyboard-no-canvas-runtime',
     'storyboard-no-app-host',

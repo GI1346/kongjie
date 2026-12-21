@@ -107,6 +107,14 @@ describe('evaluate', () => {
     expect(problems.join('\n')).toContain('未结项表里出现 ✅')
   })
 
+  it('rejects an open id reused by another row', () => {
+    const rootText = ROOT_TEXT.replace(
+      '| **1021** |',
+      '| **1021** | 另一个需求 | 🔍 待验收 | x |\n| **1021** |',
+    )
+    expect(evaluate({ ...ok, rootText }).problems).toContain('未结项表编号重复：1021')
+  })
+
   it('fails when an open id has no archive record', () => {
     const rootText = ROOT_TEXT.replace('| **1021** |', '| **9999** |')
     const { problems } = evaluate({ ...ok, rootText })

@@ -107,6 +107,11 @@ export function parseReadme(text) {
 export function evaluate({ rootText, archives, readmeText }) {
   const problems = []
   const openItems = parseOpenItems(rootText)
+  const seen = new Set()
+  for (const { id } of openItems) {
+    if (seen.has(id)) problems.push(`未结项表编号重复：${id}`)
+    seen.add(id)
+  }
   const readme = parseReadme(readmeText)
 
   const archiveIds = new Map()

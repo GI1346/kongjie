@@ -1,6 +1,6 @@
 # 空界 · 上游差异与工程规范
 
-空界是 `heyu1084916812/qinghua-canvas`（轻画）的个人改版。保留上游作者归属和权利说明；源码与安装包仅供本人使用。空界专属实现和上游设计冲突时，以本文件为准。`origin` 指向私有仓库 `GI1346/kongjie`。新克隆需单独配置只用于拉取的 `upstream`；远程配置不会随 commit 传递：
+空界是 `heyu1084916812/qinghua-canvas`（轻画）的个人改版。保留上游作者归属和权利说明；源码与安装包仅供本人使用。空界专属实现和上游设计冲突时，以本文件为准。`origin` 指向公开仓库 `GI1346/kongjie`。新克隆需单独配置只用于拉取的 `upstream`；远程配置不会随 commit 传递：
 
 ```powershell
 # upstream 已存在时跳过 add；核对拉取地址后禁用推送。
@@ -28,7 +28,7 @@ git remote -v
 | 旧协议退役 | 永久移除旧 `65535` 域名、协议定义、适配器和特判。不识别的旧渠道保留本地记录和凭据，但不参与选路或进入模型目录。保留 SSE 空 `choices` 的 usage 过滤及 TCP 端口上限 `65535`。新站使用独立适配器接入，不在通用适配器或组件里恢复旧站特判。 |
 | 自带 Agent 与 Canvas MCP 对齐 | 自带 Agent（`toolCatalog.ts` / `tools.ts` / `agentParamContract.ts` / `agentGroupTools.ts`）复用 `mcpParamResolver.ts` 补齐 `gemini-nano-banana-3` 8K 与双分层、`seedream-5-5` 1.5K–3K 禁分层、`customSize`、`background`、`count`（1–20，未传默认 1）、`presetId`、`skillId`、渠道/模型等参数校验及已启用中转站精简模型能力注入；按需加载 `manageGroups`、`runGroup`（保留付费确认卡与原地并发无空壳）、`stopRun`。Canvas MCP 严格限定当前已打开画布（永久移除跨项目与页面跳转工具，未打开画布统一返回明确提示），精确收敛为 23 个工具（只读 8 + 操控 15，含合并后的 `deleteItems` 与本机图文音导入 `importLocalAsset`），`readGraph` 默认 `compact: true, limit: 100` 精简分页摘要（返回 `totalNodes` / `hasMore` / `nextOffset` 及已有成图节点的磁盘原图路径 `filePath`，支持 `offset` 与 `all/selection/group`），`getRunStatus` 在 `canvas-mcp.ps1` / `canvas-mcp.mjs` 适配器侧支持 `waitSec`（0–55，默认 45 秒、每 3 秒无缓存重查、完成即提前返回、传 0 立即返回），`readImage` 返回原图尺寸与磁盘路径并默认压缩至长边 ≤640px JPEG(0.78)，`MCP_WORKSPACE_INSTRUCTIONS` 压至 ≤260 字。不纳入多维表格/并发节点工具。 |
 | 外部 MCP 任务隔离（#1285） | 锁定成功持久化后才发布缓存。runNode 混合提交仅启动空闲节点，runFrom 分支失败或取消只阻断对应下游，全部停止也取消未派发节点。 | mcpRunHandlers.test.ts、mcpFullToolset.test.ts |
-| 外部 MCP 锁定与并发（#1283） | 画布手动选参或用户通过外部 Agent 明确要求长期锁定时，按 image/video/chat 写入 `presets` 的 `manualRecipe:*`。外部用 `updateNode(lockDefaults:true)` 不传节点 ID，只提交要改的字段。首屏 `readGraph.lockedParams` 返回配置。单次 `applyPlan` 覆盖不回写，渠道失效不换站。仅按 `attach + edges` 复用上游，正文只写补充。每个新生成节点的 count 1–20 展开为独立单张，按返回的 generationIds 一次 runNode 并发。移除 manageGroups、runGroup、groupTitle 和新建 group，保留现有分组读取。两套适配器压缩 JSON 并隔离会话默认幂等键。 |
+| 外部 MCP 锁定与并发（#1286） | 画布手动选参或用户通过外部 Agent 明确要求长期锁定时，按 image/video/chat 写入 `presets` 的 `manualRecipe:*`。外部用 `updateNode(lockDefaults:true)` 不传节点 ID，只提交要改的字段。首屏 `readGraph.lockedParams` 返回配置。单次 `applyPlan` 覆盖不回写，渠道失效不换站。仅按 `attach + edges` 复用上游，正文只写补充。每个新生成节点的 count 1–20 展开为独立单张，按返回的 generationIds 一次 runNode 并发。移除 manageGroups、runGroup、groupTitle 和新建 group，保留现有分组读取。两套适配器压缩 JSON 并隔离会话默认幂等键。 |
 | Agnes 全系 11 模型与视频节点契约 | 全部 `agnes-*` 归属 `Agnes` 厂商：`agnes-2.5-pro*` / `agnes-3.0-flash` / `agnes-3.0-pro` 归入 `chat`（支持 `chat_template_kwargs.enable_thinking` 与 MP4 视频 Data URI），`agnes-sys1-1.0` 保持 `unknown` 不进入任何模型选择器；`agnes-image-2.0/2.1/2.5-flash` 统一 `1K/2K/3K/4K` + 8 档比例，请求将 `image` 与 `response_format` 置入 `extra_body`（严禁顶层 `response_format` 与 `tags: ["img2img"]`）；`agnes-video-2.5` / `2.5-flash`（固定 `720P`、`images<=5`、`audios<=3`、禁 `videos`） / `3.0-preview`（仅 `text`、固定 `1080P`、`n:1`）走 `POST /v1/videos` + `GET /agnesapi?video_id=<VIDEO_ID>&model_name=<MODEL>`（无 `/v1` 前缀），瞬时错误仅重查同一 `video_id` 绝不重发创建；自带 Agent 与 MCP 明确图片与视频共用 `generation` 节点（`mode: "video"`）。 |
 
 ## B. 界面布局层差异
@@ -61,7 +61,7 @@ git remote -v
 | `0.1.3+hot.3` | Flow 网页渠道 14 档官网比例适配 | 同步 Google Flow 官网最新 14 档生图比例及场景副标（`8:1 宽横幅`、`4:1 全景`、`21:9 电影宽屏`、`16:9 宽屏`、`3:2 照片`、`4:3 电视`、`5:4 印刷`、`1:8 摩天大楼`、`1:4 高横幅`、`9:16 故事`、`2:3 海报`、`3:4 纵向`、`4:5 社交`、`1:1 头像`）；画布参数网格展示中文副标并对超窄比例图形做 `>=4px` 短边保底；适配 Flow Angular CDK 比例下拉菜单定位/滚动/回读校验，并放宽 Flow 画廊 `8:1 / 1:8 / 4:1 / 1:4` 极端画幅的尺寸判据防止成图漏收。 | 单元、检查与构建门禁通过 |
 | `0.1.3+hot.4` | Flow 网页渠道模型更新 | Google Flow 生图模型同步官网仅保留 `Nano Banana 2 Lite`、`Nano Banana 2.1`、`Nano Banana 3` 三款（旧 `nano-banana-pro` 自动别名迁移至 `nano-banana-3`）；`Nano Banana 3` 原生支持面板 `1K / 2K` 分辨率切换与思考等级（低/中/高），2K 仍通过卡片下载菜单「原始大小 (2K)」接管真正 2K 原图避免拿到 1600×900 预览图；全部模型支持 1/2/3/4 张批量出图与 14 档官网比例。 | 单元、检查与构建门禁通过 |
 | `0.1.9+hot` | 65535 任务专用 · Nano Banana 3 与 Seedream 5.5 | `gemini-nano-banana-3` 开放 `8K`（自定义像素等比放大上限同步兼容 8192）与 `outputMode`（`标准出图 / 光栅分层 PNG / SVG 分层`，不污染输入框原文；`v1/tasks` 与 Gemini 原生双协议注入 `SVG_LAYERING`，完整承接光栅多图并展开至画布节点，原样保留 `.svg` 预览与导出）；新增 `seedream-5-5`（`1.5K / 2K / 3K`、8 档比例精确像素映射、禁分层）；同步更新 Canvas MCP；界面不新增价格/费用条。 | 单元、门禁与构建通过 |
-| `0.1.10` | 外部 Agent 桥接中心 | 工具清单及继续项目提示词均为 23 项（只读 8、操控 15）。能力区说明参数锁定与多节点并发，设置页明确全能力可付费生成与跨项目保存偏好。仅操作当前画布，独立生成节点按 1–3 单行、4 两列、5–9 三列、10+ 四列排列。 | #1283 · 1440×900 / 1024×700 明暗截图与交互冒烟 |
+| `0.1.10` | 外部 Agent 桥接中心 | 工具清单及继续项目提示词均为 23 项（只读 8、操控 15）。能力区说明参数锁定与多节点并发，设置页明确全能力可付费生成与跨项目保存偏好。仅操作当前画布，独立生成节点按 1–3 单行、4 两列、5–9 三列、10+ 四列排列。 | #1286 · 1440×900 / 1024×700 明暗截图与交互冒烟 |
 | `0.1.10` | Agent 面板模型选择框 | 右侧 Agent 面板的对话与生成模型选择框通过 `agentModelMenuTabs.ts` 对齐画布节点选择器：生成选择框增加「图片 / 视频」切换防混排，对话与生成框均展示 `API` + 各已启用中转站页签与所属渠道角标，右侧列表统一按厂商分组排序（OpenAI / Google / Anthropic / DeepSeek / Agnes 等），完整展示各站勾选模型并排除 `agnes-sys1-1.0`。 | 单元、门禁与 1440×900 / 1024×700 明暗验收通过 |
 | `0.1.11` | Agent 模型菜单与调宽 | 对话或图片、视频模型菜单展开时，仅隐藏所在面板的调宽手柄并阻止指针、方向键调宽。菜单关闭恢复原有 36px 命中区。 | #1284 明暗双视口回归 |
 | `0.1.11` | 设置页圆角 | 模型标签、紧凑按钮、密钥组新增按钮使用共享圆角令牌，保持 5/6/8px。 | #1285 截图一致 |
@@ -82,7 +82,7 @@ git remote -v
 
 ### 发版上传与本地安装包清理
 
-1. `.gitignore` 保持忽略 `/release/`、`target/` 和 `*.key`。安装包和签名不进源码历史。先列出源码提交与安装包供本人验收；只有本人明确确认推送源码及上传安装包后，才在同一次发版流程中推送到私有 `origin`，并把安装包和对应的 `.sig` 单独作为 `v<版本>` 的 GitHub Release 附件上传。源码推送与附件上传是两个操作，完成前者不代表后者成功。
+1. `.gitignore` 保持忽略 `/release/`、`target/` 和 `*.key`。安装包和签名不进源码历史。先列出源码提交与安装包供本人验收；只有本人明确确认推送源码及上传安装包后，才在同一次发版流程中推送到 `origin`，并把安装包和对应的 `.sig` 单独作为 `v<版本>` 的 GitHub Release 附件上传。源码推送与附件上传是两个操作，完成前者不代表后者成功。
 2. 上传后，先运行 `gh release view v<版本> --repo GI1346/kongjie --json tagName,assets`。核对仓库和版本后，将每个已上传附件的文件名与 `size` 同本地最终产物逐个比较；要求附件存在、大小为正且字节数完全一致。查询失败、缺少任何附件、大小不一致或尚未上传时，保留所有本地产物并报告原因。
 3. 只有整组核对通过后才自动清理：删除 `release/<版本>/` 内本次上传的 `.exe`、`.msi`、`.sig`，以及 `src-tauri/target/release/bundle/` 中经核对属于同一版本的安装包和签名副本。逐个解析路径，确认文件仍在这两个目录内；只逐个删除核对过的普通文件，不递归清目录。汇报删除的路径和文件总字节数。
 4. 任何时候都不删除仓库外的签名私钥，也不清理 `data/`、`data-v2/`、`kongjie-data/`、`kongjie-data-v2/` 或用户指定的项目数据目录。这项自动清理只在当前发版明确获准、已上传且校验成功后执行；本地打包与检查不触发上传或清理。

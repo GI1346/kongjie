@@ -1,9 +1,20 @@
 /**
  * 依赖治理规则（架构 §7.2）
- * 运行：npx depcruise src --config .dependency-cruiser.js
+ * 运行：npx depcruise src --config .dependency-cruiser.cjs
  */
 module.exports = {
   forbidden: [
+    {
+      name: 'no-runtime-cycles',
+      severity: 'error',
+      comment: '禁止源码静态循环依赖，纯类型引用和动态加载除外',
+      from: { path: '^src/' },
+      to: {
+        path: '^src/',
+        circular: true,
+        viaOnly: { dependencyTypesNot: ['type-only', 'dynamic-import'] },
+      },
+    },
     {
       name: 'domain-pure',
       comment: 'domain 只依赖 domain 与 shared，不碰 React / platform / state',
@@ -33,13 +44,12 @@ module.exports = {
     {
       // 口径：只约束「节点实现目录 → 另一个节点实现目录的模块代码」。
       // 排除：① nodes/index.ts（唯一聚合入口）② nodes/registry.ts ③ 同目录内的 css / 资源。
-      // 已知限制：同目录内拆多个 .ts 文件仍会告警，届时应把共享部分上浮到 registry 或 ui。
       name: 'no-node-cross-talk',
       comment: '节点类型实现之间互不引用，共享部分上浮到 registry 或 ui',
-      from: { path: '^src/workbenches/[^/]+/nodes/[^/]+/.+\\.tsx?$' },
+      from: { path: '^(src/workbenches/[^/]+/nodes/[^/]+)/.+\\.tsx?$' },
       to: {
         path: '^src/workbenches/[^/]+/nodes/[^/]+/.+\\.tsx?$',
-        pathNot: '^src/workbenches/[^/]+/nodes/registry\\.tsx?$',
+        pathNot: '^$1/',
       },
     },
     {
