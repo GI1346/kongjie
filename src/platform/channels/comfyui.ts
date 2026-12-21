@@ -1,3 +1,4 @@
+import { channelPollDelay } from './channelPollDelay'
 import { fingerprintBytes } from '../../domain/shared/hash'
 import { imageSizeFromHeader } from '../../domain/shared/imageSize'
 import type { ModelCapability } from '../../domain/shared/capability'
@@ -16,11 +17,6 @@ export interface ComfyUiAdapterOptions {
 
 const DEFAULT_POLL_INTERVAL_MS = 500
 const DEFAULT_POLL_TIMEOUT_MS = 180_000
-const defaultSleep = (ms: number, signal: AbortSignal): Promise<void> => new Promise((resolve, reject) => {
-  const timer = setTimeout(resolve, ms)
-  signal.addEventListener('abort', () => { clearTimeout(timer); reject(new ChannelError({ kind: 'network', detail: 'aborted' })) }, { once: true })
-})
-
 function endpointOf(config: SafeChannelConfig): ComfyWorkflowEndpoint {
   const baseUrl = config.baseUrl.trim().replace(/\/+$/, '')
   if (!baseUrl) throw new ChannelError({ kind: 'channel', detail: 'missingChannel' })
@@ -74,7 +70,7 @@ export function createComfyUiAdapter(config: SafeChannelConfig, deps: ChannelDep
   const endpoint = endpointOf(config)
   const pollInterval = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS
   const pollTimeout = options.pollTimeoutMs ?? DEFAULT_POLL_TIMEOUT_MS
-  const sleep = options.sleep ?? defaultSleep
+  const sleep = options.sleep ?? channelPollDelay
   const now = options.now ?? (() => Date.now())
 
   const verify = async (_cfg: SafeChannelConfig, signal: AbortSignal): Promise<VerifyResult> => {

@@ -17,7 +17,8 @@ import { placeNodeWithoutOverlap } from './agentGeometry'
 import { planProblems } from './agentPlanGate'
 import { expandMcpBatch, layoutMcpBatch, normalizeMcpApplyPlanArgs, withoutUpstreamText } from './mcpBatch'
 import { applyAgentPlan } from './applyAgentPlan'
-import { buildGenerationPatch, buildPromptPatch, type McpParamResolveContext } from './mcpParamResolver'
+import { loadRecipeDefaults } from './mcpChannelSelection'
+import { buildGenerationPatch, buildPromptPatch } from './mcpParamResolver'
 import { executeMcpRunTool, MCP_RUN_TOOL_NAMES, resetMcpInFlightRunsForTests } from './mcpRunHandlers'
 
 export { resetMcpInFlightRunsForTests }
@@ -55,14 +56,6 @@ function nextOriginForPlan(store: CanvasStore): { x: number; y: number } {
   return nodes.length === 0
     ? { x: 120, y: 120 }
     : { x: Math.round(Math.max(...nodes.map((n) => n.x + n.w)) + 80), y: Math.round(Math.min(...nodes.map((n) => n.y))) }
-}
-
-async function loadRecipeDefaults(channels: ChannelStore): Promise<McpParamResolveContext['recipeDefaults']> {
-  const saved = await channels.manualRecipes?.read()
-  const locks = Object.fromEntries(Object.entries(saved ?? {}).map(([k, v]) => [k, { ...v, locked: true }]))
-  if (typeof channels.defaultForNewNode !== 'function') return locks
-  const [image, video, chat] = await Promise.all((['image', 'video', 'chat'] as const).map((cat) => channels.defaultForNewNode({}, cat).catch(() => null)))
-  return { image, video, chat, ...locks }
 }
 
 function dedupeUpstreamPrompt(

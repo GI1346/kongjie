@@ -1,4 +1,5 @@
-﻿import type { WebChatParams } from '../../../domain/canvas/model/node'
+﻿import { isRecipeEdit } from '../../../domain/project/generationPreset'
+import type { WebChatParams } from '../../../domain/canvas/model/node'
 import type { GenerationSource, SourcePick } from '../../../domain/canvas/model/generationSource'
 import type { NodeSnapshot } from '../../../domain/canvas/model/node'
 import type { MentionCandidate } from '../text/mentionValue'
@@ -287,4 +288,16 @@ export function moveInOrder<T>(list: readonly T[], from: number, to: number): T[
   const [item] = next.splice(from, 1)
   next.splice(to, 0, item!)
   return next
+}
+
+/** 只有用户在 API 节点明确选参才更新外部 Agent 的长期偏好。 */
+export function manualRecipeForEvent(nodeType: NodeSnapshot['type'], ev: PanelEvent) {
+  if (!('recipe' in ev) || !ev.recipe || ev.type === 'setCount') return
+  if (!isRecipeEdit(ev.type) && !['setDimensions', 'setOutputMode', 'selectSource'].includes(ev.type)) return
+  if (ev.type === 'setMode' && (!ev.keepModel || ev.nextPick)) return
+  if (ev.type === 'selectSource' && ev.pick.source !== 'api') return
+  const { channelId, model, params } = ev.recipe
+  if (!channelId || !model || model.startsWith('web:') || model.startsWith('cli:')) return
+  const mode = nodeType === 'prompt' ? 'chat' : ev.recipe.mode
+  return { mode, channelId, model, params } as const
 }

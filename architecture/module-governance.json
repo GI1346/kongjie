@@ -575,6 +575,43 @@
   "moduleMoves": [],
   "modules": [
     {
+      "module": "src/platform/channels/channelPollDelay.ts",
+      "owner": "platform-channels",
+      "responsibility": "集中处理渠道轮询间隔的定时器及取消监听生命周期。",
+      "owns": [
+        "等待到期释放监听，取消时清除定时器"
+      ],
+      "doesNotOwn": [
+        "不设置各渠道重试次数和超时策略"
+      ],
+      "publicApi": [
+        "channelPollDelay"
+      ],
+      "test": [
+        "src/platform/channels/channelPollDelay.test.ts"
+      ],
+      "budget": 50
+    },
+    {
+      "module": "src/platform/channels/openaiModelDiscovery.ts",
+      "owner": "platform-channels",
+      "responsibility": "统一异步图像与视频渠道的 OpenAI 兼容模型列表查询和校验。",
+      "owns": [
+        "模型列表请求、返回格式校验和失败归类"
+      ],
+      "doesNotOwn": [
+        "不提交生成任务或选择中转站"
+      ],
+      "publicApi": [
+        "createModelDiscovery"
+      ],
+      "test": [
+        "src/platform/channels/asyncTask.test.ts",
+        "src/platform/channels/openaiVideo.test.ts"
+      ],
+      "budget": 90
+    },
+    {
       "module": "src/domain/canvas/graph/excludedNodes.ts",
       "owner": "canvas-domain-graph",
       "responsibility": "从图快照推导「被某个消费者排除在本次输入之外」的节点集合，供画布置灰使用。",
@@ -16710,6 +16747,7 @@
       ],
       "publicApi": [
         "McpParamResolveContext",
+        "loadRecipeDefaults",
         "resolveChannelAndModel"
       ],
       "test": [

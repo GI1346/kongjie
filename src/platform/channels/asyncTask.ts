@@ -1,3 +1,5 @@
+import { channelPollDelay } from './channelPollDelay'
+import { createModelDiscovery } from './openaiModelDiscovery'
 /**
  * 异步任务族适配器（提交任务 → 轮询结果）。
  *
@@ -25,7 +27,6 @@
 import { fingerprintBytes } from '../../domain/shared/hash'
 import { imageSizeFromHeader } from '../../domain/shared/imageSize'
 import { asAppError, errorTextOf } from '../../shared/result'
-import type { ModelCapability } from '../../domain/shared/capability'
 import type { SafeChannelConfig } from '../ports'
 import {
   ChannelError,
@@ -34,14 +35,11 @@ import {
   type GeneratedAsset,
   type ImageRunRequest,
   type VideoRunRequest,
-  type VerifyResult,
 } from './types'
 import {
   authHeader,
   classifyError,
-  isModelListBody,
   openAiBaseUrl,
-  toModelCapability,
   GENERATE_TIMEOUT_MS,
   VERIFY_TIMEOUT_MS,
 } from './openaiCommon'
@@ -127,19 +125,6 @@ export interface AsyncTaskOptions {
   now?: () => number
 }
 
-const defaultSleep = (ms: number, signal: AbortSignal): Promise<void> =>
-  new Promise((resolve, reject) => {
-    const t = setTimeout(resolve, ms)
-    signal.addEventListener(
-      'abort',
-      () => {
-        clearTimeout(t)
-        reject(new ChannelError({ kind: 'network', detail: 'aborted' }))
-      },
-      { once: true },
-    )
-  })
-
 export function createAsyncTaskAdapter(
   config: AsyncTaskConfig,
   deps: ChannelDeps,
@@ -151,7 +136,7 @@ export function createAsyncTaskAdapter(
   const videosUrl = `${base}/videos/generations`
   const pollInterval = options.pollIntervalMs ?? POLL_INTERVAL_MS
   const pollTimeout = options.pollTimeoutMs ?? POLL_TIMEOUT_MS
-  const sleepFn = options.sleep ?? defaultSleep
+  const sleepFn = options.sleep ?? channelPollDelay
   const now = options.now ?? (() => Date.now())
 
   const headers = (): Record<string, string> => ({
@@ -159,45 +144,7 @@ export function createAsyncTaskAdapter(
     ...authHeader(config.apiKey),
   })
 
-  const verify: ChannelAdapter['verify'] = async (_cfg, signal): Promise<VerifyResult> => {
-    try {
-      const res = await deps.network.request(
-        { url: modelsUrl, method: 'GET', headers: authHeader(config.apiKey), timeoutMs: VERIFY_TIMEOUT_MS },
-        signal,
-      )
-      if (res.status < 200 || res.status >= 300) {
-        const detail = await res.text().catch(() => '')
-        const { error, message } = classifyError(null, res.status, detail)
-        return { ok: false, error, message }
-      }
-      const body = await res.json<{ data?: { id: string }[] }>().catch(() => null)
-      if (!isModelListBody(body)) {
-        return {
-          ok: false,
-          error: { kind: 'channel', detail: 'unsupported' },
-          message: '响应不是模型列表，该地址不像 OpenAI 兼容接口',
-        }
-      }
-      return { ok: true, models: body.data.map((m) => toModelCapability(m.id)) }
-    } catch (e) {
-      const { error, message } = classifyError(e)
-      return { ok: false, error, message }
-    }
-  }
-
-  const listModels: ChannelAdapter['listModels'] = async (_cfg, signal): Promise<ModelCapability[]> => {
-    const res = await deps.network.request(
-      { url: modelsUrl, method: 'GET', headers: authHeader(config.apiKey), timeoutMs: VERIFY_TIMEOUT_MS },
-      signal,
-    )
-    if (res.status < 200 || res.status >= 300) {
-      const detail = await res.text().catch(() => '')
-      const { error } = classifyError(null, res.status, detail)
-      throw new ChannelError(error)
-    }
-    const body = await res.json<{ data?: { id: string }[] }>().catch(() => ({ data: [] as { id: string }[] }))
-    return (body.data ?? []).map((m) => toModelCapability(m.id))
-  }
+  const { verify, listModels } = createModelDiscovery(modelsUrl, config.apiKey, deps)
 
   /** 提交任务，取回 task_id；拿不到就如实报错（没有 id 后续无从轮询） */
   const submit = async (

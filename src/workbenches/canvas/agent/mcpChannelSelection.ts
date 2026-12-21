@@ -1,4 +1,5 @@
 import type { CanvasStore } from '../../../state/workbenches/canvas/store'
+import type { ChannelStore } from '../../../state/channel/channelStore'
 import type { Channel } from '../../../domain/project/channel'
 import type { GenerationData, NodeType } from '../../../domain/canvas/model/node'
 
@@ -10,6 +11,20 @@ export interface McpParamResolveContext {
   >
   strict?: boolean
   preferredChannelId?: string
+}
+
+/** 展示默认值与创建节点使用相同的优先级。锁定失效也不能静默改用别站。 */
+export async function loadRecipeDefaults(channels: ChannelStore) {
+  const saved = await channels.manualRecipes?.read()
+  const defaults: NonNullable<McpParamResolveContext['recipeDefaults']> = {}
+  await Promise.all((['image', 'video', 'chat'] as const).map(async mode => {
+    const lock = saved?.[mode]
+    if (lock) defaults[mode] = { ...lock, locked: true }
+    else if (channels.defaultForNewNode) {
+      defaults[mode] = await channels.defaultForNewNode({}, mode).catch(() => null)
+    }
+  }))
+  return defaults
 }
 
 const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')

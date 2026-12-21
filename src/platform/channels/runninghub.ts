@@ -1,3 +1,4 @@
+import { channelPollDelay } from './channelPollDelay'
 import { fingerprintBytes } from '../../domain/shared/hash'
 import {
   audioInputsOf,
@@ -305,19 +306,6 @@ export interface RunningHubOptions {
 }
 
 /** 轮询等待；取消时立刻退出，不把 20 分钟干等完 */
-const defaultSleep = (ms: number, signal: AbortSignal): Promise<void> =>
-  new Promise((resolve, reject) => {
-    const t = setTimeout(resolve, ms)
-    signal.addEventListener(
-      'abort',
-      () => {
-        clearTimeout(t)
-        reject(new ChannelError({ kind: 'network', detail: 'aborted' }))
-      },
-      { once: true },
-    )
-  })
-
 export function createRunningHubAdapter(
   config: SafeChannelConfig & { apiKey: string | null },
   deps: ChannelDeps,
@@ -327,7 +315,7 @@ export function createRunningHubAdapter(
   const key = config.apiKey ?? ''
   const pollInterval = options.pollIntervalMs ?? POLL_INTERVAL_MS
   const pollTimeout = options.pollTimeoutMs ?? POLL_MAX_MS
-  const sleepFn = options.sleep ?? defaultSleep
+  const sleepFn = options.sleep ?? channelPollDelay
   const now = options.now ?? (() => Date.now())
 
   const json = async (

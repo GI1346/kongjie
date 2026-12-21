@@ -1,3 +1,4 @@
+import { channelPollDelay } from './channelPollDelay'
 import { queryWorkflowTask, WORKFLOW_POLL_INTERVAL_MS, WORKFLOW_POLL_MAX_MS, type WorkflowEndpoint, type WorkflowTaskResult } from './runninghubWorkflow'
 import type { PlatformKit } from '../ports'
 import { ChannelError } from './types'
@@ -148,24 +149,6 @@ export interface RunWorkflowOptions {
   now?: () => number
 }
 
-/** 正常醒来要摘掉 abort 监听（20 分钟能攒 240 个，#1126 L3）；已取消的 signal 立刻拒绝，不白睡一轮 */
-const defaultSleep = (ms: number, signal: AbortSignal): Promise<void> =>
-  new Promise((resolve, reject) => {
-    if (signal.aborted) {
-      reject(new ChannelError({ kind: 'network', detail: 'aborted' }))
-      return
-    }
-    const onAbort = () => {
-      clearTimeout(timer)
-      reject(new ChannelError({ kind: 'network', detail: 'aborted' }))
-    }
-    const timer = setTimeout(() => {
-      signal.removeEventListener('abort', onAbort)
-      resolve()
-    }, ms)
-    signal.addEventListener('abort', onAbort, { once: true })
-  })
-
 /**
  * 提交之后**等结果**（工作流 / 应用共用同一套 V2 query）。
  *
@@ -208,7 +191,7 @@ async function pollWorkflowTask(
   const { signal } = options
   const pollInterval = options.pollIntervalMs ?? WORKFLOW_POLL_INTERVAL_MS
   const pollTimeout = options.pollTimeoutMs ?? WORKFLOW_POLL_MAX_MS
-  const sleep = options.sleep ?? defaultSleep
+  const sleep = options.sleep ?? channelPollDelay
   const now = options.now ?? (() => Date.now())
   const started = now()
   for (;;) {

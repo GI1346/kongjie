@@ -16,7 +16,7 @@ import { CreationPanel } from './CreationPanel'
 import { ChannelWebviewDock } from './ChannelWebviewDock'
 import { useWorkflowPanelSources } from './creation/useWorkflowPanelSources'
 import { EmotionPanel } from './EmotionPanel'
-import { promptReferenceThumb, type PanelEvent, type PanelModel, type PanelThumb, type RecipeSnapshot } from './panelModel'
+import { manualRecipeForEvent, promptReferenceThumb, type PanelEvent, type PanelModel, type PanelThumb, type RecipeSnapshot } from './panelModel'
 import type { MentionCandidate } from '../text/mentionValue'
 import { useGraph, useViewportStateWhen, useCanvasStore, useSelection, useSelectionMode } from '../storeContext'
 import { focusAndSelectCanvasNode } from '../surface/fitView'
@@ -179,16 +179,10 @@ const workflowSources = useWorkflowPanelSources()
    * （`setModel` / `setRatio` / `setCount` / `run` / `setEmotion`）—— 各接一份必然漂移。
    */
   const emitPanelEvent = (ev: PanelEvent) => {
-    if ('recipe' in ev && ev.recipe && ev.type !== 'setCount' &&
-        (isRecipeEdit(ev.type) || ['setDimensions', 'setOutputMode', 'selectSource'].includes(ev.type)) &&
-        (ev.type !== 'setMode' || (ev.keepModel && !ev.nextPick)) &&
-        (ev.type !== 'selectSource' || ev.pick.source === 'api')) {
-      const { channelId, model, params } = ev.recipe
-      const mode = visibleNode.type === 'prompt' ? 'chat' : params.mode === 'video' ? 'video' : 'image'
-      if (!model.startsWith('web:') && !model.startsWith('cli:')) {
-        void channels.manualRecipes?.save(mode, channelId, model, params)
-          .catch(() => store.notify('无法保存生成参数，下次启动后请重新选择', 'error'))
-      }
+    const lock = manualRecipeForEvent(visibleNode.type, ev)
+    if (lock) {
+      void channels.manualRecipes?.save(lock.mode, lock.channelId, lock.model, lock.params)
+        .catch(() => store.notify('无法保存生成参数，下次启动后请重新选择', 'error'))
     }
     handlePanelEvent(
       ev,

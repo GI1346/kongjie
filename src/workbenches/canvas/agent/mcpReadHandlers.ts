@@ -11,6 +11,7 @@ import type { CanvasExecutionApi } from '../execution/CanvasExecutionProvider'
 import type { SkillStoreApi } from '../../../app/providers/SkillStoreContext'
 import { getMcpAllowWriteAndGenerate } from '../../../state/ui/agentBridgeState'
 import { compressImageForMcp, resolveAssetDiskPath } from './mcpImageCompress'
+import { loadRecipeDefaults } from './mcpChannelSelection'
 import { MCP_ALL_TOOLS } from './mcpToolCatalog'
 
 export interface McpReadContext {
@@ -241,19 +242,15 @@ export async function executeMcpReadTool(
     case 'listModels': {
       const modeFilter = str(args.mode)
       const enabled = ctx.channels.enabledChannels()
-      const locks = await ctx.channels.manualRecipes?.read()
+      const defaults = await loadRecipeDefaults(ctx.channels)
       const preferredByMode: Record<string, { channelId: string; model: string }> = {}
-      if (typeof ctx.channels.defaultForNewNode === 'function') {
-        const cats = ['image', 'video', 'chat'] as const
-        const resolved = await Promise.all(cats.map((c) => ctx.channels.defaultForNewNode({}, c).catch(() => null)))
-        cats.forEach((cat, idx) => {
-          const rec = resolved[idx] ?? null
-          const modeKey = cat === 'chat' ? 'text' : cat
-          if (locks?.[cat]) preferredByMode[modeKey] = locks[cat]
-          else if (rec && !rec.substituted && enabled.some((ch) => ch.id === rec.channelId && ch.models.some((m) => m.id === rec.model && m.category === cat))) {
-            preferredByMode[modeKey] = { channelId: rec.channelId, model: rec.model }
-          }
-        })
+      for (const cat of ['image', 'video', 'chat'] as const) {
+        const rec = defaults[cat]
+        if (!rec || rec.substituted) continue
+        if (rec.locked || enabled.some(ch => ch.id === rec.channelId &&
+          ch.models.some(m => m.id === rec.model && m.category === cat))) {
+          preferredByMode[cat === 'chat' ? 'text' : cat] = rec
+        }
       }
       const entries: Record<string, unknown>[] = []
       const seenFirstByMode = new Set<string>()
