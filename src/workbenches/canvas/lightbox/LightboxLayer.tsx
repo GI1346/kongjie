@@ -13,10 +13,9 @@ import type { FusionRect } from '../../../domain/canvas/model/node'
 import {
   CROP_HANDLES,
   FUSION_MIN_EDGE,
-  fitRectToRatio,
   ratioValueOf,
 } from '../../../domain/canvas/fusion/fusionPlan'
-import { RATIO_CHOICES } from '../../../domain/canvas/layout/ratioChoices'
+import { EXTRACT_RATIO_CHOICES, RATIO_CHOICES } from '../../../domain/canvas/layout/ratioChoices'
 import { cropAsset, extractSelection } from '../../../features/canvas/extractSelection'
 import { downloadAsset } from '../../../features/shared/assets/downloadAsset'
 import { createId } from '../../../shared/id'
@@ -141,7 +140,8 @@ export function LightboxLayer() {
   beginGalleryCrossfadeRef.current = beginGalleryCrossfade
 
   const [cropRect, setCropRect] = useState<FusionRect | null>(null)
-  const [cropRatio, setCropRatio] = useState('')
+  const [selectionRatio, setCropRatio] = useState('')
+  const cropRatio = mode === 'extract' ? selectionRatio || '1:1' : selectionRatio
   const [busy, setBusy] = useState(false)
   const ratioValue = ratioValueOf(cropRatio)
   const [compareView, setCompareView] = useState<CompareView>('first')
@@ -896,18 +896,12 @@ export function LightboxLayer() {
             </button>
           </div>
         ) : cropping ? (
-          /**
-           * 比例档与两个按钮**放在同一组里**（用户 2026-09-30：「提取选区按钮与比例档
-           * 要放在一起」，首版被中间的 spacer 拆到左右两头，眼睛要来回跳）。
-           *
-           * **框脸模式没有比例档**：那是「裁出来那张图的长宽比」的参数，对一个
-           * 「告诉你脸在哪」的框没有意义，比例吸附反而会把框拉扁。
-           */
+          /* 比例与操作按钮同组，框脸模式不限制比例。 */
           <div className={styles.cropBar} data-lightbox-crop-bar>
             {!faceFor && (
               <div className={styles.cropOptions} data-lightbox-crop-options>
                 <span className={styles.ratioLabel}>比例</span>
-                {RATIO_CHOICES.map((c) => (
+                {(plainCrop ? RATIO_CHOICES : EXTRACT_RATIO_CHOICES).map((c) => (
                   <button
                     key={c.value || 'free'}
                     type="button"
@@ -916,8 +910,7 @@ export function LightboxLayer() {
                     aria-pressed={c.value === cropRatio}
                     onClick={() => {
                       setCropRatio(c.value)
-                      const v = ratioValueOf(c.value)
-                      if (cropRect) setCropRect(lockCrop(v ? fitRectToRatio(cropRect, v) : cropRect))
+                      if (cropRect) setCropRect(lockCrop(cropRect, ratioValueOf(c.value)))
                     }}
                   >
                     {c.label}
@@ -1019,7 +1012,13 @@ export function LightboxLayer() {
               className={mode === m.id ? styles.modeBtnOn : styles.modeBtn}
               data-lightbox-mode-button={m.id}
               aria-pressed={mode === m.id}
-              onClick={() => setMode(m.id)}
+              onClick={() => {
+                if (m.id !== mode && (m.id === 'extract' || m.id === 'crop')) {
+                  setCropRatio('')
+                  if (cropRect) setCropRect(lockCrop(cropRect, m.id === 'extract' ? 1 : null))
+                }
+                setMode(m.id)
+              }}
             >
               {m.icon}
               <span>

@@ -581,8 +581,10 @@ async function g92(browser) {
   )
   rec(
     g,
-    '★ 比例档就在灯箱界面上',
-    (await page.locator('[data-lightbox-crop-ratio]').count()) >= 9,
+    '★ 提取选区固定比例顺序与默认值',
+    (await page.locator('[data-lightbox-crop-ratio]').allTextContents()).join(' ') ===
+      '1:1 3:2 2:3 4:3 3:4 16:9 9:16 2:1 1:2 21:9 9:21' &&
+      (await page.locator('[data-lightbox-crop-ratio="1:1"]').getAttribute('aria-pressed')) === 'true',
     `count=${await page.locator('[data-lightbox-crop-ratio]').count()}`,
   )
   rec(g, '★ 还没框选时「提取选区」禁用', await page.locator('[data-lightbox-crop-apply]').isDisabled())

@@ -86,6 +86,17 @@ function harness(
 }
 
 describe('lightboxCropActionCoordinator', () => {
+  it('切换档位只用新比例，反复切换不缩小原选区', () => {
+    const { actions } = harness({ ratioValue: 1 })
+    const square = { x: 20, y: 20, w: 140, h: 140 }
+    const wide = actions.lockCrop(square, 2)
+    expect(wide).toMatchObject({ w: 140, h: 70 })
+    const tall = actions.lockCrop(wide, 9 / 21)
+    expect(tall).toMatchObject({ w: 60, h: 140 })
+    expect(actions.lockCrop(tall, 1)).toEqual(square)
+    expect(actions.lockCrop({ ...square, w: 100 }, 0.5)).toMatchObject({ w: 70, h: 140 })
+  })
+
   it('guards move by primary pointer, blocks propagation, and reuses the press-time base', () => {
     const test = harness({
       cropRect: { x: 20, y: 20, w: 40, h: 40 },

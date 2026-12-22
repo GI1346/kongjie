@@ -74,11 +74,15 @@ export function createLightboxCropActions(ports: LightboxCropPorts) {
   ): { x: number; y: number } | null =>
     imagePointAt(clientX, clientY, state.natural, state.viewport, ports.stageRect())
 
-  const lockCrop = (rect: FusionRect): FusionRect => {
-    const state = ports.state()
-    if (!state.natural) return rect
-    const locked = state.ratioValue ? fitRectToRatio(rect, state.ratioValue) : rect
-    return clampRect(locked, { w: state.natural.w, h: state.natural.h })
+  // 连续试选比例时都从手动画出的范围计算，拖动或缩放后采用新的范围。
+  let lastFit: { source: FusionRect; result: FusionRect } | undefined
+  const lockCrop = (rect: FusionRect, ratio: number | null): FusionRect => {
+    const { natural } = ports.state()
+    if (!natural) return rect
+    const source = lastFit?.result === rect ? lastFit.source : rect
+    const result = clampRect(ratio ? fitRectToRatio(source, ratio) : source, natural)
+    lastFit = { source, result }
+    return result
   }
 
   const startMove = (event: LightboxCropPointer) => {
