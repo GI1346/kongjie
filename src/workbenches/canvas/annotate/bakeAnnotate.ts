@@ -1,3 +1,4 @@
+import { resolveCropContext } from '../../../domain/canvas/fusion/cropContext'
 import type { GraphSnapshot } from '../../../domain/canvas/model/graph'
 import type { GenerationData, NodeSnapshot } from '../../../domain/canvas/model/node'
 import { toWorldRectInGraph } from '../../../domain/canvas/geometry/coords'
@@ -59,6 +60,12 @@ export async function saveAnnotatedAsset(input: AnnotateSaveInput): Promise<stri
   const newHash = await fingerprintBytes(bytes)
 
   /** 字节与哈希都算完了才开事务（plan 之间不得 await） */
+  // 标注不改变像素坐标。新节点没有输入边，保存时须带上唯一可追溯的选区。
+  // 普通裁剪和融合产物继续阻断追溯，多个不同选区不猜来源。
+  const resolved = resolveCropContext(node.id, graph)
+  const own = (node.data as GenerationData).cropContext
+  const cropContext = resolved.kind === 'local' ? resolved.context
+    : own && 'full' in own ? own : undefined
   const size = assetNodeSize({ width, height })
   const rect = toWorldRectInGraph(node, graph)
   const id = createId('node')
@@ -88,6 +95,7 @@ export async function saveAnnotatedAsset(input: AnnotateSaveInput): Promise<stri
       assetHash: newHash,
       naturalSize: { width, height },
       thumbOrder: [newHash],
+      ...(cropContext ? { cropContext } : {}),
     } as GenerationData,
   })
   store.endPlan()
