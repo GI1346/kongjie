@@ -30,6 +30,9 @@ export interface SplitInput {
   nodeId: string
   rows: number
   cols: number
+  horizontal?: readonly number[]
+  vertical?: readonly number[]
+  sourceHash?: string
 }
 
 export type SplitOutcome =
@@ -44,12 +47,25 @@ export const GRID_PRESETS: readonly { id: string; label: string; rows: number; c
   { id: '5x5', label: '25宫格 (5×5)', rows: 5, cols: 5 },
 ]
 
-/** 自定义宫格的上下限（截图里那个点选网格是 4×4，这里放宽到 6×6 够用且不会切出碎渣） */
+/** 每个方向最多六块，可仅切一个方向。 */
 export const GRID_CUSTOM_MAX = 6
 
 /** 与源图的间距、块与块之间的间距（世界坐标 px） */
 const GAP_X = 48
 const GAP_Y = 28
+
+/** 位置按原图归一化，所有相邻块共用同一个整数像素边界。 */
+export function splitEdges(size: number, count: number, lines?: readonly number[]): number[] | null {
+  if (!Number.isInteger(count) || count < 1 || count > GRID_CUSTOM_MAX || size < count) return null
+  if (lines && lines.length !== count - 1) return null
+  const edges = [0]
+  for (let i = 1; i < count; i++) {
+    const edge = Math.round((lines ? lines[i - 1]! : i / count) * size)
+    if (!Number.isFinite(edge) || edge <= edges[i - 1]! || edge >= size) return null
+    edges.push(edge)
+  }
+  return [...edges, size]
+}
 
 export async function splitNodeToGrid(deps: SplitDeps, input: SplitInput): Promise<SplitOutcome> {
   const rows = Math.floor(input.rows)
@@ -65,6 +81,7 @@ export async function splitNodeToGrid(deps: SplitDeps, input: SplitInput): Promi
   const sourceHash = (node.data as GenerationData).assetHash
   if (!sourceHash) return { ok: false, reason: '这个节点还没有图片' }
 
+  if (input.sourceHash && input.sourceHash !== sourceHash) return { ok: false, reason: '原图已更换，请重新切分' }
   const payload = await deps.platform.assets.read(sourceHash)
   if (!payload) return { ok: false, reason: '读不到原图素材' }
   const bitmap = await createImageBitmap(
@@ -80,12 +97,9 @@ export async function splitNodeToGrid(deps: SplitDeps, input: SplitInput): Promi
     g2.imageSmoothingEnabled = true
     g2.imageSmoothingQuality = 'high'
 
-    /**
-     * 每块的像素边界**取整**：`Math.round` 会让相邻两块差 1px（出现缝或重叠），
-     * 所以用「第 i 块的起点 = round(i × w / cols)」这种**共享边界**的算法 ——
-     * 上一块的终点就是下一块的起点，既不重也不漏。
-     */
-    const edge = (i: number, total: number, n: number) => Math.round((i * total) / n)
+    const xs = splitEdges(width, cols, input.vertical)
+    const ys = splitEdges(height, rows, input.horizontal)
+    if (!xs || !ys) return { ok: false, reason: '分割线太近或原图太小，请调整切分位置' }
 
     const tiles: {
       hash: string
@@ -97,10 +111,10 @@ export async function splitNodeToGrid(deps: SplitDeps, input: SplitInput): Promi
     }[] = []
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
-        const x0 = edge(c, width, cols)
-        const x1 = edge(c + 1, width, cols)
-        const y0 = edge(r, height, rows)
-        const y1 = edge(r + 1, height, rows)
+        const x0 = xs[c]!
+        const x1 = xs[c + 1]!
+        const y0 = ys[r]!
+        const y1 = ys[r + 1]!
         const w = x1 - x0
         const h = y1 - y0
         if (w <= 0 || h <= 0) continue

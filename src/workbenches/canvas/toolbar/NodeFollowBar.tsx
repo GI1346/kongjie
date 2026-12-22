@@ -25,7 +25,8 @@ import { ARRANGE_MODES, sortNodesInReadingOrder } from '../../../domain/canvas/l
 import { arrangeGroupMembers, refitGroupBox, ungroupNodes } from '../../../features/canvas/ungroupNodes'
 import { useArrangeTools } from '../../../features/canvas/useArrangeTools'
 import { usePlatform } from '../../../app/providers/PlatformProvider'
-import { GRID_CUSTOM_MAX, GRID_PRESETS, splitNodeToGrid } from '../../../features/canvas/splitToGrid'
+import { CustomGridDialog } from './CustomGridDialog'
+import { type SplitInput, GRID_PRESETS, splitNodeToGrid } from '../../../features/canvas/splitToGrid'
 import { noOverlapDelta } from '../../../features/canvas/duplicatePlacement'
 import { followBarAnchor } from './followBarAnchor'
 import styles from './NodeFollowBar.module.css'
@@ -228,14 +229,7 @@ function NodeActions({
   const store = useCanvasStore()
   const exec = useCanvasExecution()
   const platform = usePlatform()
-  /**
-   * 宫格切分的两级菜单（用户 2026-10-05 第 9 条）：
-   * `presets` = 4 / 9 / 16 / 25 宫格 + 「自定义 ›」；`custom` = 点选行列的网格
-   * （参考截图里那块 4×4 的小方格；这里放宽到 6×6）。
-   */
   const [splitMenu, setSplitMenu] = useState<'none' | 'presets' | 'custom'>('none')
-  const [customR, setCustomR] = useState(2)
-  const [customC, setCustomC] = useState(2)
 
   /**
    * 提示词节点走**正文格式工具栏**（用户 2026-09-21），而不是下面那套
@@ -307,9 +301,9 @@ function NodeActions({
   }
 
   /** 切分：切完把新节点选中（`splitNodeToGrid` 内部已经 setSelection），失败就把原因说清楚 */
-  const runSplit = (rows: number, cols: number) => {
+  const runSplit = (rows: number, cols: number, cuts?: Pick<SplitInput, 'horizontal' | 'vertical'>) => {
     setSplitMenu('none')
-    void splitNodeToGrid({ platform, store }, { nodeId: node.id, rows, cols }).then((r) => {
+    void splitNodeToGrid({ platform, store }, { nodeId: node.id, rows, cols, ...cuts, sourceHash: assetHash }).then((r) => {
       if (!r.ok) store.notify(r.reason, 'error')
     })
   }
@@ -418,64 +412,32 @@ function NodeActions({
             label="宫格切分"
             onClick={() => setSplitMenu((v) => (v === 'none' ? 'presets' : 'none'))}
           />
-          {splitMenu !== 'none' && (
-            <div
-              className={styles.splitMenu}
-              data-split-menu={splitMenu === 'presets' ? '' : undefined}
-              data-split-custom-menu={splitMenu === 'custom' ? '' : undefined}
-            >
-              <div key={splitMenu} className={styles.splitMenuBody}>
-                {splitMenu === 'presets' ? (
-                  <>
-                    {GRID_PRESETS.map((p) => (
-                      <button
-                        key={p.id}
-                        type="button"
-                        className={styles.splitItem}
-                        data-split-preset={p.id}
-                        onClick={() => runSplit(p.rows, p.cols)}
-                      >
-                        {p.label}
-                      </button>
-                    ))}
-                    <button
-                      type="button"
-                      className={styles.splitItem}
-                      data-split-custom
-                      onClick={() => setSplitMenu('custom')}
-                    >
-                      自定义 ›
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <div className={styles.splitHint}>点一格 = 用它的行列</div>
-                    <div className={styles.splitGrid}>
-                      {Array.from({ length: GRID_CUSTOM_MAX * GRID_CUSTOM_MAX }, (_, i) => {
-                        const r = Math.floor(i / GRID_CUSTOM_MAX) + 1
-                        const c = (i % GRID_CUSTOM_MAX) + 1
-                        const on = r <= customR && c <= customC
-                        return (
-                          <button
-                            key={`${r}-${c}`}
-                            type="button"
-                            className={on ? `${styles.splitCell} ${styles.splitCellOn}` : styles.splitCell}
-                            data-split-cell={`${r}x${c}`}
-                            aria-label={`${r} 行 ${c} 列`}
-                            onMouseEnter={() => {
-                              setCustomR(r)
-                              setCustomC(c)
-                            }}
-                            onClick={() => runSplit(r, c)}
-                          />
-                        )
-                      })}
-                    </div>
-                    <div className={styles.splitHint} data-split-custom-value>
-                      {customR} × {customC}
-                    </div>
-                  </>
-                )}
+          {splitMenu === 'custom' && assetHash && (
+            <CustomGridDialog hash={assetHash} key={assetHash} onClose={() => setSplitMenu('none')}
+              onApply={cuts => runSplit(cuts.horizontal.length + 1, cuts.vertical.length + 1, cuts)} />
+          )}
+          {splitMenu === 'presets' && (
+            <div className={styles.splitMenu} data-split-menu>
+              <div className={styles.splitMenuBody}>
+                {GRID_PRESETS.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    className={styles.splitItem}
+                    data-split-preset={p.id}
+                    onClick={() => runSplit(p.rows, p.cols)}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className={styles.splitItem}
+                  data-split-custom
+                  onClick={() => setSplitMenu('custom')}
+                >
+                  自定义…
+                </button>
               </div>
             </div>
           )}

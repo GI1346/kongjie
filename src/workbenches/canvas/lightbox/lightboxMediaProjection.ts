@@ -1,5 +1,5 @@
 import type { Viewport } from '../../../domain/canvas/geometry/coords'
-import { FUSION_MIN_EDGE } from '../../../domain/canvas/fusion/fusionPlan'
+import { FUSION_MIN_EDGE, paddedRectOf, fitRectToRatio } from '../../../domain/canvas/fusion/fusionPlan'
 import type { FusionRect } from '../../../domain/canvas/model/node'
 import type { CompareView, LightboxEditorMode } from './lightboxKeyboard'
 import { compareHashOf } from './lightboxGallery'
@@ -55,6 +55,7 @@ export interface LightboxMediaProjectionInput {
   mirrorH: boolean
   mirrorV: boolean
   cropRect: FusionRect | null
+  cropRatioValue?: number | null
   natural: { w: number; h: number } | null
   viewport: Viewport | null
 }
@@ -70,10 +71,7 @@ export function lightboxMediaProjectionOf(input: LightboxMediaProjectionInput) {
   const primaryUrl = showSecondOnly ? (input.compareUrl ?? input.url) : input.url
   const primaryIsVideo = showSecondOnly ? input.compareIsVideo : input.isVideo
   const compareClipPath = compareClipPathOf(input.compareKind, input.splitRatio)
-  const box =
-    input.natural && input.viewport
-      ? mediaBoxOf(input.natural, input.viewport)
-      : undefined
+  const box = input.natural && input.viewport ? mediaBoxOf(input.natural, input.viewport) : undefined
   const normalizedAngle = ((input.angle % 360) + 360) % 360
   const mediaStyle: MediaBox & {
     transformOrigin?: string
@@ -85,10 +83,12 @@ export function lightboxMediaProjectionOf(input: LightboxMediaProjectionInput) {
         transform: `rotate(${input.angle}deg) scaleX(${input.mirrorH ? -1 : 1}) scaleY(${input.mirrorV ? -1 : 1})`,
       }
     : box
-  const cropBox =
-    input.natural && input.viewport
-      ? cropBoxOf(input.cropRect, input.viewport)
-      : undefined
+  const cropBox = input.natural && input.viewport ? cropBoxOf(input.cropRect, input.viewport) : undefined
+  const paddingBox = input.mode === 'extract' && input.cropRect && input.natural && input.viewport
+    ? cropBoxOf(paddedRectOf(input.cropRatioValue
+      ? fitRectToRatio(input.cropRect, input.cropRatioValue)
+      : input.cropRect, input.natural), input.viewport)
+    : undefined
   const canConfirm =
     input.cropping &&
     !!input.cropRect &&
@@ -108,7 +108,7 @@ export function lightboxMediaProjectionOf(input: LightboxMediaProjectionInput) {
     box,
     normalizedAngle,
     mediaStyle,
-    cropBox,
+    cropBox, paddingBox,
     canConfirm,
   }
 }

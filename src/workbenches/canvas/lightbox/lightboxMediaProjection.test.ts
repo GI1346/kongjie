@@ -79,6 +79,15 @@ describe('lightboxMediaProjection', () => {
     })).toBe(false)
   })
 
+  it('提取预览与实际外扩框同源，贴边时移回图内，裁剪不显示外框', () => {
+    const selection = input({
+      mode: 'extract', natural: { w: 320, h: 240 },
+      viewport: { x: 0, y: 0, zoom: 2 }, cropRect: { x: 0, y: 50, w: 100, h: 80 },
+    })
+    expect(lightboxMediaProjectionOf(selection).paddingBox).toEqual({ left: 0, top: 84, width: 240, height: 192 })
+    expect(lightboxMediaProjectionOf({ ...selection, mode: 'crop' }).paddingBox).toBeUndefined()
+  })
+
   it('projects placed media geometry, rotation transform and crop geometry', () => {
     const result = lightboxMediaProjectionOf(input({
       mode: 'rotate',

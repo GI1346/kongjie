@@ -169,14 +169,14 @@ export function LightboxLayer() {
     assetHash, url: primarySource, isVideo, compareHash: compareSource.compareHash, compareUrl: compareAsset.url,
     compareIsVideo, compareKind: compareSource.compareKind, compareView, splitRatio, mode,
     rotating: editorProjection.rotating, cropping: editorProjection.cropping,
-    angle, mirrorH, mirrorV, cropRect, natural: gallerySwitching ? null : layoutNatural, viewport: vp,
+    angle, mirrorH, mirrorV, cropRect, cropRatioValue: ratioValue, natural: gallerySwitching ? null : layoutNatural, viewport: vp,
   })
   const {
     cropFor, faceFor, cropPlainRequested: cropPlain, ownerNode, ownerNodeId, rotateNodeId,
     annotateNodeId, cropping, plainCrop, rotating, annotating, availableModes,
   } = editorProjection
   const { view, splitActive, showSecondOnly, compareViews, compareLeftHash, compareRightHash,
-    primaryUrl, primaryIsVideo, compareClipPath, box, normalizedAngle, mediaStyle, cropBox, canConfirm,
+    primaryUrl, primaryIsVideo, compareClipPath, box, normalizedAngle, mediaStyle, cropBox, paddingBox, canConfirm,
   } = mediaProjection
 
   /* 打开 / 关闭的 FLIP 时序见 `useLightboxFlip`（这里是 1040 行预算，逻辑已抽出） */
@@ -602,11 +602,7 @@ export function LightboxLayer() {
             })}
           </div>
         )}
-        {/*
-          * 手柄与选框**分成两层**：选框那层带 `opacity` 做半透明（主题守卫不许写
-          * `rgba`，半透明只能靠 opacity），子元素会连 opacity 一起继承 ——
-          * 手柄放进去就淡成 28%，等于看不见。所以手柄另起一层，几何同源。
-          */}
+        {paddingBox && <div className={styles.paddingRect} data-lightbox-padding-rect style={paddingBox} />}
         {cropBox && <div className={styles.cropRect} data-lightbox-crop-rect style={cropBox} />}
         {cropBox && (
           <div className={styles.cropHandles} data-lightbox-crop-handles style={cropBox}>

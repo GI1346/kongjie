@@ -897,6 +897,44 @@
       "budget": 40
     },
     {
+      "module": "src/workbenches/canvas/toolbar/CustomGridDialog.tsx",
+      "owner": "canvas-grid-editor",
+      "responsibility": "展示原图，调整分割线数量和位置，确认后提交归一化边界。",
+      "owns": [
+        "宫格预览、拖动捕获与键盘微调"
+      ],
+      "doesNotOwn": [
+        "原图切片的像素计算、素材落库及撤销事务"
+      ],
+      "publicApi": [
+        "CustomGridDialog"
+      ],
+      "test": [
+        "scripts/smoke/editing.mjs",
+        "src/features/canvas/splitToGrid.test.ts"
+      ],
+      "budget": 200
+    },
+    {
+      "module": "src/workbenches/canvas/toolbar/CustomGridDialog.module.css",
+      "owner": "canvas-grid-editor",
+      "responsibility": "为自定义宫格切分弹窗和分割线提供局部样式。",
+      "owns": [
+        "CSS_MODULE:宫格切分预览区与拖动手柄"
+      ],
+      "doesNotOwn": [
+        "原图切片的像素计算、素材落库及撤销事务"
+      ],
+      "publicApi": [
+        "CSS_MODULE:宫格切分预览区与拖动手柄"
+      ],
+      "test": [
+        "scripts/smoke/editing.mjs",
+        "src/features/canvas/splitToGrid.test.ts"
+      ],
+      "budget": 120
+    },
+    {
       "module": "src/workbenches/canvas/flow/FlowEdgeCutLayer.module.css",
       "owner": "canvas-flow-ui",
       "responsibility": "切断动画层的局部样式（两段上下分离淡出）。",
