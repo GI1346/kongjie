@@ -53,26 +53,36 @@ export function createWebChannelAccountStore(
   options: { now?: () => number; random?: () => number } = {},
 ): WebChannelAccountStore {
   const now = options.now ?? Date.now
-  const load = async (): Promise<WebChannelAccountPool> => {
-    try {
-      const rows = await storage.query('presets', { id: PRESET_ID })
-      const row = rows[0] as { payload?: unknown } | undefined
-      return normalizeAccountPool(row?.payload ?? emptyAccountPool(), allSiteIds(), now())
-    } catch {
-      return normalizeAccountPool(emptyAccountPool(), allSiteIds(), now())
-    }
+  const readPool = async () => {
+    const [row] = await storage.query('presets', { id: PRESET_ID })
+    return (row as { payload?: unknown } | undefined)?.payload
   }
+  const normalize = (raw: unknown) => normalizeAccountPool(raw ?? emptyAccountPool(), allSiteIds(), now())
+  const load = async () => normalize(await readPool().catch(() => undefined))
 
-  const persist = async (pool: WebChannelAccountPool): Promise<void> => {
-    await storage.put('presets', { id: PRESET_ID, name: PRESET_NAME, payload: pool, updatedAt: now() } as never)
+  const persist = async (pool: WebChannelAccountPool, raw: unknown): Promise<void> => {
+    // 已下线站点的账号随原配置保留，不进入运行中的账号池。
+    const old = raw as { accounts?: { siteId?: string }[]; defaults?: Record<string, string>
+      autoRotate?: Record<string, boolean>; seeded?: string[] } | undefined
+    const archived = Array.isArray(old?.accounts) ? old.accounts.filter(a => a?.siteId === 'libtv') : []
+    const payload = {
+      ...pool,
+      accounts: [...pool.accounts, ...archived],
+      defaults: old?.defaults?.libtv ? { ...pool.defaults, libtv: old.defaults.libtv } : pool.defaults,
+      autoRotate: typeof old?.autoRotate?.libtv === 'boolean'
+        ? { ...pool.autoRotate, libtv: old.autoRotate.libtv } : pool.autoRotate,
+      seeded: Array.isArray(old?.seeded) && old.seeded.includes('libtv') ? [...pool.seeded, 'libtv'] : pool.seeded,
+    }
+    await storage.put('presets', { id: PRESET_ID, name: PRESET_NAME, payload, updatedAt: now() } as never)
     for (const listener of listeners) listener()
   }
 
   const mutate: WebChannelAccountStore['mutate'] = (fn) => {
     const run = writeChain.catch(() => undefined).then(async () => {
-      const current = await load()
+      const raw = await readPool()
+      const current = normalize(raw)
       const next = fn(current)
-      if (next !== current) await persist(next)
+      if (next !== current) await persist(next, raw)
       return next
     })
     writeChain = run

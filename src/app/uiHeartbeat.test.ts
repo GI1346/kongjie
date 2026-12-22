@@ -26,6 +26,22 @@ describe('桌面壳心跳', () => {
     stop()
   })
 
+  it('恢复焦点和可见性变化时立即报活，卸载时清除监听', () => {
+    const target = new EventTarget()
+    vi.stubGlobal('window', target)
+    vi.stubGlobal('document', target)
+    try {
+      const stop = startUiHeartbeat()
+      target.dispatchEvent(new Event('focus'))
+      target.dispatchEvent(new Event('visibilitychange'))
+      stop()
+      target.dispatchEvent(new Event('focus'))
+      expect(mocks.invoke).toHaveBeenCalledTimes(3)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('停止后不再发心跳；浏览器环境完全不调用桌面命令', () => {
     const stop = startUiHeartbeat()
     stop()

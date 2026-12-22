@@ -1,6 +1,6 @@
 import { chatWebChannels } from './webChatCatalog'
 
-export type WebChannelId = 'gemini' | 'flow' | 'doubao' | 'libtv' | 'deepseek' | 'grok' | 'chatgpt' | 'yuanbao'
+export type WebChannelId = 'gemini' | 'flow' | 'doubao' | 'deepseek' | 'grok' | 'chatgpt' | 'yuanbao'
 
 export type WebChannelCapability = 'image' | 'video' | 'chat'
 
@@ -62,7 +62,6 @@ const SITE_VENDOR: Record<WebChannelId, WebChannelVendor> = {
   gemini: 'google',
   flow: 'google',
   doubao: 'doubao',
-  libtv: 'google',
   deepseek: 'deepseek',
   grok: 'xai',
   chatgpt: 'openai',
@@ -241,7 +240,7 @@ const DOUBAO_IMAGE_SHARED = {
 } as const
 
 export function defaultWebChannels(): WebChannelSite[] {
-  const [geminiSite, libtvSite] = chatWebChannels()
+  const [geminiSite] = chatWebChannels()
   return [
     geminiSite!,
     {
@@ -329,7 +328,6 @@ export function defaultWebChannels(): WebChannelSite[] {
         { id: 'chat-thinking', name: '深度思考', category: 'chat', hint: '深度推理 · 复杂分镜与脚本策划' },
       ],
     },
-    libtvSite!,
   ]
 }
 

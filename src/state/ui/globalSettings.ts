@@ -158,7 +158,7 @@ export const GLOBAL_SETTINGS_SECTIONS: {
     id: 'webChannels',
     label: '网页渠道',
     group: '连接',
-    keywords: ['网页渠道', '浏览器', 'gemini', 'flow', 'google flow', '豆包', 'doubao', 'libtv', 'liblib', '登录', '网页生图'],
+    keywords: ['网页渠道', '浏览器', 'gemini', 'flow', 'google flow', '豆包', 'doubao', '登录', '网页生图'],
   },
   {
     id: 'hosting',

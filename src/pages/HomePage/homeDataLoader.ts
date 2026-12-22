@@ -1,3 +1,4 @@
+import { withQueryTimeout } from '../../features/shared/project/queryTimeout'
 import type { ProjectListItem } from '../../domain/project/project'
 import type { StoragePort } from '../../platform/ports'
 import type { ChannelStore } from '../../state/channel/channelStore'
@@ -18,40 +19,6 @@ export interface HomeDashboardData {
   usedStatus: 'ready' | 'error'
   channelsStatus: 'ready' | 'error'
   storageDeadlocked: boolean
-}
-
-export class HomeQueryTimeoutError extends Error {
-  readonly label: string
-  readonly timeoutMs: number
-
-  constructor(label: string, timeoutMs: number) {
-    super(`[home] 查询超时（${timeoutMs}ms）：${label}`)
-    this.name = 'HomeQueryTimeoutError'
-    this.label = label
-    this.timeoutMs = timeoutMs
-  }
-}
-
-export function withQueryTimeout<T>(
-  promise: Promise<T>,
-  timeoutMs: number,
-  label: string,
-): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      reject(new HomeQueryTimeoutError(label, timeoutMs))
-    }, timeoutMs)
-    promise.then(
-      (value) => {
-        clearTimeout(timer)
-        resolve(value)
-      },
-      (error) => {
-        clearTimeout(timer)
-        reject(error)
-      },
-    )
-  })
 }
 
 /**

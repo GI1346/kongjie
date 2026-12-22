@@ -3,6 +3,22 @@ import { createMemoryPlatform } from '../../platform/memory'
 import { createWebChannelAccountStore, subscribeWebChannelAccounts } from './webChannelAccountStore'
 
 describe('webChannelAccountStore', () => {
+  it('下线站点不出现在账号池，修改其他站点不清除旧账号', async () => {
+    const storage = createMemoryPlatform().storage
+    const id = 'web-channel-accounts-v1'
+    const old = { id: 'libtv-default', siteId: 'libtv', name: '原账号' }
+    await storage.put('presets', { id, name: id, updatedAt: 1, payload: {
+      version: 1, accounts: [old], defaults: { libtv: old.id }, seeded: ['libtv'],
+    } } as never)
+    const store = createWebChannelAccountStore(storage)
+    expect((await store.load()).accounts.map(a => a.id)).not.toContain(old.id)
+    await store.rename('flow-default', '新名称')
+    const [row] = await storage.query('presets', { id })
+    expect(row).toMatchObject({ payload: {
+      accounts: expect.arrayContaining([old]), defaults: { libtv: old.id },
+    } })
+  })
+
   it('首次读取即带上每站的账号 1（老登录），新增账号持久化并广播', async () => {
     const storage = createMemoryPlatform().storage
     const store = createWebChannelAccountStore(storage, { now: () => 1000, random: () => 0.1 })

@@ -7,12 +7,11 @@ import {
   type WebChannelSite,
 } from '../../domain/shared/webChannels'
 import { createWebChannelStore, subscribeWebChannels } from '../../state/project/webChannelStore'
-import { Clapperboard, Icon } from '../../ui/icon'
 import { ModelIcon } from '../shared/modelIcon/ModelIcon'
 import { WebChannelAccountList } from './WebChannelAccountList'
 import styles from './WebChannelsPanel.module.css'
 
-/** 设置 → 网页渠道：统一 4 站（Gemini / Google Flow / 豆包 / LibTV），与右侧 ChannelWebviewDock 双向同步 */
+/** 设置 → 网页渠道：统一 3 站（Gemini / Google Flow / 豆包），与右侧 ChannelWebviewDock 双向同步 */
 export function WebChannelsPanel() {
   const platform = usePlatform()
   const store = useMemo(() => createWebChannelStore(platform.storage), [platform.storage])
@@ -60,11 +59,7 @@ export function WebChannelsPanel() {
             >
               <div className={styles.cardHead}>
                 <div className={styles.brand} title={site.description}>
-                  {site.id === 'libtv' ? (
-                    <Icon icon={Clapperboard} px={18} />
-                  ) : (
-                    <ModelIcon vendor={webChannelVendor(site.id)} size={18} />
-                  )}
+                  <ModelIcon vendor={webChannelVendor(site.id)} size={18} />
                   <strong className={styles.name}>{site.name}</strong>
                   <span className={styles.caps}>
                     {capLabels.map((label) => (

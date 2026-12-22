@@ -1,4 +1,5 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { useProjectReadRetry } from '../../features/shared/project/useProjectReadRetry'
 import { useNavigate } from 'react-router-dom'
 import { requestNewProjectChoice } from '../../state/ui/newProjectChoice'
 import { openGlobalSettings } from '../../state/ui/globalSettings'
@@ -48,7 +49,11 @@ export function HomePage() {
   const [channelsStatus, setChannelsStatus] = useState<HomeLoadStatus>(
     state.loaded ? 'ready' : 'loading',
   )
-  const [storageDeadlocked, setStorageDeadlocked] = useState(false)
+  const [failures, setFailures] = useState(0)
+  const storageDeadlocked = failures > 0
+  const [retryId, setRetryId] = useState(0)
+  const retry = useCallback(() => setRetryId(id => id + 1), [])
+  useProjectReadRetry(failures, projectsStatus === 'loading', retry)
   const [restarting, setRestarting] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -59,22 +64,21 @@ export function HomePage() {
     setAccountsStatus('loading')
     setUsedStatus('loading')
     if (!channels.getState().loaded) setChannelsStatus('loading')
-    setStorageDeadlocked(false)
 
     void loadHomeDashboardData({ storage, channels }).then((result) => {
       if (!active) return
-      setRecent(result.recent)
+      if (result.projectsStatus === 'ready') setRecent(result.recent)
       setProjectsStatus(result.projectsStatus)
       setAccounts(result.accounts)
       setAccountsStatus(result.accountsStatus)
       setUsed(result.used)
       setUsedStatus(result.usedStatus)
       setChannelsStatus(result.channelsStatus)
-      setStorageDeadlocked(result.storageDeadlocked)
+      setFailures(count => result.storageDeadlocked ? count + 1 : 0)
     })
 
     return () => { active = false }
-  }, [storage, channels, revision])
+  }, [storage, channels, revision, retryId])
 
   const restartApp = async () => {
     setRestarting(true)
@@ -119,7 +123,10 @@ export function HomePage() {
       <main className={styles.inner}>
         {storageDeadlocked && (
           <div className={styles.deadlockBanner} role="alert" data-home-storage-alert>
-            <span>本地数据库异常（可能因页面崩溃恢复），点击重启空界恢复数据</span>
+            <span>部分本地数据暂时无法读取，可重试或重启空界。</span>
+            <button type="button" className={styles.restartBtn} disabled={projectsStatus === 'loading'} onClick={retry}>
+              {projectsStatus === 'loading' ? '读取中…' : '重试'}
+            </button>
             <button
               type="button"
               className={styles.restartBtn}
@@ -146,12 +153,12 @@ export function HomePage() {
         </div>
         {error && <p role="alert">{error}</p>}
         <div className={styles.sectionHead}><h2>最近编辑</h2><button className={styles.ghost} data-home-projects onClick={() => navigate('/projects')}>查看全部项目 →</button></div>
-        {projectsStatus === 'loading' ? (
+        {recent.length ? (
+          <div className={styles.projectGrid}>{recent.map(item => <RecentProject key={item.id} item={item} onOpen={() => navigate(projectRoute(item.workbench, item.id))} />)}</div>
+        ) : projectsStatus === 'loading' ? (
           <p className={styles.empty} data-home-projects-loading>加载项目中…</p>
         ) : projectsStatus === 'error' ? (
-          <p className={styles.empty} data-home-projects-error>项目列表加载失败，请点击上方重启空界恢复数据。</p>
-        ) : recent.length ? (
-          <div className={styles.projectGrid}>{recent.map(item => <RecentProject key={item.id} item={item} onOpen={() => navigate(projectRoute(item.workbench, item.id))} />)}</div>
+          <p className={styles.empty} data-home-projects-error>项目列表暂时无法加载，请稍后重试。</p>
         ) : (
           <p className={styles.empty} data-home-projects-empty>还没有最近项目，选择上方工作台创建你的第一个项目。</p>
         )}

@@ -17,14 +17,13 @@ import {
 } from './webChannels'
 
 describe('webChannels', () => {
-  it('统一仅保留 4 个网页渠道并声明准确的能力标签', () => {
+  it('统一仅保留 3 个网页渠道并声明准确的能力标签', () => {
     const sites = defaultWebChannels()
-    expect(sites.map((s) => s.id)).toEqual(['gemini', 'flow', 'doubao', 'libtv'])
+    expect(sites.map((s) => s.id)).toEqual(['gemini', 'flow', 'doubao'])
     expect(sites.map((s) => [s.name, webChannelCapabilityLabels(s)])).toEqual([
       ['Gemini', ['对话', '图片', 'GIF', '视频', '音频']],
       ['Google Flow', ['对话', '图片', '视频']],
       ['豆包', ['对话', '图片', '视频', '音频']],
-      ['LibTV', ['对话', '图片', '视频', '音频']],
     ])
     const gemini = findWebChannelModel(sites.find((s) => s.id === 'gemini'), 'image')!
     const banana = imageParamsFor('Nano Banana 2.1')!
@@ -133,9 +132,9 @@ describe('webChannels', () => {
       { id: 'libtv', enabled: false },
       { id: 'deepseek', enabled: true },
     ])
-    expect(merged.map((s) => s.id)).toEqual(['gemini', 'flow', 'doubao', 'libtv'])
+    expect(merged.map((s) => s.id)).toEqual(['gemini', 'flow', 'doubao'])
     expect(merged.find((s) => s.id === 'flow')?.enabled).toBe(false)
-    expect(merged.find((s) => s.id === 'libtv')?.enabled).toBe(false)
+    expect(merged.map(s => s.id)).not.toContain('libtv')
     expect(merged.find((s) => s.id === 'gemini')?.enabled).toBe(true)
     expect(merged.find((s) => s.id === 'deepseek')).toBeUndefined()
   })

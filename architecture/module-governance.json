@@ -8375,6 +8375,45 @@
       "budget": 80
     },
     {
+      "module": "src/features/shared/project/queryTimeout.ts",
+      "owner": "project-query-timeout",
+      "responsibility": "为项目列表和仪表盘查询设置明确的超时时间。",
+      "owns": [
+        "异步查询的超时错误与定时器回收"
+      ],
+      "doesNotOwn": [
+        "界面错误提示文案和项目持久化写入"
+      ],
+      "publicApi": [
+        "ProjectQueryTimeoutError",
+        "withQueryTimeout"
+      ],
+      "test": [
+        "src/app/ProjectTree.test.ts",
+        "src/pages/HomePage/HomePage.test.ts"
+      ],
+      "budget": 100
+    },
+    {
+      "module": "src/features/shared/project/useProjectReadRetry.ts",
+      "owner": "project-read-retry",
+      "responsibility": "为项目读取失败安排有限次数的延时重试和焦点恢复。",
+      "owns": [
+        "失败后恢复监听的生命周期与重试间隔"
+      ],
+      "doesNotOwn": [
+        "界面错误提示文案和项目持久化写入"
+      ],
+      "publicApi": [
+        "useProjectReadRetry"
+      ],
+      "test": [
+        "src/app/ProjectTree.test.ts",
+        "src/pages/HomePage/HomePage.test.ts"
+      ],
+      "budget": 100
+    },
+    {
       "module": "src/features/shared/project/NewProjectChoiceHost.tsx",
       "owner": "new-project-choice-host",
       "responsibility": "作为应用壳层的新建项目选择宿主，按用户选择创建项目并进入对应工作区。",
@@ -16535,7 +16574,6 @@
       ],
       "publicApi": [
         "CHANNEL_DOCK_WIDTH_MIN",
-        "CHANNEL_DOCK_WIDTH_MAX",
         "CHANNEL_DOCK_WIDTH_DEFAULT",
         "ChannelDockAccountSlot",
         "CHANNEL_DOCK_PROFILE_SLOTS",
@@ -16762,8 +16800,6 @@
         "HOME_MAX_RETRIES",
         "HomeLoadStatus",
         "HomeDashboardData",
-        "HomeQueryTimeoutError",
-        "withQueryTimeout",
         "runHomeQueryWithReconnect",
         "loadHomeDashboardData"
       ],

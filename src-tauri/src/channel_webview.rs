@@ -1,8 +1,8 @@
 //! 右侧「网页渠道」侧栏（Tauri v2 单窗口多子 WebView）。
 //!
-//! - 严格限定 4 个站点：`gemini`、`flow`、`doubao`、`libtv`，每站点支持多 `profileId` 独立持久化目录。
+//! - 严格限定 3 个站点：`gemini`、`flow`、`doubao`，每站点支持多 `profileId` 独立持久化目录。
 //! - Windows WebView2 关闭 Tracking Prevention 放行跨站 CDN 认证 Cookie；
-//!   `gemini`/`flow` 禁用 QUIC 并继承系统海外代理，`doubao`/`libtv` 强制国内直连（`--no-proxy-server`）。
+//!   `gemini`/`flow` 禁用 QUIC 并继承系统海外代理，`doubao` 强制国内直连（`--no-proxy-server`）。
 //! - 挂载 `on_download` 实现 0 延迟回传（同站点 8 秒内连续下载复用同一 `batchId` 并递增 `batchIndex`；
 //!   `.zip` 自动解压出媒体文件后整包推送）。
 //! - `channel_webview_upload_images` 严格只传图到输入框附件区，绝不自动写文字、绝不自动点发送/生成。
@@ -35,7 +35,6 @@ pub enum ChannelSite {
     Gemini,
     Flow,
     Doubao,
-    Libtv,
 }
 
 impl ChannelSite {
@@ -44,16 +43,13 @@ impl ChannelSite {
             "gemini" => Some(Self::Gemini),
             "flow" => Some(Self::Flow),
             "doubao" => Some(Self::Doubao),
-            "libtv" => Some(Self::Libtv),
             _ => None,
         }
     }
 
     pub fn from_url(url: &Url) -> Option<Self> {
         let host = url.host_str()?.to_ascii_lowercase();
-        if host == "www.liblib.tv" || host == "liblib.tv" || host.ends_with(".liblib.tv") {
-            Some(Self::Libtv)
-        } else if host == "www.doubao.com" || host == "doubao.com" || host.ends_with(".doubao.com") {
+        if host == "www.doubao.com" || host == "doubao.com" || host.ends_with(".doubao.com") {
             Some(Self::Doubao)
         } else if host == "gemini.google.com" || host.ends_with(".gemini.google.com") {
             Some(Self::Gemini)
@@ -69,7 +65,6 @@ impl ChannelSite {
             Self::Gemini => "gemini",
             Self::Flow => "flow",
             Self::Doubao => "doubao",
-            Self::Libtv => "libtv",
         }
     }
 
@@ -78,7 +73,6 @@ impl ChannelSite {
             Self::Gemini => "https://gemini.google.com",
             Self::Flow => "https://flow.google.com",
             Self::Doubao => "https://www.doubao.com",
-            Self::Libtv => "https://www.liblib.tv/LibTV",
         }
     }
 
@@ -876,4 +870,10 @@ pub async fn channel_webview_upload_images(
             reason: Some(err),
         }),
     }
+}
+
+#[test]
+fn retired_web_channel_is_unavailable() {
+    assert!(ChannelSite::from_str_id("libtv").is_none());
+    assert!(ChannelSite::from_url(&Url::parse("https://www.liblib.tv/LibTV").unwrap()).is_none());
 }

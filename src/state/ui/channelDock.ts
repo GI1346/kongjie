@@ -5,7 +5,6 @@ import {
 import { closeGlobalSettings } from './globalSettings'
 
 export const CHANNEL_DOCK_WIDTH_MIN = 360
-export const CHANNEL_DOCK_WIDTH_MAX = 960
 export const CHANNEL_DOCK_WIDTH_DEFAULT = 460
 
 export interface ChannelDockAccountSlot {
@@ -45,7 +44,6 @@ function defaultProfiles(): Record<ChannelDockSite, string> {
     gemini: 'default',
     flow: 'default',
     doubao: 'default',
-    libtv: 'default',
   }
 }
 
@@ -57,7 +55,6 @@ function defaultAccountsBySite(): Record<ChannelDockSite, readonly ChannelDockAc
     gemini: mk('gemini'),
     flow: mk('flow'),
     doubao: mk('doubao'),
-    libtv: mk('libtv'),
   }
 }
 
@@ -69,9 +66,9 @@ export function clampChannelDockWidth(width: number, maxAvailable?: number): num
   const finite = Number.isFinite(width) ? width : CHANNEL_DOCK_WIDTH_DEFAULT
   const upper =
     typeof maxAvailable === 'number' && Number.isFinite(maxAvailable)
-      ? Math.max(CHANNEL_DOCK_WIDTH_MIN, Math.min(CHANNEL_DOCK_WIDTH_MAX, Math.floor(maxAvailable)))
-      : CHANNEL_DOCK_WIDTH_MAX
-  return Math.max(CHANNEL_DOCK_WIDTH_MIN, Math.min(upper, Math.round(finite)))
+      ? Math.max(1, Math.floor(maxAvailable))
+      : Number.MAX_SAFE_INTEGER
+  return Math.min(upper, Math.max(CHANNEL_DOCK_WIDTH_MIN, Math.round(finite)))
 }
 
 function readStoredWidth(): number {

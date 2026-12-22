@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use tiny_http::{Method, Request, Response, Server, StatusCode};
 
 mod hash;
+pub mod recovery;
 mod http_guard;
 pub use http_guard::{generate_session_token, TOKEN_ENV, TOKEN_HEADER};
 use http_guard::{
@@ -1465,7 +1466,7 @@ pub fn start(data_dir: &Path, port: u16) -> Result<(), String> {
 pub fn start_with_token(data_dir: &Path, port: u16, token: Option<String>) -> Result<(), String> {
     fs::create_dir_all(data_dir).map_err(|error| format!("create data dir: {error}"))?;
     let server = Arc::new(
-        Server::http(("127.0.0.1", port))
+        recovery::retry_port(|| Server::http(("127.0.0.1", port)))
             .map_err(|error| format!("start shared store on {port}: {error}"))?,
     );
     let backend = select_backend(data_dir)?;
@@ -1508,7 +1509,10 @@ pub fn start_in_background_on_with_token(port: u16, token: Option<String>) {
                 "[shared-store] http://127.0.0.1:{port} {}",
                 data_dir.display()
             ),
-            Err(error) => eprintln!("[shared-store] {error}"),
+            Err(error) => {
+                recovery::record("store_start_failed");
+                eprintln!("[shared-store] {error}");
+            }
         }
     });
 }

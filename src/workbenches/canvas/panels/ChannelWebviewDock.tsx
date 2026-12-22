@@ -21,7 +21,6 @@ import {
 import { createWebChannelAccountStore, subscribeWebChannelAccounts } from '../../../state/project/webChannelAccountStore'
 import { createWebChannelStore, subscribeWebChannels } from '../../../state/project/webChannelStore'
 import {
-  CHANNEL_DOCK_WIDTH_MAX,
   CHANNEL_DOCK_WIDTH_MIN,
   clampChannelDockWidth,
   closeChannelDock,
@@ -55,14 +54,8 @@ function measureViewportBounds(el: HTMLElement | null): ChannelWebviewBounds | n
   return { x: rect.left, y: rect.top, width: rect.width, height: rect.height }
 }
 
-function maxAvailableDockWidth(): number {
-  if (typeof window === 'undefined') return CHANNEL_DOCK_WIDTH_MAX
-  return Math.max(CHANNEL_DOCK_WIDTH_MIN, Math.min(CHANNEL_DOCK_WIDTH_MAX, window.innerWidth - 320))
-}
-
 /**
  * 右侧「网页渠道」侧栏（空界暗灰单色风格）：
- * - 站点启用开关与账号槽位由「全局设置 → 网页渠道」驱动；
  * - 支持左缘拖拽调宽、Ctrl+滚轮缩放与顶栏一键重置（默认宽度 + 100% 缩放）；
  * - 订阅全局设置/全屏灯箱/文本编辑灯箱并辅以 DOM elementFromPoint 通用遮挡自动避让；
  * - 监听 channel-webview://download-completed 实现下载 0 延迟自动落画布与 2×2 网格排布。
@@ -77,6 +70,23 @@ export function ChannelWebviewDock() {
   const webChannelStore = useMemo(() => createWebChannelStore(platform.storage), [platform.storage])
   const accountStore = useMemo(() => createWebChannelAccountStore(platform.storage), [platform.storage])
   const viewportRef = useRef<HTMLDivElement | null>(null)
+  const dockRef = useRef<HTMLElement>(null)
+  const [maxWidth, setMaxWidth] = useState<number>()
+  useLayoutEffect(() => {
+    const panel = dockRef.current
+    const parent = panel?.offsetParent
+    if (!dock.open || !panel || !parent) return
+    const measure = () => {
+      const inset = parseFloat(getComputedStyle(panel).right) || 0
+      setMaxWidth(Math.max(1, Math.floor(parent.clientWidth - inset * 2)))
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(parent)
+    return () => observer.disconnect()
+  }, [dock.open])
+  const width = clampChannelDockWidth(dock.width, maxWidth)
+  const limit = maxWidth ?? width
   const dragRef = useRef<ResizeDrag | null>(null)
   const [resizing, setResizing] = useState(false)
   const [receivingText, setReceivingText] = useState<string | null>(null)
@@ -96,7 +106,6 @@ export function ChannelWebviewDock() {
             gemini: [] as ChannelDockAccountSlot[],
             flow: [] as ChannelDockAccountSlot[],
             doubao: [] as ChannelDockAccountSlot[],
-            libtv: [] as ChannelDockAccountSlot[],
           }
           for (const meta of CHANNEL_DOCK_SITES) {
             const defaultId = pool.defaults[meta.id]
@@ -218,8 +227,8 @@ export function ChannelWebviewDock() {
     dragRef.current = {
       pointerId: event.pointerId,
       startX: event.clientX,
-      startWidth: dock.width,
-      currentWidth: dock.width,
+      startWidth: width,
+      currentWidth: width,
     }
     setResizing(true)
     if (nativeSupported) {
@@ -230,10 +239,9 @@ export function ChannelWebviewDock() {
   const onResizePointerMove = (event: ReactPointerEvent<HTMLButtonElement>) => {
     const drag = dragRef.current
     if (!drag || drag.pointerId !== event.pointerId) return
-    const maxW = maxAvailableDockWidth()
-    const nextWidth = clampChannelDockWidth(drag.startWidth + (drag.startX - event.clientX), maxW)
+    const nextWidth = clampChannelDockWidth(drag.startWidth + (drag.startX - event.clientX), limit)
     drag.currentWidth = nextWidth
-    setChannelDockWidth(nextWidth, false, maxW)
+    setChannelDockWidth(nextWidth, false, limit)
   }
 
   const finishResize = (event: ReactPointerEvent<HTMLButtonElement>) => {
@@ -247,8 +255,7 @@ export function ChannelWebviewDock() {
     } catch {
       // ignore
     }
-    const maxW = maxAvailableDockWidth()
-    setChannelDockWidth(drag.currentWidth, true, maxW)
+    setChannelDockWidth(drag.currentWidth, true, limit)
     setResizing(false)
     if (nativeSupported && !isOccluded && hasEnabledSite) {
       window.requestAnimationFrame(() => {
@@ -263,24 +270,23 @@ export function ChannelWebviewDock() {
   }
 
   const onResizeKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
-    const maxW = maxAvailableDockWidth()
     if (event.key === 'ArrowLeft') {
       event.preventDefault()
-      setChannelDockWidth(dock.width + 20, true, maxW)
+      setChannelDockWidth(width + 20, true, limit)
     } else if (event.key === 'ArrowRight') {
       event.preventDefault()
-      setChannelDockWidth(dock.width - 20, true, maxW)
+      setChannelDockWidth(width - 20, true, limit)
     } else if (event.key === 'Home') {
       event.preventDefault()
-      setChannelDockWidth(CHANNEL_DOCK_WIDTH_MIN, true, maxW)
+      setChannelDockWidth(CHANNEL_DOCK_WIDTH_MIN, true, limit)
     } else if (event.key === 'End') {
       event.preventDefault()
-      setChannelDockWidth(maxW, true, maxW)
+      setChannelDockWidth(limit, true, limit)
     }
   }
 
   const onReset = () => {
-    resetChannelDockWidth(maxAvailableDockWidth())
+    resetChannelDockWidth(limit)
     if (!nativeSupported || !hasEnabledSite) return
     void channelWebviewBridge
       .setZoom({ site: activeSite, profileId: activeProfile, zoomFactor: 1.0 })
@@ -308,7 +314,8 @@ export function ChannelWebviewDock() {
   return (
     <aside
       className={styles.dock}
-      style={{ width: dock.width }}
+      ref={dockRef}
+      style={{ width }}
       data-channel-webview-dock
       data-channel-dock-site={activeSite}
       data-channel-dock-profile={activeProfile}
@@ -325,9 +332,9 @@ export function ChannelWebviewDock() {
         role="separator"
         aria-orientation="vertical"
         aria-label="调整网页渠道面板宽度"
-        aria-valuemin={CHANNEL_DOCK_WIDTH_MIN}
-        aria-valuemax={maxAvailableDockWidth()}
-        aria-valuenow={dock.width}
+        aria-valuemin={Math.min(CHANNEL_DOCK_WIDTH_MIN, limit)}
+        aria-valuemax={limit}
+        aria-valuenow={width}
         title="拖动左边缘调整宽度"
         onPointerDown={onResizePointerDown}
         onPointerMove={onResizePointerMove}

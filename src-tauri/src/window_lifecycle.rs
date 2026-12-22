@@ -291,7 +291,12 @@ pub(crate) fn setup_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-/// 白屏看门狗：只在窗口可见且未最小化时工作，托盘隐藏 / 正常最小化不会误重启。
+// 只有连续在前台的时间才计入白屏判断。系统休眠也会中断轮询。
+fn ui_watchdog_resume(was_background: bool, gap: Duration) -> bool {
+    was_background || gap > UI_WATCHDOG_POLL * 2
+}
+
+use qinghua_shared_store::recovery::record as record_recovery;
 pub(crate) fn start_ui_watchdog(app: &tauri::AppHandle) {
     if std::env::var_os("QINGHUA_DISABLE_UI_WATCHDOG").is_some() {
         eprintln!("[ui] 已通过 QINGHUA_DISABLE_UI_WATCHDOG 暂停心跳看门狗");
@@ -304,39 +309,48 @@ pub(crate) fn start_ui_watchdog(app: &tauri::AppHandle) {
             "[ui] 白屏看门狗已启动；首次检查宽限 {} 秒",
             initial_grace.as_secs()
         );
+        let mut background = false;
         std::thread::sleep(initial_grace);
+        let mut last_poll = std::time::SystemTime::now();
         loop {
             std::thread::sleep(UI_WATCHDOG_POLL);
             let Some(window) = app.get_webview_window("main") else {
                 continue;
             };
-            if !window.is_visible().unwrap_or(false) || window.is_minimized().unwrap_or(false) {
+            let gap = last_poll.elapsed().unwrap_or(Duration::MAX);
+            last_poll = std::time::SystemTime::now();
+            let foreground = window.is_visible().unwrap_or(false)
+                && !window.is_minimized().unwrap_or(true)
+                && window.is_focused().unwrap_or(false);
+            let resumed = ui_watchdog_resume(background, gap);
+            background = !foreground;
+            if background {
                 continue;
             }
-            let elapsed = app
-                .state::<UiHealth>()
-                .last
-                .lock()
-                .map(|last| last.elapsed())
-                .unwrap_or_default();
-            if elapsed < UI_WATCHDOG_STALE {
-                continue;
-            }
-            let attempts = app
-                .state::<UiHealth>()
-                .reloads
-                .fetch_add(1, Ordering::Relaxed);
-            eprintln!(
-                "[ui] 20 秒无心跳，WebView 可能白屏，执行第 {} 次重载",
-                attempts + 1
-            );
-            if let Ok(mut last) = app.state::<UiHealth>().last.lock() {
+            let health = app.state::<UiHealth>();
+            let Ok(mut last) = health.last.lock() else { continue };
+            if resumed {
+                let stale = last.elapsed() >= UI_WATCHDOG_STALE;
                 *last = Instant::now();
+                health.reloads.store(0, Ordering::Relaxed);
+                drop(last);
+                if stale {
+                    record_recovery("resume_grace");
+                }
+                continue;
             }
-            let _ = window.eval("window.location.reload()");
+            if last.elapsed() < UI_WATCHDOG_STALE {
+                continue;
+            }
+            *last = Instant::now();
+            let attempts = health.reloads.fetch_add(1, Ordering::Relaxed);
+            drop(last);
             if attempts >= 1 && !cfg!(debug_assertions) {
+                record_recovery("watchdog_restart");
                 app.restart();
             }
+            record_recovery("watchdog_reload");
+            let _ = window.eval("window.location.reload()");
         }
     });
 }
@@ -344,6 +358,13 @@ pub(crate) fn start_ui_watchdog(app: &tauri::AppHandle) {
 #[cfg(test)]
 mod ui_watchdog_tests {
     use super::*;
+
+    #[test]
+    fn ui_watchdog_grants_a_fresh_window_after_background_or_sleep() {
+        assert!(ui_watchdog_resume(true, UI_WATCHDOG_POLL));
+        assert!(ui_watchdog_resume(false, Duration::from_secs(60)));
+        assert!(!ui_watchdog_resume(false, UI_WATCHDOG_POLL));
+    }
 
     #[test]
     fn dev_build_waits_for_cold_vite_transform() {

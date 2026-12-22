@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 
-export type ChannelDockSite = 'gemini' | 'flow' | 'doubao' | 'libtv'
+export type ChannelDockSite = 'gemini' | 'flow' | 'doubao'
 
 export interface ChannelDockSiteMeta {
   id: ChannelDockSite
@@ -13,7 +13,6 @@ export const CHANNEL_DOCK_SITES: readonly ChannelDockSiteMeta[] = [
   { id: 'gemini', label: 'Gemini', url: 'https://gemini.google.com' },
   { id: 'flow', label: 'Flow', url: 'https://flow.google.com' },
   { id: 'doubao', label: '豆包', url: 'https://www.doubao.com' },
-  { id: 'libtv', label: 'LibTV', url: 'https://www.liblib.tv/LibTV' },
 ] as const
 
 export const CHANNEL_DOWNLOAD_STARTED_EVENT = 'channel-webview://download-started'

@@ -40,10 +40,13 @@ export function createWebChannelStore(storage: StoragePort): WebChannelStore {
 
   const save = async (sites: readonly WebChannelSite[]): Promise<WebChannelSite[]> => {
     const next = mergeWebChannels(sites.map((site) => ({ id: site.id, enabled: site.enabled, url: site.url })))
+    const [row] = await storage.query('presets', { id: PRESET_ID })
+    const raw = (row as { payload?: unknown } | undefined)?.payload
+    const archived = Array.isArray(raw) ? raw.filter(site => site?.id === 'libtv') : []
     await storage.put('presets', {
       id: PRESET_ID,
       name: PRESET_NAME,
-      payload: next.map((site) => ({ id: site.id, enabled: site.enabled, url: site.url })),
+      payload: [...next.map((site) => ({ id: site.id, enabled: site.enabled, url: site.url })), ...archived],
       updatedAt: Date.now(),
     } as never)
     notifyWebChannelsChanged()

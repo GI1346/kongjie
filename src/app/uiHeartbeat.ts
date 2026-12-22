@@ -18,9 +18,13 @@ export function startUiHeartbeat(): () => void {
     })
   }
   beat()
+  globalThis.window?.addEventListener('focus', beat)
+  globalThis.document?.addEventListener('visibilitychange', beat)
   const timer = globalThis.setInterval(beat, UI_HEARTBEAT_MS)
   return () => {
     stopped = true
+    globalThis.window?.removeEventListener('focus', beat)
+    globalThis.document?.removeEventListener('visibilitychange', beat)
     globalThis.clearInterval(timer)
   }
 }

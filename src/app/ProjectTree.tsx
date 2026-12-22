@@ -63,6 +63,8 @@ import {
   type ProjectTreeConfirmTarget,
 } from './projectTree/treeMutationActions'
 import { projectTreeProjection, toggleGroupId } from './projectTree/treeProjection'
+import { withQueryTimeout } from '../features/shared/project/queryTimeout'
+import { useProjectReadRetry } from '../features/shared/project/useProjectReadRetry'
 import { projectTreeLoadDecision } from './projectTree/reload'
 
 export { ProjectDeleteConfirmActions } from './projectTree/ProjectTreeViews'
@@ -117,7 +119,10 @@ export function ProjectTree({ open, activeProjectId, recentOnly = false }: Proje
   )
   const [projects, setProjects] = useState<ProjectListItem[]>([])
   const [folders, setFolders] = useState<ProjectFolder[]>([])
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [failures, setFailures] = useState(0)
+  const readFailed = failures > 0
+  const readId = useRef(0)
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
   const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(
     () => new Set(),
@@ -151,23 +156,24 @@ export function ProjectTree({ open, activeProjectId, recentOnly = false }: Proje
   const loadedRevisionRef = useRef<number | null>(null)
 
   const load = useCallback(async () => {
+    const id = ++readId.current
     setLoading(true)
     try {
-      await platform.storage.open()
-      const [nextProjects, nextFolders] = await Promise.all([
-        repo.list(),
-        repo.listFolders(),
-      ])
+      const [nextProjects, nextFolders] = await withQueryTimeout(
+        platform.storage.open().then(() => Promise.all([repo.list(), repo.listFolders()])),
+        6000,
+        'projectTree',
+      )
+      if (readId.current !== id) return
+      setFailures(0)
       setProjects(nextProjects)
       setFolders(nextFolders)
-    } catch (error) {
+    } catch {
+      if (readId.current !== id) return
       loadedRevisionRef.current = null
-      setStatus({
-        text: `项目树读取失败：${error instanceof Error ? error.message : String(error)}`,
-        tone: 'error',
-      })
+      setFailures(count => count + 1)
     } finally {
-      setLoading(false)
+      if (readId.current === id) setLoading(false)
     }
   }, [platform.storage, repo])
 
@@ -177,6 +183,7 @@ export function ProjectTree({ open, activeProjectId, recentOnly = false }: Proje
       decision === 'reset' ? null : decision === 'load' ? revision : loadedRevisionRef.current
     if (decision === 'load') void load()
   }, [load, open, revision])
+  useProjectReadRetry(open ? failures : 0, loading, load)
 
   useEffect(() => {
     if (!renameTarget) return
@@ -359,14 +366,14 @@ export function ProjectTree({ open, activeProjectId, recentOnly = false }: Proje
       </div>
 
       <div className={styles.scroll}>
-        {loading && projects.length === 0 ? (
+        {loading && !readFailed && projects.length === 0 ? (
           <div className={styles.skeletons} aria-label="正在读取项目">
             <span />
             <span />
             <span />
           </div>
         ) : projects.length === 0 && folders.length === 0 ? (
-          <div className={styles.empty}>还没有项目</div>
+          !readFailed && <div className={styles.empty}>还没有项目</div>
         ) : recentOnly ? (
           <ul className={styles.list} data-project-tree-group-id="recent">
             {[...projects].sort((a, b) => Number(b.id === activeProjectId) - Number(a.id === activeProjectId) || b.updatedAt - a.updatedAt).slice(0, 6).map((project) => (
@@ -510,6 +517,14 @@ export function ProjectTree({ open, activeProjectId, recentOnly = false }: Proje
         )}
       </div>
 
+      {readFailed && (
+        <div className={`${styles.status} ${styles.statusError}`} role="alert">
+          项目列表读取失败
+          <button type="button" className={styles.statusRetry} disabled={loading} onClick={() => void load()}>
+            {loading ? '读取中…' : '重试'}
+          </button>
+        </div>
+      )}
       {status && (
         <div
           className={

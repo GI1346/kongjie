@@ -89,7 +89,7 @@ pub(crate) fn channel_site_and_profile_of_label(label: &str) -> Option<(ChannelS
 }
 
 /// 给 `browser_view::builder` 用：按视图 label 决定数据目录与 macOS 数据仓库 id。
-/// 4 个网页渠道（gemini / flow / doubao / libtv）统一走 `channel-profiles/<site>/<profileId>`；
+/// 3 个网页渠道（gemini / flow / doubao）统一走 `channel-profiles/<site>/<profileId>`；
 /// 其他普通视图继续用共享的默认目录。
 pub(crate) fn data_dir_for_label(
     app: &AppHandle,

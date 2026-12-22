@@ -6,6 +6,8 @@ import { PlatformProvider } from '../../app/providers/PlatformProvider'
 import { ChannelStoreProvider } from '../../app/providers/ChannelStoreProvider'
 import { createMemoryPlatform } from '../../platform/memory/index'
 import type { PlatformKit, StoragePort } from '../../platform/ports'
+import { notifyProjectsChanged } from '../../state/project/projectEvents'
+import { createProjectRepository } from '../../state/project/repository'
 import { HomePage } from './HomePage'
 import { loadHomeDashboardData } from './homeDataLoader'
 
@@ -100,7 +102,7 @@ describe('HomePage 加载态与数据库死锁恢复', () => {
     })
 
     const text = collectText(renderer)
-    expect(text).toContain('本地数据库异常（可能因页面崩溃恢复），点击重启空界恢复数据')
+    expect(text).toContain('部分本地数据暂时无法读取，可重试或重启空界。')
     expect(text).toContain('立即重启空界')
     expect(text).toContain('异常')
     expect(text).not.toContain('还没有最近项目')
@@ -119,6 +121,25 @@ describe('HomePage 加载态与数据库死锁恢复', () => {
     act(() => renderer.unmount())
   })
 
+  it('刷新中断保留已有卡片，恢复后自动撤下提示', async () => {
+    vi.useFakeTimers()
+    const platform = createMemoryPlatform()
+    await platform.storage.open()
+    await createProjectRepository(platform.storage).create({ workbench: 'canvas', name: '保留的项目' })
+    const renderer = mountHome(platform)
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    expect(collectText(renderer)).toContain('保留的项目')
+    const opened = vi.spyOn(platform.storage, 'open').mockRejectedValue(new Error('暂时离线'))
+    await act(async () => { notifyProjectsChanged() })
+    expect(collectText(renderer)).toContain('部分本地数据暂时无法读取')
+    expect(collectText(renderer)).toContain('保留的项目')
+    opened.mockRestore()
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
+    expect(collectText(renderer)).not.toContain('部分本地数据暂时无法读取')
+    expect(collectText(renderer)).toContain('保留的项目')
+    act(() => renderer.unmount())
+  })
+
   it('加载完成且项目为空时，才显示「还没有最近项目」', async () => {
     const platform = createMemoryPlatform()
     const renderer = mountHome(platform)
@@ -127,7 +148,7 @@ describe('HomePage 加载态与数据库死锁恢复', () => {
       expect(collectText(renderer)).toContain('还没有最近项目')
     })
     expect(collectText(renderer)).not.toContain('加载项目中…')
-    expect(collectText(renderer)).not.toContain('本地数据库异常')
+    expect(collectText(renderer)).not.toContain('部分本地数据暂时无法读取')
 
     act(() => renderer.unmount())
   })
