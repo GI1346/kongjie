@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="src-tauri/icons/128x128.png" width="96" alt="空界" />
+  <img src="src/assets/kongjie-logo.png" width="96" alt="空界" />
 </p>
 
 <h1 align="center">空界 · KONGJIE</h1>

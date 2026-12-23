@@ -202,12 +202,7 @@ export function onChannelWebviewDownloadCompleted(
   }
 }
 
-export type NetworkMode = 'proxy' | 'system' | 'direct'
 export const channelWebviewBridge = {
-  onPause: (handler: (label: string) => void) =>
-    listen<string>('channel-network-paused', e => handler(e.payload)),
-  network: (site: ChannelDockSite, mode?: NetworkMode) => invoke<NetworkMode>('channel_network', { site, mode }),
-  closePanels: () => invoke<void>('close_channel_panels'),
   isSupported: isTauriDesktopRuntime,
   openSite: openChannelWebviewSite,
   setLayout: setChannelWebviewLayout,

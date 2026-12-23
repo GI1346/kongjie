@@ -4,12 +4,13 @@ import { invoke, isTauri } from '@tauri-apps/api/core'
  * 桌面壳存活心跳。
  *
  * 白屏时 React 根本没挂载，普通前端计时器也不会启动；因此这里只负责“正常挂载后
- * 持续报活”。Rust 侧在窗口可见却长时间收不到心跳时重载 WebView，避免永久白屏。
+ * 持续报活”。桌面端仅在首次挂载前允许一次启动重试。
  */
 export const UI_HEARTBEAT_MS = 5_000
 
 export function startUiHeartbeat(): () => void {
   if (!isTauri()) return () => {}
+  if (globalThis.window) Object.assign(window, { __KONGJIE_UI_MOUNTED__: true })
   let stopped = false
   const beat = () => {
     if (stopped) return

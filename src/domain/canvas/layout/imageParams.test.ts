@@ -11,13 +11,19 @@ import { extraImageQualities, imageParamsFor } from './imageParams'
 describe('imageParamsFor · 图片模型各自的参数能力', () => {
   it('65535 扩展画质不重定义尺寸和张数，也不扩展其他站点和模型', () => {
     const task = { protocol: '65536-task' }
-    for (const model of ['gpt-image-2.5', 'gpt-image-2.5-auto', 'gpt-image-2.6-eco', 'gpt-image-2.6-eco2']) {
+    for (const model of [
+      'gpt-image-2.5', 'gpt-image-2.5-auto', 'gpt-image-2.6-eco', 'gpt-image-2.6-eco2',
+      'gpt-image-2.5-flare-auto', 'gpt-image-2.5-flare-eco',
+      'gpt-image-2.5-sunburst-auto', 'gpt-image-2.5-sunburst-eco',
+      'gpt-image-2.6-flare-eco', 'gpt-image-2.6-sunburst-eco',
+    ]) {
       expect(extraImageQualities(model, task)).toEqual(['auto', 'low', 'medium', 'high', 'xhigh', 'max'])
       expect(imageParamsFor(model, task)).toBeUndefined()
       expect(extraImageQualities(model, { protocol: 'soonstudio' })).toBeUndefined()
       expect(extraImageQualities(model, { protocol: 'openai' })).toBeUndefined()
     }
-    for (const model of ['gpt-image-2', 'gpt-image-2.5-1k', 'gpt-image-2.6-native', 'gpt-image-2.6-eco3']) {
+    for (const model of ['gpt-image-2', 'gpt-image-2.5-1k', 'gpt-image-2.6-native', 'gpt-image-2.6-eco3',
+      'gpt-image-2.6-flare', 'gpt-image-2.5-sunburst', 'gpt-image-2.5-1k-eco', 'gpt-image-2.6-flare-eco-extra']) {
       expect(extraImageQualities(model, task)).toBeUndefined()
     }
   })

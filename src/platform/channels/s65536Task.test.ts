@@ -65,6 +65,12 @@ describe('65536 async task adapter', () => {
 
   it.each([
     ['gpt-image-2.5-auto', 'xhigh', { n: 3 }],
+    ['gpt-image-2.5-flare-auto', 'xhigh', { n: 3 }],
+    ['gpt-image-2.5-sunburst-auto', 'max', { n: 3 }],
+    ['gpt-image-2.5-flare-eco', 'max', {}],
+    ['gpt-image-2.5-sunburst-eco', 'xhigh', {}],
+    ['gpt-image-2.6-flare-eco', 'xhigh', {}],
+    ['gpt-image-2.6-sunburst-eco', 'max', {}],
     ['gpt-image-2.6-eco', 'max', {}],
     ['gpt-image-2.5-eco2', 'xhigh', {}],
     ['gpt-image-2.6', 'max', { n: 3 }],

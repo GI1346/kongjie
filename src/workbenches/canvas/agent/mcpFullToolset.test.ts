@@ -1496,7 +1496,9 @@ describe('Canvas MCP 23 项当前画布直白工具', () => {
   it.each(['2.5', '2.6'])('65535 GPT Image %s 的 Auto、Eco、Eco2 可发现并锁定两档扩展画质', async version => {
     const channels = makeChannelStore()
     const base = channels.enabledChannels()[0]!
-    const models = ['', '-auto', '-eco', '-eco2'].map(suffix => ({
+    const suffixes = ['', '-auto', '-eco', '-eco2', '-flare-auto', '-flare-eco', '-flare-eco2',
+      '-sunburst-auto', '-sunburst-eco', '-sunburst-eco2']
+    const models = suffixes.map(suffix => ({
       id: 'gpt-image-' + version + suffix, category: 'image' as const, inputTypes: ['text' as const],
     }))
     channels.enabledChannels = () => [{ ...base, models }]
@@ -1506,7 +1508,7 @@ describe('Canvas MCP 23 项当前画布直白工具', () => {
     const result = await executeMcpReadTool('listModels', { mode: 'image' }, ctx) as {
       models: { capabilities: { qualities: string[] } }[]
     }
-    expect(result.models).toHaveLength(4)
+    expect(result.models).toHaveLength(models.length)
     for (const row of result.models) {
       expect(row.capabilities.qualities).toEqual(['auto', 'low', 'medium', 'high', 'xhigh', 'max'])
     }

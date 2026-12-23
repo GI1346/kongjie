@@ -1,4 +1,6 @@
-import type { CropContext, FusionContext, FusionRect, NodeSnapshot } from '../model/node'
+import { ratioMatches, rectRatio } from './fusionPlan'
+import { resultImagesOf } from '../graph/resultImages'
+import type { CropContext, FusionContext, FusionRect, GenerationData, NodeSnapshot } from '../model/node'
 import type { GraphSnapshot } from '../model/graph'
 import { indexEdgesByTarget } from '../graph/upstreamOf'
 
@@ -141,7 +143,7 @@ export function missingContextReason(
   if (kind === 'no-upstream') {
     return (
       `${head}：它没有上游 —— 请把「提取选区」得到的那张「局部图」连到这张图上，` +
-      '再拿它生成出来的结果去融合'
+      '无需重新生成，直接点击「开始融合」'
     )
   }
   return (
@@ -207,4 +209,28 @@ export function resolveCropContext(
   if (foundAll.length > 1) return { kind: 'conflict', contexts: foundAll }
   const found = foundAll[0] ?? null
   return found ? { kind: 'local', context: found } : { kind: 'none' }
+}
+
+/** 仅在融合的局部输入口找回外部改图的坐标。不能把推断写回素材或普通上游链。 */
+export function resolveFusionPatch(
+  nodeId: string,
+  graph: GraphSnapshot,
+  originalHash: string | undefined,
+  inherited = resolveCropContext(nodeId, graph),
+): CropResolution {
+  if (inherited.kind !== 'none' || !originalHash) return inherited
+  const node = graph.nodes.find(n => n.id === nodeId)
+  if (!node || node.type !== 'generation' || graph.edges.some(e => e.target === nodeId)) return inherited
+  const { assetHash, cropContext, naturalSize } = node.data as GenerationData
+  if (cropContext || !assetHash || assetHash === originalHash) return inherited
+
+  // 外部工具可能等比放大。使用与最终合成一致的外扩矩形和比例容差，不按最近时间猜位置。
+  const matches: Omit<FusionContext, 'id'>[] = []
+  for (const candidate of graph.nodes) {
+    const ctx = localOf(candidate)
+    if (!ctx || ctx.source.assetHash !== originalHash || !resultImagesOf(candidate).length) continue
+    if (naturalSize && !ratioMatches(rectRatio(ctx.paddedRect), naturalSize.width / naturalSize.height)) continue
+    if (!matches.some(m => sameRegion(m, ctx))) matches.push(ctx)
+  }
+  return matches.length === 1 ? { kind: 'local', context: matches[0]! } : inherited
 }

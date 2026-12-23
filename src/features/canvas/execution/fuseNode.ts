@@ -17,7 +17,7 @@ import {
 import {
   conflictReason,
   missingContextReason,
-  resolveCropContext,
+  resolveFusionPatch,
 } from '../../../domain/canvas/fusion/cropContext'
 import {
   FUSION_FEATHER_BLUR_PX,
@@ -195,8 +195,8 @@ export async function fuseNode(deps: FuseDeps, nodeId: string): Promise<FuseOutc
    * 筛完数量对不上会在 `planFusion` 里如实报出来，用户知道要重新框。
    */
   /**
-   * **每条补丁对应哪个选区**：一律读**图片自己带的上下文**（「提取选区」产生、
-   * 沿上游继承）。早先版本还允许「在融合节点里框选区」，那套已经删掉 ——
+   * **每条补丁对应哪个选区**：优先读**图片自己带的上下文**（「提取选区」产生、
+   * 沿上游继承）。无上游的外部改图仅匹配同原图的唯一兼容选区。早先版本还允许「在融合节点里框选区」，那套已经删掉 ——
    * 选区属于图片，不属于融合节点（用户口径：「之前的那个东西删掉，都不对」）。
    *
    * 冲突（一张图里混了多个不同选区）**必须报错**，不许猜 —— 猜错就是把局部图
@@ -205,7 +205,7 @@ export async function fuseNode(deps: FuseDeps, nodeId: string): Promise<FuseOutc
   const contexts: FusionContext[] = []
   for (let i = 0; i < patches.length; i += 1) {
     const patch = patches[i]
-    const resolved = resolveCropContext(patch.nodeId, graph)
+    const resolved = resolveFusionPatch(patch.nodeId, graph, original.assetHash)
     if (resolved.kind === 'conflict') {
       return {
         ok: false,

@@ -626,10 +626,10 @@ export function is65535Provider(context?: ImageParamContext): boolean {
   return false
 }
 
-/** 65535/65536 的 Auto（含无后缀 ID）、Eco、Eco2 仅补画质，保留其余通用参数。 */
+/** 65535/65536 的 Auto、Eco、Eco2 可带 Flare 或 Sunburst 分组。仅补画质，不改原模型 ID。 */
 export function extraImageQualities(model: string, context?: ImageParamContext) {
   if (!is65535Provider(context) || isSoonStudioProvider(context)) return undefined
-  return /^gpt-image-2\.[56](?:-auto|-eco2?)?$/i.test(model.trim())
+  return /^gpt-image-2\.[56](?:(?:-flare|-sunburst)?-(?:auto|eco2?))?$/i.test(model.trim())
     ? OPENAI_IMAGE_QUALITIES_25_WITH_AUTO
     : undefined
 }

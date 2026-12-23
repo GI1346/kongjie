@@ -1,6 +1,6 @@
 use crate::current_data_dir;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tauri::menu::{Menu, MenuItem};
@@ -208,10 +208,10 @@ pub(crate) fn reveal_existing_window(app: &tauri::AppHandle) {
     }
 }
 
-/// 前端存活心跳。窗口可见但 20 秒没有心跳，就认为 WebView 白屏 / 渲染进程卡死。
+/// 只有启动阶段允许自动恢复。首次挂载后，繁忙、休眠和心跳丢失都不能中断任务。
 pub(crate) struct UiHealth {
     last: Mutex<Instant>,
-    reloads: AtomicUsize,
+    mounted: AtomicBool,
 }
 
 const UI_WATCHDOG_POLL: Duration = Duration::from_secs(5);
@@ -232,17 +232,23 @@ impl Default for UiHealth {
     fn default() -> Self {
         Self {
             last: Mutex::new(Instant::now()),
-            reloads: AtomicUsize::new(0),
+            mounted: AtomicBool::new(false),
         }
+    }
+}
+
+impl UiHealth {
+    fn mark_mounted(&self) {
+        self.mounted.store(true, Ordering::Release);
+    }
+    fn startup_pending(&self) -> bool {
+        !self.mounted.load(Ordering::Acquire)
     }
 }
 
 #[tauri::command]
 pub(crate) fn ui_heartbeat(health: State<UiHealth>) {
-    if let Ok(mut last) = health.last.lock() {
-        *last = Instant::now();
-    }
-    health.reloads.store(0, Ordering::Relaxed);
+    health.mark_mounted();
 }
 
 /// 前端在检测到本地存储/WebView2 崩溃恢复后死锁时触发整进程安全重启。
@@ -328,11 +334,13 @@ pub(crate) fn start_ui_watchdog(app: &tauri::AppHandle) {
                 continue;
             }
             let health = app.state::<UiHealth>();
+            if !health.startup_pending() {
+                return;
+            }
             let Ok(mut last) = health.last.lock() else { continue };
             if resumed {
                 let stale = last.elapsed() >= UI_WATCHDOG_STALE;
                 *last = Instant::now();
-                health.reloads.store(0, Ordering::Relaxed);
                 drop(last);
                 if stale {
                     record_recovery("resume_grace");
@@ -342,15 +350,11 @@ pub(crate) fn start_ui_watchdog(app: &tauri::AppHandle) {
             if last.elapsed() < UI_WATCHDOG_STALE {
                 continue;
             }
-            *last = Instant::now();
-            let attempts = health.reloads.fetch_add(1, Ordering::Relaxed);
             drop(last);
-            if attempts >= 1 && !cfg!(debug_assertions) {
-                record_recovery("watchdog_restart");
-                app.restart();
-            }
-            record_recovery("watchdog_reload");
-            let _ = window.eval("window.location.reload()");
+            // 卡顿结束后排队的脚本才可能执行，再从页面检查一次，禁止迟到的重载。
+            record_recovery("startup_retry");
+            let _ = window.eval("if (!window.__KONGJIE_UI_MOUNTED__) window.location.reload()");
+            return;
         }
     });
 }
@@ -364,6 +368,15 @@ mod ui_watchdog_tests {
         assert!(ui_watchdog_resume(true, UI_WATCHDOG_POLL));
         assert!(ui_watchdog_resume(false, Duration::from_secs(60)));
         assert!(!ui_watchdog_resume(false, UI_WATCHDOG_POLL));
+    }
+
+    #[test]
+    fn missing_heartbeats_after_mount_never_trigger_recovery() {
+        let health = UiHealth::default();
+        assert!(health.startup_pending());
+        health.mark_mounted();
+        *health.last.lock().unwrap() = Instant::now() - UI_WATCHDOG_STALE * 4;
+        assert!(!health.startup_pending());
     }
 
     #[test]

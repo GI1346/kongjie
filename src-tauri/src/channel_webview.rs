@@ -2,7 +2,7 @@
 //!
 //! - 六个网页渠道，每站点支持多 `profileId` 独立持久化目录。
 //! - Windows WebView2 关闭 Tracking Prevention 放行跨站 CDN 认证 Cookie；
-//!   网络模式由 channel_network 按站点控制。
+//!   海外站点沿用系统代理设置，豆包和即梦保持直连。
 //! - 挂载 `on_download` 实现 0 延迟回传（同站点 8 秒内连续下载复用同一 `batchId` 并递增 `batchIndex`；
 //!   `.zip` 自动解压出媒体文件后整包推送）。
 //! - `channel_webview_upload_images` 严格只传图到输入框附件区，绝不自动写文字、绝不自动点发送/生成。
@@ -22,7 +22,7 @@ use tauri_plugin_fs::FsExt;
 
 pub const DOWNLOAD_STARTED_EVENT: &str = "channel-webview://download-started";
 pub const DOWNLOAD_COMPLETED_EVENT: &str = "channel-webview://download-completed";
-pub(crate) const LABEL_PREFIX: &str = "channel-dock-";
+const LABEL_PREFIX: &str = "channel-dock-";
 const BATCH_WINDOW: Duration = Duration::from_secs(8);
 const MIN_CHANNEL_ZOOM: f64 = 0.5;
 const MAX_CHANNEL_ZOOM: f64 = 2.0;
@@ -281,6 +281,26 @@ fn download_staging_dir(app: &AppHandle, site: ChannelSite) -> PathBuf {
     dir
 }
 
+pub(crate) fn browser_args_for_site(site: ChannelSite) -> String {
+    if site.uses_overseas_proxy() {
+        let mut args = vec!["--disable-quic".to_string()];
+        let proxy = crate::system_proxy::current();
+        if let Some(server) = proxy.https.or(proxy.http) {
+            args.push(format!("--proxy-server={server}"));
+            if !proxy.bypass.is_empty() || proxy.bypass_local {
+                let mut rules = proxy.bypass;
+                if proxy.bypass_local {
+                    rules.push("<local>".to_string());
+                }
+                args.push(format!("--proxy-bypass-list={}", rules.join(";")));
+            }
+        }
+        args.join(" ")
+    } else {
+        "--no-proxy-server".to_string()
+    }
+}
+
 fn is_allowed_external_url(url: &Url) -> bool {
     matches!(url.scheme(), "http" | "https") && url.host_str().is_some()
 }
@@ -469,7 +489,7 @@ fn build_channel_webview(
 ) -> Result<WebviewBuilder<tauri::Wry>, String> {
     let data_dir = profile_data_dir(app, site, profile_id)?;
     let store_id = mac_store_id(site, profile_id);
-    let args = crate::channel_network::register(app, site, label)?;
+    let args = browser_args_for_site(site);
     let popup_app = app.clone();
     let popup_label = label.to_string();
     let dl_app = app.clone();
@@ -871,4 +891,13 @@ pub async fn channel_webview_upload_images(
 fn retired_web_channel_is_unavailable() {
     assert!(ChannelSite::from_str_id("libtv").is_none());
     assert!(ChannelSite::from_url(&Url::parse("https://www.liblib.tv/LibTV").unwrap()).is_none());
+}
+
+#[test]
+fn six_site_routes_and_network_defaults() {
+    for name in ["gemini", "flow", "chatgpt", "muse", "jimeng", "doubao"] {
+        let site = ChannelSite::from_str_id(name).unwrap();
+        assert_eq!(ChannelSite::from_url(&Url::parse(site.home_url()).unwrap()), Some(site));
+        assert_eq!(site.uses_overseas_proxy(), !matches!(name, "jimeng" | "doubao"));
+    }
 }

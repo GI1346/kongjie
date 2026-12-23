@@ -16,7 +16,7 @@ import {
   cropContextFor,
   missingContextKind,
   missingContextReason,
-  resolveCropContext,
+  resolveCropContext, resolveFusionPatch,
 } from './cropContext'
 import { contextFromSelection, planFusion } from './fusionPlan'
 
@@ -348,5 +348,36 @@ describe('conflictReason · 混了多个选区', () => {
       1,
     )
     expect(reason).toContain('「生成」「生成（cccc…）」')
+  })
+})
+
+describe('外部 AI 改图拖回画布后融合', () => {
+  const local = node('patch', 'generation', { assetHash: 'patch', cropContext: localCtx() })
+  const edit = node('edit', 'generation', {
+    assetHash: 'external', naturalSize: { width: 2200, height: 1200 },
+  })
+  const resolve = (nodes: NodeSnapshot[], links: [string, string][] = []) =>
+    resolveFusionPatch('edit', graph(nodes, links), SOURCE.assetHash)
+  it('仅匹配同一原图、同一比例，允许等比放大和标注副本', () => {
+    const nodes = [local, edit, { ...local, id: 'copy' }]
+    expect(resolve(nodes)).toEqual({ kind: 'local', context: localCtx() })
+    expect(resolveCropContext('edit', graph(nodes, []))).toEqual({ kind: 'none' })
+    expect(resolveFusionPatch('edit', graph(nodes, []), 'other')).toEqual({ kind: 'none' })
+    expect(resolve([local, node('edit','generation',{ assetHash: 'bad', naturalSize: { width: 100, height: 100 } })])).toEqual({ kind: 'none' })
+  })
+  it('多个相似选区不猜测，显式连接后沿用原有追溯逻辑', () => {
+    const other = node('other', 'generation', {
+      assetHash: 'other', cropContext: localCtx({ x: 350, y: 20, w: 100, h: 50 }),
+    })
+    const nodes = [local, edit, other]
+    expect(resolve(nodes).kind).toBe('none')
+    expect(resolve(nodes, [['patch', 'edit']])).toEqual({ kind: 'local', context: localCtx() })
+    expect(resolve(nodes, [['patch', 'edit'], ['other', 'edit']]).kind).toBe('conflict')
+  })
+  it('不越过裁剪、完整图、已有连线或禁用节点', () => {
+    expect(resolve([local, node('edit', 'generation', { assetHash: 'cut', cropContext: { full: true } })]).kind).toBe('none')
+    expect(resolve([local, edit, node('ref')], [['ref', 'edit']]).kind).toBe('none')
+    expect(resolve([{ ...local, disabled: true }, edit]).kind).toBe('none')
+    expect(resolve([local, node('edit', 'generation', { assetHash: SOURCE.assetHash })]).kind).toBe('none')
   })
 })

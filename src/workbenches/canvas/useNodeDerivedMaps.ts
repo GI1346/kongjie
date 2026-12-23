@@ -1,12 +1,13 @@
 import { useRef } from 'react'
 import type { GraphSnapshot } from '../../domain/canvas/model/graph'
-import type { NodeSnapshot, PromptData } from '../../domain/canvas/model/node'
+import type { FusionData, NodeSnapshot, PromptData } from '../../domain/canvas/model/node'
 import { indexNodes } from '../../domain/canvas/model/graph'
 import { indexEdgesByTarget, upstreamsFrom } from '../../domain/canvas/graph/upstreamOf'
 import { upstreamImagesOf } from '../../domain/canvas/graph/resultImages'
 import { resultImagesOf } from '../../domain/canvas/graph/resultImages'
 import { targetPortOf } from '../../domain/canvas/model/edge'
 import { excludedNodeIds } from '../../domain/canvas/graph/excludedNodes'
+import { FUSION_PATCH_PORT, fusionInputsOf } from '../../domain/canvas/nodeSpecs/fusion'
 import { promptSpec } from '../../domain/canvas/nodeSpecs/prompt'
 import { portDeclsOf } from '../../domain/canvas/nodeSpecs/ports'
 import { getSpec, portsOf } from '../../domain/canvas/nodeSpecs/registry'
@@ -14,7 +15,7 @@ import {
   conflictReason,
   missingContextKind,
   missingContextReason,
-  resolveCropContext,
+  resolveCropContext, resolveFusionPatch,
   type CropResolution,
 } from '../../domain/canvas/fusion/cropContext'
 import { imageAssetInputsOf } from '../../domain/shared/execution/inputs'
@@ -177,6 +178,8 @@ export function useNodeDerivedMaps(graph: GraphSnapshot): NodeDerivedMaps {
       const inputs = portDeclsOf(portsOf(n)).filter((p) => p.kind === 'input' || p.kind === 'both')
       // 单口节点：upstreamHashes 已经表达了同一件事
       if (inputs.length < 2) continue
+      const originalHash = n.type === 'fusion'
+        ? fusionInputsOf(n as NodeSnapshot<FusionData>, g).original?.assetHash : undefined
       const byPort: Record<string, InputPortAsset[]> = {}
       for (const p of inputs) byPort[p.id] = []
       for (const e of g.edges) {
@@ -185,7 +188,9 @@ export function useNodeDerivedMaps(graph: GraphSnapshot): NodeDerivedMaps {
         if (!bucket) continue
         const hash = resultImagesOf(idx.get(e.source))[0]
         if (hash) {
-          const res = resolutionOf(e.source)
+          const inherited = resolutionOf(e.source)
+          const res = originalHash && targetPortOf(e) === FUSION_PATCH_PORT
+            ? resolveFusionPatch(e.source, g, originalHash, inherited) : inherited
           const ordinal = bucket.length + 1
           bucket.push({
             hash,

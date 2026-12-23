@@ -16694,16 +16694,6 @@
       "budget": 350
     },
     {
-      "module": "src/workbenches/canvas/panels/useChannelNetwork.tsx",
-      "owner": "canvas-channel-ui",
-      "responsibility": "管理当前网页渠道的网络模式和暂停提示。",
-      "owns": ["逐站网络选择、回读与恢复默认"],
-      "doesNotOwn": ["系统代理解析与原生连接管理"],
-      "publicApi": ["useChannelNetwork"],
-      "test": ["src/state/ui/channelDock.test.ts"],
-      "budget": 120
-    },
-    {
       "module": "src/workbenches/canvas/panels/ChannelWebviewDock.tsx",
       "owner": "canvas-channel-ui",
       "responsibility": "渲染画布右侧网页渠道停靠栏，提供 6 站点切换、账号槽位、刷新关闭与左缘拖拽调宽。",

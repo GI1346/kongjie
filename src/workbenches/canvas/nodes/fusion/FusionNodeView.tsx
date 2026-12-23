@@ -280,7 +280,7 @@ function IconImage() {
 function shortContextReason(kind: InputPortAsset['missingContextKind']): string {
   if (kind === 'conflict') return '混了多个选区，无法确定融回位置'
   if (kind === 'own-full') return '这是裁剪图，不带选区上下文'
-  if (kind === 'no-upstream') return '这张图没有上游，无法追溯原图'
+  if (kind === 'no-upstream') return '请将对应的局部图连到修改图'
   if (kind === 'upstream-not-local') return '上游不是带选区的局部图'
   return '这张局部图不能融回原图'
 }
