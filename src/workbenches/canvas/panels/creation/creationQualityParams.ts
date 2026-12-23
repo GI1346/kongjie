@@ -70,6 +70,7 @@ export interface CreationQualityInput {
   data: GenerationData
   activeModel?: ModelCapability
   imageSpec?: ImageParamSpec
+  fallbackQualities?: readonly string[]
   videoSpec?: VideoParamSpec
   hasSourceImage: boolean
   customModeOn: boolean
@@ -105,7 +106,7 @@ export function deriveCreationQualityParams(input: CreationQualityInput): Creati
   const maxCount = apiImage ? MAX_IMAGE_TASK_COUNT : imageSpec ? Math.max(...imageSpec.counts) : declaredMax || COUNT_OPTIONS[COUNT_OPTIONS.length - 1]
   const count = apiImage ? imageTaskCount(data.count) : Math.max(1, Math.min(data.count ?? 1, maxCount))
   const countChoices: readonly number[] = apiImage ? [1,2,4,6,9] : imageSpec ? imageSpec.counts : COUNT_OPTIONS
-  const qualityChoices = imageSpec ? imageSpec.qualities : QUALITY_OPTIONS.map((option) => option.value)
+  const qualityChoices = imageSpec?.qualities ?? input.fallbackQualities ?? QUALITY_OPTIONS.map((option) => option.value)
   const backgroundChoices: readonly string[] = imageSpec ? imageSpec.backgrounds : []
   const thinkingLevels: readonly ImageThinkingLevel[] = imageSpec?.thinkingLevels ?? []
   const thinkingLevel: ImageThinkingLevel | '' = thinkingLevels.length > 0

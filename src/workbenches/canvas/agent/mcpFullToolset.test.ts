@@ -1493,6 +1493,36 @@ describe('Canvas MCP 23 项当前画布直白工具', () => {
       ratio: '16:9',
     })
   })
+  it.each(['2.5', '2.6'])('65535 GPT Image %s 的 Auto、Eco、Eco2 可发现并锁定两档扩展画质', async version => {
+    const channels = makeChannelStore()
+    const base = channels.enabledChannels()[0]!
+    const models = ['', '-auto', '-eco', '-eco2'].map(suffix => ({
+      id: 'gpt-image-' + version + suffix, category: 'image' as const, inputTypes: ['text' as const],
+    }))
+    channels.enabledChannels = () => [{ ...base, models }]
+    channels.manualRecipes = createManualRecipes(createMemoryPlatform().storage)
+    const store = makeStore()
+    const ctx = { channels, store }
+    const result = await executeMcpReadTool('listModels', { mode: 'image' }, ctx) as {
+      models: { capabilities: { qualities: string[] } }[]
+    }
+    expect(result.models).toHaveLength(4)
+    for (const row of result.models) {
+      expect(row.capabilities.qualities).toEqual(['auto', 'low', 'medium', 'high', 'xhigh', 'max'])
+    }
+    for (const { id: model } of models) {
+      for (const [quality, code] of [['超高', 'xhigh'], ['极致', 'max']] as const) {
+        expect(await executeMcpWriteTool('updateNode', {
+          channelName: base.name, model, quality, lockDefaults: true, ratio: '3:2', resolution: '4K',
+        }, ctx)).toMatchObject({ ok: true })
+        expect(await executeMcpWriteTool('applyPlan', { nodes: [{ data: { prompt: '测试' } }] }, ctx)).toMatchObject({ ok: true })
+        expect(store.getSnapshot().nodes.at(-1)?.data).toMatchObject({
+          model, channelId: base.id, quality: code, resolution: '4k', ratio: '3:2',
+        })
+      }
+    }
+  })
+
   it('独立锁定两家同名模型，手动设置、显式锁定与临时覆盖在重开后仍隔离', async () => {
     const { storage } = createMemoryPlatform()
     const channels = makeChannelStore()

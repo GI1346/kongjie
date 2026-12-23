@@ -3,7 +3,7 @@ import type { ChannelStore } from '../../../state/channel/channelStore'
 import type { PlatformKit } from '../../../platform/ports'
 import type { GenerationData, NodeSnapshot, PromptData } from '../../../domain/canvas/model/node'
 import { PRESETS, PRESET_CATEGORIES } from '../../../domain/canvas/layout/presets'
-import { imageParamsFor } from '../../../domain/canvas/layout/imageParams'
+import { extraImageQualities, imageParamsFor } from '../../../domain/canvas/layout/imageParams'
 import { videoParamsFor } from '../../../domain/canvas/layout/videoParams'
 import { childIdsOfNode } from '../../../domain/canvas/nodeSpecs/group'
 import { describeError } from '../../../shared/result'
@@ -261,10 +261,9 @@ export async function executeMcpReadTool(
           const pref = preferredByMode[mode]
           const isDefault = pref ? (ch.id === pref.channelId && m.id === pref.model) : !seenFirstByMode.has(mode)
           if (!pref) seenFirstByMode.add(mode)
-          const imgCaps =
-            mode === 'image'
-              ? imageParamsFor(m.id, { protocol: ch.protocol, providerId: ch.id, baseUrl: ch.baseUrl })
-              : null
+          const imageContext = { protocol: ch.protocol, providerId: ch.id, baseUrl: ch.baseUrl }
+          const imgCaps = mode === 'image' ? imageParamsFor(m.id, imageContext) : null
+          const qualities = mode === 'image' && !imgCaps && extraImageQualities(m.id, imageContext)
           const vidCaps = mode === 'video' ? videoParamsFor(m.id) : null
           entries.push({
             channelId: ch.id, channelName: ch.name, protocol: ch.protocol, model: m.id, mode, isDefault,
@@ -285,7 +284,7 @@ export async function executeMcpReadTool(
                       ratios: vidCaps.ratios, sizes: vidCaps.sizes, seconds: vidCaps.seconds ?? null,
                       modes: vidCaps.modes ?? [], supportsAudio: vidCaps.supportsAudio,
                     }
-                  : { inputTypes: m.inputTypes ?? ['text'] },
+                  : { inputTypes: m.inputTypes ?? ['text'], ...(qualities ? { qualities } : {}) },
           })
         }
       }

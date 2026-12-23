@@ -2,7 +2,7 @@ import { resolveChannelAndModel, type McpParamResolveContext } from './mcpChanne
 export type { McpParamResolveContext } from './mcpChannelSelection'
 import type { GenerationContextAsset, GenerationData } from '../../../domain/canvas/model/node'
 import { CUSTOM_SIZE_SNAP, parseCustomSize, pixelResolutionTier, ratioOfPixels } from '../../../domain/canvas/layout/customSize'
-import { imageParamsFor, type ImageOutputMode } from '../../../domain/canvas/layout/imageParams'
+import { extraImageQualities, imageParamsFor, type ImageOutputMode } from '../../../domain/canvas/layout/imageParams'
 import { videoParamsFor } from '../../../domain/canvas/layout/videoParams'
 import { presetById } from '../../../domain/canvas/layout/presets'
 
@@ -160,13 +160,15 @@ export function buildGenerationPatch(
   }
   if (ctx.strict && modelId) {
     const ch = ctx.channels?.enabledChannels().find(c => c.id === channelId)
-    const spec = imageParamsFor(modelId, ch ? { protocol: ch.protocol, providerId: ch.id, baseUrl: ch.baseUrl } : undefined)
+    const imageContext = ch ? { protocol: ch.protocol, providerId: ch.id, baseUrl: ch.baseUrl } : undefined
+    const spec = imageParamsFor(modelId, imageContext)
     if (aspectRatio && !customSize && parseCustomSize(str(patch.resolution)) &&
         ratioOfPixels(patch.resolution) !== aspectRatio) {
       patch.resolution = pixelResolutionTier(patch.resolution, spec?.sizes)
     }
     const q = str(patch.quality)
-    if (q && q !== 'auto' && spec?.qualities?.length && !spec.qualities.some(value => value === q)) {
+    const qualities = spec?.qualities ?? extraImageQualities(modelId, imageContext)
+    if (q && q !== 'auto' && qualities?.length && !qualities.some(value => value === q)) {
       return { ok: false, error: `模型「${modelId}」不支持画质：${q}` }
     }
     const ratio = str(patch.ratio)

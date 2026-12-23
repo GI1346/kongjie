@@ -32,7 +32,7 @@ import {
   type VideoModeId,
 } from '../../../domain/canvas/layout/videoParams'
 import { mjSettingsOf } from '../../../domain/canvas/layout/mjParams'
-import { imageParamsFor } from '../../../domain/canvas/layout/imageParams'
+import { extraImageQualities, imageParamsFor } from '../../../domain/canvas/layout/imageParams'
 import {
   capabilityOfLogical,
   categoryOfLogical,
@@ -522,8 +522,9 @@ export function CreationPanel(props: CreationPanelProps) {
     models.find((m) => m.id === shownModel) ??
     capabilityOfLogical(allChannels, shownLogicalModel, shownChannelId || undefined)
   const specChannel = activeChannel ?? allChannels.find((c) => c.id === shownChannelId)
+  const imageContext = { protocol: specChannel?.protocol, providerId: specChannel?.id, baseUrl: specChannel?.baseUrl }
   const imageSpec = !promptMode && !videoMode
-    ? imageParamsFor(shownLogicalModel || String(data.model ?? ''), { protocol: specChannel?.protocol, providerId: specChannel?.id, baseUrl: specChannel?.baseUrl })
+    ? imageParamsFor(shownLogicalModel || String(data.model ?? ''), imageContext)
     : undefined
 
   /** 视频参数有模型规格时只渲染真实能力，否则退回通用档位。 */
@@ -536,6 +537,7 @@ export function CreationPanel(props: CreationPanelProps) {
     data,
     activeModel,
     imageSpec,
+    fallbackQualities: !promptMode && !videoMode && !imageSpec ? extraImageQualities(shownModel, imageContext) : undefined,
     videoSpec,
     hasSourceImage: props.hasSourceImage === true,
     customModeOn,

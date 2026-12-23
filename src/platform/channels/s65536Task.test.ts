@@ -63,6 +63,22 @@ describe('65536 async task adapter', () => {
     expect(read).toHaveBeenCalledTimes(model === 'seedvr2-7b' ? 1 : 0)
   })
 
+  it.each([
+    ['gpt-image-2.5-auto', 'xhigh', { n: 3 }],
+    ['gpt-image-2.6-eco', 'max', {}],
+    ['gpt-image-2.5-eco2', 'xhigh', {}],
+    ['gpt-image-2.6', 'max', { n: 3 }],
+  ] as const)('保留 %s 的 %s 画质、尺寸及张数规则', async (model, quality, countFields) => {
+    const { req, adapter } = harness()
+    req.mockResolvedValueOnce(submitted()).mockResolvedValueOnce(readyImage())
+    const output = adapter.generateImage({ ...image, model, params: { quality, count: 3, resolution: '4K', ratio: '3:2' } }, signal())
+    await vi.advanceTimersByTimeAsync(2000)
+    await output
+    expect(req.mock.calls[0]?.[0].body).toEqual({
+      kind: 'image', model, input: { prompt: 'draw', response_format: 'url', size: '3:2', resolution: '4k', quality, ...countFields },
+    })
+  })
+
   it('gemini-nano-banana-3：按 gemini 档位传比例与分辨率（默认 2k），不下发 n，参考图上限 14', async () => {
     const { req, adapter, read } = harness()
     req.mockResolvedValueOnce(submitted()).mockResolvedValueOnce(readyImage())

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { imageParamsFor } from './imageParams'
+import { extraImageQualities, imageParamsFor } from './imageParams'
 
 /**
  * **图片模型各自的参数能力**（用户 2026-10-03：
@@ -9,6 +9,18 @@ import { imageParamsFor } from './imageParams'
  * 给的两张参考面板（图一 GPT、图二 香蕉）拍板 —— 那两张就是「用户要看到什么」。
  */
 describe('imageParamsFor · 图片模型各自的参数能力', () => {
+  it('65535 扩展画质不重定义尺寸和张数，也不扩展其他站点和模型', () => {
+    const task = { protocol: '65536-task' }
+    for (const model of ['gpt-image-2.5', 'gpt-image-2.5-auto', 'gpt-image-2.6-eco', 'gpt-image-2.6-eco2']) {
+      expect(extraImageQualities(model, task)).toEqual(['auto', 'low', 'medium', 'high', 'xhigh', 'max'])
+      expect(imageParamsFor(model, task)).toBeUndefined()
+      expect(extraImageQualities(model, { protocol: 'soonstudio' })).toBeUndefined()
+      expect(extraImageQualities(model, { protocol: 'openai' })).toBeUndefined()
+    }
+    for (const model of ['gpt-image-2', 'gpt-image-2.5-1k', 'gpt-image-2.6-native', 'gpt-image-2.6-eco3']) {
+      expect(extraImageQualities(model, task)).toBeUndefined()
+    }
+  })
   it('★★ Agnes Image 2.0 / 2.1 / 2.5 Flash 统一为**档位**方言：1K–4K（含 3K）+ 8 档画幅', () => {
     for (const model of ['agnes-image-2.0-flash', 'agnes-image-2.1-flash', 'agnes-image-2.5-flash']) {
       const spec = imageParamsFor(model)
