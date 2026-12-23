@@ -61,14 +61,23 @@ const PANEL_TYPES = new Set<NodeSnapshot['type']>(['prompt', 'generation'])
  * 数据：画布表面 持有 graph，本层同样读图算好 PanelModel 注入面板，
  * 面板组件本身不读图（视图层不读图，架构 §4.7）。
  */
-export function PanelLayer({
-  onOpenSettings,
-  onOpenSkills,
-}: {
+type PanelLayerProps = {
   onOpenSettings?: () => void
   /** 打开技能库（用户 2026-09-24）：面板上「管理技能库」与缺技能时的出口 */
   onOpenSkills?: () => void
-}) {
+}
+
+// 网页宿主始终占用同一位置。节点选中、拖动、取消选择只切换左侧创作面板。
+export function PanelLayer(props: PanelLayerProps) {
+  return (
+    <>
+      <SelectionPanel {...props} />
+      <ChannelWebviewDock />
+    </>
+  )
+}
+
+function SelectionPanel({ onOpenSettings, onOpenSkills }: PanelLayerProps) {
   const graph = useGraph()
   const selection = useSelection()
   const selectionMode = useSelectionMode()
@@ -156,7 +165,7 @@ const workflowSources = useWorkflowPanelSources()
       if (text.length >= 200) store.openTextEditor(selectedNode.id)
     },
   })
-  if (!visibleNode) return <ChannelWebviewDock />
+  if (!visibleNode) return null
   /**
    * 面板模型（缩略图 / 集合卡）。
    *
@@ -206,7 +215,6 @@ const workflowSources = useWorkflowPanelSources()
     (typeof window === 'undefined' ? 800 : window.innerHeight)
   const availableHeight = Math.max(220, surfaceHeight - screenY - PANEL_GAP)
   return (
-    <>
     <div
       className="panel-anchor"
       style={{
@@ -295,7 +303,5 @@ const workflowSources = useWorkflowPanelSources()
       )}
       </div>
     </div>
-    <ChannelWebviewDock />
-    </>
   )
 }
