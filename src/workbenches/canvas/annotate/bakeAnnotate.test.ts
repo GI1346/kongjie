@@ -3,6 +3,7 @@ import { resolveCropContext } from '../../../domain/canvas/fusion/cropContext'
 import { contextFromSelection } from '../../../domain/canvas/fusion/fusionPlan'
 import type { GraphSnapshot } from '../../../domain/canvas/model/graph'
 import type { CropContext, GenerationData, NodeSnapshot } from '../../../domain/canvas/model/node'
+import type { ChannelStore } from '../../../state/channel/channelStore'
 import type { CanvasStore } from '../../../state/workbenches/canvas/store'
 import { saveAnnotatedAsset } from './bakeAnnotate'
 
@@ -31,9 +32,15 @@ async function annotate(source: NodeSnapshot, parents: NodeSnapshot[] = []) {
   const store = {
     dispatch, beginPlan: vi.fn(), endPlan: vi.fn(), flush: vi.fn(), showUndoBar: vi.fn(),
   } as unknown as CanvasStore
-  const id = await saveAnnotatedAsset({ store, graph, node: source, url: 'blob:test', ops: [] })
+  const recipe = { channelId: 'test-image', model: 'image-2', params: {
+    resolution: '4K', ratio: '3:2', quality: 'ultra', background: 'transparent',
+  } }
+  const channels = { defaultForNewNode: vi.fn(async () => recipe) } as unknown as ChannelStore
+  const id = await saveAnnotatedAsset({ channels, store, graph, node: source, url: 'blob:test', ops: [] })
   const created = dispatch.mock.calls.find(([a]) => a.kind === 'node.create')![0]
   expect(created.id).toBe(id)
+  expect(channels.defaultForNewNode).toHaveBeenCalledWith({}, 'image')
+  expect(created.data).toMatchObject({ channelId: recipe.channelId, model: recipe.model, ...recipe.params })
   return { ...node(created.id), data: created.data as GenerationData }
 }
 

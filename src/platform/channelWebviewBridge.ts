@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 
-export type ChannelDockSite = 'gemini' | 'flow' | 'doubao'
+export type ChannelDockSite = 'gemini' | 'flow' | 'doubao' | 'jimeng' | 'muse' | 'chatgpt'
 
 export interface ChannelDockSiteMeta {
   id: ChannelDockSite
@@ -13,6 +13,9 @@ export const CHANNEL_DOCK_SITES: readonly ChannelDockSiteMeta[] = [
   { id: 'gemini', label: 'Gemini', url: 'https://gemini.google.com' },
   { id: 'flow', label: 'Flow', url: 'https://flow.google.com' },
   { id: 'doubao', label: '豆包', url: 'https://www.doubao.com' },
+  { id: 'jimeng', label: '即梦', url: 'https://jimeng.jianying.com' },
+  { id: 'muse', label: 'Muse', url: 'https://muse.ai' },
+  { id: 'chatgpt', label: 'ChatGPT', url: 'https://chatgpt.com' },
 ] as const
 
 export const CHANNEL_DOWNLOAD_STARTED_EVENT = 'channel-webview://download-started'
@@ -199,7 +202,12 @@ export function onChannelWebviewDownloadCompleted(
   }
 }
 
+export type NetworkMode = 'proxy' | 'system' | 'direct'
 export const channelWebviewBridge = {
+  onPause: (handler: (label: string) => void) =>
+    listen<string>('channel-network-paused', e => handler(e.payload)),
+  network: (site: ChannelDockSite, mode?: NetworkMode) => invoke<NetworkMode>('channel_network', { site, mode }),
+  closePanels: () => invoke<void>('close_channel_panels'),
   isSupported: isTauriDesktopRuntime,
   openSite: openChannelWebviewSite,
   setLayout: setChannelWebviewLayout,

@@ -69,7 +69,7 @@ const VENDOR_LABEL: Record<PresetVendor, string> = {
   doubao: '豆包',
   volcengine: '火山引擎',
   flux: 'FLUX',
-  jimeng: '即梦',
+  jimeng: '即梦', muse: 'Muse',
 }
 
 interface ModelIconProps extends Omit<SVGProps<SVGSVGElement>, 'children'> {

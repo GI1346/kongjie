@@ -4,7 +4,7 @@ export type PresetVendor =
   | 'xai' | 'mistral' | 'moonshot' | 'baidu' | 'cohere' | 'perplexity'
   | 'stability' | 'runway' | 'luma' | 'ideogram' | 'bfl' | 'recraft'
   | 'kling' | 'suno' | 'elevenlabs' | 'ollama' | 'huggingface' | 'openrouter'
-  | 'siliconcloud' | 'modelscope' | 'doubao' | 'volcengine' | 'flux' | 'jimeng'
+  | 'siliconcloud' | 'modelscope' | 'doubao' | 'volcengine' | 'flux' | 'jimeng' | 'muse'
 
 export type ModelVendorGroupKey = PresetVendor | 'other'
 
@@ -26,7 +26,7 @@ const vendors: readonly [RegExp, PresetVendor][] = [
 
 export const MODEL_VENDOR_GROUP_LABELS: Record<ModelVendorGroupKey, string> = {
   openai: 'OpenAI', google: 'Google · Gemini', anthropic: 'Anthropic · Claude', deepseek: 'DeepSeek',
-  bytedance: '字节跳动', doubao: '豆包', jimeng: '即梦', volcengine: '火山引擎',
+  bytedance: '字节跳动', doubao: '豆包', jimeng: '即梦', muse: 'Muse', volcengine: '火山引擎',
   alibaba: '阿里 · 通义', flux: 'FLUX', bfl: 'Black Forest Labs', kling: '可灵',
   midjourney: 'Midjourney', minimax: 'MiniMax', zhipu: '智谱 GLM', tencent: '腾讯混元',
   xai: 'xAI · Grok', mistral: 'Mistral', moonshot: 'Moonshot · Kimi', baidu: '百度 · 文心',

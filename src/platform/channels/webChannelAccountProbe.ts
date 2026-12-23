@@ -10,6 +10,7 @@ const ACCOUNT_ROOTS = {
   deepseek: 'aside [data-testid="user-profile"],[data-testid="user-menu"],nav [class*="user-info"],[class*="sidebar" i] [class*="user-avatar" i]',
   grok: '[data-testid="user-menu-button"],[data-testid="profile-button"],[data-testid="SideNav_AccountSwitcher_Button"],nav button[aria-label*="profile" i]',
   chatgpt: '[data-testid="accounts-profile-button"],[data-testid="profile-button"],#sidebar [data-testid="user-menu"]',
+  jimeng: PROFILE_MENU, muse: PROFILE_MENU,
   yuanbao: '.yb-common-nav__ft__avatar .nick-info-name',
 } satisfies Record<WebChannelId, string>
 

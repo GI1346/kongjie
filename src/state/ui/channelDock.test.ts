@@ -30,6 +30,7 @@ describe('channelDock 与全局设置同步', () => {
     syncChannelDockConfig({
       enabledSites: ['flow', 'doubao'],
       accountsBySite: {
+        jimeng: [], muse: [], chatgpt: [],
         gemini: [{ id: 'gemini-default', profileId: 'default', label: '账号 1', isDefault: true }],
         flow: [
           { id: 'flow-default', profileId: 'default', label: '主号', isDefault: false },

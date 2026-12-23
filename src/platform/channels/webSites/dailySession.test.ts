@@ -7,7 +7,7 @@ import { buildDailySessionRuntime } from './dailySession'
 const name = '2026-12-01-空界'
 const prompt = '画小猫\n画面比例：3:4'
 const home = 'https://example.com/'
-const channelPaths: Record<WebChannelId, string> = {
+const channelPaths: Partial<Record<WebChannelId, string>> = {
   flow: '/project/example', gemini: '/app/example', deepseek: '/a/chat/s/example', grok: '/c/example',
   chatgpt: '/c/example', doubao: '/chat/example', yuanbao: '/chat/agent/example',
 }

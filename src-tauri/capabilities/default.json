@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "轻画主窗口的默认能力：核心 API + 文件读写（路径由 Rust 侧对话框授权）+ 打开外部地址",
+  "description": "空界主窗口的默认能力：核心 API + 文件读写（路径由 Rust 侧对话框授权）+ 打开外部地址",
   "windows": ["main"],
   "permissions": [
     "core:default",

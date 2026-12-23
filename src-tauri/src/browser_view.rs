@@ -132,7 +132,7 @@ fn builder(
         .data_store_identifier(store_id)
         .initialization_script(compat::WEB_COMPAT_INIT_SCRIPT);
     if let Some(site) = channel_site {
-        let args = crate::channel_webview::browser_args_for_site(site);
+        let args = crate::channel_network::register(app, site, label)?;
         if !args.is_empty() {
             wb = wb.additional_browser_args(&args);
         }

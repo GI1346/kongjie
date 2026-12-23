@@ -44,6 +44,9 @@ function defaultProfiles(): Record<ChannelDockSite, string> {
     gemini: 'default',
     flow: 'default',
     doubao: 'default',
+    jimeng: 'default',
+    muse: 'default',
+    chatgpt: 'default',
   }
 }
 
@@ -55,6 +58,9 @@ function defaultAccountsBySite(): Record<ChannelDockSite, readonly ChannelDockAc
     gemini: mk('gemini'),
     flow: mk('flow'),
     doubao: mk('doubao'),
+    jimeng: mk('jimeng'),
+    muse: mk('muse'),
+    chatgpt: mk('chatgpt'),
   }
 }
 

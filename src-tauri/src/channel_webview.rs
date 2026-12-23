@@ -1,8 +1,8 @@
 //! 右侧「网页渠道」侧栏（Tauri v2 单窗口多子 WebView）。
 //!
-//! - 严格限定 3 个站点：`gemini`、`flow`、`doubao`，每站点支持多 `profileId` 独立持久化目录。
+//! - 六个网页渠道，每站点支持多 `profileId` 独立持久化目录。
 //! - Windows WebView2 关闭 Tracking Prevention 放行跨站 CDN 认证 Cookie；
-//!   `gemini`/`flow` 禁用 QUIC 并继承系统海外代理，`doubao` 强制国内直连（`--no-proxy-server`）。
+//!   网络模式由 channel_network 按站点控制。
 //! - 挂载 `on_download` 实现 0 延迟回传（同站点 8 秒内连续下载复用同一 `batchId` 并递增 `batchIndex`；
 //!   `.zip` 自动解压出媒体文件后整包推送）。
 //! - `channel_webview_upload_images` 严格只传图到输入框附件区，绝不自动写文字、绝不自动点发送/生成。
@@ -22,7 +22,7 @@ use tauri_plugin_fs::FsExt;
 
 pub const DOWNLOAD_STARTED_EVENT: &str = "channel-webview://download-started";
 pub const DOWNLOAD_COMPLETED_EVENT: &str = "channel-webview://download-completed";
-const LABEL_PREFIX: &str = "channel-dock-";
+pub(crate) const LABEL_PREFIX: &str = "channel-dock-";
 const BATCH_WINDOW: Duration = Duration::from_secs(8);
 const MIN_CHANNEL_ZOOM: f64 = 0.5;
 const MAX_CHANNEL_ZOOM: f64 = 2.0;
@@ -35,6 +35,9 @@ pub enum ChannelSite {
     Gemini,
     Flow,
     Doubao,
+    Jimeng,
+    Muse,
+    Chatgpt,
 }
 
 impl ChannelSite {
@@ -43,12 +46,18 @@ impl ChannelSite {
             "gemini" => Some(Self::Gemini),
             "flow" => Some(Self::Flow),
             "doubao" => Some(Self::Doubao),
+            "jimeng" => Some(Self::Jimeng),
+            "muse" => Some(Self::Muse),
+            "chatgpt" => Some(Self::Chatgpt),
             _ => None,
         }
     }
 
     pub fn from_url(url: &Url) -> Option<Self> {
         let host = url.host_str()?.to_ascii_lowercase();
+        if host == "jimeng.jianying.com" || host.ends_with(".jimeng.jianying.com") { return Some(Self::Jimeng); }
+        if host == "muse.ai" || host.ends_with(".muse.ai") { return Some(Self::Muse); }
+        if host == "chatgpt.com" || host.ends_with(".chatgpt.com") { return Some(Self::Chatgpt); }
         if host == "www.doubao.com" || host == "doubao.com" || host.ends_with(".doubao.com") {
             Some(Self::Doubao)
         } else if host == "gemini.google.com" || host.ends_with(".gemini.google.com") {
@@ -64,6 +73,9 @@ impl ChannelSite {
         match self {
             Self::Gemini => "gemini",
             Self::Flow => "flow",
+            Self::Jimeng => "jimeng",
+            Self::Muse => "muse",
+            Self::Chatgpt => "chatgpt",
             Self::Doubao => "doubao",
         }
     }
@@ -72,12 +84,15 @@ impl ChannelSite {
         match self {
             Self::Gemini => "https://gemini.google.com",
             Self::Flow => "https://flow.google.com",
+            Self::Jimeng => "https://jimeng.jianying.com",
+            Self::Muse => "https://muse.ai",
+            Self::Chatgpt => "https://chatgpt.com",
             Self::Doubao => "https://www.doubao.com",
         }
     }
 
     pub fn uses_overseas_proxy(self) -> bool {
-        matches!(self, Self::Gemini | Self::Flow)
+        matches!(self, Self::Gemini | Self::Flow | Self::Chatgpt | Self::Muse)
     }
 }
 
@@ -264,26 +279,6 @@ fn download_staging_dir(app: &AppHandle, site: ChannelSite) -> PathBuf {
     let dir = base.join("channel-downloads").join(site.as_str());
     let _ = std::fs::create_dir_all(&dir);
     dir
-}
-
-pub(crate) fn browser_args_for_site(site: ChannelSite) -> String {
-    if site.uses_overseas_proxy() {
-        let mut args = vec!["--disable-quic".to_string()];
-        let proxy = crate::system_proxy::current();
-        if let Some(server) = proxy.https.or(proxy.http) {
-            args.push(format!("--proxy-server={server}"));
-            if !proxy.bypass.is_empty() || proxy.bypass_local {
-                let mut rules = proxy.bypass;
-                if proxy.bypass_local {
-                    rules.push("<local>".to_string());
-                }
-                args.push(format!("--proxy-bypass-list={}", rules.join(";")));
-            }
-        }
-        args.join(" ")
-    } else {
-        "--no-proxy-server".to_string()
-    }
 }
 
 fn is_allowed_external_url(url: &Url) -> bool {
@@ -474,7 +469,7 @@ fn build_channel_webview(
 ) -> Result<WebviewBuilder<tauri::Wry>, String> {
     let data_dir = profile_data_dir(app, site, profile_id)?;
     let store_id = mac_store_id(site, profile_id);
-    let args = browser_args_for_site(site);
+    let args = crate::channel_network::register(app, site, label)?;
     let popup_app = app.clone();
     let popup_label = label.to_string();
     let dl_app = app.clone();

@@ -12,6 +12,7 @@ import {
 import { usePlatform } from '../../../app/providers/PlatformProvider'
 import { accountsOfSite } from '../../../domain/shared/webChannelAccounts'
 import { importChannelDownloadToCanvas } from '../../../features/canvas/channelWebviewActions'
+import { useChannelNetwork } from './useChannelNetwork'
 import {
   CHANNEL_DOCK_SITES,
   channelWebviewBridge,
@@ -54,12 +55,6 @@ function measureViewportBounds(el: HTMLElement | null): ChannelWebviewBounds | n
   return { x: rect.left, y: rect.top, width: rect.width, height: rect.height }
 }
 
-/**
- * 右侧「网页渠道」侧栏（空界暗灰单色风格）：
- * - 支持左缘拖拽调宽、Ctrl+滚轮缩放与顶栏一键重置（默认宽度 + 100% 缩放）；
- * - 订阅全局设置/全屏灯箱/文本编辑灯箱并辅以 DOM elementFromPoint 通用遮挡自动避让；
- * - 监听 channel-webview://download-completed 实现下载 0 延迟自动落画布与 2×2 网格排布。
- */
 export function ChannelWebviewDock() {
   const dock = useSyncExternalStore(subscribeChannelDock, getChannelDockState, getChannelDockState)
   const settingsOpen = useSyncExternalStore(subscribeGlobalSettings, () => getGlobalSettings().open, () => false)
@@ -102,11 +97,7 @@ export function ChannelWebviewDock() {
           const enabledSites: ChannelDockSite[] = sites
             .filter((s) => s.ready && s.enabled && isChannelDockSite(s.id))
             .map((s) => s.id as ChannelDockSite)
-          const accountsBySite = {
-            gemini: [] as ChannelDockAccountSlot[],
-            flow: [] as ChannelDockAccountSlot[],
-            doubao: [] as ChannelDockAccountSlot[],
-          }
+          const accountsBySite = {} as Record<ChannelDockSite, ChannelDockAccountSlot[]>
           for (const meta of CHANNEL_DOCK_SITES) {
             const defaultId = pool.defaults[meta.id]
             const list = accountsOfSite(pool, meta.id).filter((a) => a.enabled)
@@ -141,9 +132,10 @@ export function ChannelWebviewDock() {
   const activeProfile = dock.profileBySite[activeSite] ?? activeSlots[0]?.profileId ?? 'default'
   const activeSiteMeta = CHANNEL_DOCK_SITES.find((s) => s.id === activeSite) ?? CHANNEL_DOCK_SITES[0]!
   const nativeSupported = channelWebviewBridge.isSupported()
+  const { changing, problem, setProblem, networkControl } = useChannelNetwork(activeSite, activeProfile, dock.open, activeSiteMeta.label)
   const domOccluded = useViewportDomOcclusion(viewportRef, dock.open && hasEnabledSite)
   const isOccluded = settingsOpen || lightboxOpen || textEditorOpen || domOccluded
-  const shouldShowNative = nativeSupported && dock.open && !resizing && !isOccluded && hasEnabledSite
+  const shouldShowNative = nativeSupported && !changing && !problem && dock.open && !resizing && !isOccluded && hasEnabledSite
 
   useEffect(() => {
     if (!nativeSupported) return
@@ -171,7 +163,7 @@ export function ChannelWebviewDock() {
         void channelWebviewBridge
           .openSite({ site: activeSite, profileId: activeProfile, bounds, visible: true })
           .catch((error: unknown) => {
-            store.notify(`打开网页渠道失败：${error instanceof Error ? error.message : String(error)}`, 'error')
+            setProblem(error instanceof Error ? error.message : String(error))
           })
       } else {
         void channelWebviewBridge
@@ -179,7 +171,7 @@ export function ChannelWebviewDock() {
           .catch(() => undefined)
       }
     },
-    [activeProfile, activeSite, shouldShowNative, store],
+    [activeProfile, activeSite, shouldShowNative, setProblem],
   )
 
   // 打开 / 切站点 / 切账号槽位 / 遮挡消失后立即恢复；关闭、拖拽或被任意顶层弹窗遮挡时立即隐藏
@@ -193,13 +185,13 @@ export function ChannelWebviewDock() {
     return () => window.cancelAnimationFrame(frame)
   }, [activeProfile, activeSite, nativeSupported, shouldShowNative, syncBounds])
 
-  // 卸载（含切到非画布路由）时隐藏全部子 WebView
+  // 临时遮挡只隐藏，真正关闭面板时释放网页，保留账号目录。
   useEffect(() => {
-    if (!nativeSupported) return
+    if (!nativeSupported || !dock.open) return
     return () => {
-      void channelWebviewBridge.setVisible({ visible: false }).catch(() => undefined)
+      void channelWebviewBridge.closePanels().catch(error => store.notify(String(error), 'error'))
     }
-  }, [nativeSupported])
+  }, [nativeSupported, dock.open, store])
 
   useEffect(() => {
     if (!shouldShowNative) return
@@ -301,6 +293,7 @@ export function ChannelWebviewDock() {
   }
 
   const onReload = () => {
+    if (problem) { setProblem(''); return }
     if (!nativeSupported || !hasEnabledSite) return
     void channelWebviewBridge
       .reload({ site: activeSite, profileId: activeProfile })
@@ -364,6 +357,7 @@ export function ChannelWebviewDock() {
         </div>
 
         <div className={styles.controls}>
+          {hasEnabledSite && networkControl}
           {hasEnabledSite ? (
             <select
               className={styles.profileSelect}
@@ -432,6 +426,12 @@ export function ChannelWebviewDock() {
           <div className={styles.placeholder}>
             <p className={styles.placeholderTitle}>网页视图已暂隐</p>
             <p className={styles.placeholderHint}>关闭上层浮窗后自动恢复 {activeSiteMeta.label}</p>
+          </div>
+        ) : problem ? (
+          <div className={styles.placeholder} role="status">
+            <p className={styles.placeholderTitle}>{activeSiteMeta.label} 已暂停</p>
+            <p className={styles.placeholderHint}>{problem}</p>
+            <button type="button" className={styles.resetBtn} onClick={onReload}>重试</button>
           </div>
         ) : !nativeSupported ? (
           <div className={styles.placeholder}>

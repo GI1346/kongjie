@@ -1,3 +1,5 @@
+import type { ChannelStore } from '../../state/channel/channelStore'
+import { resolveDefaults } from '../../features/canvas/createNodeWithDefaults'
 import type { PlatformKit } from '../../platform/ports'
 import type { CanvasStore } from '../../state/workbenches/canvas/store'
 import type { FusionRect, GenerationData } from '../../domain/canvas/model/node'
@@ -31,6 +33,7 @@ import { createId } from '../../shared/id'
 
 export interface ExtractDeps {
   platform: PlatformKit
+  channels?: ChannelStore
   store: CanvasStore
 }
 
@@ -136,6 +139,7 @@ async function createPiece(
      * `beginPlan` / `endPlan` 之间不得 await（`activePlan` 是单个变量），故字节与哈希都先算完。
      */
     const id = createId('node')
+    const defaults = deps.channels ? await resolveDefaults({ channels: deps.channels, type: 'generation' }) : {}
     deps.store.beginPlan(`${kind}:${id}`, kind === 'crop' ? '裁剪' : '提取选区')
     deps.store.dispatch({
       kind: 'asset.put',
@@ -159,6 +163,7 @@ async function createPiece(
       title: kind === 'crop' ? '裁剪图' : '局部图',
       data: {
         ...generationSpec.createDefaultData(),
+        ...defaults,
         assetHash: hash,
         naturalSize: { width: p.w, height: p.h },
         thumbOrder: [hash],

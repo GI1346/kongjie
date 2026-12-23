@@ -11,7 +11,14 @@ import type { WebSiteDriver } from './types'
 export type { WebSiteDriver } from './types'
 export { FLOW_UNUSUAL_ACTIVITY_CODE, YUANBAO_STALE_BUNDLE_CODE } from './types'
 
+const manualSite = (id: 'jimeng' | 'muse'): WebSiteDriver => ({
+  id, strictTrusted: true,
+  probe: "return { loggedIn: false, status: 'unknown', reason: '请在网页中手动确认登录状态' }",
+  runtime: "throw new Error('请在网页中手动操作')",
+})
+
 const DRIVERS: Record<WebChannelId, WebSiteDriver> = {
+  jimeng: manualSite('jimeng'), muse: manualSite('muse'),
   flow: FLOW_DRIVER,
   doubao: DOUBAO_DRIVER,
   gemini: GEMINI_DRIVER,

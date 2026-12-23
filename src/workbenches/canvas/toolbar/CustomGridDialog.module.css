@@ -1,10 +1,12 @@
 .dialog {
   margin: auto;
   padding: 0;
-  width: min(1100px, 94vw);
-  height: min(840px, 92vh);
-  border: 1px solid var(--stroke);
-  border-radius: var(--radius-node);
+  width: 100vw;
+  height: 100vh;
+  max-width: none;
+  max-height: none;
+  box-sizing: border-box;
+  border: none;
   color: var(--text-1);
   background: var(--bg-surface);
   box-shadow: var(--shadow-float);
@@ -41,9 +43,13 @@
   flex: 1;
   min-height: 0;
   background: var(--bg-app);
-  padding: 24px;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  touch-action: none;
+  cursor: grab;
+  padding: 10px;
   overflow: hidden;
 }
+.stage:active { cursor: grabbing; }
 .preview { position: relative; user-select: none; }
 .preview img { display: block; width: 100%; pointer-events: none; }
 .line {

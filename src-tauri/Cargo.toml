@@ -1,8 +1,8 @@
 [package]
 name = "kongjie"
 version = "0.1.12"
-description = "轻画 · 无限画布（桌面壳）"
-authors = ["轻画"]
+description = "空界 · 无限画布（桌面壳）"
+authors = ["空界"]
 edition = "2021"
 rust-version = "1.77"
 

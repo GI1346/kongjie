@@ -3,6 +3,7 @@ import type {
   PointerEvent as ReactPointerEvent,
   WheelEvent as ReactWheelEvent,
 } from 'react'
+import { useChannels } from '../../../app/providers/ChannelStoreProvider'
 import { useCanvasStore } from '../storeContext'
 import { useLightboxFlip } from './useLightboxFlip'
 import { useAssetMeta } from '../../../features/shared/assets/index'
@@ -108,6 +109,7 @@ function subscribeLightboxCommandKeydown(
 /** 素材灯箱（§6.17）：宿主保留 React state/refs、DOM 与 JSX，生命周期交给命令 / 手势协调器。 */
 export function LightboxLayer() {
   const store = useCanvasStore()
+  const channels = useChannels()
   const platform = usePlatform()
   const lightbox = useSyncExternalStore(store.subscribe, store.getLightbox, store.getLightbox)
   const assetHash = lightbox?.assetHash
@@ -213,7 +215,7 @@ export function LightboxLayer() {
       saveAnnotation: async ({ nodeId, url, ops, textItems }) => {
         const graph = store.getSnapshot()
         const node = graph.nodes.find((candidate) => candidate.id === nodeId)
-        return node ? saveAnnotatedAsset({ store, graph, node, url, ops: [...ops], textItems: [...textItems] }) : null
+        return node ? saveAnnotatedAsset({ channels, store, graph, node, url, ops: [...ops], textItems: [...textItems] }) : null
       },
       close: requestClose,
     }),
@@ -302,8 +304,8 @@ export function LightboxLayer() {
       setBusy,
       notify: (message, tone) => store.notify(message, tone),
       updateFaceBox: (nodeId, box) => { store.dispatch({ kind: 'node.updateData', id: nodeId, patch: { faceBox: box } }) },
-      crop: (input) => cropAsset({ platform, store }, input),
-      extract: (input) => extractSelection({ platform, store }, input),
+      crop: (input) => cropAsset({ platform, store, channels }, input),
+      extract: (input) => extractSelection({ platform, store, channels }, input),
       close,
       subscribePointerDrag: subscribeWindowPointerDrag,
     }),

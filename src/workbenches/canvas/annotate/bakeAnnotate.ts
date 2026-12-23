@@ -1,3 +1,5 @@
+import type { ChannelStore } from '../../../state/channel/channelStore'
+import { resolveDefaults } from '../../../features/canvas/createNodeWithDefaults'
 import { resolveCropContext } from '../../../domain/canvas/fusion/cropContext'
 import type { GraphSnapshot } from '../../../domain/canvas/model/graph'
 import type { GenerationData, NodeSnapshot } from '../../../domain/canvas/model/node'
@@ -20,6 +22,7 @@ import { drawAnnotateOp, drawAnnotateText, type AnnotateOp, type AnnotateTextIte
  * 标注是派生内容，覆盖掉原图就再也回不去了 —— 撤销只能回退数据、回退不了像素。
  */
 export interface AnnotateSaveInput {
+  channels?: ChannelStore
   store: CanvasStore
   graph: GraphSnapshot
   node: NodeSnapshot
@@ -69,6 +72,7 @@ export async function saveAnnotatedAsset(input: AnnotateSaveInput): Promise<stri
   const size = assetNodeSize({ width, height })
   const rect = toWorldRectInGraph(node, graph)
   const id = createId('node')
+  const defaults = input.channels ? await resolveDefaults({ channels: input.channels, type: 'generation' }) : {}
   store.beginPlan(`annotate:${id}`, '保存标注')
   store.dispatch({
     kind: 'asset.put',
@@ -92,6 +96,7 @@ export async function saveAnnotatedAsset(input: AnnotateSaveInput): Promise<stri
     title: `${node.title} · 标注图`,
     data: {
       ...generationSpec.createDefaultData(),
+      ...defaults,
       assetHash: newHash,
       naturalSize: { width, height },
       thumbOrder: [newHash],

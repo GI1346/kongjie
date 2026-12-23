@@ -2,7 +2,7 @@ import type { WebChannelId } from '../../../domain/shared/webChannels'
 import { dailySessionQuota } from './dailyQuota'
 import { DAILY_RENAME_RUNTIME } from './dailyRename'
 
-const rowSelectors: Record<WebChannelId, string> = {
+const rowSelectors: Partial<Record<WebChannelId, string>> = {
   flow: 'a[href*="/project/"],flow-project-card,[data-testid*="project-card"],[data-testid*="project"],[class*="project-card" i],[class*="project_card" i]',
   doubao: 'a[href*="/chat/"],[data-testid*="chat_list_item" i],[data-testid*="chat-item" i],[data-testid*="conversation_item" i],[class*="conversation-item" i],[class*="chat-item" i],[class*="chat_list_item" i],[class*="session-item" i],[class*="history-item" i]',
   deepseek: 'a[href*="/a/chat/s/"],a[href*="/chat/s/"]',

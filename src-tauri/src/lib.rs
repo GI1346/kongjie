@@ -23,6 +23,7 @@ mod browser_view_input;
 mod browser_view_rules;
 mod canvas_gateway;
 mod mcp_clients;
+mod channel_network;
 mod channel_webview;
 mod clipper_receiver;
 mod clipper_update;
@@ -324,6 +325,8 @@ pub fn run() {
             browser_view::browser_view_extract,
             browser_view::browser_view_run_async,
             browser_profiles::browser_profile_delete,
+            channel_network::channel_network,
+            channel_network::close_channel_panels,
             channel_webview::channel_webview_open_site,
             channel_webview::channel_webview_set_layout,
             channel_webview::channel_webview_set_visible,
@@ -338,6 +341,7 @@ pub fn run() {
             agent_browser::agent_browser_run_async
         ])
         .setup(move |app| {
+            channel_network::monitor(app.handle().clone());
             let shell_version = app.package_info().version.to_string();
             let hot_root = hot_update::hot_root_dir(app.handle());
             if let Some(root) = hot_root.as_deref() {

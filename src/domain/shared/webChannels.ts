@@ -1,10 +1,10 @@
 import { chatWebChannels } from './webChatCatalog'
 
-export type WebChannelId = 'gemini' | 'flow' | 'doubao' | 'deepseek' | 'grok' | 'chatgpt' | 'yuanbao'
+export type WebChannelId = 'gemini' | 'flow' | 'doubao' | 'deepseek' | 'grok' | 'chatgpt' | 'yuanbao' | 'jimeng' | 'muse'
 
 export type WebChannelCapability = 'image' | 'video' | 'chat'
 
-export type WebChannelVendor = 'google' | 'doubao' | 'deepseek' | 'xai' | 'openai' | 'tencent'
+export type WebChannelVendor = 'google' | 'doubao' | 'deepseek' | 'xai' | 'openai' | 'tencent' | 'jimeng' | 'muse'
 
 export interface WebChannelOption {
   value: string
@@ -59,6 +59,8 @@ export const WEB_MODEL_PREFIX = 'web:'
 export const WEB_CHANNEL_PROTOCOL_PREFIX = 'web-channel:'
 
 const SITE_VENDOR: Record<WebChannelId, WebChannelVendor> = {
+  jimeng: 'jimeng',
+  muse: 'muse',
   gemini: 'google',
   flow: 'google',
   doubao: 'doubao',
@@ -328,6 +330,12 @@ export function defaultWebChannels(): WebChannelSite[] {
         { id: 'chat-thinking', name: '深度思考', category: 'chat', hint: '深度推理 · 复杂分镜与脚本策划' },
       ],
     },
+    { id: 'jimeng', name: '即梦', shortLabel: '即梦', url: 'https://jimeng.jianying.com', enabled: true, ready: true,
+      description: '在右侧网页渠道中打开即梦，手动操作网页。', capabilityLabels: ['网页'], models: [] },
+    { id: 'muse', name: 'Muse', shortLabel: 'Muse', url: 'https://muse.ai', enabled: true, ready: true,
+      description: '在右侧网页渠道中打开Muse，手动操作网页。', capabilityLabels: ['网页'], models: [] },
+    { id: 'chatgpt', name: 'ChatGPT', shortLabel: 'ChatGPT', url: 'https://chatgpt.com', enabled: true, ready: true,
+      description: '在右侧网页渠道中打开ChatGPT，手动操作网页。', capabilityLabels: ['网页'], models: [] },
   ]
 }
 
