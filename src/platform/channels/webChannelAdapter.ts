@@ -9,6 +9,8 @@ import {
   type WebChannelSite,
 } from '../../domain/shared/webChannels'
 import type { ModelCapability } from '../../domain/shared/capability'
+import { referenceImageInputsOf } from '../../domain/shared/execution/inputs'
+import { fileExtensionOf } from './openaiCommon'
 import type { NodeInput } from '../../domain/shared/execution/types'
 import type { ResolvedChannelConfig } from './registry'
 import { ChannelError, type ChannelAdapter, type ChannelDeps, type GeneratedAsset } from './types'
@@ -30,6 +32,7 @@ import { usesSharedProfile } from '../../domain/shared/webChannelAccounts'
 import { resolveWebAccountTarget, runWithWebAccount } from './webChannelAccountRouter'
 import { FLOW_UNUSUAL_ACTIVITY_CODE, YUANBAO_STALE_BUNDLE_CODE } from './webSites'
 import { normalizeWebUploadImage } from './chatImageInput'
+import { readReferenceImage } from './readReferenceImage'
 
 const PROJECT_BROWSER_OPEN_EVENT = 'qinghua:open-project-browser'
 const dailySessionUrlCache = new Map<string, { day: string; url: string }>()
@@ -137,17 +140,11 @@ export function createWebChannelAdapter(config: ResolvedChannelConfig, deps: Cha
 
     const imageInputs: WebChannelInputImage[] = []
     const hashes: string[] = []
-    for (const input of inputs) {
-      if (input.kind !== 'asset' || !input.assetHash) continue
-      if (input.mime && !input.mime.startsWith('image/')) continue
-      const asset = await deps.assets.read(input.assetHash)
-      if (!asset) {
-        throw validationError('无法读取画布参考图，请重新关联该图片后再生成')
-      }
-      const rawMime = asset.mime || input.mime || 'image/png'
-      const normalized = await normalizeWebUploadImage(asset.bytes, rawMime)
+    for (const input of referenceImageInputsOf(inputs)) {
+      const asset = await readReferenceImage(deps.assets, input, imageInputs.length + 1)
+      const normalized = await normalizeWebUploadImage(asset.bytes, asset.mime)
       const mime = normalized.mime
-      const ext = mime.includes('jpeg') || mime.includes('jpg') ? 'jpg' : mime.includes('webp') ? 'webp' : 'png'
+      const ext = fileExtensionOf(mime)
       hashes.push(input.assetHash)
       imageInputs.push({
         name: `${input.assetHash.slice(0, 8)}.${ext}`,

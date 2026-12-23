@@ -1,9 +1,10 @@
 import { channelPollDelay } from './channelPollDelay'
 import { queryWorkflowTask, WORKFLOW_POLL_INTERVAL_MS, WORKFLOW_POLL_MAX_MS, type WorkflowEndpoint, type WorkflowTaskResult } from './runninghubWorkflow'
 import type { PlatformKit } from '../ports'
+import { readReferenceImage } from './readReferenceImage'
 import { ChannelError } from './types'
 import { asAppError, errorTextOf } from '../../shared/result'
-import { audioInputsOf, imageInputsOf, videoInputsOf, type ImageInput } from '../../domain/shared/execution/inputs'
+import { audioInputsOf, referenceImageInputsOf, videoInputsOf, type ImageInput } from '../../domain/shared/execution/inputs'
 import type { NodeInput } from '../../domain/shared/execution/types'
 import { UPSTREAM_MEDIA_VALUE } from '../../domain/project/workflowParamValues'
 import type { WorkflowRunItem } from '../../domain/project/workflowRunList'
@@ -101,11 +102,12 @@ export async function resolveWorkflowMedia(
   const strip = (item: WorkflowRunItem) => ({ nodeId: item.nodeId, fieldName: item.fieldName, fieldValue: item.fieldValue })
   if (!list.some((item) => item.fieldValue === UPSTREAM_MEDIA_VALUE)) return list.map(strip)
   const all = [...inputs]
+  const images = referenceImageInputsOf(all)
   const queues: Record<'image' | 'video' | 'audio' | 'any', ImageInput[]> = {
-    image: [...imageInputsOf(all)],
+    image: [...images],
     video: [...videoInputsOf(all)],
     audio: [...audioInputsOf(all)],
-    any: [...imageInputsOf(all), ...videoInputsOf(all)],
+    any: [...images, ...videoInputsOf(all)],
   }
   /** 同类型内按图序排好再依次取（原顺序作次序） */
   const slots = list
@@ -125,7 +127,9 @@ export async function resolveWorkflowMedia(
     }
     const ref = picked.get(index)
     if (!ref) continue
-    const payload = await deps.assets.read(ref.assetHash).catch(() => null)
+    const imageIndex = images.findIndex(image => image.assetHash === ref.assetHash)
+    const payload = imageIndex < 0 ? await deps.assets.read(ref.assetHash).catch(() => null)
+      : await readReferenceImage(deps.assets, ref, imageIndex + 1)
     if (!payload || payload.bytes.length === 0) continue
     const mime = payload.mime || ref.mime
     const name = mime.startsWith('video/') ? 'ref.mp4' : mime.startsWith('audio/') ? 'ref.mp3' : 'ref.png'

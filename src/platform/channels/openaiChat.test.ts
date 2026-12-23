@@ -357,16 +357,15 @@ describe('openaiChat adapter / 多模态（上游图片送进 LLM）', () => {
     )
   })
 
-  it('素材读不到 → 静默跳过，不因此让整次提问失败（图是增强项）', async () => {
+  it('参考图原图读不到时中止提问，指出缺图序号', async () => {
     const net = createMemoryNetwork({
       handler: async () => resp(200, { choices: [{ message: { content: 'ok' } }] }),
     })
     const a = createOpenAiChatAdapter(cfg, { network: net, assets: platformWith([]).assets })
-    const r = await a.completeText(
+    await expect(a.completeText(
       request([{ kind: 'asset', nodeId: 'n1', assetHash: 'missing', mime: 'image/png' }]),
       signal,
-    )
-    expect(r.text).toBe('ok')
+    )).rejects.toMatchObject({ appError: { kind: 'validation', reason: expect.stringContaining('参考图 1') } })
   })
 
   it('★★ Gemini 被网关要求改走原生协议时，自动重试 /v1beta 并把商品图转成 inlineData', async () => {

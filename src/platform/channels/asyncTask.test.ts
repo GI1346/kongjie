@@ -97,6 +97,26 @@ describe('异步任务族适配器', () => {
     expect(assets[0]!.width).toBe(2)
   })
 
+  it('生图提交包含旧场景 JPG 与产品 PNG 的有序地址', async () => {
+    let body: unknown
+    const platform = createMemoryPlatform({
+      rows: { assets: [
+        { id: 'scene', mime: 'application/octet-stream', bytes: Uint8Array.of(255, 216, 255, 224) },
+        { id: 'product', mime: 'image/png', bytes: PNG_BYTES },
+      ] },
+      handler: async req => {
+        if (req.method === 'POST') { body = req.body; return json(200, { task_id: 'ok' }) }
+        return json(200, { status: 'completed', result: { images: [{ url: ['https://example.test/product'] }] } })
+      },
+    })
+    const adapter = createAsyncTaskAdapter(config, platform)
+    await adapter.generateImage({ ...imageRequest, inputs: [
+      { kind: 'asset', nodeId: '1', assetHash: 'scene', mime: '' },
+      { kind: 'asset', nodeId: '2', assetHash: 'product', mime: 'image/png' },
+    ] }, new AbortController().signal)
+    expect(body).toMatchObject({ image_urls: ['data:image/jpeg;base64,/9j/4A==', expect.stringMatching(/^data:image\/png;base64,/) ] })
+  })
+
   it('★★ POST 已受理后轮询遇 5xx 只在任务内重试，不重新提交 POST', async () => {
     const calls: string[] = []
     let polls = 0

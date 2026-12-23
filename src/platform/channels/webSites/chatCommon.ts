@@ -1,3 +1,4 @@
+import { CHAT_REFERENCE_UPLOAD } from '../webReferenceUpload'
 import { CHAT_NATIVE_CONTROLS } from './chatNativeControls'
 
 /**
@@ -215,39 +216,7 @@ export function buildChatSiteRuntime(spec: ChatSiteSpec, hooks: ChatSiteHooks = 
     }
     return null;
   };
-  const attachChatInputs = async (editor, inputs) => {
-    if (!Array.isArray(inputs) || inputs.length === 0) return;
-    const form = chatComposer(editor);
-    if (chatAttachmentState(editor).images.length) throw new Error('参考图校验失败：输入框中存在其他草稿图片');
-    const multi = inputs.length > 1;
-    let input = pickFileInput(form, multi) || pickFileInput(document, multi);
-    if (input) { const r = await tSetFiles(input, inputs); if (!r.ok) throw new Error(SPEC.name + ' 参考图上传失败：' + r.err); return; }
-    const ATTACH_RE = reOf(SPEC.attachLabel);
-    const pickAttachBtn = (scope) => scope ? [...scope.querySelectorAll('button, [role="button"]')].find((b) => visible(b) && (ATTACH_RE.test((b.getAttribute('aria-label') || '') + ' ' + normText(b)) || normText(b) === '+')) : null;
-    const btn = ATTACH_RE && (pickAttachBtn(form) || pickAttachBtn(document));
-    const tryChoose = async (el) => {
-      const chosen = await tChooseFiles(el, inputs);
-      if (!chosen.ok) return false;
-      if (document.querySelector('[role="menu"]')) await tEscape();
-      return true;
-    };
-    if (btn) {
-      if (typeof tChooseFiles === 'function') { if (await tryChoose(btn)) return; }
-      else await tClick(btn);
-      await sleep(350);
-      input = pickFileInput(form, multi) || pickFileInput(document, multi);
-      if (!input && typeof tChooseFiles === 'function') {
-        const MENU_RE = /上传图片|上传照片|上传参考图|上传文件|本地上传|从本地上传|添加参考图|添加图片|添加照片|添加文件|upload\\s*(?:image|photo|file)|add\\s*photos?/i;
-        const menuItem = [...document.querySelectorAll('[role="menu"] button, [role="menu"] [role^="menuitem"], [role="listbox"] [role="option"], [data-radix-popper-content-wrapper] button, [popover] button, .t-popup__content button, .t-popup__content li, .yb-dropdown button, .yb-dropdown li, [class*="popover" i] button, [class*="dropdown" i] li')]
-          .find((el) => visible(el) && MENU_RE.test((el.getAttribute('aria-label') || '') + ' ' + normText(el)));
-        if (menuItem) { if (await tryChoose(menuItem)) return; await sleep(300); input = pickFileInput(form, multi) || pickFileInput(document, multi); }
-      }
-    }
-    if (!input) throw new Error(SPEC.name + ' 页面里没找到图片上传入口（已尝试原生拦截），请在项目浏览器里手动添加参考图后重试');
-    const r = await tSetFiles(input, inputs);
-    if (!r.ok) throw new Error(SPEC.name + ' 参考图上传失败：' + r.err);
-    if (document.querySelector('[role="menu"]')) await tEscape();
-  };
+  ${CHAT_REFERENCE_UPLOAD}
   ${hooks.controlsJs ? CHAT_NATIVE_CONTROLS + hooks.controlsJs : ''}
   const site = {
     prepare: async () => (chatSignedOut() ? { status: 'needs-auth', message: SPEC.name + ' 尚未登录，请在项目浏览器标签页完成登录' } : null),

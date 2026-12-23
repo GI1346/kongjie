@@ -1,5 +1,6 @@
 import { fingerprintBytes } from '../../domain/shared/hash'
-import { imageInputsOf } from '../../domain/shared/execution/inputs'
+import { readReferenceImage } from './readReferenceImage'
+import { referenceImageInputsOf } from '../../domain/shared/execution/inputs'
 import { imageSizeFromHeader } from '../../domain/shared/imageSize'
 import type { ModelCapability } from '../../domain/shared/capability'
 import type {
@@ -222,9 +223,8 @@ async function dataUriImages(
   const dataUris: string[] = []
   const base64: string[] = []
   const files: { blob: Blob; name: string }[] = []
-  for (const item of imageInputsOf(request.inputs)) {
-    const payload = await deps.assets.read(item.assetHash).catch(() => null)
-    if (!payload || payload.bytes.length === 0) continue
+  for (const item of referenceImageInputsOf(request.inputs)) {
+    const payload = await readReferenceImage(deps.assets, item, files.length + 1)
     const prepared = await prepareModelImageInput({
       bytes: payload.bytes,
       mime: payload.mime || item.mime,

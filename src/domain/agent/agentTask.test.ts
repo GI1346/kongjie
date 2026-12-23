@@ -52,6 +52,9 @@ describe('agentTask 延续 vs 新任务', () => {
     ['帮我设计一个奶茶店的 Logo', 'new_request'],
     ['画一只在月球上的猫', 'new_request'],
     ['我想要一套健身房的海报，不要太花', 'new_request'],
+    ['再做一张小狗钓鱼', 'new_request'],
+    ['再出一张小狗钓鱼', 'new_request'],
+    ['我要单独出一张小狗钓鱼', 'explicit_new'],
     ['换个需求：做一个电商主图', 'explicit_new'],
     ['不做这个了，重新开始', 'explicit_new'],
   ])('换无关新需求：「%s」→ %s，开新 task id', (text, reason) => {

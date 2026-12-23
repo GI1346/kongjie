@@ -1,6 +1,7 @@
 import { customImageSize, parseCustomSize, ratioOfPixels, pixelResolutionTier } from '../../domain/canvas/layout/customSize'
 import { applyOutputModePrompt, imageParamsFor, resolveSupportedOutputMode } from '../../domain/canvas/layout/imageParams'
-import { imageInputsOf } from '../../domain/shared/execution/inputs'
+import { readReferenceImage } from './readReferenceImage'
+import { referenceImageInputsOf } from '../../domain/shared/execution/inputs'
 import { fingerprintBytes } from '../../domain/shared/hash'
 import { decodeImageDataUri, imageMimeFromBytes } from '../../domain/shared/imageMime'
 import { imageSizeFromHeader } from '../../domain/shared/imageSize'
@@ -69,10 +70,9 @@ const positiveInteger = (value: unknown) => {
 
 async function references(deps: ChannelDeps, request: ImageRunRequest | VideoRunRequest, limit: number, signal: AbortSignal): Promise<string[]> {
   const refs: string[] = []
-  for (const ref of imageInputsOf(request.inputs, limit)) {
+  for (const ref of referenceImageInputsOf(request.inputs).slice(0, limit)) {
     abortIfNeeded(signal)
-    const source = await deps.assets.read(ref.assetHash)
-    if (!source?.bytes.length) throw new ChannelError({ kind: 'validation', field: '参考图', reason: '找不到本地素材' })
+    const source = await readReferenceImage(deps.assets, ref, refs.length + 1)
     const mime = source.mime || ref.mime
     abortIfNeeded(signal)
     const hosted = await deps.hosting?.upload({

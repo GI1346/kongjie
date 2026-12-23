@@ -1,8 +1,9 @@
 import { channelPollDelay } from './channelPollDelay'
+import { readReferenceImage } from './readReferenceImage'
 import { fingerprintBytes } from '../../domain/shared/hash'
 import {
   audioInputsOf,
-  imageInputsOf,
+  referenceImageInputsOf,
   videoInputsOf,
 } from '../../domain/shared/execution/inputs'
 import type { ModelCapability } from '../../domain/shared/capability'
@@ -494,8 +495,7 @@ export function createRunningHubAdapter(
    *  ② 其余 < 5MB 内联成 data URI，超过才先上传换 `download_url`。
    *
    * 素材本体要经 `deps.assets.read(hash)` 读——渠道层只拿得到 hash（M6-12）。
-   * 读不到的**静默跳过**（与 `openaiImages.readImageFiles` 同一口径）：参考图是增强项，
-   * 少一张还能出图，为此让整次生成失败得不偿失。
+   * 缺少原图时中止请求，以保持参考图编号。
    */
   const resolveImages = async (
     spec: RunningHubEndpointSpec,
@@ -503,9 +503,8 @@ export function createRunningHubAdapter(
     signal: AbortSignal,
   ): Promise<string[]> => {
     const values: string[] = []
-    for (const ref of imageInputsOf(request.inputs)) {
-      const payload = await deps.assets.read(ref.assetHash).catch(() => null)
-      if (!payload || payload.bytes.length === 0) continue
+    for (const ref of referenceImageInputsOf(request.inputs)) {
+      const payload = await readReferenceImage(deps.assets, ref, values.length + 1)
       const prepared = await prepareModelImageInput({
         bytes: payload.bytes,
         mime: payload.mime || ref.mime,
@@ -656,13 +655,18 @@ export function createRunningHubAdapter(
     request: ImageRunRequest | VideoRunRequest,
     signal: AbortSignal,
   ): Promise<GeneratedAsset[]> => {
-    const hasImageSlot = [spec.media, spec.secondaryMedia].some(
-      (slot) => slot?.type === 'IMAGE',
-    )
+    const imageSlot = [spec.media, spec.secondaryMedia].find(slot => slot?.type === 'IMAGE')
+    const referenceCount = referenceImageInputsOf(request.inputs).length
+    if (!imageSlot && request.kind === 'image' && referenceCount > 0) {
+      throw new ChannelError({ kind: 'validation', field: '参考图', reason: '这个生图模型没有参考图输入位置' })
+    }
+    if (imageSlot && !imageSlot.multiple && referenceCount > 1) {
+      throw new ChannelError({ kind: 'validation', field: '参考图', reason: '这个模型只接收一张参考图' })
+    }
     const hasVideoSlot = [spec.media, spec.secondaryMedia].some(
       (slot) => slot?.type === 'VIDEO',
     )
-    const images = hasImageSlot ? await resolveImages(spec, request, signal) : []
+    const images = imageSlot ? await resolveImages(spec, request, signal) : []
     const videos = hasVideoSlot ? await resolveVideos(request, signal) : []
     const audios = spec.audio ? await resolveAudio(request, signal) : []
     const payload = buildPayload(spec, request, images, videos, audios)
@@ -727,14 +731,13 @@ export function createRunningHubAdapter(
     fillAppNodeValues(nodes2, request.prompt, { ...request.params, workflow: exposed })
 
     /** 没有暴露媒体字段的老节点：参考图按旧口径依次塞进 IMAGE 节点 */
-    const refs = runList.some((item) => item.type === 'image' || item.type === 'video' || item.type === 'audio') ? [] : imageInputsOf(request.inputs)
+    const refs = runList.some((item) => item.type === 'image' || item.type === 'video' || item.type === 'audio') ? [] : referenceImageInputsOf(request.inputs)
+    const imageNodes = nodes2.filter((n) => n.fieldType === 'IMAGE')
+    if (refs.length > imageNodes.length) throw new ChannelError({ kind: 'validation', field: '参考图', reason: `这个应用只有 ${imageNodes.length} 个图片输入位置` })
     for (const [i, ref] of refs.entries()) {
-      const payload = await deps.assets.read(ref.assetHash).catch(() => null)
-      if (!payload || payload.bytes.length === 0) continue
+      const payload = await readReferenceImage(deps.assets, ref, i + 1)
       const fileName = await uploadWorkflowAsset(deps, endpoint, { bytes: payload.bytes, mime: payload.mime || ref.mime }, 'ref.png', signal)
-      const imageNodes = nodes2.filter((n) => n.fieldType === 'IMAGE')
-      const target = imageNodes[i] ?? imageNodes[0]
-      if (target) target.fieldValue = fileName
+      imageNodes[i]!.fieldValue = fileName
     }
 
     let taskId: string
@@ -810,7 +813,7 @@ export function createRunningHubAdapter(
      * 「用户不用理解 t2i / i2i」的关键，与官方 CLI 同一口径
      * （`menus.py` 的 `endpoint_for_choice(choice, has_input_image=…)`）。
      */
-    const hasImage = imageInputsOf(request.inputs).length > 0
+    const hasImage = referenceImageInputsOf(request.inputs).length > 0
     const spec = resolveRunningHubEndpoint(request.model, hasImage)
     if (!spec) {
       throw new ChannelError({ kind: 'channel', detail: 'missingModel' })

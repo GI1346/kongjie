@@ -1,3 +1,5 @@
+import { hasIndependentNewSubject } from '../../../domain/agent/agentTask'
+
 /**
  * Agent 生图请求的六类流程策略（#989）。这是给模型的流程事实，不是 UI 模式：
  * 由用户当前请求、引用、套件和任务状态确定，不能凭空声称已经执行了某一步。
@@ -45,6 +47,9 @@ export function classifyAgentGenerationFlow(input: AgentGenerationFlowSignals): 
   if (RESEARCH.test(text) || input.requestMode === 'design_research') return 'research'
   if (input.hasKit && SERIES.test(text)) return 'brandSeries'
   if (input.hasReference || input.requestMode === 'reference_edit') return 'reference'
+  if (/单独(?:再|帮我|给我)?(?:出|做|画|生成|来)/.test(text) || hasIndependentNewSubject(text)) {
+    return input.continued ? 'iterate' : 'direct'
+  }
   if (ITERATE.test(text) || input.continued) return 'iterate'
   return 'direct'
 }

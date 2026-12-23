@@ -148,7 +148,7 @@ describe('对话站点运行时（假页面）', () => {
       },
     }
     const { site, document } = loadSite(WEB_CHANNEL_LEGACY_HELPERS + DOUBAO_DRIVER.runtime,
-      '<main><img src="history"></main><form><textarea></textarea><input type="file"></form>', bridge, () => {
+      '<main><img src="history"></main><form><textarea></textarea><input type="file" multiple></form>', bridge, () => {
         if (++ticks === 24 || (ticks === 36 && ready)) {
           const thumb = document.createElement('img')
           Object.assign(thumb, { complete: true, naturalWidth: 80 })
@@ -901,6 +901,52 @@ describe('对话站点运行时（假页面）', () => {
     for (let i = 0; i < 4 && !out; i++) out = await site.collect({ kind: 'image', count: 1, prompt: '生成图片' }, snap, ctx)
     expect(out).toMatchObject({ status: 'ok', assets: [{ url: 'blob:https://gemini.google.com/gen-1', width: 768, height: 1376 }] })
     expect((out as unknown as { assets: Array<{ dataUrl: string }> }).assets[0]?.dataUrl).toContain('data:image/png;base64,')
+  })
+
+  it.each(['chatgpt', 'doubao'])('%s 单选上传框逐张添加场景图和产品图，每次重新获取控件', async (siteId) => {
+    const batches: string[][] = []
+    const targets: Element[] = []
+    const bridge = {
+      done: false,
+      fileTarget: null as Element | null,
+      set need(raw: string) {
+        const action = JSON.parse(raw)
+        if (action.kind === 'files') {
+          batches.push(action.files.map((f: { name: string }) => f.name))
+          const input = this.fileTarget!
+          targets.push(input)
+          const preview = document.createElement('img')
+          preview.setAttribute('src', 'blob:' + action.files[0].name)
+          Object.assign(preview, { complete: true, naturalWidth: 80, naturalHeight: 80 })
+          input.parentElement!.append(preview)
+          input.replaceWith(input.cloneNode())
+        }
+        this.done = true
+      },
+    }
+    const runtime = siteId === 'chatgpt' ? CHATGPT_DRIVER.runtime : WEB_CHANNEL_LEGACY_HELPERS + DOUBAO_DRIVER.runtime
+    const { site, document } = loadSite(runtime, '<form><textarea id="prompt-textarea"></textarea><input type="file" accept="image/*"></form>', bridge)
+    await site.attachInputs(document.querySelector('textarea')!, [{ name: 'scene.png' }, { name: 'product.png' }])
+    expect(batches).toEqual([['scene.png'], ['product.png']])
+    expect(new Set(targets).size).toBe(2)
+    expect([...document.querySelectorAll('img')].map(img => img.src)).toEqual(['blob:scene.png', 'blob:product.png'])
+  })
+
+  it('单选上传框未出现图一的预览时，停止在图一并保留错误序号', async () => {
+    const batches: string[][] = []
+    const bridge = {
+      done: false,
+      set need(raw: string) {
+        const action = JSON.parse(raw)
+        batches.push(action.files.map((file: { name: string }) => file.name))
+        this.done = true
+      },
+    }
+    const { site, document } = loadSite(CHATGPT_DRIVER.runtime,
+      '<form><textarea id="prompt-textarea"></textarea><input type="file"></form>', bridge)
+    await expect(site.attachInputs(document.querySelector('textarea')!,
+      [{ name: 'scene.png' }, { name: 'product.png' }])).rejects.toThrow('参考图 1 未完成挂载')
+    expect(batches).toEqual([['scene.png']])
   })
 
   it('多张参考图上传时跳过 multiple=false 的 input，优先选中 multiple=true 的图片上传控件', async () => {

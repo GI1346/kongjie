@@ -1161,6 +1161,17 @@ describe('RunningHub 适配器 / 标准模型（金额路）', () => {
     expect(err!.appError).toEqual({ kind: 'channel', detail: 'missingKey' })
   })
 
+  it('单图接口收到两个节点参考时在上传前提示容量限制', async () => {
+    const calls: string[] = []
+    const platform = createMemoryPlatform({ handler: async req => { calls.push(req.url); return json(500, {}) } })
+    const adapter = createRunningHubAdapter(config, platform, FAST)
+    await expect(adapter.generateImage(imageRequest('全能图片X-3（图生图）', [
+      { kind: 'asset', nodeId: 'scene', assetHash: '1', mime: 'application/octet-stream' },
+      { kind: 'asset', nodeId: 'product', assetHash: '2', mime: 'image/png' },
+    ]), signal)).rejects.toMatchObject({ appError: { kind: 'validation', reason: '这个模型只接收一张参考图' } })
+    expect(calls).toEqual([])
+  })
+
   it('参考图 < 5MB 内联成 data URI（不走上传）', async () => {
     let submitBody: Record<string, unknown> | null = null
     const platform = createMemoryPlatform({

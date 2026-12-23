@@ -1,4 +1,5 @@
-import { imageInputsOf } from '../../domain/shared/execution/inputs'
+import { readReferenceImage } from './readReferenceImage'
+import { referenceImageInputsOf } from '../../domain/shared/execution/inputs'
 import { asAppError } from '../../shared/result'
 import type { NetworkRequest, StreamChunk } from '../ports'
 import { bytesToBase64 } from './base64'
@@ -19,9 +20,8 @@ const requiresResponses = (error: unknown) => {
 
 async function responsesRequest(base: string, key: string | null, deps: ChannelDeps, request: TextRunRequest, stream: boolean, signal: AbortSignal): Promise<NetworkRequest> {
   abortIfNeeded(signal)
-  const refs = await Promise.all(imageInputsOf(request.inputs).map(async (ref) => {
-    const payload = await deps.assets.read(ref.assetHash)
-    if (!payload?.bytes.length) throw new ChannelError({ kind: 'validation', field: '参考图', reason: '找不到本地素材' })
+  const refs = await Promise.all(referenceImageInputsOf(request.inputs).map(async (ref, index) => {
+    const payload = await readReferenceImage(deps.assets, ref, index + 1)
     const image = await prepareModelImageInput({ bytes: payload.bytes, mime: payload.mime || ref.mime })
     return { type: 'input_image', image_url: `data:${image.mime};base64,${bytesToBase64(image.bytes)}` }
   }))

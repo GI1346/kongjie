@@ -127,7 +127,9 @@ describe('webChannelAdapter', () => {
       status: 'ok',
       assets: [{ dataUrl: 'data:image/png;base64,iVBORw0KGgo=', width: 2048, height: 1152 }],
     })
-    const readAsset = vi.fn().mockResolvedValue({ bytes: refBytes, mime: 'image/png' })
+    const readAsset = vi.fn()
+      .mockResolvedValueOnce({ bytes: Uint8Array.of(255, 216, 255, 224), mime: 'application/octet-stream' })
+      .mockResolvedValueOnce({ bytes: refBytes, mime: 'image/png' })
     const adapter = createWebChannelAdapter(configFor('flow'), {
       network: mem.network,
       assets: { ...mem.assets, read: readAsset },
@@ -139,14 +141,19 @@ describe('webChannelAdapter', () => {
         channelId: 'web:flow',
         model: 'nano-banana-2.1',
         prompt: '给小猫加一顶草帽',
-        inputs: [{ kind: 'asset', nodeId: 'n1', assetHash: refHash, mime: 'image/png' }],
+        inputs: [
+          { kind: 'asset', nodeId: 'scene', assetHash: 'scene001', mime: 'application/octet-stream' },
+          { kind: 'asset', nodeId: 'n1', assetHash: refHash, mime: 'image/png' },
+        ],
         params: { ratio: '16:9', resolution: '2K', count: 1 },
       },
       new AbortController().signal,
     )
     expect(readAsset).toHaveBeenCalledWith(refHash)
     const script = (viewPort.runAsync as ReturnType<typeof vi.fn>).mock.calls[0]?.[2] as string
-    expect(script).toContain('"name":"abc12345.png"')
+    const scene = '{"name":"scene001.jpg","mime":"image/jpeg","base64":"/9j/4A=="}'
+    const product = '{"name":"abc12345.png","mime":"image/png","base64":"iVBORw0KGgoBAgME"}'
+    expect(script).toContain(`[${scene},${product}]`)
     expect(script).toContain('"mime":"image/png"')
     expect(script).toContain('"base64":"iVBORw0KGgoBAgME"')
   })

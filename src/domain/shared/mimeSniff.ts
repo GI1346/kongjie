@@ -1,3 +1,5 @@
+import { imageMimeFromBytes } from './imageMime'
+
 /**
  * 从**字节魔数**认媒体类型（纯函数，零 IO）。
  *
@@ -8,9 +10,19 @@
  *
  * 所以口径是：**先认字节，认不出才回落扩展名**（回落交给调用方，这里只回 `null`）。
  *
- * 只覆盖产物真会出现的几种：PNG / JPEG / GIF / WebP / MP4 / WebM。
+ * 同时用于外部粘贴、拖入和旧素材的参考图原件识别。
  * 认不出来不是错误 —— 有些格式的魔数不在前几个字节，硬猜比 `null` 更糟。
  */
+
+export function isUnspecifiedMime(mime: string): boolean {
+  return !mime || mime === 'application/octet-stream' || mime === 'binary/octet-stream'
+}
+
+export function resolveMediaMime(bytes: Uint8Array, declared: string): string {
+  const fallback = isUnspecifiedMime(declared) ? '' : declared
+  if (fallback && !fallback.startsWith('image/')) return fallback
+  return sniffMimeFromBytes(bytes) || imageMimeFromBytes(bytes) || fallback
+}
 
 function ascii(b: Uint8Array, at: number, text: string): boolean {
   if (b.length < at + text.length) return false
@@ -41,8 +53,17 @@ export function sniffMimeFromBytes(bytes: Uint8Array): string | null {
   if (ascii(bytes, 0, 'GIF87a') || ascii(bytes, 0, 'GIF89a')) return 'image/gif'
   // WebP：RIFF....WEBP
   if (ascii(bytes, 0, 'RIFF') && ascii(bytes, 8, 'WEBP')) return 'image/webp'
+  if (ascii(bytes, 0, 'BM')) return 'image/bmp'
+  if (ascii(bytes, 0, 'II') && bytes[2] === 42 && bytes[3] === 0) return 'image/tiff'
+  if (ascii(bytes, 0, 'MM') && bytes[2] === 0 && bytes[3] === 42) return 'image/tiff'
   // MP4 / MOV 系：偏移 4 起是 ftyp（`isom` / `mp42` / `qt  ` 等）
-  if (ascii(bytes, 4, 'ftyp')) return 'video/mp4'
+  if (ascii(bytes, 4, 'ftyp')) {
+    const brand = String.fromCharCode(...bytes.subarray(8, 12))
+    if (brand === 'avif' || brand === 'avis') return 'image/avif'
+    if (['heic', 'heix', 'hevc', 'hevx'].includes(brand)) return 'image/heic'
+    if (brand === 'mif1' || brand === 'msf1') return 'image/heif'
+    return brand === 'qt  ' ? 'video/quicktime' : 'video/mp4'
+  }
   // WebM / Matroska：EBML 头 1A 45 DF A3
   if (bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3) {
     return 'video/webm'

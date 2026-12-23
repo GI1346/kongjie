@@ -1,7 +1,8 @@
 import { channelPollDelay } from './channelPollDelay'
 import { createModelDiscovery } from './openaiModelDiscovery'
 import { fingerprintBytes } from '../../domain/shared/hash'
-import { imageInputsOf } from '../../domain/shared/execution/inputs'
+import { readReferenceImage } from './readReferenceImage'
+import { referenceImageInputsOf } from '../../domain/shared/execution/inputs'
 import { imageSizeFromHeader } from '../../domain/shared/imageSize'
 import {
   isAutoRatio,
@@ -361,15 +362,8 @@ export function createOpenAiVideoAdapter(
    */
   const referenceUrls = async (request: VideoRunRequest): Promise<string[]> => {
     const out: string[] = []
-    for (const input of imageInputsOf(request.inputs)) {
-      const payload = await deps.assets.read(input.assetHash).catch(() => null)
-      if (!payload || payload.bytes.length === 0) {
-        throw new ChannelError({
-          kind: 'http',
-          status: 400,
-          body: `参考素材（${input.assetHash.slice(0, 8)}…）的字节不在本地素材库里，无法作为首尾帧 / 参考图发出。`,
-        })
-      }
+    for (const input of referenceImageInputsOf(request.inputs)) {
+      const payload = await readReferenceImage(deps.assets, input, out.length + 1)
       const prepared = await prepareModelImageInput({
         bytes: payload.bytes,
         mime: payload.mime || input.mime,

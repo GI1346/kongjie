@@ -325,5 +325,114 @@ describe('runAgentReferenceCuration', () => {
     expect(again.summary).toContain('已是最新')
     expect(storage.tables.referenceUsages?.[0]).toMatchObject({ confirmedByUser: true, usage: 'subject' })
   })
+
+  it('#1317：多参考图预分析走 3 路受控并发，保持原始顺序汇总并在 abort 时立即止损', async () => {
+    const items = Array.from({ length: 6 }, (_, i) =>
+      item({ id: `ref-${i + 1}`, title: `参考${i + 1}`, assets: undefined }),
+    )
+    const storage = storageWith({ referenceItems: items })
+    let inFlight = 0
+    let maxInFlight = 0
+    const resolvers = new Map<string, () => void>()
+    const started: string[] = []
+    const execute = vi.fn(async (req: unknown) => {
+      const id = String(((req as { trace?: { params?: { itemId?: string } } }).trace?.params?.itemId) ?? '')
+      started.push(id)
+      inFlight += 1
+      maxInFlight = Math.max(maxInFlight, inFlight)
+      await new Promise<void>((resolve) => {
+        resolvers.set(id, () => {
+          inFlight -= 1
+          resolve()
+        })
+      })
+      return {
+        text: JSON.stringify({
+          what: `${id} 画面描述`,
+          usage: 'style',
+          howToUse: `使用 ${id}`,
+          limitations: [`${id} 提示`],
+        }),
+      }
+    })
+    const promise = runAgentReferenceCuration({
+      storage: storage as never,
+      assets: { read: vi.fn(async () => ({ bytes: png, mime: 'image/png' })) },
+      routeExecution: { execute },
+      onRecordWarning: vi.fn(),
+    }, {
+      projectId: 'p1',
+      sessionId: 's1',
+      operationId: 'op-par',
+      taskKey: 'task:par',
+      task: '批量参考分析',
+      route: {
+        channelId: 'c1',
+        logicalModel: 'Vision',
+        upstreamModel: 'vision-upstream',
+        routePlanId: 'plan',
+        candidates: [{ channelId: 'c1', model: 'vision-upstream' }],
+      },
+      preferredItemIds: items.map((x) => x.id),
+    })
+
+    await vi.waitFor(() => expect(started).toHaveLength(3))
+    expect(maxInFlight).toBe(3)
+    // 故意逆序完成前 3 个，再完成剩余 3 个，校验汇总顺序仍严格为 ref-1..ref-6
+    resolvers.get('ref-3')!()
+    resolvers.get('ref-2')!()
+    resolvers.get('ref-1')!()
+    await vi.waitFor(() => expect(started).toHaveLength(6))
+    expect(maxInFlight).toBe(3)
+    resolvers.get('ref-6')!()
+    resolvers.get('ref-4')!()
+    resolvers.get('ref-5')!()
+
+    const res = await promise
+    expect(res.ok).toBe(true)
+    expect(res.analyzed.map((row) => row.itemId)).toEqual(['ref-1', 'ref-2', 'ref-3', 'ref-4', 'ref-5', 'ref-6'])
+    expect(res.limitations.map((line) => line.slice(0, 5))).toEqual(['「参考1」', '「参考2」', '「参考3」', '「参考4」', '「参考5」', '「参考6」'])
+
+    // abort 立即止损：启动前 3 个后立刻中止，第 4..6 个绝不再派发
+    const abortCtrl = new AbortController()
+    const startedAbort: string[] = []
+    const resolversAbort: Array<() => void> = []
+    const storageAbort = storageWith({ referenceItems: items })
+    const abortPromise = runAgentReferenceCuration({
+      storage: storageAbort as never,
+      assets: { read: vi.fn(async () => ({ bytes: png, mime: 'image/png' })) },
+      routeExecution: {
+        execute: vi.fn(async (req: unknown) => {
+          const id = String(((req as { trace?: { params?: { itemId?: string } } }).trace?.params?.itemId) ?? '')
+          startedAbort.push(id)
+          await new Promise<void>((resolve) => { resolversAbort.push(resolve) })
+          return { text: JSON.stringify({ what: id, usage: 'style', howToUse: id }) }
+        }),
+      },
+      onRecordWarning: vi.fn(),
+    }, {
+      projectId: 'p1',
+      sessionId: 's1',
+      operationId: 'op-abort',
+      taskKey: 'task:abort',
+      task: '批量参考分析',
+      route: {
+        channelId: 'c1',
+        logicalModel: 'Vision',
+        upstreamModel: 'vision-upstream',
+        routePlanId: 'plan',
+        candidates: [{ channelId: 'c1', model: 'vision-upstream' }],
+      },
+      preferredItemIds: items.map((x) => x.id),
+      signal: abortCtrl.signal,
+    })
+
+    await vi.waitFor(() => expect(startedAbort).toHaveLength(3))
+    abortCtrl.abort()
+    for (const done of resolversAbort) done()
+    const abortedRes = await abortPromise
+    expect(startedAbort).toHaveLength(3)
+    expect(abortedRes.limitations.join('\n')).toContain('参考分析被用户停止')
+  })
 })
 

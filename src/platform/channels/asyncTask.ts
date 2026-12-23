@@ -24,6 +24,7 @@ import { createModelDiscovery } from './openaiModelDiscovery'
  * 不能靠 `sleep` 赌时长（那是本项目反复踩过的测试台坑）。
  */
 
+import { referenceImageUrls } from './referenceImageUrls'
 import { fingerprintBytes } from '../../domain/shared/hash'
 import { imageSizeFromHeader } from '../../domain/shared/imageSize'
 import { asAppError, errorTextOf } from '../../shared/result'
@@ -269,7 +270,8 @@ export function createAsyncTaskAdapter(
     protocol: config.protocol,
     verify,
     listModels,
-    generateImage(request: ImageRunRequest, signal) {
+    async generateImage(request: ImageRunRequest, signal) {
+      const references = await referenceImageUrls(deps, request.inputs)
       const count = Math.max(1, typeof request.params.count === 'number' ? request.params.count : 1)
       return runTask(
         imagesUrl,
@@ -277,6 +279,7 @@ export function createAsyncTaskAdapter(
           model: request.model,
           prompt: request.prompt,
           n: count,
+          ...(references.length ? { image_urls: references } : {}),
           ...(typeof request.params.ratio === 'string' ? { size: request.params.ratio } : {}),
           ...(typeof request.params.resolution === 'string' ? { resolution: request.params.resolution } : {}),
         },

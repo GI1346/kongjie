@@ -136,23 +136,31 @@ export const WEB_CHANNEL_LEGACY_HELPERS = `
     }
     editor = pickEditor();
     if (!editor) throw new Error('豆包页面仍在初始化，未能取得参考图输入框');
-    if (input && BRIDGE_MODE !== 'legacy') {
-      const result = await tSetFiles(input, inputs);
-      if (!result.ok) throw new Error('豆包参考图上传失败：' + result.err);
-    } else {
-      const dt = new DataTransfer();
-      for (const item of inputs) {
-        const bytes = Uint8Array.from(atob(item.base64), (c) => c.charCodeAt(0));
-        dt.items.add(new File([bytes], item.name || 'ref.png', { type: item.mime || 'image/png' }));
-      }
-      if (input) {
-        input.files = dt.files;
-        input.dispatchEvent(new Event('change', { bubbles: true }));
+    const upload = async files => {
+      editor = pickEditor() || editor;
+      input = pickFileInput(composerOf(editor)) || pickFileInput();
+      if (input && BRIDGE_MODE !== 'legacy') {
+        const result = await tSetFiles(input, files);
+        if (!result.ok) throw new Error('豆包参考图上传失败：' + result.err);
       } else {
-        editor.focus();
-        editor.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dt }));
+        const dt = new DataTransfer();
+        for (const item of files) {
+          const bytes = Uint8Array.from(atob(item.base64), (c) => c.charCodeAt(0));
+          dt.items.add(new File([bytes], item.name || 'ref.png', { type: item.mime || 'image/png' }));
+        }
+        if (input) {
+          input.files = dt.files;
+          input.dispatchEvent(new Event('change', { bubbles: true }));
+        } else {
+          editor.focus();
+          editor.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dt }));
+        }
       }
-    }
+    };
+    await uploadReferenceFiles(inputs, input, upload, () => {
+      const { cards, busy } = inspect();
+      return { count: cards.size, ready: !busy && [...cards.values()].every(Boolean) };
+    });
     const isReady = () => {
       const { cards, busy } = inspect();
       return !busy && cards.size === inputs.length && [...cards.values()].every(Boolean);

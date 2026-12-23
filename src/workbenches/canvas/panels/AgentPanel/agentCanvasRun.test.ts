@@ -28,6 +28,21 @@ describe('runAgentCanvasNodes', () => {
     mockedPreflight.mockReturnValue([])
   })
 
+  it('失败只跳过依赖分支，不提前报告成功', async () => {
+    const edges = [{ source: 'a', target: 'b' }, { source: 'b', target: 'c' }]
+    const runNode = vi.fn(async () => ({ ok: false as const, error: '失败' }))
+    const result = await runAgentCanvasNodes({
+      store: { getSnapshot: () => ({ ...graph, edges }), flush: async () => {} } as unknown as CanvasStore,
+      channels: { getState: () => ({ channels: [] }), protocolCatalog: () => ({}) } as unknown as ChannelStore,
+      platform: { storage: { query: async () => [] } } as unknown as PlatformKit,
+      execution: { runNode } as unknown as Parameters<typeof runAgentCanvasNodes>[0]['execution'],
+      contextAssets: [], setRunTasksFor: vi.fn(),
+    }, { sessionId: 's', nodeIds: ['a', 'b', 'c', 'other'] })
+    expect(runNode).toHaveBeenCalledTimes(2)
+    expect(result.filter(x => x.error?.includes('上游任务失败')).map(x => x.nodeId)).toEqual(['b', 'c'])
+    expect(result.every(x => !x.ok)).toBe(true)
+  })
+
   it('渠道错误保留真实 HTTP 原因，不泄漏调试串', () => {
     const text = agentCanvasFailureText(
       new ChannelError({

@@ -25,6 +25,7 @@ import { imageContextAssets } from './agentToolContextAssets'
 
 const MAX_ITEMS_PER_CALL = 12
 const MAX_IMAGES_PER_ITEM = 8
+export const REFERENCE_CURATION_CONCURRENCY = 3
 
 export interface AgentReferenceCurationDeps {
   storage: PlatformKit['storage']
@@ -106,15 +107,20 @@ export async function runAgentReferenceCuration(
     }
   }
 
-  const analyzed: ReferenceCurationResult['analyzed'] = []
-  const failed: ReferenceCurationResult['failed'] = []
-  for (const item of candidates) {
-    if (input.signal?.aborted) break
-    const sampler = deps.samplePalette ?? ((bytes, mime) => sampleImagePalette(bytes, mime))
+  const sampler = deps.samplePalette ?? ((bytes, mime) => sampleImagePalette(bytes, mime))
+  interface CandidateOutcome {
+    analyzed?: ReferenceCurationResult['analyzed'][number]
+    failed?: ReferenceCurationResult['failed'][number]
+    limitations: string[]
+  }
+  const route = input.route
+  const curateOne = async (item: ReferenceItem): Promise<CandidateOutcome> => {
+    const itemLimitations: string[] = []
     const prepared = await prepareItemImages(item, deps.assets, sampler)
-    limitations.push(
+    itemLimitations.push(
       ...prepared.limitations.map((reason) => `「${item.title}」${reason}`),
     )
+    if (input.signal?.aborted) return { limitations: itemLimitations }
     const prompt = buildReferenceCurationPrompt({
       item,
       task: input.task,
@@ -123,8 +129,8 @@ export async function runAgentReferenceCuration(
     })
     try {
       const result = await deps.routeExecution.execute({
-        channelId: input.route.channelId,
-        model: input.route.upstreamModel,
+        channelId: route.channelId,
+        model: route.upstreamModel,
         modelIsUpstream: true,
         tools: [],
         messages: [
@@ -133,8 +139,8 @@ export async function runAgentReferenceCuration(
         ],
         inputs: prepared.inputs,
         signal: input.signal ?? new AbortController().signal,
-        routeCandidates: input.route.candidates,
-        routePlanId: input.route.routePlanId,
+        routeCandidates: route.candidates,
+        routePlanId: route.routePlanId,
         trace: directTextTrace({
           projectId,
           workbench: 'canvas',
@@ -142,8 +148,8 @@ export async function runAgentReferenceCuration(
           scopeId: `session:${input.sessionId}`,
           operationId: input.operationId,
           purpose: 'agent-reference-curation',
-          channelId: input.route.channelId,
-          model: input.route.upstreamModel,
+          channelId: route.channelId,
+          model: route.upstreamModel,
           prompt,
           inputs: prepared.inputs,
           params: {
@@ -156,12 +162,10 @@ export async function runAgentReferenceCuration(
       })
       const parsed = parseReferenceCurationText(result.text)
       if (!parsed.ok) {
-        failed.push({
-          itemId: item.id,
-          title: item.title,
-          reason: parsed.reason,
-        })
-        continue
+        return {
+          failed: { itemId: item.id, title: item.title, reason: parsed.reason },
+          limitations: itemLimitations,
+        }
       }
       const now = Date.now()
       const confirmed = Boolean(constraints[item.id])
@@ -174,18 +178,9 @@ export async function runAgentReferenceCuration(
       const title = parsed.analysis.title && isAutoReferenceTitle(item.title)
         ? parsed.analysis.title
         : item.title
-      const nextItem: ReferenceItem = {
-        ...item,
-        title,
-        what: whatWithPalette,
-        updatedAt: now,
-      }
+      const nextItem: ReferenceItem = { ...item, title, what: whatWithPalette, updatedAt: now }
       const usage: ReferenceUsage = {
-        id: referenceUsageId({
-          projectId,
-          taskKey: input.taskKey,
-          itemId: item.id,
-        }),
+        id: referenceUsageId({ projectId, taskKey: input.taskKey, itemId: item.id }),
         itemId: item.id,
         projectId,
         taskKey: input.taskKey,
@@ -200,28 +195,51 @@ export async function runAgentReferenceCuration(
       // G5：侧栏里与本任务无关的图不写用法（不进生成）；用户点名的照写。
       const keepUsage = parsed.analysis.relevant || explicit.has(item.id) || confirmed
       if (keepUsage) await repository.putUsage(usage)
-      analyzed.push({
-        itemId: item.id,
-        title,
-        what: whatWithPalette,
-        usage: parsed.analysis.usage,
-        howToUse: parsed.analysis.howToUse,
-        roleClear: parsed.analysis.roleClear || confirmed,
-        relevant: keepUsage,
-        ...(confirmed ? { confirmedByUser: true } : {}),
-      })
-      limitations.push(
-        ...parsed.analysis.limitations.map(
-          (reason) => `「${item.title}」${reason}`,
-        ),
+      itemLimitations.push(
+        ...parsed.analysis.limitations.map((reason) => `「${item.title}」${reason}`),
       )
+      return {
+        analyzed: {
+          itemId: item.id,
+          title,
+          what: whatWithPalette,
+          usage: parsed.analysis.usage,
+          howToUse: parsed.analysis.howToUse,
+          roleClear: parsed.analysis.roleClear || confirmed,
+          relevant: keepUsage,
+          ...(confirmed ? { confirmedByUser: true } : {}),
+        },
+        limitations: itemLimitations,
+      }
     } catch (error) {
-      failed.push({
-        itemId: item.id,
-        title: item.title,
-        reason: errText(error),
-      })
+      return {
+        failed: { itemId: item.id, title: item.title, reason: errText(error) },
+        limitations: itemLimitations,
+      }
     }
+  }
+
+  const outcomes = new Array<CandidateOutcome | undefined>(candidates.length)
+  let nextIndex = 0
+  const worker = async () => {
+    while (true) {
+      if (input.signal?.aborted) return
+      const index = nextIndex
+      if (index >= candidates.length) return
+      nextIndex += 1
+      outcomes[index] = await curateOne(candidates[index]!)
+    }
+  }
+  const workerCount = Math.min(REFERENCE_CURATION_CONCURRENCY, candidates.length)
+  await Promise.all(Array.from({ length: workerCount }, () => worker()))
+
+  const analyzed: ReferenceCurationResult['analyzed'] = []
+  const failed: ReferenceCurationResult['failed'] = []
+  for (const outcome of outcomes) {
+    if (!outcome) continue
+    limitations.push(...outcome.limitations)
+    if (outcome.analyzed) analyzed.push(outcome.analyzed)
+    if (outcome.failed) failed.push(outcome.failed)
   }
 
   if (input.signal?.aborted) {

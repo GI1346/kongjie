@@ -1,5 +1,6 @@
 import type { ModelCapability } from '../../domain/shared/capability'
-import { imageInputsOf } from '../../domain/shared/execution/inputs'
+import { readReferenceImage } from './readReferenceImage'
+import { referenceImageInputsOf } from '../../domain/shared/execution/inputs'
 import type { SafeChannelConfig } from '../ports'
 import type { RemoteTextResponse } from '../ports'
 import {
@@ -497,9 +498,8 @@ export function createOpenAiChatAdapter(config: OpenAiChatConfig, deps: ChannelD
   /** 读出素材并编码成 data URL；读不到的跳过（不因此让提问失败） */
   const imageParts = async (request: TextRunRequest): Promise<ContentPart[]> => {
     const parts: ContentPart[] = []
-    for (const item of imageInputsOf(request.inputs)) {
-      const payload = await deps.assets.read(item.assetHash)
-      if (!payload) continue
+    for (const item of referenceImageInputsOf(request.inputs)) {
+      const payload = await readReferenceImage(deps.assets, item, parts.length + 1)
       const prepared = await prepareModelImageInput({
         bytes: payload.bytes,
         mime: payload.mime,

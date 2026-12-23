@@ -1,4 +1,5 @@
-import { imageInputsOf, MAX_IMAGE_INPUTS } from '../../../domain/shared/execution/inputs'
+import { readReferenceImage } from '../readReferenceImage'
+import { referenceImageInputsOf, MAX_IMAGE_INPUTS } from '../../../domain/shared/execution/inputs'
 import type { ImageParamContext, ImageParamSpec, ImageThinkingLevel } from '../../../domain/canvas/layout/imageParams'
 import { applyOutputModePrompt, imageParamsFor, resolveSupportedOutputMode } from '../../../domain/canvas/layout/imageParams'
 import { mjFlags } from '../../../domain/canvas/layout/mjParams'
@@ -58,12 +59,11 @@ export async function readImageFiles(
 ): Promise<ImageFile[]> {
   const context = imageParamContextOf(core.config)
   const spec = options?.spec ?? imageParamsFor(request.model, context) ?? null
-  const wanted = imageInputsOf(request.inputs, referenceImageLimitOf(request.model, context))
+  const wanted = referenceImageInputsOf(request.inputs).slice(0, referenceImageLimitOf(request.model, context))
   if (wanted.length === 0) return []
   const files: ImageFile[] = []
   for (const item of wanted) {
-    const payload = await core.deps.assets.read(item.assetHash)
-    if (!payload) continue
+    const payload = await readReferenceImage(core.deps.assets, item, files.length + 1)
     if (spec?.maxReferenceImageBytes && payload.bytes.byteLength > spec.maxReferenceImageBytes) {
       throw new ChannelError({ kind: 'validation', field: '参考图', reason: `单张参考图不能超过 ${Math.round(spec.maxReferenceImageBytes / (1024 * 1024))}MB` })
     }
@@ -173,9 +173,8 @@ export async function toDataUris(
   request: ImageRunRequest,
 ): Promise<string[]> {
   const out: string[] = []
-  for (const item of imageInputsOf(request.inputs, referenceImageLimitOf(request.model))) {
-    const payload = await core.deps.assets.read(item.assetHash).catch(() => null)
-    if (!payload || payload.bytes.length === 0) continue
+  for (const item of referenceImageInputsOf(request.inputs).slice(0, referenceImageLimitOf(request.model))) {
+    const payload = await readReferenceImage(core.deps.assets, item, out.length + 1)
     const prepared = await prepareModelImageInput({
       bytes: payload.bytes,
       mime: payload.mime || item.mime,
@@ -194,9 +193,8 @@ export async function toInlineImages(
    * 就会静默变成「只按提示词重画」，且耗时更短，极难从 UI 发现。
    */
   const out: InlineImage[] = []
-  for (const item of imageInputsOf(request.inputs, referenceImageLimitOf(request.model))) {
-    const payload = await core.deps.assets.read(item.assetHash).catch(() => null)
-    if (!payload || payload.bytes.length === 0) continue
+  for (const item of referenceImageInputsOf(request.inputs).slice(0, referenceImageLimitOf(request.model))) {
+    const payload = await readReferenceImage(core.deps.assets, item, out.length + 1)
     const prepared = await prepareModelImageInput({
       bytes: payload.bytes,
       mime: payload.mime || item.mime,

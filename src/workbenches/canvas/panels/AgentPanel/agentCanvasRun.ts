@@ -66,7 +66,9 @@ export async function runAgentCanvasNodes(
       ? problem.slice(problem.indexOf('无法运行：') + '无法运行：'.length)
       : problem
 
-  const waves = runWaves(ids, store.getSnapshot().edges)
+  const edges = store.getSnapshot().edges
+  const waves = runWaves(ids, edges)
+  const failed = new Set<string>()
   setRunTasksFor(
     sessionId,
     createAgentRunTasks(
@@ -86,7 +88,8 @@ export async function runAgentCanvasNodes(
     const beforeIds = new Set(beforeRows.map((record) => record.id))
     const thrown = await Promise.all(
       wave.map(async (id) => {
-        const problem = runPreflightProblems(
+        const blocked = edges.some((edge) => edge.target === id && failed.has(edge.source))
+        const problem = signal?.aborted ? '任务已取消' : blocked ? '上游任务失败，跳过此节点' : runPreflightProblems(
           [id],
           store.getSnapshot(),
           channels.getState().channels,
@@ -112,9 +115,7 @@ export async function runAgentCanvasNodes(
               ? { contextAssets: deps.contextAssets }
               : {}),
           })
-          setRunTasksFor(sessionId, (current) =>
-            finishAgentRunTask(current, id, { ok: true }),
-          )
+          if (launched?.ok === false) return { nodeId: id, error: '节点未成功启动' }
           return {
             nodeId: id,
             targetNodeIds:
@@ -183,6 +184,7 @@ export async function runAgentCanvasNodes(
       await new Promise((resolve) => setTimeout(resolve, 200))
     }
     for (const outcome of outcomes) {
+      if (!outcome.ok) failed.add(outcome.nodeId)
       setRunTasksFor(sessionId, (current) =>
         finishAgentRunTask(current, outcome.nodeId, {
           ok: outcome.ok,

@@ -19,6 +19,9 @@ describe('Agent six generation flows', () => {
     expect(classifyAgentGenerationFlow({ ...base, text: '做同系列横版', hasKit: false })).toBe('direct')
     expect(classifyAgentGenerationFlow({ ...base, text: '做同系列横版', hasKit: true })).toBe('brandSeries')
     expect(classifyAgentGenerationFlow({ ...base, text: '继续做下一张', continued: true })).toBe('iterate')
+    expect(classifyAgentGenerationFlow({ ...base, text: '再做一张小狗钓鱼', continued: false })).toBe('direct')
+    expect(classifyAgentGenerationFlow({ ...base, text: '再出一张小狗钓鱼', continued: false })).toBe('direct')
+    expect(classifyAgentGenerationFlow({ ...base, text: '我要单独出一张小狗钓鱼', continued: false })).toBe('direct')
   })
   it('exposes stable user-facing labels', () => {
     expect(agentGenerationFlowLabel('suite')).toBe('长流程套装交付')

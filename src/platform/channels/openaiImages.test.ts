@@ -12,6 +12,8 @@ import type { ResolvedChannelConfig } from './registry'
 import { ChannelError, type ImageRunRequest } from './types'
 import { CHAT_IMAGE_MAX_BYTES, MODEL_IMAGE_MIME } from './chatImageInput'
 import { IMAGE_GENERATE_TIMEOUT_MS } from './openaiCommon'
+import { requestInit } from '../web/fetchNetwork'
+import { forgetFreshAsset, rememberFreshAsset } from '../freshAssets'
 
 /** 测试用的 b64 编码（`btoa` 不接受 Uint8Array，逐字节转字符串） */
 function bytesToB64(bytes: Uint8Array): string {
@@ -1428,32 +1430,63 @@ describe('openaiImages adapter / 图生图（M6-12）', () => {
     expect(form.get('prompt')).toBe('a cat')
     expect(form.get('n')).toBe('1')
     expect(form.get('response_format')).toBe('b64_json')
-    // 图像以重复的 image 字段上传（标准表单数组写法）
     expect(form.getAll('image')).toHaveLength(1)
   })
 
-  it('多张参考图全部上传，且按 hash 去重', async () => {
+  it('GPT 2.5 在场景原图尚未落库时，仍按场景、产品顺序上传两个不同文件', async () => {
     const calls: { url: string; body: unknown }[] = []
     const platform = platformWithAssets([
-      { id: 'h1', bytes: new Uint8Array([1]), mime: 'image/png' },
       { id: 'h2', bytes: new Uint8Array([2]), mime: 'image/jpeg' },
     ])
     const a = createOpenAiImagesAdapter(cfg, {
       network: networkSeeing('/v1/images/edits', calls),
       assets: platform.assets,
     })
-    await a.generateImage(
-      request([
-        { kind: 'asset', nodeId: 'a', assetHash: 'h1', mime: 'image/png' },
-        { kind: 'asset', nodeId: 'b', assetHash: 'h2', mime: 'image/jpeg' },
-        { kind: 'asset', nodeId: 'c', assetHash: 'h1', mime: 'image/png' }, // 重复，应被剔除
-      ]),
-      signal,
-    )
-    const form = calls[0]!.body as FormData
-    expect(form.getAll('image')).toHaveLength(2)
-    const names = form.getAll('image').map((v) => (v as File).name)
+    const refs = request([
+      { kind: 'asset', nodeId: 'a', assetHash: 'h1', mime: 'image/png' },
+      { kind: 'asset', nodeId: 'b', assetHash: 'h2', mime: 'image/jpeg' },
+      { kind: 'asset', nodeId: 'c', assetHash: 'h1', mime: 'image/png' }, // 重复，应被剔除
+    ])
+    rememberFreshAsset('h1', new Blob([new Uint8Array([1])], { type: 'image/png' }))
+    try {
+      await a.generateImage({ ...refs, model: 'gpt-image-2.5' }, signal)
+    } finally {
+      forgetFreshAsset('h1')
+    }
+    const call = calls[0]!
+    const init = requestInit({ url: call.url, method: 'POST', body: call.body as FormData })
+    const wire = new Request(call.url, { method: 'POST', ...init })
+    const form = await wire.formData()
+    const files = form.getAll('image') as File[]
+    const names = files.map((file) => file.name)
     expect(names).toEqual(['h1.png', 'h2.jpg'])
+    expect(await Promise.all(files.map(async (file) => [...new Uint8Array(await file.arrayBuffer())]))).toEqual([[1], [2]])
+  })
+
+  it('旧画布缺类型、标错 PNG 及混合参考图，按节点顺序和原渠道上限进入 multipart', async () => {
+    const calls: { url: string; body: unknown }[] = []
+    const rows = [
+      { id: 'scene', mime: 'application/octet-stream', bytes: Uint8Array.of(255, 216, 255, 224) },
+      { id: 'product', mime: 'image/png', bytes: Uint8Array.of(71, 73, 70, 56, 57, 97) },
+      { id: 'third', mime: 'image/png', bytes: Uint8Array.of(1) },
+      { id: 'fourth', mime: 'image/webp', bytes: Uint8Array.of(2) },
+      { id: 'last', mime: 'image/jpeg', bytes: Uint8Array.of(3) },
+    ]
+    const a = createOpenAiImagesAdapter(cfg, { assets: platformWithAssets(rows).assets, network: networkSeeing('/v1/images/edits', calls) })
+    await a.generateImage(request(rows.map(r => ({ kind: 'asset', nodeId: r.id, assetHash: r.id, mime: r.mime }))), signal)
+    const files = (calls[0]!.body as FormData).getAll('image') as File[]
+    expect(files.map(file => file.name)).toEqual(['scene.jpg', 'product.gif', 'third.png', 'fourth.webp'])
+    expect(files.map(file => file.type)).toEqual(['image/jpeg', 'image/gif', 'image/png', 'image/webp'])
+    expect(await Promise.all(files.map(async file => new Uint8Array(await file.arrayBuffer())))).toEqual(rows.slice(0, 4).map(r => r.bytes))
+  })
+
+  it('旧画布类型缺失且原件无法识别时指明序号，不会少图提交', async () => {
+    const calls: { url: string; body: unknown }[] = []
+    const rows = [{ id: 'bad', mime: 'application/octet-stream', bytes: Uint8Array.of(99) }]
+    const a = createOpenAiImagesAdapter(cfg, { assets: platformWithAssets(rows).assets, network: networkSeeing('/v1/images/edits', calls) })
+    await expect(a.generateImage(request([{ kind: 'asset', nodeId: 'n', assetHash: 'bad', mime: '' }]), signal))
+      .rejects.toMatchObject({ appError: { kind: 'validation', reason: expect.stringContaining('参考图 1') } })
+    expect(calls).toHaveLength(0)
   })
 
   it('超大参考图先压缩成 ≤2MB WebP，再把副本放进 multipart', async () => {
@@ -1489,18 +1522,20 @@ describe('openaiImages adapter / 图生图（M6-12）', () => {
     }
   })
 
-  it('素材读不到（未落库 / 已清理）→ 回落文生图，不硬失败', async () => {
+  it.each(['scene', 'product'])('GPT 2.5 双图编辑缺少 %s 原图时停止，保留原图序号', async (missing) => {
     const calls: { url: string; body: unknown }[] = []
+    const refs = ['scene', 'product']
     const a = createOpenAiImagesAdapter(cfg, {
       network: networkSeeing('/v1/images/generations', calls),
-      assets: platformWithAssets([]).assets,
+      assets: platformWithAssets(refs.filter(id => id !== missing).map(id => ({
+        id, mime: 'image/png', bytes: new Uint8Array([1]),
+      }))).assets,
     })
-    const assets = await a.generateImage(
-      request([{ kind: 'asset', nodeId: 'up', assetHash: 'missing', mime: 'image/png' }]),
-      signal,
-    )
-    expect(assets).toHaveLength(1)
-    expect(calls[0]!.url).toBe('https://x/v1/images/generations')
+    const req = request(refs.map(id => ({ kind: 'asset', nodeId: id, assetHash: id, mime: 'image/png' })))
+    await expect(a.generateImage({ ...req, model: 'gpt-image-2.5' }, signal)).rejects.toMatchObject({
+      appError: { kind: 'validation', reason: expect.stringContaining(`参考图 ${refs.indexOf(missing) + 1}`) },
+    })
+    expect(calls).toHaveLength(0)
   })
 
   it('视频输入不触发图生图（只有图像素材才上传）', async () => {

@@ -1,4 +1,5 @@
 import { assetNodeSize } from '../../domain/canvas/layout/assetNodeSize'
+import { isUnspecifiedMime, resolveMediaMime } from '../../domain/shared/mimeSniff'
 import type { Point } from '../../domain/canvas/geometry/rect'
 import {
   createAssetNode,
@@ -82,7 +83,7 @@ export function clipboardMediaFiles(data: DataTransfer | null): File[] {
   const push = (file: File | null): void => {
     if (!file) return
     // 与拖入同一口径：类型为空时不拦，交给后续按字节判断
-    if (file.type && !isImportableMedia(file.type)) return
+    if (!isUnspecifiedMime(file.type) && !isImportableMedia(file.type)) return
     // 不把 lastModified 纳入去重键：浏览器在 files 与 items 中对同一截图可能产生 1ms 差值
     const key = `${file.name}:${file.size}:${file.type}`
     if (seen.has(key)) return
@@ -92,7 +93,7 @@ export function clipboardMediaFiles(data: DataTransfer | null): File[] {
   for (const file of Array.from(data.files ?? [])) push(file)
   for (const item of Array.from(data.items ?? [])) {
     if (item.kind !== 'file') continue
-    if (item.type && !isImportableMedia(item.type)) continue
+    if (!isUnspecifiedMime(item.type) && !isImportableMedia(item.type)) continue
     push(item.getAsFile())
   }
   return out
@@ -117,12 +118,13 @@ export async function importDroppedFiles(
   let rejected = 0
   for (const file of files) {
     // 类型未知（空 type）时不拦，交给后续按字节判断
-    if (file.type && !isImportableMedia(file.type)) {
+    if (!isUnspecifiedMime(file.type) && !isImportableMedia(file.type)) {
       rejected += 1
       continue
     }
     const asset = await importAssetFile(deps, file)
     if (asset) assets.push(asset)
+    else rejected += 1
   }
   if (assets.length === 0) return { ids: [], rejected }
 
@@ -173,7 +175,11 @@ export async function dropReferenceToCanvas(
     includePayload: false,
     fields: ['id', 'mime', 'width', 'height'],
   })
-  const mime = typeof asset?.mime === 'string' ? asset.mime : ''
+  let mime = typeof asset?.mime === 'string' ? asset.mime : ''
+  if (asset && isUnspecifiedMime(mime)) {
+    const original = await deps.platform.assets.read(item.assetHash)
+    if (original) mime = resolveMediaMime(original.bytes, original.mime)
+  }
   if (!asset || !isImportableMedia(mime)) {
     return { ok: false, reason: '参考素材内容不存在或格式已损坏' }
   }

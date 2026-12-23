@@ -4,6 +4,7 @@ import { registerAllSpecs, resetSpecs } from '../../domain/canvas/nodeSpecs'
 import { createCanvasStore } from '../../state/workbenches/canvas/store'
 import type { PlatformKit } from '../../platform/ports'
 import {
+  importDroppedFiles,
   clipboardMediaFiles,
   draggedFiles,
   draggedReferenceId,
@@ -84,6 +85,30 @@ describe('项目参考落到画布', () => {
     resetSpecs()
     registerAllSpecs()
     platform = createMemoryPlatform()
+  })
+
+  it.each(['paste', 'drop'])('%s 导入同名 cspace 文件，按各自的图片字节落库', async (source) => {
+    const store = createCanvasStore({ platform, projectId: 'mime' })
+    const files = [
+      new File([Uint8Array.of(255, 216, 255, 224)], 'cspace_asset', { lastModified: 10 }),
+      new File([Uint8Array.of(255, 216, 255, 225)], 'cspace_asset', { lastModified: 10, type: 'application/octet-stream' }),
+      new File([Uint8Array.of(71, 73, 70, 56, 57, 97)], 'cspace_preview.png', { type: 'image/png' }),
+    ]
+    const data = dt({ types: ['Files'], files })
+    const picked = source === 'paste' ? clipboardMediaFiles(data.dataTransfer) : draggedFiles(data)
+    const result = await importDroppedFiles({ store, platform, projectId: 'mime' }, picked, { x: 0, y: 0 })
+    expect(result.rejected).toBe(0)
+    expect(result.ids).toHaveLength(3)
+    await store.flush()
+    const nodes = store.getSnapshot().nodes
+    const mimes = ['image/jpeg', 'image/jpeg', 'image/gif']
+    for (const [i, node] of nodes.entries()) {
+      const data = node.data as { assetHash: string; assetMime: string }
+      expect(data.assetMime).toBe(mimes[i])
+      expect(await platform.assets.read(data.assetHash)).toEqual({
+        mime: mimes[i], bytes: new Uint8Array(await files[i]!.arrayBuffer()),
+      })
+    }
   })
 
   it('回查资产元数据后建素材节点，按落点居中并选中', async () => {

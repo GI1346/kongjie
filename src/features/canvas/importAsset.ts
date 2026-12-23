@@ -1,5 +1,6 @@
 import { generationSpec } from '../../domain/canvas/nodeSpecs/generation'
 import { assetNodeSize } from '../../domain/canvas/layout/assetNodeSize'
+import { resolveMediaMime } from '../../domain/shared/mimeSniff'
 import { fingerprintBytes } from '../../domain/shared/hash'
 import { imageSizeFromHeader } from '../../domain/shared/imageSize'
 import type { ImageSize } from '../../domain/shared/imageSize'
@@ -46,7 +47,8 @@ export async function importAssetFile(deps: ImportDeps, file?: File): Promise<Im
   if (!blob) return null
   const bytes = new Uint8Array(await blob.arrayBuffer())
   if (bytes.length === 0) return null
-  const mime = blob.type || 'application/octet-stream'
+  const mime = resolveMediaMime(bytes, blob.type)
+  if (!isImportableMedia(mime)) return null
   // 哈希走 crypto.subtle（异步）：同步 SHA-1 会在几 MB 的图上阻塞主线程几百毫秒
   const hash = await fingerprintBytes(bytes)
   /**
@@ -70,9 +72,9 @@ export async function importAssetFile(deps: ImportDeps, file?: File): Promise<Im
    * `assetBoxCorrection` 去补（那条路对图片和视频都成立）。
    */
   const size = mime.startsWith('image/')
-    ? await readImageSize(blob, bytes)
+    ? await readImageSize(freshBlob, bytes)
     : mime.startsWith('video/')
-      ? await readVideoSize(blob)
+      ? await readVideoSize(freshBlob)
       : null
   /**
    * 素材库的两个字段在这里带上：`createdAt` 是「这张图什么时候进的库」，

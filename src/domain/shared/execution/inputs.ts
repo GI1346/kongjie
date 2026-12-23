@@ -1,3 +1,4 @@
+import { isUnspecifiedMime } from '../mimeSniff'
 import type { NodeInput } from './types'
 
 /**
@@ -23,15 +24,7 @@ export interface ImageInput {
   mime: string
 }
 
-/**
- * 单次调用最多上传几张图。
- *
- * 不是拍脑袋：OpenAI `/v1/images/edits`（gpt-image-1）实际接受多图，但绝大多数
- * 中转站对多图的支持参差不齐，且每张图都要按 base64 计入请求体——4 张是
- * 「够用（一个角色多角度 + 一张底图）又不至于把请求撑爆」的折中。
- * 超限**丢弃后面的**（保前面的），因为 inputs 的顺序是上游连线的自然顺序，
- * 前面的更可能是主参考图。
- */
+/** 提示词反推等固定容量入口的默认值；通用生图请求保留节点的所有参考图。 */
 export const MAX_IMAGE_INPUTS = 4
 export const MAX_AUDIO_INPUTS = 1
 export const MAX_VIDEO_INPUTS = 1
@@ -59,6 +52,11 @@ function isImageMime(mime: string): boolean {
   return mime.toLowerCase().startsWith('image/')
 }
 
+/** 生成请求按节点顺序取全部参考图；旧素材的通用类型必须在读原图后确认。 */
+export function referenceImageInputsOf(inputs: readonly NodeInput[]) {
+  return imageAssetInputsOf(inputs, Infinity, true)
+}
+
 function isAudioMime(mime: string): boolean {
   return mime.toLowerCase().startsWith('audio/')
 }
@@ -78,12 +76,13 @@ function isVideoMime(mime: string): boolean {
 export function imageAssetInputsOf(
   inputs: readonly NodeInput[],
   max: number = MAX_IMAGE_INPUTS,
+  includeUntyped = false,
 ): Extract<NodeInput, { kind: 'asset' }>[] {
   const seen = new Set<string>()
   const out: Extract<NodeInput, { kind: 'asset' }>[] = []
   for (const input of flattenInputs(inputs)) {
     if (input.kind !== 'asset') continue
-    if (!isImageMime(input.mime)) continue
+    if (!isImageMime(input.mime) && !(includeUntyped && isUnspecifiedMime(input.mime))) continue
     if (seen.has(input.assetHash)) continue
     seen.add(input.assetHash)
     out.push(input)
