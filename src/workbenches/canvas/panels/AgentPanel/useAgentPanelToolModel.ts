@@ -26,7 +26,7 @@ import { composeAgentToolContext } from './agentToolContext'
 import { createAgentToolExecution } from './agentToolExecution'
 import { createAgentToolResearch } from './agentToolResearch'
 import { createAgentToolDefaults } from './agentToolDefaults'
-import { runAgentCanvasGroup, runAgentCanvasNodes } from './agentCanvasRun'
+import { queueAgentCanvasNodes, runAgentCanvasGroup, runAgentCanvasNodes } from './agentCanvasRun'
 import { originOf, viewportWorldOf } from './agentPanelViewHelpers'
 import type { AgentPanelRefs } from './useAgentPanelRefs'
 import type { AgentPanelSessionModel } from './useAgentPanelSessionModel'
@@ -164,7 +164,7 @@ export function useAgentPanelToolModel({
         execution,
         channels,
         setRunTasksFor,
-        runCanvasNodes: runAgentCanvasNodes,
+        runCanvasNodes: session && !session.taskPlan ? queueAgentCanvasNodes : runAgentCanvasNodes,
         runCanvasGroup: runAgentCanvasGroup,
         cropAsset,
         extractSelection,

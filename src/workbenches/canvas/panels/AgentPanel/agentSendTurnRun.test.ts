@@ -794,4 +794,36 @@ describe('分支补齐：计划清除 / 失败携带 trace / 清附件快照', (
     expect(h.ui.setList).toHaveBeenCalled()
     expect(h.ui.setCurrent).not.toHaveBeenCalled()
   })
+
+  it('#1317：本地快车道命中时跳过路由准备与 LLM，直接经 handleOutcome 落库结果并结束回合', async () => {
+    const fastPersisted: PersistedAgentUserTurn = {
+      modelWindow: [],
+      userMessage: { role: 'user', content: '整理画布' },
+      historyMessages: [{ role: 'user', content: '整理画布' }],
+      outcomeTailIndex: 2,
+      saved: session('s1'),
+      messageRevision: 9,
+    }
+    const h = harness({
+      prepare: async ({ hooks }) => {
+        hooks.onPersisted(fastPersisted)
+        const fast = await hooks.tryLocalFastPath?.(fastPersisted)
+        expect(fast).toEqual({ text: '⚡ 已本地极速完成：按连线拓扑整理了 2 个节点（支持 Ctrl+Z 撤销）' })
+        return { kind: 'local_fast_path', persistedTurn: fastPersisted, text: fast!.text }
+      },
+    })
+    h.ports.tryLocalFastPath = vi.fn(async () => ({
+      text: '⚡ 已本地极速完成：按连线拓扑整理了 2 个节点（支持 Ctrl+Z 撤销）',
+    }))
+
+    const outcome = await runAgentSendTurn({ ...h.input, text: '整理画布' }, h.ports)
+
+    expect(outcome?.kind).toBe('message')
+    if (outcome?.kind === 'message') {
+      expect(outcome.text).toContain('⚡ 已本地极速完成：')
+    }
+    expect(h.ports.ensureJob).not.toHaveBeenCalled()
+    expect(h.ports.runTurn).not.toHaveBeenCalled()
+    expect(h.ports.handleOutcome).toHaveBeenCalledTimes(1)
+  })
 })

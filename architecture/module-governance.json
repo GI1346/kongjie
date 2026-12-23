@@ -17470,6 +17470,26 @@
         "src/platform/channels/webSites/chatRuntime.test.ts"
       ],
       "budget": 80
+    },
+    {
+      "module": "src/state/ui/agentContextWindow.ts",
+      "owner": "agent-preferences",
+      "responsibility": "保存自带 Agent 全局默认历史条数并通知订阅组件。",
+      "owns": [
+        "保存自带 Agent 全局默认历史条数并通知订阅组件。"
+      ],
+      "doesNotOwn": [
+        "不改变其他模块的存储结构和界面布局"
+      ],
+      "publicApi": [
+        "getAgentContextWindow",
+        "setAgentContextWindow",
+        "subscribeAgentContextWindow"
+      ],
+      "test": [
+        "src/state/ui/agentContextWindow.test.ts"
+      ],
+      "budget": 80
     }
   ]
 }

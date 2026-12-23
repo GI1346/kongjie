@@ -43,6 +43,24 @@ describe('runAgentCanvasNodes', () => {
     expect(result.every(x => !x.ok)).toBe(true)
   })
 
+  it('后台生成立即返回，任务未完成时禁止重复派发', async () => {
+    const { queueAgentCanvasNodes } = await import('./agentCanvasRun')
+    let resolve!: () => void
+    const pending = new Promise<void>(ok => { resolve = ok })
+    const deps = {
+      store: { getSnapshot: () => graph, flush: async () => {} },
+      channels: { getState: () => ({ channels: [] }), protocolCatalog: () => ({}) },
+      platform: { storage: { query: async () => [] } },
+      execution: { runNode: vi.fn(async () => { await pending; return { ok: false } }) },
+      contextAssets: [], setRunTasksFor: vi.fn(),
+    } as unknown as Parameters<typeof queueAgentCanvasNodes>[0]
+    const input = { sessionId: 's', nodeIds: ['a'] }
+    expect(await queueAgentCanvasNodes(deps, input)).toMatchObject([{ background: true }])
+    expect(await queueAgentCanvasNodes(deps, input)).toMatchObject([{ ok: false }])
+    expect(deps.execution.runNode).toHaveBeenCalledTimes(1)
+    resolve()
+  })
+
   it('渠道错误保留真实 HTTP 原因，不泄漏调试串', () => {
     const text = agentCanvasFailureText(
       new ChannelError({

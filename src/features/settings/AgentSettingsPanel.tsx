@@ -47,6 +47,12 @@ import { AgentMemoryPanel } from './AgentMemoryPanel'
 import { AgentWebSearchSettings } from './AgentWebSearchSettings'
 import { ChoicePicker } from '../shared/choicePicker/ChoicePicker'
 import { SettingsRow } from './SettingsRow'
+import {
+  getAgentContextWindow,
+  setAgentContextWindow,
+  subscribeAgentContextWindow,
+  type AgentContextWindowOption,
+} from '../../state/ui/agentContextWindow'
 import styles from './AgentSettingsPanel.module.css'
 
 const TABS: readonly { id: AgentSettingsTab; label: string }[] = [
@@ -311,6 +317,48 @@ function ReviewModelSettings() {
   )
 }
 
+function ContextMemorySettings() {
+  const value = useSyncExternalStore(
+    subscribeAgentContextWindow,
+    getAgentContextWindow,
+    getAgentContextWindow,
+  )
+  const options: readonly AgentContextWindowOption[] = [10, 20, 50, 100]
+
+  return (
+    <section
+      className={styles.section}
+      data-agent-context-window-setting
+      data-agent-context-window-value={String(value)}
+    >
+      <div className={styles.sectionHead}>
+        <h3>默认上下文记忆</h3>
+        <p>
+          控制每次对话回读的历史消息条数。单个会话已指定的条数优先。
+        </p>
+      </div>
+      <div className={styles.preferenceRow}>
+        <span>回读条数</span>
+        <div className={styles.segmented}>
+          {options.map((count) => (
+            <button
+              key={count}
+              type="button"
+              className={value === count ? styles.choiceOn : styles.choice}
+              data-agent-context-window-option={String(count)}
+              aria-pressed={value === count}
+              onClick={() => setAgentContextWindow(count)}
+            >
+              {count} 条
+            </button>
+          ))}
+        </div>
+      </div>
+      <p className={styles.hint}>默认回读 20 条。条数越多，保留的对话越长，消耗的 Token 也越多。</p>
+    </section>
+  )
+}
+
 export function AgentSettingsPanel({
   tab,
   onTabChange,
@@ -383,7 +431,7 @@ export function AgentSettingsPanel({
         aria-labelledby={`agent-settings-tab-${tab}`}
         tabIndex={0}
       >
-        {tab === 'basic' ? <DeliverySettings /> : null}
+        {tab === 'basic' ? <><DeliverySettings /><ContextMemorySettings /></> : null}
 
         {tab === 'model' ? (
           <section className={styles.section} data-agent-settings-model>

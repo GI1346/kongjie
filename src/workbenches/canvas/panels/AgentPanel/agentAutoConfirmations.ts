@@ -13,6 +13,7 @@ import type {
   AgentLoopOutcome,
   AgentToolRequest,
 } from '../../agent/agentLoop'
+import { formatBackgroundGenerationSummary } from './agentConfirmationRun'
 
 export interface AgentAutoConfirmationInput {
   session: AgentSession
@@ -93,6 +94,32 @@ export async function continueAgentAutoConfirmations(
         outcome.request,
         turnOrigin,
       )
+    }
+    if (runsGeneration && !input.session.taskPlan) {
+      const bgSummary = formatBackgroundGenerationSummary(done)
+      if (bgSummary) {
+        const messagesWithTool: ChatMessage[] = [
+          ...outcome.messages,
+          {
+            role: 'tool',
+            toolCallId: outcome.request.callId,
+            toolName: outcome.request.name,
+            content: JSON.stringify(done ?? {}),
+            createdAt: Date.now(),
+          },
+          {
+            role: 'assistant',
+            content: bgSummary,
+            createdAt: Date.now(),
+          },
+        ]
+        input.onMessages(messagesWithTool)
+        return {
+          kind: 'message',
+          text: bgSummary,
+          messages: messagesWithTool,
+        }
+      }
     }
     outcome = await input.resumeAgentTurn(
       outcome.messages,

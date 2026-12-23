@@ -156,6 +156,59 @@ interface ConfirmedGenerationState {
   failedItems: string[]
 }
 
+interface ConfirmedBackgroundState {
+  startedTitles: string[]
+  failedItems: string[]
+}
+
+function confirmedBackgroundGeneration(
+  result: unknown,
+): ConfirmedBackgroundState | null {
+  if (!result || typeof result !== 'object' || Array.isArray(result)) {
+    return null
+  }
+  const outcomes = (result as { outcomes?: unknown }).outcomes
+  if (!Array.isArray(outcomes) || outcomes.length === 0) return null
+  const rows = outcomes.filter(
+    (item): item is Record<string, unknown> =>
+      Boolean(item) && typeof item === 'object' && !Array.isArray(item),
+  )
+  if (!rows.some((row) => row.background === true)) return null
+  const startedTitles: string[] = []
+  const failedItems: string[] = []
+  for (const row of rows) {
+    const title =
+      typeof row.title === 'string' && row.title.trim()
+        ? row.title.trim()
+        : typeof row.nodeId === 'string'
+          ? row.nodeId
+          : '生成节点'
+    if (row.background === true) {
+      startedTitles.push(title)
+    } else if (row.ok === false) {
+      const reason =
+        typeof row.error === 'string' && row.error.trim()
+          ? row.error.trim()
+          : '未能启动'
+      failedItems.push(`「${title}」：${reason}`)
+    }
+  }
+  return { startedTitles, failedItems }
+}
+
+export function formatBackgroundGenerationSummary(
+  result: unknown,
+): string | null {
+  const background = confirmedBackgroundGeneration(result)
+  if (!background) return null
+  const names = background.startedTitles.length
+    ? `「${background.startedTitles.join('」「')}」`
+    : ''
+  return background.failedItems.length > 0
+    ? `已加入后台队列${names}。另有 ${background.failedItems.length} 个节点未能启动。`
+    : `已加入后台生成队列${names}。可以继续对话，生成结果请看画布。`
+}
+
 function confirmedGenerationState(
   result: unknown,
 ): ConfirmedGenerationState | null {
@@ -313,21 +366,26 @@ export async function runAgentConfirmation(
     if (
       (input.request.name === 'runNode' ||
         input.request.name === 'runFrom') &&
-      input.localGenerationSummary === true &&
-      confirmedGenerationState(confirmedResult)
+      input.localGenerationSummary === true
     ) {
-      const state = confirmedGenerationState(confirmedResult)!
-      if (state.requested > 0 && state.materialized < state.requested) {
+      const bgSummary = formatBackgroundGenerationSummary(confirmedResult)
+      if (bgSummary) {
+        return settleMessage(input.messages, bgSummary)
+      }
+      const state = confirmedGenerationState(confirmedResult)
+      if (state) {
+        if (state.requested > 0 && state.materialized < state.requested) {
+          return settleMessage(
+            input.messages,
+            `生成已部分完成：${state.requested} 个产物中成功下载 ${state.materialized} 个；` +
+              '成功结果和失败明细已保留，本次不会重复执行。',
+          )
+        }
         return settleMessage(
           input.messages,
-          `生成已部分完成：${state.requested} 个产物中成功下载 ${state.materialized} 个；` +
-            '成功结果和失败明细已保留，本次不会重复执行。',
+          '生成已完成，新图和运行记录已经保留；本次没有重复执行。',
         )
       }
-      return settleMessage(
-        input.messages,
-        '生成已完成，新图和运行记录已经保留；本次没有重复执行。',
-      )
     }
     let route: ChatRoutePreparation
     try {

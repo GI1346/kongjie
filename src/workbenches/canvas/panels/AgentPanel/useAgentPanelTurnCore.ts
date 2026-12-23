@@ -22,6 +22,8 @@ import { useAgentAutoRunController } from './useAgentAutoRunController'
 import { useAgentLoopDepsController } from './useAgentLoopDepsController'
 import { useAgentOutcomeCoordinator } from './useAgentOutcomeCoordinator'
 import { useAgentPrepareTurnController } from './useAgentPrepareTurnController'
+import { fitCanvasView } from '../../surface/fitView'
+import { arrangeNodesInStore } from '../../agent/agentCanvasMutationTools'
 import { useAgentSendTurnController } from './useAgentSendTurnController'
 import { useAgentSendController } from './useAgentSendController'
 import type { AgentPanelRefs } from './useAgentPanelRefs'
@@ -267,6 +269,20 @@ export function useAgentPanelTurnCore({
   })
 
   const runSendText = useAgentSendTurnController({
+    tryLocalFastPath: async ({ session, text, internalControl }) => {
+      if (internalControl || session.pendingAssetIds?.length || session.pendingConfirmation || session.taskPlan) return null
+      const command = text.trim().replace(/[。！!]+$/, '')
+      if (/^(适应画布|适应视图|显示全部节点|重置视图)$/.test(command)) {
+        if (!store.getSnapshot().nodes.length) return { text: '画布上还没有节点。' }
+        fitCanvasView(store)
+        return { text: '已将画布缩放到全部节点可见。' }
+      }
+      if (/^(整理选中节点|排列选中节点|整理选中的节点)$/.test(command)) {
+        const result = await arrangeNodesInStore(store, { nodeIds: [...selection], layout: 'grid' })
+        return { text: result.ok ? '已整理选中的节点。' : '请选择至少两个可排列的节点。' }
+      }
+      return null
+    },
     currentTurnJobIdRef,
     currentTurnIdRef,
     currentTurnRevisionRef,

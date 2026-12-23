@@ -32,6 +32,27 @@ export function createAgentRunTasks(
   })
 }
 
+export function mergeAgentRunTasks(
+  current: readonly AgentRunTask[],
+  incoming: readonly AgentRunTask[],
+): AgentRunTask[] {
+  const incomingById = new Map(incoming.map((task) => [task.nodeId, task]))
+  const activeKept = current.filter(
+    (task) =>
+      !incomingById.has(task.nodeId) &&
+      (task.status === 'running' || task.status === 'queued'),
+  )
+  return [...activeKept, ...incoming]
+}
+
+export function retainActiveAgentRunTasks(
+  tasks: readonly AgentRunTask[],
+): AgentRunTask[] {
+  return tasks.filter(
+    (task) => task.status === 'running' || task.status === 'queued',
+  )
+}
+
 export function startAgentRunWave(
   tasks: readonly AgentRunTask[],
   nodeIds: readonly string[],
@@ -84,7 +105,7 @@ export function agentRunTaskCounts(tasks: readonly AgentRunTask[]): {
 
 export function agentRunTaskTitle(tasks: readonly AgentRunTask[]): string {
   const counts = agentRunTaskCounts(tasks)
-  if (counts.failed > 0) {
+  if (counts.failed > 0 && !counts.running && !counts.queued) {
     return `生成完成 ${counts.done}/${counts.total}，${counts.failed} 个失败`
   }
   if (counts.running > 0) {

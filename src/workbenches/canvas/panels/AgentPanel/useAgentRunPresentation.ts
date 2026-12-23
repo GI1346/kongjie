@@ -4,7 +4,10 @@ import {
   IDLE_STATUS,
   type AgentPanelStatus,
 } from './AgentActivityViews'
-import type { AgentRunTask } from './agentRunTasks'
+import {
+  mergeAgentRunTasks, retainActiveAgentRunTasks,
+  type AgentRunTask,
+} from './agentRunTasks'
 
 export function mergeAgentActivityHistory(
   current: readonly AgentLoopActivity[],
@@ -56,7 +59,7 @@ export function useAgentRunPresentation() {
     ) => {
       setRunTasksBySession((previous) => {
         const current = previous[sessionId] ?? []
-        const next = typeof update === 'function' ? update(current) : update
+        const next = typeof update === 'function' ? update(current) : mergeAgentRunTasks(current, update)
         return { ...previous, [sessionId]: next }
       })
     },
@@ -65,10 +68,16 @@ export function useAgentRunPresentation() {
 
   const clearRunTasksFor = useCallback((sessionId: string) => {
     setRunTasksBySession((previous) => {
-      if (!(sessionId in previous)) return previous
-      const next = { ...previous }
-      delete next[sessionId]
-      return next
+      const existing = previous[sessionId]
+      if (!existing) return previous
+      const active = retainActiveAgentRunTasks(existing)
+      if (active.length === existing.length) return previous
+      if (active.length === 0) {
+        const next = { ...previous }
+        delete next[sessionId]
+        return next
+      }
+      return { ...previous, [sessionId]: active }
     })
   }, [])
 

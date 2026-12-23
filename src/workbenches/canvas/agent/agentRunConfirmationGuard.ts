@@ -194,3 +194,30 @@ export function confirmRunNodeFromFinalAnswer(input: {
     turnEnding: true,
   })
 }
+
+export function finishOrRecoverNoToolsTurn(input: {
+  messages: ChatMessage[]; allowedToolNames: ReadonlySet<string>; precheck?: Precheck
+  text: string; reasoning?: string; retries: number; finishReason?: string
+}): { kind: 'outcome'; outcome: AgentLoopOutcome } | { kind: 'retry'; retries: number } | { kind: 'error'; message: string } | null {
+  const pending = confirmRunNodeFromFinalAnswer(input)
+  if (pending) return { kind: 'outcome', outcome: pending }
+  if (input.text.trim()) return null
+  const isLength = input.finishReason === 'length'
+  if (input.retries < 2) {
+    input.messages.push({
+      role: 'user',
+      content: isLength
+        ? '你上一条响应的思考内容过长导致输出被截断，未能生成正文或工具调用。请精简思考过程，直接调用所需工具继续执行，或给出面向用户的最终答复。'
+        : '你上一条响应只输出了思考过程，没有生成可见正文或任何工具调用。请直接调用所需工具继续执行，或给出面向用户的清晰最终答复。',
+      hiddenFromConversation: true,
+      createdAt: Date.now(),
+    })
+    return { kind: 'retry', retries: input.retries + 1 }
+  }
+  return {
+    kind: 'error',
+    message: isLength
+      ? '模型思考输出达到长度上限，连续重试仍未返回正文或工具调用。请重试、精简需求，或切换其他对话模型。'
+      : '模型连续只输出思考过程而未返回正文或工具调用，请重试或切换其他对话模型。',
+  }
+}

@@ -66,7 +66,8 @@ export async function runAgentCanvasNodes(
       ? problem.slice(problem.indexOf('无法运行：') + '无法运行：'.length)
       : problem
 
-  const edges = store.getSnapshot().edges
+  const initial = store.getSnapshot()
+  const edges = initial.edges
   const waves = runWaves(ids, edges)
   const failed = new Set<string>()
   setRunTasksFor(
@@ -89,7 +90,7 @@ export async function runAgentCanvasNodes(
     const thrown = await Promise.all(
       wave.map(async (id) => {
         const blocked = edges.some((edge) => edge.target === id && failed.has(edge.source))
-        const problem = signal?.aborted ? '任务已取消' : blocked ? '上游任务失败，跳过此节点' : runPreflightProblems(
+        const problem = signal?.aborted || projectId !== initial.projectId ? '任务已取消' : blocked ? '上游任务失败，跳过此节点' : runPreflightProblems(
           [id],
           store.getSnapshot(),
           channels.getState().channels,
@@ -249,4 +250,32 @@ export async function runAgentCanvasGroup(
     return title ? { ...base, title } : base
   })
   return outcomes
+}
+
+const inFlight = new WeakMap<AgentCanvasRunDeps['store'], Set<string>>()
+
+/** Only for confirmed built-in Agent turns without an active plan. Preserve the existing execution path. */
+export async function queueAgentCanvasNodes(
+  deps: AgentCanvasRunDeps,
+  input: Parameters<typeof runAgentCanvasNodes>[1],
+): Promise<AgentRunNodesResult> {
+  const graph = deps.store.getSnapshot()
+  const active = inFlight.get(deps.store) ?? new Set<string>()
+  inFlight.set(deps.store, active)
+  const ids = [...new Set(input.nodeIds)]
+  if (input.signal?.aborted || ids.some(id => active.has(id))) {
+    return ids.map(nodeId => ({ nodeId, ok: false, error: input.signal?.aborted ? '生成已取消' : '任务中有节点正在生成，本次未重复提交' }))
+  }
+  const problems = runPreflightProblems(ids, graph, deps.channels.getState().channels, deps.channels.protocolCatalog())
+  if (problems.length) return ids.map(nodeId => ({ nodeId, ok: false, error: problems[0] }))
+  ids.forEach(id => active.add(id))
+  void runAgentCanvasNodes(deps, { ...input, nodeIds: ids }).catch(error => {
+    const reason = agentCanvasFailureText(error)
+    deps.setRunTasksFor(input.sessionId, current => current.map(t =>
+      ids.includes(t.nodeId) && (t.status === 'running' || t.status === 'queued')
+        ? { ...t, status: 'failed', finishedAt: Date.now(), error: reason }
+        : t))
+  }).finally(() => ids.forEach(id => active.delete(id)))
+  return ids.map(nodeId => ({ nodeId, title: graph.nodes.find(n => n.id === nodeId)?.title,
+    ok: true, background: true, started: true }))
 }

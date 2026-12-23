@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, useSyncExternalStore } from 'react'
 import type {
   Dispatch,
   KeyboardEvent as ReactKeyboardEvent,
@@ -12,7 +12,7 @@ import type { SkillEntity } from '../../../../domain/prompt/skill'
 import type { PresetVendor } from '../../../../domain/project/modelVendor'
 import { openGlobalSettings } from '../../../../state/ui/globalSettings'
 import type { AgentSession } from '../../../../state/agent/sessionStore'
-import { AGENT_CONTEXT_WINDOW } from '../../../../state/agent/sessionStore'
+import { getAgentContextWindow, subscribeAgentContextWindow } from '../../../../state/ui/agentContextWindow'
 import {
   AGENT_COMPOSER_HEIGHT_MIN,
   agentComposerMaxHeight,
@@ -165,6 +165,7 @@ export function AgentComposerPane({
   onLocateNode,
   onOpenSettings,
 }: AgentComposerPaneProps) {
+  const defaultWindow = useSyncExternalStore(subscribeAgentContextWindow, getAgentContextWindow, getAgentContextWindow)
   const selectionSessionId = current?.id ?? ''
   const researchSelection = useResearchSelection(selectionSessionId)
   const hasResearchSelection = researchSelection.selected.length > 0
@@ -559,7 +560,7 @@ export function AgentComposerPane({
             */}
             <ParamPicker
               name="agent-context"
-              ariaLabel={`回读 ${current?.contextWindow ?? AGENT_CONTEXT_WINDOW} 条`}
+              ariaLabel={`回读 ${current?.contextWindow ?? defaultWindow} 条`}
               label=""
               triggerIcon={<IconSettings size={16} />}
               size="compact"
@@ -568,7 +569,7 @@ export function AgentComposerPane({
                 value: String(n),
                 label: `回读 ${n} 条`,
               }))}
-              value={String(current?.contextWindow ?? AGENT_CONTEXT_WINDOW)}
+              value={String(current?.contextWindow ?? defaultWindow)}
               open={openPicker === 'agent-context'}
               onToggle={() =>
                 setOpenPicker(openPicker === 'agent-context' ? null : 'agent-context')

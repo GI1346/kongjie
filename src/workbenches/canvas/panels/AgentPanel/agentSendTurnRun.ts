@@ -76,6 +76,8 @@ export interface AgentSendTurnUi {
 
 export interface AgentPrepareHooks {
   onPersisted: (turn: PersistedAgentUserTurn) => void
+  /** #1317：用户消息落库之后、prepareRoute 之前尝试 0-LLM 本地快车道。 */
+  tryLocalFastPath?: (turn: PersistedAgentUserTurn) => Promise<{ text: string } | null>
   onRouteReady: (operationId: string) => Promise<void>
   /** G-R4：参考素材分析中 / 结束 → 本会话的状态行。 */
   onReferenceAnalysis?: (state: 'running' | 'done') => void
@@ -111,6 +113,13 @@ export interface AgentSendTurnPorts {
   failTurn: AgentController['failTurn']
   /** 宿主侧把 prepareAgentTurnRequest 的静态入参接好，只把两个回调交回来。 */
   prepare: (args: AgentPrepareArgs) => Promise<AgentTurnRequestPreparation>
+  /** #1317：确定性指令本地快车道窄端口（可选）。 */
+  tryLocalFastPath?: (args: {
+    session: AgentSession
+    text: string
+    internalControl: boolean
+    history: readonly ChatMessage[]
+  }) => Promise<{ text: string } | null>
   ensureJob: (
     session: AgentSession,
     turnId: string,
@@ -227,6 +236,17 @@ export async function runAgentSendTurn(
           ui.setStatusFor(session.id, { kind: 'thinking' })
           ports.syncAutoRunFromSession(session)
         },
+        ...(ports.tryLocalFastPath
+          ? {
+              tryLocalFastPath: (turn: PersistedAgentUserTurn) =>
+                ports.tryLocalFastPath!({
+                  session,
+                  text,
+                  internalControl,
+                  history: turn.historyMessages.slice(0, -1),
+                }),
+            }
+          : {}),
         // A-5 #8：routeReady 必须在 ensureJob 之前置位。
         onRouteReady: async (operationId) => {
           routeReady = true
@@ -263,6 +283,28 @@ export async function runAgentSendTurn(
     return
   }
   if (requestPreparation.kind === 'aborted_before_job') return
+  if (requestPreparation.kind === 'local_fast_path') {
+    const persistedUserTurn = requestPreparation.persistedTurn
+    const outcome: AgentLoopOutcome = {
+      kind: 'message',
+      text: requestPreparation.text,
+      messages: [
+        ...buildAgentModelMessages('', persistedUserTurn),
+        {
+          role: 'assistant',
+          content: requestPreparation.text,
+          createdAt: Date.now(),
+        },
+      ],
+    }
+    await ports.handleOutcome(
+      session,
+      outcome,
+      persistedUserTurn,
+      turnAbort,
+    )
+    return outcome
+  }
   if (requestPreparation.kind === 'route_failed') {
     ui.setStatusFor(session.id, {
       kind: 'error',

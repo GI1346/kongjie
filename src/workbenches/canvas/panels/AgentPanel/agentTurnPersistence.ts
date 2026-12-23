@@ -3,9 +3,10 @@ import type {
 } from '../../../../domain/shared/execution/types'
 import type { AgentSession, AgentSessionStore } from '../../../../state/agent/sessionStore'
 import {
-  AGENT_CONTEXT_WINDOW,
   modelMessageWindow,
 } from '../../../../domain/agent/modelMessageWindow'
+
+import { getAgentContextWindow } from '../../../../state/ui/agentContextWindow'
 
 export interface AgentUserTurnInput {
   content: string
@@ -64,7 +65,7 @@ export async function persistAgentUserTurnBeforeRequest(
     sameIds(previous.imageNodeIds ?? [], input.imageNodeIds)
       ? fullHistory.slice(0, -1)
       : fullHistory
-  const windowSize = input.contextWindow ?? AGENT_CONTEXT_WINDOW
+  const windowSize = input.contextWindow ?? getAgentContextWindow()
   const modelWindow = modelMessageWindow(history, windowSize)
   const userMessage: ChatMessage = {
     role: 'user',
@@ -108,19 +109,27 @@ export async function persistAgentUserTurnForSession(
  * `onPersisted` 在路由准备前触发，供界面立即显示用户消息；即使路由返回失败或抛错，
  * 消息也已经写入目标会话，且不会提前创建 AgentJob。
  */
-export async function persistAgentUserTurnBeforeRoute<Route>(
+export async function persistAgentUserTurnBeforeRoute<Route, ShortCircuit = never>(
   sessions: Pick<AgentSessionStore, 'messagesFor' | 'saveMessages'>,
   sessionId: string,
   input: AgentUserTurnInput,
   prepareRoute: () => Promise<Route>,
   onPersisted?: (turn: PersistedAgentUserTurn) => void,
-): Promise<{ turn: PersistedAgentUserTurn; route: Route }> {
+  tryBeforeRoute?: (turn: PersistedAgentUserTurn) => Promise<ShortCircuit | null>,
+): Promise<
+  | { turn: PersistedAgentUserTurn; shortCircuit: ShortCircuit; route?: undefined }
+  | { turn: PersistedAgentUserTurn; shortCircuit?: undefined; route: Route }
+> {
   const turn = await persistAgentUserTurnForSession(
     sessions,
     sessionId,
     input,
   )
   onPersisted?.(turn)
+  if (tryBeforeRoute) {
+    const shortCircuit = await tryBeforeRoute(turn)
+    if (shortCircuit !== null) return { turn, shortCircuit }
+  }
   const route = await prepareRoute()
   return { turn, route }
 }

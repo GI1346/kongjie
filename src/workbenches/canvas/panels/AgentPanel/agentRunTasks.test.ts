@@ -5,6 +5,8 @@ import {
   createAgentRunTasks,
   finishAgentRunTask,
   formatAgentRunElapsed,
+  mergeAgentRunTasks,
+  retainActiveAgentRunTasks,
   startAgentRunWave,
 } from './agentRunTasks'
 
@@ -73,5 +75,19 @@ describe('Agent generation task state', () => {
     expect(formatAgentRunElapsed(13.9)).toBe('13秒')
     expect(formatAgentRunElapsed(65)).toBe('1分5秒')
     expect(formatAgentRunElapsed(120)).toBe('2分')
+  })
+
+  it('#1294 mergeAgentRunTasks 保留仍在进行中的并发任务并覆盖同 nodeId 新任务', () => {
+    const runningA = startAgentRunWave(createAgentRunTasks([{ nodeId: 'a', title: '小猫钓鱼' }]), ['a'], 100)[0]!
+    const doneOld = finishAgentRunTask(
+      startAgentRunWave(createAgentRunTasks([{ nodeId: 'old', title: '旧图' }]), ['old'], 50),
+      'old',
+      { ok: true },
+      80,
+    )[0]!
+    const incoming = startAgentRunWave(createAgentRunTasks([{ nodeId: 'b', title: '小狗钓鱼' }]), ['b'], 200)
+    const merged = mergeAgentRunTasks([runningA, doneOld], incoming)
+    expect(merged.map((t) => t.nodeId)).toEqual(['a', 'b'])
+    expect(retainActiveAgentRunTasks([runningA, doneOld]).map((t) => t.nodeId)).toEqual(['a'])
   })
 })
