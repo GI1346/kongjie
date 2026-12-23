@@ -10,7 +10,13 @@ export interface PanelPromptTools {
   run: (text: string, action: PromptToolAction, target?: PromptToolTarget) => void
 }
 
+export interface OutputActions {
+  repeat: () => void
+  preview: (kind: 'repeat' | 'run' | null) => void
+}
+
 export interface CreationPanelProps {
+  outputActions?: OutputActions
   /** 当前节点 id；面板实例会在不同节点间复用。 */
   nodeId?: string
   data: GenerationData

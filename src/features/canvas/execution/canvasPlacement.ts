@@ -11,6 +11,8 @@
  *
  * 这样共享引擎就彻底不认识画布命令了。
  */
+import { avoidNodes } from '../../../domain/canvas/layout/avoidNodes'
+import type { NodeSnapshot } from '../../../domain/canvas/model/node'
 import type { RunRecord as CanvasRunRecord } from '../../../domain/canvas/model/runRecord'
 import type { Command } from '../../../state/commands'
 import { assetNodeSize, ratioNodeSize } from '../../../domain/canvas/layout/assetNodeSize'
@@ -43,7 +45,8 @@ function shouldCollect(_task: CanvasRunTask, _assets: readonly unknown[]): boole
   return false
 }
 
-export function createCanvasPlacement(getProjectId: () => string, dataOf?: (id: string) => GenerationData | undefined): ExecutionPlacement<CanvasRunTask, Command> {
+export function createCanvasPlacement(getProjectId: () => string, dataOf?: (id: string) => GenerationData | undefined, nodesOf?: () => readonly NodeSnapshot[]): ExecutionPlacement<CanvasRunTask, Command> {
+  const reserved = new Map<string, ReturnType<typeof carrierCellAt>[]>()
   const precreatedCarrierIds = new Set<string>()
   const deletedCarrierIds = new Set<string>()
   return {
@@ -80,8 +83,12 @@ export function createCanvasPlacement(getProjectId: () => string, dataOf?: (id: 
       const requestedRatio = follow
         ? `${Math.round(follow.width)}:${Math.round(follow.height)}`
         : (typeof task.request.params.ratio === 'string' ? task.request.params.ratio : (task.sourceData as GenerationData | undefined)?.ratio)
+      const siblings = nodesOf?.().filter(n => n.parentId === (task.containerId ?? null))
+      if (connectFrom && siblings && (!reserved.has(task.nodeId) || ctx.slotIndex === 0)) {
+        reserved.set(task.nodeId, planOutputGrid(source, ctx.slotCount, requestedRatio, siblings))
+      }
       const cell = connectFrom
-        ? carrierCellAt(source, ctx.slotIndex, ctx.slotCount, requestedRatio)
+        ? reserved.get(task.nodeId)?.[ctx.slotIndex] ?? carrierCellAt(source, ctx.slotIndex, ctx.slotCount, requestedRatio)
         : null
       const at = cell ? { x: cell.x, y: cell.y } : { x: 0, y: 0 }
       /**
@@ -289,7 +296,7 @@ export function createCanvasPlacement(getProjectId: () => string, dataOf?: (id: 
           ? [{ kind: 'node.rename' as const, id: targetId, title: task.autoTitle }]
           : []
       const extraCommands = splitMulti
-        ? expandDynamicMultiNodes(getProjectId(), task, targetId, assets, size, promptText)
+        ? expandDynamicMultiNodes(getProjectId(), task, targetId, assets, size, promptText, nodesOf?.())
         : []
       const shouldCreateConcurrentNode = Boolean(cell && !co?.precreated)
       return [
@@ -438,6 +445,7 @@ function expandDynamicMultiNodes(
   assets: readonly GeneratedAsset[],
   firstSize: { w: number; h: number } | null,
   promptText: string,
+  existing?: readonly NodeSnapshot[],
 ): Command[] {
   const commands: Command[] = []
   const follow = (task.request.params as { followSourceSize?: { width: number; height: number } } | undefined)
@@ -488,6 +496,10 @@ function expandDynamicMultiNodes(
     curY += rowHeights[r]! + GAP
   }
 
+  const extras = slotSizes.flatMap((size, i) => !reuseSelf && !reuseOther && i === 0 ? [] : [{
+    ...size, x: colX[i % cols]!, y: rowY[Math.floor(i / cols)]!,
+  }])
+  const free = avoidNodes(extras, existing?.filter(n => n.parentId === (task.containerId ?? null)) ?? [])
   const assignedTitles = [...task.existingTitles, task.autoTitle]
   assets.slice(1).forEach((asset, extraIndex) => {
     const slotIdx = reuseSelf || reuseOther ? extraIndex : extraIndex + 1
@@ -538,7 +550,7 @@ function expandDynamicMultiNodes(
       kind: 'node.create',
       projectId,
       type: 'generation',
-      at: extraCell ? { x: extraCell.x, y: extraCell.y } : { x: colX[col]!, y: rowY[row]! },
+      at: extraCell ? { x: extraCell.x, y: extraCell.y } : { x: free[extraIndex]?.x ?? colX[col]!, y: free[extraIndex]?.y ?? rowY[row]! },
       id: extraId,
       title,
       data,
@@ -558,3 +570,10 @@ function fitConcurrentSize(size: { w: number; h: number } | null, cell?: { w: nu
 
 /** 画布落位适配器类型别名（供宿主与测试显式标注） */
 export type CanvasPlacement = ExecutionPlacement<CanvasRunTask, Command>
+
+export function planOutputGrid(
+  source: Pick<NodeSnapshot, 'x' | 'y' | 'w' | 'h'>,
+  count: number, ratio: string | null | undefined, existing: readonly NodeSnapshot[],
+) {
+  return avoidNodes(Array.from({ length: count }, (_, i) => carrierCellAt(source, i, count, ratio)), existing)
+}

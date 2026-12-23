@@ -37,6 +37,8 @@ import type { Command } from '../../../state/commands'
  * 能在 node 下单测，而它正是最该被钉死的一环。
  */
 
+import { avoidNodes } from '../../../domain/canvas/layout/avoidNodes'
+
 export type ApplyPlanCommand = Extract<Command, { kind: 'agent.applyPlan' }>
 
 export interface BuildLandingInput {
@@ -335,6 +337,11 @@ export function buildLandingCommand(input: BuildLandingInput): LandingPayload {
   const rects = layoutAgentPlan(plan, existingWorld, sizeOf, origin)
 
   input.layoutBatch?.(plan, rects, origin)
+  if (input.layoutBatch) {
+    const keys = Object.keys(rects)
+    const clear = avoidNodes(keys.map(key => rects[key]!), existingWorld)
+    keys.forEach((key, i) => { rects[key] = clear[i]! })
+  }
 
   // ③ 建节点快照。**复用节点不在这里** —— 它已经在画布上，这里只建新的
   const nodes: NodeSnapshot[] = []

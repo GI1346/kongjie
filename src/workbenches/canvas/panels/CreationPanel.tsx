@@ -946,6 +946,7 @@ export function CreationPanel(props: CreationPanelProps) {
           emotionOn={emotionOn}
           running={props.running}
           busyGlobal={busyGlobal}
+          outputActions={props.outputActions}
           runDisabled={runDisabled}
           runLabel={tableMode && !props.running ? '生成多维表格' : runLabel}
           runTitle={tableMode && !props.running && !blockedReason ? '生成多维表格' : runTitle}

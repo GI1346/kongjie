@@ -7481,7 +7481,7 @@
       "test": [
         "src/workbenches/canvas/panels/creation/CreationPanelViews.test.ts"
       ],
-      "budget": 31
+      "budget": 38
     },
     {
       "module": "src/workbenches/canvas/panels/creation/CreationAssetsView.tsx",
@@ -7585,7 +7585,7 @@
       "test": [
         "src/workbenches/canvas/panels/creation/CreationPanelViews.test.ts"
       ],
-      "budget": 140
+      "budget": 152
     },
     {
       "module": "src/pages/SettingsPage/settingsPage/SettingsGlobalRouteView.tsx",
@@ -17378,6 +17378,98 @@
         "src/workbenches/canvas/panels/AgentPanel/AgentComposerPane.test.ts"
       ],
       "budget": 180
+    },
+    {
+      "module": "src/features/canvas/execution/sameSource.ts",
+      "owner": "canvas-run",
+      "responsibility": "从画布节点复用上游输入，计算成图预览并创建再抽节点。",
+      "owns": [
+        "从画布节点复用上游输入，计算成图预览并创建再抽节点。"
+      ],
+      "doesNotOwn": [
+        "不改变其他模块的存储结构和界面布局"
+      ],
+      "publicApi": [
+        "outputPreview",
+        "sameSourceInputs",
+        "createSameSourceNodes"
+      ],
+      "test": [
+        "src/features/canvas/execution/sameSource.test.ts"
+      ],
+      "budget": 80
+    },
+    {
+      "module": "src/domain/canvas/layout/avoidNodes.ts",
+      "owner": "canvas-layout",
+      "responsibility": "保持格位的相对位置，平移整批输出以避开现有节点。",
+      "owns": [
+        "保持格位的相对位置，平移整批输出以避开现有节点。"
+      ],
+      "doesNotOwn": [
+        "不改变其他模块的存储结构和界面布局"
+      ],
+      "publicApi": [
+        "avoidNodes"
+      ],
+      "test": [
+        "src/features/canvas/execution/sameSource.test.ts"
+      ],
+      "budget": 30
+    },
+    {
+      "module": "src/platform/channels/readReferenceImage.ts",
+      "owner": "channel-image-adapters",
+      "responsibility": "读取并校验参考图原件，优先使用新导入的内存图片。",
+      "owns": [
+        "读取并校验参考图原件，优先使用新导入的内存图片。"
+      ],
+      "doesNotOwn": [
+        "不改变其他模块的存储结构和界面布局"
+      ],
+      "publicApi": [
+        "readReferenceImage"
+      ],
+      "test": [
+        "src/platform/channels/openaiImages.test.ts"
+      ],
+      "budget": 40
+    },
+    {
+      "module": "src/platform/channels/referenceImageUrls.ts",
+      "owner": "channel-image-adapters",
+      "responsibility": "按顺序准备参考图片并转换成可用于请求的地址。",
+      "owns": [
+        "按顺序准备参考图片并转换成可用于请求的地址。"
+      ],
+      "doesNotOwn": [
+        "不改变其他模块的存储结构和界面布局"
+      ],
+      "publicApi": [
+        "referenceImageUrls"
+      ],
+      "test": [
+        "src/platform/channels/asyncTask.test.ts"
+      ],
+      "budget": 30
+    },
+    {
+      "module": "src/platform/channels/webReferenceUpload.ts",
+      "owner": "channel-web",
+      "responsibility": "为网页单选和多选文件控件提供参考图上传与挂载检查。",
+      "owns": [
+        "为网页单选和多选文件控件提供参考图上传与挂载检查。"
+      ],
+      "doesNotOwn": [
+        "不改变其他模块的存储结构和界面布局"
+      ],
+      "publicApi": [
+        "WEB_REFERENCE_UPLOAD"
+      ],
+      "test": [
+        "src/platform/channels/webSites/chatRuntime.test.ts"
+      ],
+      "budget": 80
     }
   ]
 }

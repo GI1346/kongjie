@@ -294,7 +294,8 @@ export function CanvasExecutionProvider({
         recordScopeOverride,
         resolveCanvasRecordScope,
         createPlacement: (project) => createCanvasPlacement(project, (id) =>
-          store.getSnapshot().nodes.find((node) => node.id === id)?.data as GenerationData | undefined),
+          store.getSnapshot().nodes.find((node) => node.id === id)?.data as GenerationData | undefined,
+          workbench === 'canvas' ? () => store.getSnapshot().nodes : undefined),
         adapterKey,
         updateRunStates: updateCanvasRunStates,
         getNotifyPrefs,

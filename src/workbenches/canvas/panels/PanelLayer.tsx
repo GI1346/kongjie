@@ -1,5 +1,6 @@
 import { webChatParamsOf } from '../../../domain/shared/webChannelChatParams'
-import { useMemo, useRef, useSyncExternalStore } from 'react'
+import { createSameSourceNodes, outputPreview } from '../../../features/canvas/execution/sameSource'
+import { useState, useMemo, useRef, useSyncExternalStore } from 'react'
 import type { NodeSnapshot, GenerationData, PromptData } from '../../../domain/canvas/model/node'
 import { visualWorldRectInGraph } from '../../../domain/canvas/layout/packContainer'
 import { requestAgentSkillLibrary } from '../../../features/canvas/agentSkillHandoff'
@@ -78,6 +79,7 @@ export function PanelLayer(props: PanelLayerProps) {
 }
 
 function SelectionPanel({ onOpenSettings, onOpenSkills }: PanelLayerProps) {
+  const [preview, setPreview] = useState<{ id: string; repeat: boolean } | null>(null)
   const graph = useGraph()
   const selection = useSelection()
   const selectionMode = useSelectionMode()
@@ -214,7 +216,19 @@ const workflowSources = useWorkflowPanelSources()
       : document.querySelector<HTMLElement>('[data-canvas-surface]')?.getBoundingClientRect().height) ??
     (typeof window === 'undefined' ? 800 : window.innerHeight)
   const availableHeight = Math.max(220, surfaceHeight - screenY - PANEL_GAP)
+  const cells = preview?.id === visibleNode.id && !running && !closing
+    ? outputPreview(visibleNode, graph, preview.repeat) : []
   return (
+    <>
+    {cells.map((cell, index) => (
+      <div key={index} data-placement-preview aria-hidden="true" style={{
+        position: 'absolute', pointerEvents: 'none', zIndex: 3,
+        left: (rect.x + cell.x - visibleNode.x - viewport.x) * viewport.zoom,
+        top: (rect.y + cell.y - visibleNode.y - viewport.y) * viewport.zoom,
+        width: cell.w * viewport.zoom, height: cell.h * viewport.zoom,
+        border: '2px dashed currentColor', borderRadius: 12, opacity: 0.65, boxSizing: 'border-box',
+      }} />
+    ))}
     <div
       className="panel-anchor"
       style={{
@@ -260,6 +274,21 @@ const workflowSources = useWorkflowPanelSources()
       <CreationPanel
         /* 按节点 id 重挂载：切换节点时入场动画才会重新播（同一个 DOM 复用会"没有动画"） */
         key={visibleNode.id}
+        outputActions={visibleNode.type !== 'generation' ? undefined : {
+          preview: kind => setPreview(kind ? { id: visibleNode.id, repeat: kind === 'repeat' } : null),
+          repeat: () => {
+            setPreview(null)
+            try {
+              const ids = createSameSourceNodes(store, visibleNode.id)
+              for (const id of ids) {
+                void exec.runNode(id, { inPlace: true, strictChannel: true })
+                  .catch(() => store.notify('同源再抽未完成，请查看节点状态', 'error'))
+              }
+            } catch (error) {
+              store.notify(error instanceof Error ? error.message : '无法复用上游输入', 'error')
+            }
+          },
+        }}
         nodeId={visibleNode.id}
         data={visibleNode.data as GenerationData}
         model={panelModel}
@@ -303,5 +332,6 @@ const workflowSources = useWorkflowPanelSources()
       )}
       </div>
     </div>
+    </>
   )
 }
