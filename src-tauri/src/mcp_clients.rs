@@ -88,7 +88,7 @@ pub struct McpInstallResult {
     pub updated: bool,
 }
 
-fn user_home_dir() -> Result<PathBuf, String> {
+pub(crate) fn user_home_dir() -> Result<PathBuf, String> {
     std::env::var_os("USERPROFILE")
         .or_else(|| std::env::var_os("HOME"))
         .filter(|value| !value.is_empty())
