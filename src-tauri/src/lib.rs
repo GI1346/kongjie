@@ -183,9 +183,6 @@ pub fn run() {
         }))
     };
     builder
-        .manage(SharedStoreRuntime {
-            port: shared_store_port,
-        })
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_opener::init())
@@ -367,10 +364,16 @@ pub fn run() {
                         None
                     }
                 });
-            qinghua_shared_store::start_in_background_on_with_token(
+            let actual_port = qinghua_shared_store::start_in_background_bound(
                 shared_store_port,
+                !release_gate,
                 shared_store_token.clone(),
-            );
+            )
+            .map_err(std::io::Error::other)?;
+            app.manage(SharedStoreRuntime { port: actual_port });
+            if actual_port != shared_store_port {
+                eprintln!("[shared-store] 端口 {shared_store_port} 已被占用，改用 {actual_port}");
+            }
             if release_gate {
                 eprintln!(
                     "[shared-store] release gate 使用隔离端口 {shared_store_port}，单实例插件已跳过"
@@ -428,10 +431,10 @@ pub fn run() {
                             "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-address=127.0.0.1 --remote-debugging-port={port}"
                         ));
                     }
-                    builder = builder.initialization_script(format!(
-                        "Object.defineProperty(window, '__QINGHUA_SHARED_STORE_PORT__', {{ value: {shared_store_port}, configurable: false }});"
-                    ));
                 }
+                builder = builder.initialization_script(format!(
+                    "Object.defineProperty(window, '__QINGHUA_SHARED_STORE_PORT__', {{ value: {actual_port}, configurable: false }});"
+                ));
                 if let Some(token) = &shared_store_token {
                     if let Ok(quoted) = serde_json::to_string(token) {
                         builder = builder.initialization_script(format!(

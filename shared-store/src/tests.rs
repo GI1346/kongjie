@@ -666,3 +666,47 @@ fn concurrent_atomic_writes_leave_a_valid_row() {
         .all(|entry| !entry.file_name().to_string_lossy().ends_with(".tmp")));
     let _ = fs::remove_dir_all(root);
 }
+
+#[test]
+fn bind_server_uses_free_preferred_port_and_rejects_busy_when_strict() {
+    let probe = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let free_port = probe.local_addr().unwrap().port();
+    drop(probe);
+    let (server, bound) = recovery::bind_server(free_port, false).unwrap();
+    assert_eq!(bound, free_port);
+    drop(server);
+
+    let blocker = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let busy_port = blocker.local_addr().unwrap().port();
+    let root = temp_root("strict-port-busy");
+    let err = start_with_token_bound(&root, busy_port, false, None).unwrap_err();
+    assert!(err.contains(&busy_port.to_string()));
+    drop(blocker);
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn start_with_token_bound_falls_back_to_ephemeral_port_when_busy_and_serves_own_health() {
+    use std::io::{Read, Write};
+    let blocker = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let busy_port = blocker.local_addr().unwrap().port();
+    let root = temp_root("ephemeral-fallback");
+    let actual_port = start_with_token_bound(&root, busy_port, true, None).unwrap();
+    assert_ne!(actual_port, busy_port);
+
+    let mut stream = std::net::TcpStream::connect(("127.0.0.1", actual_port)).unwrap();
+    stream
+        .write_all(b"GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
+        .unwrap();
+    let mut resp = String::new();
+    stream.read_to_string(&mut resp).unwrap();
+    let body = resp.split("\r\n\r\n").nth(1).unwrap_or("");
+    let json_body: Value = serde_json::from_str(body).unwrap();
+    assert_eq!(json_body["ok"], json!(true));
+    assert_eq!(
+        json_body["dataDir"],
+        json!(root.to_string_lossy().to_string())
+    );
+    drop(blocker);
+    let _ = fs::remove_dir_all(root);
+}

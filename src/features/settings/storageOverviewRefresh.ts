@@ -82,16 +82,21 @@ export function startStorageOverviewRefresh(
   start(quick, 'usage', () => source.storage.estimateUsage(), (usage) => {
     handlers.onUpdate({ kind: 'usage', usage })
   })
-  if (source.admin) {
+  if (source.admin || source.storage.activeDataDir) {
     quick.push(
       (async () => {
         try {
-          const dataDir = await source.admin!.dataDir()
-          if (!active) return
+          const activeDir = source.storage.activeDataDir
+            ? await source.storage.activeDataDir().catch(() => null)
+            : null
+          const trimmed = activeDir?.trim() || ''
+          const dataDir = trimmed || (source.admin ? await source.admin.dataDir() : '')
+          if (!active || !dataDir) return
           handlers.onUpdate({ kind: 'data-dir', dataDir })
+          if (!source.admin) return
           try {
-            const rootInfo = source.admin!.inspectRoot
-              ? await source.admin!.inspectRoot(dataDir)
+            const rootInfo = source.admin.inspectRoot
+              ? await source.admin.inspectRoot(dataDir)
               : null
             if (active) handlers.onUpdate({ kind: 'root', rootInfo })
           } catch (error) {

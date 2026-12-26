@@ -1,3 +1,4 @@
+use tiny_http::Server;
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -41,6 +42,32 @@ fn retry<T>(
         }
     }
     bind()
+}
+
+pub(super) fn bind_server(
+    preferred_port: u16,
+    allow_ephemeral_fallback: bool,
+) -> Result<(Server, u16), String> {
+    let server = match retry_port(|| Server::http(("127.0.0.1", preferred_port))) {
+        Ok(server) => server,
+        Err(error)
+            if allow_ephemeral_fallback
+                && error.downcast_ref::<std::io::Error>()
+                    .is_some_and(|io| io.kind() == std::io::ErrorKind::AddrInUse) =>
+        {
+            record("store_port_fallback");
+            Server::http(("127.0.0.1", 0)).map_err(|fb| {
+                format!("start shared store on {preferred_port} ({error}) and fallback: {fb}")
+            })?
+        }
+        Err(error) => return Err(format!("start shared store on {preferred_port}: {error}")),
+    };
+    let actual_port = server
+        .server_addr()
+        .to_ip()
+        .map(|addr| addr.port())
+        .ok_or_else(|| "read bound shared store port".to_string())?;
+    Ok((server, actual_port))
 }
 
 #[cfg(test)]

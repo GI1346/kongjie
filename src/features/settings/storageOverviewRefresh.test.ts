@@ -415,4 +415,60 @@ describe('storage overview refresh', () => {
 
     expect(assetScans).toBe(2)
   })
+
+  it('prefers storage.activeDataDir over admin.dataDir for display and root inspection (#1303)', async () => {
+    const updates: StorageOverviewUpdate[] = []
+    const inspected: string[] = []
+    const storage = {
+      estimateUsage: async () => ({ used: 1, quota: 2 }),
+      query: async () => [],
+      activeDataDir: async () => 'E:/real-active/data-v2',
+    } as unknown as StoragePort
+    const admin = {
+      dataDir: async () => 'E:/stale-config/data-v2',
+      inspectRoot: async (dir: string) => {
+        inspected.push(dir)
+        return { path: dir, kind: 'v2', ready: true }
+      },
+      cacheUsage: async () => 0,
+    } as unknown as StorageAdminPort
+
+    await startStorageOverviewRefresh(
+      { storage, admin },
+      { onUpdate: (u) => updates.push(u) },
+    ).done
+
+    expect(inspected).toEqual(['E:/real-active/data-v2'])
+    expect(updates).toContainEqual({ kind: 'data-dir', dataDir: 'E:/real-active/data-v2' })
+    expect(updates).toContainEqual({
+      kind: 'root',
+      rootInfo: { path: 'E:/real-active/data-v2', kind: 'v2', ready: true },
+    })
+  })
+
+  it('falls back to admin.dataDir when storage.activeDataDir returns null or is absent (#1303)', async () => {
+    const updates: StorageOverviewUpdate[] = []
+    const inspected: string[] = []
+    const storage = {
+      estimateUsage: async () => ({ used: 1, quota: 2 }),
+      query: async () => [],
+      activeDataDir: async () => null,
+    } as unknown as StoragePort
+    const admin = {
+      dataDir: async () => 'E:/fallback/data-v2',
+      inspectRoot: async (dir: string) => {
+        inspected.push(dir)
+        return { path: dir, kind: 'v2', ready: true }
+      },
+      cacheUsage: async () => 0,
+    } as unknown as StorageAdminPort
+
+    await startStorageOverviewRefresh(
+      { storage, admin },
+      { onUpdate: (u) => updates.push(u) },
+    ).done
+
+    expect(inspected).toEqual(['E:/fallback/data-v2'])
+    expect(updates).toContainEqual({ kind: 'data-dir', dataDir: 'E:/fallback/data-v2' })
+  })
 })

@@ -1,6 +1,6 @@
 [package]
 name = "kongjie"
-version = "0.1.12"
+version = "0.1.13"
 description = "空界 · 无限画布（桌面壳）"
 authors = ["空界"]
 edition = "2021"

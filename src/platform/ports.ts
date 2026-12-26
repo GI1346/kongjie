@@ -214,6 +214,7 @@ export interface StoragePort {
     onBatch: (rows: RowOf<K>[], meta: { total: number }) => Promise<void>,
     options?: StorageScanOptions,
   ): Promise<number>
+  activeDataDir?(): Promise<string | null>
   estimateUsage(): Promise<{ used: number; quota: number }>
 }
 

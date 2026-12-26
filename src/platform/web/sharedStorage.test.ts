@@ -219,4 +219,24 @@ describe('shared storage', () => {
     expect(atomic?.body).toMatchObject({ ops: [{ kind: 'put', table: 'nodes' }] })
     expect(JSON.stringify(atomic?.body)).not.toContain('outside-row')
   })
+
+  it('activeDataDir 从 /health 读取实际目录并在失败或缺失时返回 null', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        response({ ok: true, service: 'qinghua-shared-store', version: 8, dataDir: '  E:/软件/无限画布/轻画/data-v2  ' }),
+      )
+      .mockResolvedValueOnce(
+        response({ ok: true, service: 'qinghua-shared-store', version: 8 }),
+      )
+      .mockResolvedValueOnce(response({ ok: true, service: 'other', version: 8, dataDir: 'E:/wrong' }))
+      .mockRejectedValueOnce(new Error('network error'))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const storage = createSharedStorage()
+    await expect(storage.activeDataDir?.()).resolves.toBe('E:/软件/无限画布/轻画/data-v2')
+    await expect(storage.activeDataDir?.()).resolves.toBeNull()
+    await expect(storage.activeDataDir?.()).resolves.toBeNull()
+    await expect(storage.activeDataDir?.()).resolves.toBeNull()
+  })
 })
