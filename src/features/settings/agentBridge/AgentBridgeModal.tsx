@@ -186,9 +186,8 @@ export function AgentBridgeModal() {
     setBusy(true)
     setNotice('正在连接客户端…')
     try {
-      const detail = await connect(selectedId)
-      if (current) await refresh()
-      setNotice(detail + '。已运行的客户端可能需要重新加载 MCP。')
+      await connect(selectedId)
+      setNotice('')
     } catch (error) {
       setNotice(String(error instanceof Error ? error.message : error))
     } finally {

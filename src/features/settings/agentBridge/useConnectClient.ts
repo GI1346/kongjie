@@ -5,6 +5,7 @@ import { projectRoute } from '../../../domain/shared/workbench'
 import { closeAgentBridge } from '../../../state/ui/agentBridgeState'
 import { closeGlobalSettings } from '../../../state/ui/globalSettings'
 import { connectClient, launchDesktop } from './connectClient'
+import { showLaunchNotice } from './launchNotice'
 import type { BridgeClientId } from './bridgeClientCatalog'
 
 export function useConnectClient() {
@@ -14,13 +15,16 @@ export function useConnectClient() {
   const current = /^\/canvas\/[^/]+\/?$/.test(pathname)
   const connect = (id: BridgeClientId) => connectClient(id, {
     launch: launchDesktop,
+    ready: (client, created, alreadyOpen) => {
+      closeAgentBridge()
+      closeGlobalSettings()
+      showLaunchNotice(alreadyOpen || client === 'doubao-work'
+        ? { client, project: created ?? decodeURIComponent(pathname.split('/')[2]!) }
+        : null)
+    },
     ...(!current && {
       create: async () => (await createProjectRepository(storage).create({ workbench: 'canvas' })).id,
-      open: (projectId: string) => {
-        closeAgentBridge()
-        closeGlobalSettings()
-        navigate(projectRoute('canvas', projectId))
-      },
+      open: (projectId: string) => navigate(projectRoute('canvas', projectId)),
     }),
   })
   return { current, connect }

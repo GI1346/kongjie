@@ -5,7 +5,6 @@ import { openUrl } from '@tauri-apps/plugin-opener'
 import { openGlobalSettings } from '../../state/ui/globalSettings'
 import {
   getAgentBridgeState,
-  openAgentBridge,
   setAgentBridgeProjectMeta,
   subscribeAgentBridge,
 } from '../../state/ui/agentBridgeState'
@@ -55,6 +54,8 @@ import {
 } from './myAssetsDockStore'
 import { CanvasSkillLibraryHost } from './CanvasSkillLibraryHost'
 import { clearFreshAssets } from '../../platform/freshAssets'
+import { CanvasConnectMenu } from '../../features/settings/agentBridge/CanvasConnectMenu'
+import { CanvasLaunchNotice } from '../../features/settings/agentBridge/CanvasLaunchNotice'
 import styles from './CanvasPage.module.css'
 
 const loadLightboxLayer = () => import('../../workbenches/canvas/lightbox/LightboxLayer')
@@ -532,6 +533,7 @@ function CanvasProject({ projectId }: { projectId: string }) {
             onOpenBrowser={(targetUrl) => void openUrl(targetUrl)}
           />
           <div className={styles.canvasStage} data-canvas-stage>
+            <CanvasLaunchNotice projectId={projectId} />
           {/*
             ⛔ 顶部悬浮栏已整体去除（产品文档 §6.2 / 2026-09-27 应用壳改版）。
 
@@ -568,15 +570,7 @@ function CanvasProject({ projectId }: { projectId: string }) {
             </button>
           </div>
           <div className={styles.topRightActions}>
-            <button
-              type="button"
-              className={`${styles.topBtn} ${styles.bridgeBtn}`}
-              data-canvas-agent-bridge
-              aria-pressed={agentBridge.open}
-              aria-label="连接外部 Agent"
-              title="打开外部 Agent 桥接中心（Canvas MCP）"
-              onClick={openAgentBridge}
-            >
+            <CanvasConnectMenu className={`${styles.topBtn} ${styles.bridgeBtn}`}>
               <span
                 className={`${styles.bridgeDot} ${agentBridge.gatewayConnected ? styles.bridgeDotOn : ''}`}
                 aria-hidden="true"
@@ -585,7 +579,7 @@ function CanvasProject({ projectId }: { projectId: string }) {
               <span className={styles.bridgeModeTag}>
                 {agentBridge.mcpAllowWriteAndGenerate ? '全能力' : '只读'}
               </span>
-            </button>
+            </CanvasConnectMenu>
             <button
               type="button"
               className={styles.topBtn}

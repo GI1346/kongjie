@@ -22,6 +22,7 @@ export {
   ArrowLeftRight,
   ArrowRight,
   ArrowUp,
+  ArrowUpRight,
   AtSign,
   Bell,
   Bold,

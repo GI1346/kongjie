@@ -17517,7 +17517,8 @@
         "connectClient",
         "canLaunch",
         "launchDesktop",
-        "QUICK_CLIENTS"
+        "QUICK_CLIENTS",
+        "ClientLaunch"
       ],
       "owns": [
         "一键连接流程"
@@ -17528,7 +17529,7 @@
       "test": [
         "src/features/settings/agentBridge/connectClient.test.ts"
       ],
-      "budget": 40
+      "budget": 50
     },
     {
       "module": "src/features/settings/agentBridge/useConnectClient.ts",
@@ -18563,6 +18564,80 @@
         "src/workbenches/canvas/panels/AgentPanel/useAgentPromptHandoff.test.ts"
       ],
       "budget": 140
+    },
+    {
+      "module": "src/features/settings/agentBridge/launchNotice.ts",
+      "owner": "canvas-mcp-bridge",
+      "responsibility": "按项目传递一次性客户端启动反馈。",
+      "publicApi": [
+        "getLaunchNotice",
+        "showLaunchNotice",
+        "subscribeLaunchNotice"
+      ],
+      "owns": [
+        "按项目传递一次性客户端启动反馈。"
+      ],
+      "doesNotOwn": [
+        "不替代网关权限检查"
+      ],
+      "test": [
+        "src/features/settings/agentBridge/connectClient.test.ts"
+      ],
+      "budget": 20
+    },
+    {
+      "module": "src/features/settings/agentBridge/CanvasConnect.module.css",
+      "owner": "canvas-mcp-bridge",
+      "responsibility": "画布快捷菜单与启动反馈样式。",
+      "publicApi": [
+        "CSS_MODULE:Canvas MCP quick menu and launch notice"
+      ],
+      "owns": [
+        "画布快捷菜单与启动反馈样式。"
+      ],
+      "doesNotOwn": [
+        "不替代网关权限检查"
+      ],
+      "test": [
+        "src/features/settings/agentBridge/connectClient.test.ts"
+      ],
+      "budget": 70
+    },
+    {
+      "module": "src/features/settings/agentBridge/CanvasConnectMenu.tsx",
+      "owner": "canvas-mcp-bridge",
+      "responsibility": "展示客户端配置状态和一键连接菜单。",
+      "publicApi": [
+        "CanvasConnectMenu"
+      ],
+      "owns": [
+        "展示客户端配置状态和一键连接菜单。"
+      ],
+      "doesNotOwn": [
+        "不替代网关权限检查"
+      ],
+      "test": [
+        "src/features/settings/agentBridge/connectClient.test.ts"
+      ],
+      "budget": 110
+    },
+    {
+      "module": "src/features/settings/agentBridge/CanvasLaunchNotice.tsx",
+      "owner": "canvas-mcp-bridge",
+      "responsibility": "提示刷新并提供复制指令和重新唤起。",
+      "publicApi": [
+        "CanvasLaunchNotice"
+      ],
+      "owns": [
+        "提示刷新并提供复制指令和重新唤起。"
+      ],
+      "doesNotOwn": [
+        "不替代网关权限检查"
+      ],
+      "test": [
+        "src/features/settings/agentBridge/connectClient.test.ts"
+      ],
+      "budget": 80
     }
   ]
 }

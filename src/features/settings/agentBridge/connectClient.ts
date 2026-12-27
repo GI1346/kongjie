@@ -8,8 +8,15 @@ export function canLaunch(id: BridgeClientId) {
   return id !== 'more' && id !== 'deepseek-harness'
 }
 
+export interface ClientLaunch {
+  launched: boolean
+  detail: string
+  wasRunning?: boolean
+}
+
 interface LaunchDeps {
-  launch: (id: BridgeClientId, allowWrite: boolean) => Promise<{ launched: boolean; detail: string }>
+  ready?: (client: BridgeClientId, project: string | undefined, alreadyOpen: boolean) => void
+  launch: (id: BridgeClientId, allowWrite: boolean) => Promise<ClientLaunch>
   create?: () => Promise<string>
   open?: (id: string) => void
 }
@@ -22,14 +29,16 @@ export async function connectClient(id: BridgeClientId, deps: LaunchDeps) {
     chooseBridgeClient(id)
     const result = await deps.launch(id, getMcpAllowWriteAndGenerate())
     if (!result.launched) throw new Error(result.detail || '客户端未启动')
-    if (deps.create && deps.open) deps.open(await deps.create())
+    const created = deps.create && deps.open ? await deps.create() : undefined
+    if (created) deps.open?.(created)
+    deps.ready?.(id, created, !!result.wasRunning)
     return result.detail
   } finally {
     launching = false
   }
 }
 
-export const launchDesktop: LaunchDeps['launch'] = (clientId, allowWrite) => {
+export async function launchDesktop(clientId: BridgeClientId, allowWrite: boolean, wakeOnly = false): Promise<ClientLaunch> {
   if (detectRuntime() !== 'desktop') throw new Error('请在空界桌面版中使用一键连接')
-  return invoke('connect_mcp_client', { clientId, allowWrite })
+  return invoke('connect_mcp_client', { clientId, allowWrite, wakeOnly })
 }
