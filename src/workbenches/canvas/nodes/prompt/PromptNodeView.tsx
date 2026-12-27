@@ -92,6 +92,14 @@ export function PromptNodeView(props: NodeViewProps) {
     if (!ta) return
     ta.focus()
     ta.setSelectionRange(ta.value.length, ta.value.length)
+    const frame = ta.closest('[data-node-id]')
+    const leave = (event: PointerEvent) => {
+      if (event.button === 0 && event.target instanceof Element && !frame?.contains(event.target)) {
+        setEditing(false)
+      }
+    }
+    document.addEventListener('pointerdown', leave, true)
+    return () => document.removeEventListener('pointerdown', leave, true)
   }, [editing])
 
   /**
@@ -240,7 +248,13 @@ export function PromptNodeView(props: NodeViewProps) {
   }
 
   return (
-    <div ref={bodyRootRef} className={styles.body} data-prompt-body>
+    <div ref={bodyRootRef} className={editing ? `${styles.body} nodrag` : styles.body} data-prompt-body
+      onPointerDown={editing ? (e) => {
+        // 容器内节点另有一套拖动控制，保留文本选择和工具点击。
+        e.stopPropagation()
+        if (e.button === 0 && !(e.target as Element).closest('textarea,button,a')) e.preventDefault()
+      } : undefined}
+    >
       {/* 上游引用栏：列出上游图片缩略图（图1/图2…）与上游提示词胶囊，双击跳转定位 */}
       {upstreamRefs.length > 0 ? (
         <div className={styles.linkedRow} data-prompt-linked>
@@ -300,14 +314,16 @@ export function PromptNodeView(props: NodeViewProps) {
       {editing ? (
         <textarea
           ref={editRef}
-          className={styles.editArea}
+          className={`${styles.editArea} nodrag`}
           data-prompt-inline-input
           data-prompt-scroll
           value={data.text}
           placeholder="输入提示词…"
           onChange={(e) => props.emit({ type: 'updateData', patch: { text: e.target.value } })}
           onPointerDown={(e) => e.stopPropagation()}
-          onBlur={() => setEditing(false)}
+          onBlur={(e) => {
+            if (e.relatedTarget && !bodyRootRef.current?.contains(e.relatedTarget)) setEditing(false)
+          }}
           onDoubleClick={onBodyDoubleClick}
           onKeyDown={(e) => {
             // 编辑态里 Esc 退出；其余按键不透传给画布快捷键

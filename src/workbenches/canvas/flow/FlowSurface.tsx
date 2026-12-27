@@ -338,6 +338,8 @@ function FlowSurfaceInner({
   const onChildPointerDown = useCallback(
     (e: ReactPointerEvent, childId: string) => {
       if (e.button !== 0) return
+      if (e.target instanceof Element &&
+        e.target.closest('[data-node-type="prompt"]')?.querySelector('[data-prompt-inline-input]')) return
       const plan = planChildPointerDown({
         selection: store.getSelection(),
         childId,
@@ -411,7 +413,10 @@ function FlowSurfaceInner({
       const nodeId = nodeEl?.getAttribute('data-node-id') ?? null
       /** 节点内的 `.nodrag`（缩放手柄 / 文本编辑器等）：RF 不拖，直接拖动跟随也不起 */
       const noDragEl = targetEl?.closest('.nodrag') ?? null
-      const noDrag = !!nodeEl && !!noDragEl && nodeEl.contains(noDragEl)
+      const editingPrompt = nodeEl?.getAttribute('data-node-type') === 'prompt' &&
+        !!nodeEl.querySelector('[data-prompt-inline-input]')
+      const noDrag = editingPrompt || (!!nodeEl && !!noDragEl && nodeEl.contains(noDragEl))
+      if (editingPrompt && !noDragEl && e.button === 0) blockNativeNodeDrag(e.target)
       const vp = store.getViewport()
       const surfaceEl = surfaceRef.current
       if (!surfaceEl) return
