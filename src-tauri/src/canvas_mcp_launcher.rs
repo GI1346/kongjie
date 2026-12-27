@@ -1,5 +1,5 @@
 use serde::Serialize;
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Serialize)]
@@ -86,7 +86,7 @@ pub(crate) fn process_names_for_client(client_id: &str) -> &'static [&'static st
     match client_id {
         "workbuddy" => &["workbuddy.exe", "workbuddy-app.exe"],
         "antigravity" => &["antigravity.exe"],
-        "codex" => &["codex.exe", "chatgpt.exe"],
+        "codex" => &["codex.exe"],
         "claude-code" => &["claude.exe"],
         "doubao-work" => &["doubaowork.exe"],
         "cursor" => &["cursor.exe"],
@@ -163,6 +163,7 @@ pub fn connect_mcp_client(
     app: tauri::AppHandle,
     client_id: String,
     allow_write: bool,
+    wake_only: Option<bool>,
 ) -> Result<McpLaunchResult, String> {
     if uri_schemes_for_client(&client_id).is_empty() {
         return Err("该客户端需要手动启动".into());
@@ -176,15 +177,17 @@ pub fn connect_mcp_client(
     {
         return Err("未找到客户端，请安装桌面版或选择仅写入配置".into());
     }
-    if client_id != "doubao-work" {
-        crate::mcp_clients::install_mcp_client(app, client_id.clone())?;
+    if client_id != "doubao-work" && !wake_only.unwrap_or(false) {
+        crate::mcp_clients::install_mcp_client(app.clone(), client_id.clone())?;
     }
     let prompt = if allow_write {
         "请使用空界 kongjie-canvas MCP 读取当前画布，等待我给出后续创作要求。"
     } else {
         "请使用空界 kongjie-canvas MCP 只读查看当前画布，不要执行编辑和生成。"
     };
-    launch_external_client(&client_id, Some(prompt), &home)
+    let result = launch_external_client(&client_id, Some(prompt), &home)?;
+    crate::canvas_mcp_split::arrange_split_screen_async(&app, &client_id);
+    Ok(result)
 }
 
 fn launch_external_client(
@@ -192,10 +195,7 @@ fn launch_external_client(
     prompt: Option<&str>,
     home: &Path,
 ) -> Result<McpLaunchResult, String> {
-    let procs = running_process_names();
-    let was_running = process_names_for_client(client_id)
-        .iter()
-        .any(|name| procs.contains(*name));
+    let was_running = crate::canvas_mcp_split::already_open(client_id);
     let local = local_appdata_dir(home);
 
     let prefer_trae_cn =
@@ -308,7 +308,7 @@ pub fn uri_scheme_registered(_scheme: &str) -> bool {
 }
 
 #[cfg(windows)]
-pub fn running_process_names() -> HashSet<String> {
+pub fn running_processes() -> HashMap<u32, String> {
     use std::ffi::c_void;
     const TH32CS_SNAPPROCESS: u32 = 0x0000_0002;
     const INVALID_HANDLE_VALUE: isize = -1;
@@ -335,7 +335,7 @@ pub fn running_process_names() -> HashSet<String> {
         fn CloseHandle(h_object: *mut c_void) -> i32;
     }
 
-    let mut names = HashSet::new();
+    let mut names = HashMap::new();
     let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
     if snapshot.is_null() || (snapshot as isize) == INVALID_HANDLE_VALUE {
         return names;
@@ -363,7 +363,7 @@ pub fn running_process_names() -> HashSet<String> {
             .unwrap_or(entry.sz_exe_file.len());
         let name = String::from_utf16_lossy(&entry.sz_exe_file[..len]).to_ascii_lowercase();
         if !name.is_empty() {
-            names.insert(name);
+            names.insert(entry.th32_process_id, name);
         }
         ok = unsafe { Process32NextW(snapshot, &mut entry) };
     }
@@ -375,8 +375,8 @@ pub fn running_process_names() -> HashSet<String> {
 }
 
 #[cfg(not(windows))]
-pub fn running_process_names() -> HashSet<String> {
-    HashSet::new()
+pub fn running_processes() -> HashMap<u32, String> {
+    HashMap::new()
 }
 
 #[cfg(windows)]
@@ -480,14 +480,14 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn detects_current_process_via_toolhelp_snapshot() {
-        let procs = running_process_names();
+        let procs = running_processes();
         let current = std::env::current_exe()
             .ok()
             .and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_ascii_lowercase()))
             .unwrap_or_default();
         assert!(!procs.is_empty());
         assert!(
-            procs.contains(&current),
+            procs.get(&std::process::id()) == Some(&current),
             "expected current test exe {current} in running snapshot"
         );
     }
