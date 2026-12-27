@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { subscribeProjectsChanged } from '../../state/project/projectEvents'
 import { useParams, useLocation, useNavigate } from 'react-router-dom'
 import { usePlatform } from '../../app/providers/PlatformProvider'
 import { openUrl } from '@tauri-apps/plugin-opener'
@@ -170,7 +171,8 @@ function CanvasProject({ projectId }: { projectId: string }) {
 
   useEffect(() => {
     let alive = true
-    let projectName = projectId
+    let projectName = '当前空界画布项目'
+    let revision = 0
     const syncMeta = (name: string) => {
       if (!alive) return
       setAgentBridgeProjectMeta({
@@ -179,17 +181,23 @@ function CanvasProject({ projectId }: { projectId: string }) {
         nodeCount: store.getSnapshot().nodes.length,
       })
     }
-    void createProjectRepository(platform.storage)
-      .get(projectId)
-      .then((p) => {
+    const refreshName = () => {
+      const request = ++revision
+      void createProjectRepository(platform.storage).get(projectId).then((p) => {
+        if (!alive || revision !== request) return
         if (p?.name) projectName = p.name
         syncMeta(projectName)
-      })
-      .catch(() => syncMeta(projectName))
+      }).catch(() => syncMeta(projectName))
+    }
+    syncMeta(projectName)
+    refreshName()
+    const unsubName = subscribeProjectsChanged(refreshName)
     const unsub = store.subscribe(() => syncMeta(projectName))
     return () => {
       alive = false
+      unsubName()
       unsub()
+      if (getAgentBridgeState().projectMeta?.projectId === projectId) setAgentBridgeProjectMeta(null)
     }
   }, [platform.storage, projectId, store])
 

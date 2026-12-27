@@ -1,7 +1,8 @@
 import { invoke } from '@tauri-apps/api/core'
 import { detectRuntime } from '../../../platform'
 import { chooseBridgeClient, getMcpAllowWriteAndGenerate } from '../../../state/ui/agentBridgeState'
-import type { BridgeClientId } from './bridgeClientCatalog'
+import { buildContinueProjectPrompt, type BridgeClientId } from './bridgeClientCatalog'
+import type { AgentBridgeProjectMeta } from '../../../state/ui/agentBridgeState'
 
 export const QUICK_CLIENTS = ['workbuddy', 'antigravity', 'codex', 'claude-code', 'doubao-work'] as const
 export function canLaunch(id: BridgeClientId) {
@@ -12,10 +13,11 @@ export interface ClientLaunch {
   launched: boolean
   detail: string
   wasRunning?: boolean
+  promptPrefilled?: boolean
 }
 
 interface LaunchDeps {
-  ready?: (client: BridgeClientId, project: string | undefined, alreadyOpen: boolean) => void
+  ready?: (client: BridgeClientId, project: string | undefined, alreadyOpen: boolean, needsFallback: boolean) => void
   launch: (id: BridgeClientId, allowWrite: boolean) => Promise<ClientLaunch>
   create?: () => Promise<string>
   open?: (id: string) => void
@@ -31,14 +33,15 @@ export async function connectClient(id: BridgeClientId, deps: LaunchDeps) {
     if (!result.launched) throw new Error(result.detail || '客户端未启动')
     const created = deps.create && deps.open ? await deps.create() : undefined
     if (created) deps.open?.(created)
-    deps.ready?.(id, created, !!result.wasRunning)
+    deps.ready?.(id, created, !!result.wasRunning, result.promptPrefilled === false)
     return result.detail
   } finally {
     launching = false
   }
 }
 
-export async function launchDesktop(clientId: BridgeClientId, allowWrite: boolean, wakeOnly = false): Promise<ClientLaunch> {
+export async function launchDesktop(clientId: BridgeClientId, allowWrite: boolean, wakeOnly = false, meta: AgentBridgeProjectMeta | null = null): Promise<ClientLaunch> {
   if (detectRuntime() !== 'desktop') throw new Error('请在空界桌面版中使用一键连接')
-  return invoke('connect_mcp_client', { clientId, allowWrite, wakeOnly })
+  const prompt = buildContinueProjectPrompt(clientId, meta, allowWrite)
+  return invoke('connect_mcp_client', { clientId, allowWrite, wakeOnly, prompt })
 }

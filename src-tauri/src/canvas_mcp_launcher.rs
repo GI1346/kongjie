@@ -164,9 +164,13 @@ pub fn connect_mcp_client(
     client_id: String,
     allow_write: bool,
     wake_only: Option<bool>,
+    prompt: String,
 ) -> Result<McpLaunchResult, String> {
     if uri_schemes_for_client(&client_id).is_empty() {
         return Err("该客户端需要手动启动".into());
+    }
+    if !valid_intro(&prompt, allow_write) {
+        return Err("画布开场指令与当前权限不匹配，请重试".into());
     }
     crate::canvas_gateway::canvas_gateway_info(app.clone())?;
     let home = crate::mcp_clients::user_home_dir()?;
@@ -180,14 +184,21 @@ pub fn connect_mcp_client(
     if client_id != "doubao-work" && !wake_only.unwrap_or(false) {
         crate::mcp_clients::install_mcp_client(app.clone(), client_id.clone())?;
     }
-    let prompt = if allow_write {
-        "请使用空界 kongjie-canvas MCP 读取当前画布，等待我给出后续创作要求。"
-    } else {
-        "请使用空界 kongjie-canvas MCP 只读查看当前画布，不要执行编辑和生成。"
-    };
-    let result = launch_external_client(&client_id, Some(prompt), &home)?;
-    crate::canvas_mcp_split::arrange_split_screen_async(&app, &client_id);
+    let result = launch_external_client(&client_id, Some(&prompt), &home)?;
+    // Protocol clients receive the draft once. Never refill after the user sends or clears it.
+    let fallback = (!result.prompt_prefilled).then_some(prompt);
+    crate::canvas_mcp_split::arrange_split_screen_async(&app, &client_id, fallback);
     Ok(result)
+}
+
+fn valid_intro(text: &str, allow_write: bool) -> bool {
+    let mut lines = text.lines();
+    let mode = if allow_write { "当前已开启「全能力操控」" } else { "当前处于「只读观察」" };
+    !text.contains('\0') && text.len() <= 8192
+        && lines.next().is_some_and(|s| s.starts_with("请通过已连接的空界 Canvas MCP"))
+        && lines.next().is_some_and(|s| s.starts_with(mode))
+        && lines.next().is_some_and(|s| s.starts_with("请先调用 pingGateway 与 readGraph"))
+        && lines.next().is_none()
 }
 
 fn launch_external_client(
@@ -215,7 +226,7 @@ fn launch_external_client(
                 prompt_prefilled,
                 was_running,
                 detail: if prompt_prefilled {
-                    "已通过官方协议唤醒并填入画布开场指令".to_string()
+                    "已请求客户端预填画布开场指令".to_string()
                 } else {
                     "已唤醒外部客户端窗口".to_string()
                 },
@@ -439,6 +450,21 @@ mod tests {
         assert_eq!(percent_encode_query("abc-1_2.3~"), "abc-1_2.3~");
         assert_eq!(percent_encode_query("a b&c=d"), "a%20b%26c%3Dd");
         assert_eq!(percent_encode_query("轻画"), "%E8%BD%BB%E7%94%BB");
+    }
+
+    #[test]
+    fn checks_intro_mode_and_encodes_three_lines() {
+        let prompt = "请通过已连接的空界 Canvas MCP 项目「夏日 & 海」\n当前已开启「全能力操控」\n请先调用 pingGateway 与 readGraph。";
+        assert!(valid_intro(prompt, true));
+        assert!(!valid_intro(prompt, false));
+        assert!(valid_intro(&prompt.replace("当前已开启「全能力操控」", "当前处于「只读观察」"), false));
+        for id in ["codex", "claude-code", "doubao-work", "antigravity"] {
+            let (link, sent) = build_launch_uri(id, Some(prompt), false).unwrap();
+            assert!(sent && link.contains("%26") && link.matches("%0A").count() == 2);
+        }
+        for id in ["workbuddy", "cursor", "trae"] {
+            assert!(!build_launch_uri(id, Some(prompt), false).unwrap().1);
+        }
     }
 
     #[test]

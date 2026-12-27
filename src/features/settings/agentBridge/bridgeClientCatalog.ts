@@ -94,7 +94,7 @@ export function buildContinueProjectPrompt(
   meta: AgentBridgeProjectMeta | null,
   allowWrite: boolean,
 ): string {
-  const projectLabel = meta?.projectName || '当前空界画布项目'
+  const projectLabel = meta?.projectName.replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, ' ').replaceAll('「', '〈').replaceAll('」', '〉').trim() || '当前空界画布项目'
   const countText = meta ? `（当前画布共 ${meta.nodeCount} 个节点）` : ''
   const isDsh = clientId === 'deepseek-harness'
   const prefix = isDsh ? 'mcp__kongjie_canvas__' : ''

@@ -25,6 +25,8 @@ mod canvas_gateway;
 mod mcp_clients;
 mod canvas_mcp_launcher;
 mod canvas_mcp_split;
+#[cfg(windows)]
+mod canvas_mcp_prefill;
 mod channel_webview;
 mod clipper_receiver;
 mod clipper_update;

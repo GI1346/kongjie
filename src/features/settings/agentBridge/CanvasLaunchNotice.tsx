@@ -21,10 +21,10 @@ export function CanvasLaunchNotice({ projectId }: { projectId: string }) {
     setBusy(true)
     const state = getAgentBridgeState()
     try {
+      const meta = state.projectMeta?.projectId === projectId ? state.projectMeta : null
       if (wake) {
-        await launchDesktop(id, state.mcpAllowWriteAndGenerate, true)
+        await launchDesktop(id, state.mcpAllowWriteAndGenerate, true, meta)
       } else {
-        const meta = state.projectMeta?.projectId === projectId ? state.projectMeta : null
         await navigator.clipboard.writeText(buildContinueProjectPrompt(id, meta, state.mcpAllowWriteAndGenerate))
       }
       if (notice === getLaunchNotice()) setFeedback(wake ? '已重新唤起' : '已复制指令')
@@ -38,7 +38,9 @@ export function CanvasLaunchNotice({ projectId }: { projectId: string }) {
       <div className={styles.message}>
         {id === 'doubao-work'
           ? '豆包工作首次使用需添加自定义连接器，已配置时可直接使用。'
-          : `已更新 ${client.name} 配置，画布已就绪。${client.name} 已在运行，请在其中刷新 MCP 或重启一次。`}
+          : !notice.alreadyOpen
+            ? `已启动 ${client.name}。如果对话框未填入开场指令，可复制后粘贴。`
+            : `已更新 ${client.name} 配置，画布已就绪。${client.name} 已在运行，请在其中刷新 MCP 或重启一次。`}
         {feedback && <div>{feedback}</div>}
       </div>
       <button type="button" disabled={busy} data-mcp-copy onClick={() => void perform(false)}>

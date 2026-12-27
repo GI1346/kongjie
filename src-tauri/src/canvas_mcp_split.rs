@@ -114,7 +114,7 @@ pub fn is_preferred_window_title(client_id: &str, title: &str) -> bool {
     false
 }
 
-pub fn arrange_split_screen_async(app: &AppHandle, client_id: &str) {
+pub fn arrange_split_screen_async(app: &AppHandle, client_id: &str, draft: Option<String>) {
     #[cfg(windows)]
     {
         let Some(main_window) = app.get_webview_window("main") else {
@@ -130,12 +130,12 @@ pub fn arrange_split_screen_async(app: &AppHandle, client_id: &str) {
         let target_client = client_id.to_string();
         let generation = SESSION.fetch_add(1, Ordering::SeqCst) + 1;
         std::thread::spawn(move || {
-            win32_split::tile_windows(canvas_hwnd, &target_client, generation);
+            win32_split::tile_windows(canvas_hwnd, &target_client, generation, draft.as_deref());
         });
     }
     #[cfg(not(windows))]
     {
-        let _ = (app, client_id);
+        let _ = (app, client_id, draft);
     }
 }
 
@@ -451,7 +451,7 @@ mod win32_split {
     }
 
     // Wait for a real client window before changing the user's canvas.
-    pub(super) fn tile_windows(main: isize, id: &str, generation: u64) {
+    pub(super) fn tile_windows(main: isize, id: &str, generation: u64, draft: Option<&str>) {
         let main = main as *mut c_void;
         let deadline = Instant::now() + Duration::from_secs(12);
         let active = || SESSION.load(Ordering::SeqCst) == generation && unsafe { IsWindow(main) != 0 };
@@ -489,6 +489,11 @@ mod win32_split {
                 }
             }
             unsafe { SetForegroundWindow(other); }
+            if let Some(text) = draft {
+                crate::canvas_mcp_prefill::fill_empty_chat(other, text, || {
+                    active() && unsafe { GetForegroundWindow() == other }
+                });
+            }
             return;
         }
     }
