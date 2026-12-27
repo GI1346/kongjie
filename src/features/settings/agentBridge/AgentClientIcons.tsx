@@ -173,10 +173,6 @@ export function AgentClientIcon({
         </svg>
       )
 
-    case 'doubao-work':
-      return <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden data-bridge-client-icon={id}>
-        <path fillRule="evenodd" d="M3 19V5a3 3 0 0 1 3-3h4a10 10 0 1 1 0 20H6a3 3 0 0 1-3-3Zm5-2h2a5 5 0 1 0 0-10H8Z" />
-      </svg>
     case 'more':
     default:
       return (

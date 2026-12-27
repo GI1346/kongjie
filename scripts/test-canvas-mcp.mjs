@@ -247,49 +247,45 @@ try {
       JSON.stringify({ url: fixture.url, token }),
     )
   }
-  // 豆包只填命令路径，使用同一隔离网关核对无参数 STDIO 入口。
-  async function probeAdapter(program, args, cwd) {
-    const probeChild = spawn(program, args, {
-      cwd,
+  const probeChild = spawn(
+    'powershell.exe',
+    ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', adapter, '-ReleaseGate'],
+    {
+      cwd: root,
       env: {
         ...process.env,
         LOCALAPPDATA: isolatedData,
         QINGHUA_CANVAS_URL: '',
         QINGHUA_CANVAS_TOKEN: '',
       },
-      windowsHide: true,
       stdio: ['pipe', 'pipe', 'pipe'],
+    },
+  )
+  const probeResponse = await new Promise((resolve, reject) => {
+    let output = ''
+    const timer = setTimeout(
+      () => reject(new Error('canvas MCP config probe timed out')),
+      15_000,
+    )
+    probeChild.stderr.on('data', (chunk) => reject(new Error(String(chunk))))
+    probeChild.stdout.on('data', (chunk) => {
+      output += chunk
+      const line = output.split(/\r?\n/).find(Boolean)
+      if (!line) return
+      clearTimeout(timer)
+      resolve(JSON.parse(line))
     })
-    const probeResponse = await new Promise((resolve, reject) => {
-      let output = ''
-      const timer = setTimeout(
-        () => reject(new Error('canvas MCP config probe timed out')),
-        15_000,
-      )
-      probeChild.stderr.on('data', (chunk) => reject(new Error(String(chunk))))
-      probeChild.stdout.on('data', (chunk) => {
-        output += chunk
-        const line = output.split(/\r?\n/).find(Boolean)
-        if (!line) return
-        clearTimeout(timer)
-        resolve(JSON.parse(line))
-      })
-      probeChild.once('error', reject)
-      probeChild.stdin.end(
-        `${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} })}\n`,
-      )
-    })
-    try {
-      if (probeResponse.result?.tools?.[0]?.name !== 'readGraph') {
-        throw new Error(`MCP config probe failed: ${JSON.stringify(probeResponse)}`)
-      }
-    } finally {
-      if (probeChild.exitCode === null) probeChild.kill()
+    probeChild.once('error', reject)
+    probeChild.stdin.end(
+      `${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} })}\n`,
+    )
+  })
+  try {
+    if (probeResponse.result?.tools?.[0]?.name !== 'readGraph') {
+      throw new Error(`release gate config probe failed: ${JSON.stringify(probeResponse)}`)
     }
-  }
-  await probeAdapter('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', adapter, '-ReleaseGate'], root)
-  if (!process.env.QH_CANVAS_MCP_ADAPTER) {
-    await probeAdapter('cmd.exe', ['/d', '/c', 'canvas-mcp.cmd'], path.dirname(adapter))
+  } finally {
+    if (probeChild.exitCode === null) probeChild.kill()
   }
   console.log('canvas MCP stdio passed: initialize, tools/list, tools/call')
 } finally {

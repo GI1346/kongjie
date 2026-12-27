@@ -48,7 +48,7 @@ export function AgentClientGrid({
                     : status?.fileExists
                       ? '可合并'
                       : '待配置'
-                  : client.id === 'doubao-work' ? '手动填表' : '手动导出'}
+                  : '手动导出'}
               </span>
             </div>
           </button>

@@ -3,7 +3,7 @@ import { detectRuntime } from '../../../platform'
 import { chooseBridgeClient } from '../../../state/ui/agentBridgeState'
 import type { BridgeClientId } from './bridgeClientCatalog'
 
-export const QUICK_CLIENTS = ['workbuddy', 'antigravity', 'codex', 'claude-code', 'doubao-work'] as const
+export const QUICK_CLIENTS = ['workbuddy', 'antigravity', 'codex', 'claude-code'] as const
 export function canLaunch(id: BridgeClientId) {
   return id !== 'more' && id !== 'deepseek-harness'
 }

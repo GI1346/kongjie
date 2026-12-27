@@ -7,7 +7,6 @@ import { MCP_ALL_TOOLS } from '../../../workbenches/canvas/agent/mcpToolCatalog'
 import { AgentClientIcon } from './AgentClientIcons'
 import { BRIDGE_CLIENTS, type DetectedClientStatus } from './bridgeClientCatalog'
 import { QUICK_CLIENTS } from './connectClient'
-import { confirmedDoubaoCommand } from './doubaoConnector'
 import { useConnectClient } from './useConnectClient'
 import styles from './CanvasConnect.module.css'
 
@@ -73,8 +72,7 @@ export function CanvasConnectMenu({ className, children }: { className: string; 
               <AgentClientIcon id={id} size={18} />
               {BRIDGE_CLIENTS.find(client => client.id === id)?.name}
               <span className={configured.includes(id) ? styles.ready : undefined}>
-                {busy === id ? '连接中…' : configured.includes(id) ? '已配' :
-                  id === 'doubao-work' ? (confirmedDoubaoCommand() ? '已确认' : '首次填表') : '自动配并启'}
+                {busy === id ? '连接中…' : configured.includes(id) ? '已配' : '自动配并启'}
               </span>
               <Icon icon={ArrowUpRight} px={14} />
             </button>

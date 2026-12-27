@@ -36,9 +36,7 @@ export function CanvasLaunchNotice({ projectId }: { projectId: string }) {
     <div className={styles.notice} data-mcp-launch-notice role="status">
       <AgentClientIcon id={id} size={18} />
       <div className={styles.message}>
-        {id === 'doubao-work'
-          ? '豆包工作已在运行。若未看到空界工具，请在豆包工作中刷新连接器或重启客户端。'
-          : `已更新 ${client.name} 配置，画布已就绪。${client.name} 已在运行，请在其中刷新 MCP 或重启一次。`}
+        {`已更新 ${client.name} 配置，画布已就绪。${client.name} 已在运行，请在其中刷新 MCP 或重启一次。`}
         {feedback && <div>{feedback}</div>}
       </div>
       <button type="button" disabled={busy} data-mcp-copy onClick={() => void perform(false)}>

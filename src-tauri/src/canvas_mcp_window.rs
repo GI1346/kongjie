@@ -4,7 +4,7 @@ use windows_sys::Win32::{
     Foundation::{HWND, LPARAM, RECT},
     Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED},
     UI::WindowsAndMessaging::{
-        EnumWindows, GetWindow, GetWindowLongW, GetWindowRect, GetWindowTextW,
+        EnumWindows, GetWindow, GetWindowLongW, GetWindowRect,
         GetWindowThreadProcessId, IsIconic, IsWindowVisible, GWL_EXSTYLE, GW_OWNER,
         WS_EX_TOOLWINDOW,
     },
@@ -12,13 +12,7 @@ use windows_sys::Win32::{
 
 struct Search {
     processes: Vec<u32>,
-    doubao: bool,
     found: bool,
-}
-
-fn is_doubao_browser(title: &str) -> bool {
-    let title = title.trim();
-    title == "新标签页" || title.contains("豆包工作浏览器") || title.ends_with("- 新标签页")
 }
 
 unsafe extern "system" fn check_window(hwnd: HWND, param: LPARAM) -> i32 {
@@ -43,13 +37,6 @@ unsafe extern "system" fn check_window(hwnd: HWND, param: LPARAM) -> i32 {
     if cloaked != 0 {
         return 1;
     }
-    if search.doubao {
-        let mut buf = [0u16; 256];
-        let len = GetWindowTextW(hwnd, buf.as_mut_ptr(), buf.len() as i32);
-        if is_doubao_browser(&String::from_utf16_lossy(&buf[..len as usize])) {
-            return 1;
-        }
-    }
     let mut rect = RECT::default();
     if IsIconic(hwnd) == 0
         && (GetWindowRect(hwnd, &mut rect) == 0
@@ -70,18 +57,10 @@ pub fn already_open(id: &str) -> bool {
             .filter(|(pid, exe)| *pid != std::process::id() && names.contains(&exe.as_str()))
             .map(|(pid, _)| pid)
             .collect(),
-        doubao: id == "doubao-work",
         found: false,
     };
     if !search.processes.is_empty() {
         unsafe { EnumWindows(Some(check_window), &mut search as *mut Search as LPARAM) };
     }
     search.found
-}
-
-#[test]
-fn ignores_doubao_browser_windows() {
-    assert!(is_doubao_browser("新标签页"));
-    assert!(is_doubao_browser("新标签页 - 豆包工作浏览器"));
-    assert!(!is_doubao_browser("豆包工作"));
 }

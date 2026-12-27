@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "空界",
-  "version": "0.1.13",
+  "version": "0.1.14",
   "identifier": "com.gi1346.kongjie",
   "build": {
     "devUrl": "http://127.0.0.1:1420",
@@ -41,9 +41,6 @@
       "resources/FFMPEG-NOTICE.txt": "resources/FFMPEG-NOTICE.txt",
       "resources/ffmpeg-build.json": "resources/ffmpeg-build.json",
       "resources/canvas-mcp.ps1": "resources/canvas-mcp.ps1",
-      "resources/canvas-mcp.cmd": "resources/canvas-mcp.cmd",
-      "resources/canvas-mcp.dev.cmd": "resources/canvas-mcp.dev.cmd",
-      "resources/canvas-mcp.release-gate.cmd": "resources/canvas-mcp.release-gate.cmd",
       "../browser-extension/qinghua-clipper/": "resources/qinghua-clipper/"
     },
     "icon": [

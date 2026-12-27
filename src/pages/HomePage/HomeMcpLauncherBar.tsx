@@ -25,7 +25,7 @@ export function HomeMcpLauncherBar() {
       {QUICK_CLIENTS.map(id => {
         const client = BRIDGE_CLIENTS.find(item => item.id === id)!
         return <button type="button" key={id} disabled={!!pending} data-home-client={id}
-          title={id === 'doubao-work' ? '启动豆包工作，首次请配置连接器' : '写入空界 MCP 配置、启动客户端并新建画布'}
+          title="写入空界 MCP 配置、启动客户端并新建画布"
           onClick={() => void start(id)}>
           <AgentClientIcon id={id} size={17} />
           {pending === id ? '连接中…' : client.name}<span aria-hidden>↗</span>

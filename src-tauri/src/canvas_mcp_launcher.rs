@@ -16,7 +16,6 @@ pub struct McpLaunchResult {
 // Only open the client. Never pass the project, prompt or other conversation data.
 fn build_launch_uri(client_id: &str, prefer_trae_cn: bool) -> Option<&'static str> {
     Some(match client_id {
-        "doubao-work" => "doubaowork://flow/chat/chat_page",
         "antigravity" => "antigravity://",
         "claude-code" => "claude://code/new",
         "codex" => "codex://threads/new",
@@ -34,7 +33,6 @@ pub(crate) fn process_names_for_client(client_id: &str) -> &'static [&'static st
         "antigravity" => &["antigravity.exe"],
         "codex" => &["codex.exe"],
         "claude-code" => &["claude.exe"],
-        "doubao-work" => &["doubaowork.exe"],
         "cursor" => &["cursor.exe"],
         "trae" => &["trae.exe", "trae cn.exe"],
         _ => &[],
@@ -47,7 +45,6 @@ fn uri_schemes_for_client(client_id: &str) -> &'static [&'static str] {
         "antigravity" => &["antigravity"],
         "codex" => &["codex"],
         "claude-code" => &["claude"],
-        "doubao-work" => &["doubaowork"],
         "cursor" => &["cursor"],
         "trae" => &["trae", "trae-cn"],
         _ => &[],
@@ -90,10 +87,6 @@ fn find_fallback_exe(client_id: &str, home: &Path) -> Option<PathBuf> {
             .join("Programs")
             .join("WorkBuddy")
             .join("WorkBuddy.exe")],
-        "doubao-work" => vec![local
-            .join("Programs")
-            .join("DoubaoWork")
-            .join("DoubaoWork.exe")],
         "trae" => vec![
             local.join("Programs").join("Trae").join("Trae.exe"),
             local.join("Programs").join("Trae CN").join("Trae CN.exe"),
@@ -122,7 +115,7 @@ pub fn connect_mcp_client(
     {
         return Err("未找到客户端，请安装桌面版或选择仅写入配置".into());
     }
-    if client_id != "doubao-work" && !wake_only.unwrap_or(false) {
+    if !wake_only.unwrap_or(false) {
         crate::mcp_clients::install_mcp_client(app, client_id.clone())?;
     }
     launch_external_client(&client_id, &home)
@@ -367,7 +360,6 @@ mod tests {
     #[test]
     fn launches_only_known_clients_without_conversation_parameters() {
         for (id, uri) in [
-            ("doubao-work", "doubaowork://flow/chat/chat_page"),
             ("antigravity", "antigravity://"),
             ("claude-code", "claude://code/new"),
             ("codex", "codex://threads/new"),
@@ -378,6 +370,8 @@ mod tests {
             assert_eq!(build_launch_uri(id, false), Some(uri));
         }
         assert_eq!(build_launch_uri("trae", true), Some("trae-cn://"));
+        assert!(uri_schemes_for_client("doubao-work").is_empty());
+        assert_eq!(build_launch_uri("doubao-work", false), None);
         assert_eq!(build_launch_uri("unknown", false), None);
     }
 
