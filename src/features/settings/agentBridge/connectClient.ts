@@ -1,8 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { detectRuntime } from '../../../platform'
-import { chooseBridgeClient, getMcpAllowWriteAndGenerate } from '../../../state/ui/agentBridgeState'
-import { buildContinueProjectPrompt, type BridgeClientId } from './bridgeClientCatalog'
-import type { AgentBridgeProjectMeta } from '../../../state/ui/agentBridgeState'
+import { chooseBridgeClient } from '../../../state/ui/agentBridgeState'
+import type { BridgeClientId } from './bridgeClientCatalog'
 
 export const QUICK_CLIENTS = ['workbuddy', 'antigravity', 'codex', 'claude-code', 'doubao-work'] as const
 export function canLaunch(id: BridgeClientId) {
@@ -13,12 +12,11 @@ export interface ClientLaunch {
   launched: boolean
   detail: string
   wasRunning?: boolean
-  promptPrefilled?: boolean
 }
 
 interface LaunchDeps {
-  ready?: (client: BridgeClientId, project: string | undefined, alreadyOpen: boolean, needsFallback: boolean) => void
-  launch: (id: BridgeClientId, allowWrite: boolean) => Promise<ClientLaunch>
+  ready?: (client: BridgeClientId, project: string | undefined, alreadyOpen: boolean) => void
+  launch: (id: BridgeClientId) => Promise<ClientLaunch>
   create?: () => Promise<string>
   open?: (id: string) => void
 }
@@ -29,19 +27,18 @@ export async function connectClient(id: BridgeClientId, deps: LaunchDeps) {
   launching = true
   try {
     chooseBridgeClient(id)
-    const result = await deps.launch(id, getMcpAllowWriteAndGenerate())
+    const result = await deps.launch(id)
     if (!result.launched) throw new Error(result.detail || '客户端未启动')
     const created = deps.create && deps.open ? await deps.create() : undefined
     if (created) deps.open?.(created)
-    deps.ready?.(id, created, !!result.wasRunning, result.promptPrefilled === false)
+    deps.ready?.(id, created, !!result.wasRunning)
     return result.detail
   } finally {
     launching = false
   }
 }
 
-export async function launchDesktop(clientId: BridgeClientId, allowWrite: boolean, wakeOnly = false, meta: AgentBridgeProjectMeta | null = null): Promise<ClientLaunch> {
+export async function launchDesktop(clientId: BridgeClientId, wakeOnly = false): Promise<ClientLaunch> {
   if (detectRuntime() !== 'desktop') throw new Error('请在空界桌面版中使用一键连接')
-  const prompt = buildContinueProjectPrompt(clientId, meta, allowWrite)
-  return invoke('connect_mcp_client', { clientId, allowWrite, wakeOnly, prompt })
+  return invoke('connect_mcp_client', { clientId, wakeOnly })
 }

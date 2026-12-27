@@ -9,77 +9,23 @@ pub struct McpLaunchResult {
     pub client_id: String,
     pub launched: bool,
     pub method: String,
-    pub prompt_prefilled: bool,
     pub was_running: bool,
     pub detail: String,
 }
 
-pub fn percent_encode_query(input: &str) -> String {
-    let mut out = String::with_capacity(input.len() * 2);
-    for &byte in input.as_bytes() {
-        let unreserved = byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~');
-        if unreserved {
-            out.push(byte as char);
-        } else {
-            out.push('%');
-            const HEX: &[u8; 16] = b"0123456789ABCDEF";
-            out.push(HEX[(byte >> 4) as usize] as char);
-            out.push(HEX[(byte & 0x0F) as usize] as char);
-        }
-    }
-    out
-}
-
-pub fn build_launch_uri(
-    client_id: &str,
-    prompt: Option<&str>,
-    prefer_trae_cn: bool,
-) -> Option<(String, bool)> {
-    let clean_prompt = prompt.map(str::trim).filter(|s| !s.is_empty());
-    match client_id {
-        "doubao-work" => match clean_prompt {
-            Some(text) => Some((
-                format!(
-                    "doubaowork://flow/chat/chat_page?open_new_conversation=1&input_text={}",
-                    percent_encode_query(text)
-                ),
-                true,
-            )),
-            None => Some(("doubaowork://flow/chat/chat_page".to_string(), false)),
-        },
-        "antigravity" => match clean_prompt {
-            Some(text) => Some((
-                format!("antigravity://open?prompt={}", percent_encode_query(text)),
-                true,
-            )),
-            None => Some(("antigravity://".to_string(), false)),
-        },
-        "claude-code" => match clean_prompt {
-            Some(text) => Some((
-                format!("claude://code/new?q={}", percent_encode_query(text)),
-                true,
-            )),
-            None => Some(("claude://code/new".to_string(), false)),
-        },
-        "codex" => match clean_prompt {
-            Some(text) => Some((
-                format!("codex://threads/new?prompt={}", percent_encode_query(text)),
-                true,
-            )),
-            None => Some(("codex://threads/new".to_string(), false)),
-        },
-        "workbuddy" => Some(("workbuddy://".to_string(), false)),
-        "cursor" => Some(("cursor://".to_string(), false)),
-        "trae" => Some((
-            if prefer_trae_cn {
-                "trae-cn://".to_string()
-            } else {
-                "trae://".to_string()
-            },
-            false,
-        )),
-        _ => None,
-    }
+// Only open the client. Never pass the project, prompt or other conversation data.
+fn build_launch_uri(client_id: &str, prefer_trae_cn: bool) -> Option<&'static str> {
+    Some(match client_id {
+        "doubao-work" => "doubaowork://flow/chat/chat_page",
+        "antigravity" => "antigravity://",
+        "claude-code" => "claude://code/new",
+        "codex" => "codex://threads/new",
+        "workbuddy" => "workbuddy://",
+        "cursor" => "cursor://",
+        "trae" if prefer_trae_cn => "trae-cn://",
+        "trae" => "trae://",
+        _ => return None,
+    })
 }
 
 pub(crate) fn process_names_for_client(client_id: &str) -> &'static [&'static str] {
@@ -162,15 +108,10 @@ fn find_fallback_exe(client_id: &str, home: &Path) -> Option<PathBuf> {
 pub fn connect_mcp_client(
     app: tauri::AppHandle,
     client_id: String,
-    allow_write: bool,
     wake_only: Option<bool>,
-    prompt: String,
 ) -> Result<McpLaunchResult, String> {
     if uri_schemes_for_client(&client_id).is_empty() {
         return Err("该客户端需要手动启动".into());
-    }
-    if !valid_intro(&prompt, allow_write) {
-        return Err("画布开场指令与当前权限不匹配，请重试".into());
     }
     crate::canvas_gateway::canvas_gateway_info(app.clone())?;
     let home = crate::mcp_clients::user_home_dir()?;
@@ -182,31 +123,16 @@ pub fn connect_mcp_client(
         return Err("未找到客户端，请安装桌面版或选择仅写入配置".into());
     }
     if client_id != "doubao-work" && !wake_only.unwrap_or(false) {
-        crate::mcp_clients::install_mcp_client(app.clone(), client_id.clone())?;
+        crate::mcp_clients::install_mcp_client(app, client_id.clone())?;
     }
-    let result = launch_external_client(&client_id, Some(&prompt), &home)?;
-    // Protocol clients receive the draft once. Never refill after the user sends or clears it.
-    let fallback = (!result.prompt_prefilled).then_some(prompt);
-    crate::canvas_mcp_split::arrange_split_screen_async(&app, &client_id, fallback);
-    Ok(result)
+    launch_external_client(&client_id, &home)
 }
 
-fn valid_intro(text: &str, allow_write: bool) -> bool {
-    let mut lines = text.lines();
-    let mode = if allow_write { "当前已开启「全能力操控」" } else { "当前处于「只读观察」" };
-    !text.contains('\0') && text.len() <= 8192
-        && lines.next().is_some_and(|s| s.starts_with("请通过已连接的空界 Canvas MCP"))
-        && lines.next().is_some_and(|s| s.starts_with(mode))
-        && lines.next().is_some_and(|s| s.starts_with("请先调用 pingGateway 与 readGraph"))
-        && lines.next().is_none()
-}
-
-fn launch_external_client(
-    client_id: &str,
-    prompt: Option<&str>,
-    home: &Path,
-) -> Result<McpLaunchResult, String> {
-    let was_running = crate::canvas_mcp_split::already_open(client_id);
+fn launch_external_client(client_id: &str, home: &Path) -> Result<McpLaunchResult, String> {
+    #[cfg(windows)]
+    let was_running = crate::canvas_mcp_window::already_open(client_id);
+    #[cfg(not(windows))]
+    let was_running = false;
     let local = local_appdata_dir(home);
 
     let prefer_trae_cn =
@@ -216,20 +142,15 @@ fn launch_external_client(
         .any(|scheme| uri_scheme_registered(scheme));
 
     if scheme_registered {
-        if let Some((uri, prompt_prefilled)) = build_launch_uri(client_id, prompt, prefer_trae_cn) {
-            shell_open(&uri)?;
+        if let Some(uri) = build_launch_uri(client_id, prefer_trae_cn) {
+            shell_open(uri)?;
             return Ok(McpLaunchResult {
                 ok: true,
                 client_id: client_id.to_string(),
                 launched: true,
                 method: "deeplink".to_string(),
-                prompt_prefilled,
                 was_running,
-                detail: if prompt_prefilled {
-                    "已请求客户端预填画布开场指令".to_string()
-                } else {
-                    "已唤醒外部客户端窗口".to_string()
-                },
+                detail: "已唤醒外部客户端窗口".to_string(),
             });
         }
     }
@@ -241,7 +162,6 @@ fn launch_external_client(
             client_id: client_id.to_string(),
             launched: true,
             method: "msix".to_string(),
-            prompt_prefilled: false,
             was_running,
             detail: "已通过桌面应用入口唤醒客户端窗口".to_string(),
         });
@@ -254,7 +174,6 @@ fn launch_external_client(
             client_id: client_id.to_string(),
             launched: true,
             method: "exe".to_string(),
-            prompt_prefilled: false,
             was_running,
             detail: "已启动外部客户端程序".to_string(),
         });
@@ -446,61 +365,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn percent_encodes_utf8_and_reserved_chars() {
-        assert_eq!(percent_encode_query("abc-1_2.3~"), "abc-1_2.3~");
-        assert_eq!(percent_encode_query("a b&c=d"), "a%20b%26c%3Dd");
-        assert_eq!(percent_encode_query("轻画"), "%E8%BD%BB%E7%94%BB");
-    }
-
-    #[test]
-    fn checks_intro_mode_and_encodes_three_lines() {
-        let prompt = "请通过已连接的空界 Canvas MCP 项目「夏日 & 海」\n当前已开启「全能力操控」\n请先调用 pingGateway 与 readGraph。";
-        assert!(valid_intro(prompt, true));
-        assert!(!valid_intro(prompt, false));
-        assert!(valid_intro(&prompt.replace("当前已开启「全能力操控」", "当前处于「只读观察」"), false));
-        for id in ["codex", "claude-code", "doubao-work", "antigravity"] {
-            let (link, sent) = build_launch_uri(id, Some(prompt), false).unwrap();
-            assert!(sent && link.contains("%26") && link.matches("%0A").count() == 2);
+    fn launches_only_known_clients_without_conversation_parameters() {
+        for (id, uri) in [
+            ("doubao-work", "doubaowork://flow/chat/chat_page"),
+            ("antigravity", "antigravity://"),
+            ("claude-code", "claude://code/new"),
+            ("codex", "codex://threads/new"),
+            ("workbuddy", "workbuddy://"),
+            ("cursor", "cursor://"),
+            ("trae", "trae://"),
+        ] {
+            assert_eq!(build_launch_uri(id, false), Some(uri));
         }
-        for id in ["workbuddy", "cursor", "trae"] {
-            assert!(!build_launch_uri(id, Some(prompt), false).unwrap().1);
-        }
-    }
-
-    #[test]
-    fn builds_official_deeplinks_with_prompt_prefill_for_four_clients() {
-        let prompt = Some("请连接轻画画布");
-        let (db_uri, db_pre) = build_launch_uri("doubao-work", prompt, false).unwrap();
-        assert!(db_pre);
-        assert!(db_uri.starts_with("doubaowork://flow/chat/chat_page?open_new_conversation=1&input_text="));
-        assert!(db_uri.contains("%E8%BD%BB%E7%94%BB"));
-
-        let (ag_uri, ag_pre) = build_launch_uri("antigravity", prompt, false).unwrap();
-        assert!(ag_pre);
-        assert!(ag_uri.starts_with("antigravity://open?prompt="));
-
-        let (cc_uri, cc_pre) = build_launch_uri("claude-code", prompt, false).unwrap();
-        assert!(cc_pre);
-        assert!(cc_uri.starts_with("claude://code/new?q="));
-
-        let (cx_uri, cx_pre) = build_launch_uri("codex", prompt, false).unwrap();
-        assert!(cx_pre);
-        assert!(cx_uri.starts_with("codex://threads/new?prompt="));
-
-        let (wb_uri, wb_pre) = build_launch_uri("workbuddy", prompt, false).unwrap();
-        assert!(!wb_pre);
-        assert_eq!(wb_uri, "workbuddy://");
-    }
-
-    #[test]
-    fn doubao_work_without_prompt_targets_chat_page_not_browser() {
-        let (uri_none, pre_none) = build_launch_uri("doubao-work", None, false).unwrap();
-        assert!(!pre_none);
-        assert_eq!(uri_none, "doubaowork://flow/chat/chat_page");
-
-        let (uri_blank, pre_blank) = build_launch_uri("doubao-work", Some("   "), false).unwrap();
-        assert!(!pre_blank);
-        assert_eq!(uri_blank, "doubaowork://flow/chat/chat_page");
+        assert_eq!(build_launch_uri("trae", true), Some("trae-cn://"));
+        assert_eq!(build_launch_uri("unknown", false), None);
     }
 
     #[cfg(windows)]

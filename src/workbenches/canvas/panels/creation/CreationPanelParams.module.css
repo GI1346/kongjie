@@ -373,6 +373,25 @@
   cursor: pointer;
 }
 
+.sameSource {
+  flex: none;
+  height: 36px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-1);
+  font-size: var(--fs-chip);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.sameSource:disabled {
+  color: var(--text-3);
+  cursor: not-allowed;
+}
+
+.sameSource:enabled:hover,
 .presetBtn:hover {
   background: var(--bg-hover);
 }

@@ -1,6 +1,6 @@
 import type { BridgeClientId } from './bridgeClientCatalog'
 
-interface Notice { client: BridgeClientId; project: string; alreadyOpen: boolean }
+interface Notice { client: BridgeClientId; project: string }
 let notice: Notice | null = null
 const listeners = new Set<() => void>()
 export const getLaunchNotice = () => notice

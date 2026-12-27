@@ -2,7 +2,7 @@ import type { PanelModel } from '../panelModel'
 import { IconPreset, IconSpinner } from '../../toolbar/icons'
 import { PresetMenu, PresetOptions } from '../PresetMenu'
 import type { OutputActions } from './creationPanelTypes'
-import { RefreshCw, ArrowUp, CircleStop, Icon } from '../../../../ui/icon'
+import { ArrowUp, CircleStop, Icon } from '../../../../ui/icon'
 import { creationStyles as styles } from './creationStyles'
 
 function RunArrow() {
@@ -102,8 +102,7 @@ export function CreationRunActionsView({
       {outputActions && !running && (
         <button
           type="button"
-          className={styles.presetBtn}
-          aria-label="同源再抽"
+          className={styles.sameSource}
           title="同源再抽 · 复用输入和参数，保留原图"
           data-same-source
           disabled={runDisabled}
@@ -112,7 +111,9 @@ export function CreationRunActionsView({
           onPointerLeave={() => outputActions.preview(null)}
           onBlur={() => outputActions.preview(null)}
           onClick={outputActions.repeat}
-        ><Icon icon={RefreshCw} px={17} /></button>
+        >
+          同源再抽
+        </button>
       )}
       <button
         onPointerEnter={() => !running && outputActions?.preview('run')}

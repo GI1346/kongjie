@@ -94,6 +94,21 @@ function render(
   })
 }
 
+it('生成节点同源再抽仅显示文字，无渠道时与普通生成一起禁用', async () => {
+  const html = renderPanel(await channelStore([]), {
+    data: generationSpec.createDefaultData(),
+    model: emptyModel,
+    running: false,
+    globalRunning: false,
+    error: null,
+    onEvent: () => {},
+    onClose: () => {},
+    outputActions: { repeat: () => {}, preview: () => {} },
+  })
+  expect(html).toMatch(/<button[^>]*data-same-source[^>]*disabled[^>]*>同源再抽<\/button>/)
+  expect(html).toMatch(/<button[^>]*disabled[^>]*data-panel-run/)
+})
+
 describe('CreationPanel · 面板舒适高度', () => {
   it('空面板和有参考素材的面板使用同一完整高度', async () => {
     const channels = await channelStore([])
