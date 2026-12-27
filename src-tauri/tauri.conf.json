@@ -41,6 +41,9 @@
       "resources/FFMPEG-NOTICE.txt": "resources/FFMPEG-NOTICE.txt",
       "resources/ffmpeg-build.json": "resources/ffmpeg-build.json",
       "resources/canvas-mcp.ps1": "resources/canvas-mcp.ps1",
+      "resources/canvas-mcp.cmd": "resources/canvas-mcp.cmd",
+      "resources/canvas-mcp.dev.cmd": "resources/canvas-mcp.dev.cmd",
+      "resources/canvas-mcp.release-gate.cmd": "resources/canvas-mcp.release-gate.cmd",
       "../browser-extension/qinghua-clipper/": "resources/qinghua-clipper/"
     },
     "icon": [

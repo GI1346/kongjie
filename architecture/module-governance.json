@@ -16865,6 +16865,8 @@
         "subscribeAgentBridge",
         "openAgentBridge",
         "closeAgentBridge",
+        "openDoubaoSetup",
+        "closeDoubaoSetup",
         "toggleAgentBridge",
         "getMcpAllowWriteAndGenerate",
         "setMcpAllowWriteAndGenerate",
@@ -17530,6 +17532,62 @@
         "src/features/settings/agentBridge/connectClient.test.ts"
       ],
       "budget": 50
+    },
+    {
+      "module": "src/features/settings/agentBridge/doubaoConnector.ts",
+      "owner": "canvas-mcp-bridge",
+      "responsibility": "根据空界桌面命令与本地确认记录判断豆包是否需要填表。",
+      "publicApi": [
+        "confirmedDoubaoCommand",
+        "rememberDoubaoCommand",
+        "needsDoubaoSetup"
+      ],
+      "owns": [
+        "豆包命令路径确认与首次连接判断"
+      ],
+      "doesNotOwn": [
+        "不操作豆包窗口或改写连接器配置"
+      ],
+      "test": [
+        "src/features/settings/agentBridge/AgentBridgeModal.test.ts"
+      ],
+      "budget": 45
+    },
+    {
+      "module": "src/features/settings/agentBridge/DoubaoSetupDialog.tsx",
+      "owner": "canvas-mcp-bridge",
+      "responsibility": "展示豆包工作首次连接信息与分步启动操作。",
+      "publicApi": [
+        "DoubaoSetupDialog"
+      ],
+      "owns": [
+        "三项字段与复制反馈、打开和确认按钮"
+      ],
+      "doesNotOwn": [
+        "不负责生成适配器和修改网关权限"
+      ],
+      "test": [
+        "src/features/settings/agentBridge/AgentBridgeModal.test.ts"
+      ],
+      "budget": 105
+    },
+    {
+      "module": "src/features/settings/agentBridge/DoubaoSetupDialog.module.css",
+      "owner": "canvas-mcp-bridge",
+      "responsibility": "控制豆包首次连接引导的窗口与表单排版。",
+      "publicApi": [
+        "CSS_MODULE:Doubao setup dialog and connector fields"
+      ],
+      "owns": [
+        "弹窗布局、字段换行和窄屏滚动"
+      ],
+      "doesNotOwn": [
+        "不改变其他客户端配置窗口样式"
+      ],
+      "test": [
+        "src/features/settings/agentBridge/AgentBridgeModal.test.ts"
+      ],
+      "budget": 80
     },
     {
       "module": "src/features/settings/agentBridge/useConnectClient.ts",

@@ -8,6 +8,7 @@ export interface AgentBridgeProjectMeta {
 
 export interface AgentBridgeState {
   selectedClientId?: string
+  doubaoSetup?: { command: string; returnToBridge: boolean }
   open: boolean
   mcpAllowWriteAndGenerate: boolean
   gatewayUrl: string
@@ -37,13 +38,18 @@ function lastClient() {
   try { return window.localStorage.getItem('kongjie:mcpClient') ?? undefined } catch { return undefined }
 }
 
-let state: AgentBridgeState = {
-  selectedClientId: lastClient(),
+const defaults: AgentBridgeState = {
   open: false,
-  mcpAllowWriteAndGenerate: readPersistedAllowWrite(),
+  mcpAllowWriteAndGenerate: false,
   gatewayUrl: 'http://127.0.0.1:28766',
   gatewayConnected: false,
   projectMeta: null,
+}
+
+let state: AgentBridgeState = {
+  ...defaults,
+  selectedClientId: lastClient(),
+  mcpAllowWriteAndGenerate: readPersistedAllowWrite(),
 }
 
 const listeners = new Set<() => void>()
@@ -58,9 +64,7 @@ export function getAgentBridgeState(): AgentBridgeState {
 
 export function subscribeAgentBridge(listener: () => void): () => void {
   listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
+  return () => { listeners.delete(listener) }
 }
 
 export function chooseBridgeClient(id: string): void {
@@ -78,13 +82,25 @@ export function openAgentBridge(): void {
 
 export function closeAgentBridge(): void {
   if (!state.open) return
-  state = { ...state, open: false }
+  state = { ...state, open: false, doubaoSetup: undefined }
+  emit()
+}
+
+export function openDoubaoSetup(command: string): void {
+  chooseBridgeClient('doubao-work')
+  state = { ...state, open: true, doubaoSetup: { command, returnToBridge: state.open } }
+  emit()
+}
+
+export function closeDoubaoSetup(): void {
+  if (!state.doubaoSetup) return
+  state = { ...state, open: state.doubaoSetup.returnToBridge, doubaoSetup: undefined }
   emit()
 }
 
 export function toggleAgentBridge(): void {
-  state = { ...state, open: !state.open }
-  emit()
+  if (state.open) closeAgentBridge()
+  else openAgentBridge()
 }
 
 export function getMcpAllowWriteAndGenerate(): boolean {
@@ -119,12 +135,6 @@ export function setAgentBridgeGatewayStatus(connected: boolean, url?: string): v
 }
 
 export function resetAgentBridgeStateForTests(): void {
-  state = {
-    open: false,
-    mcpAllowWriteAndGenerate: false,
-    gatewayUrl: 'http://127.0.0.1:28766',
-    gatewayConnected: false,
-    projectMeta: null,
-  }
+  state = { ...defaults }
   emit()
 }

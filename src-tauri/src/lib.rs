@@ -299,6 +299,7 @@ pub fn run() {
             window_lifecycle::ui_heartbeat,
             window_lifecycle::restart_app,
             canvas_gateway::canvas_gateway_info,
+            canvas_gateway::doubao_mcp_command,
             canvas_gateway::canvas_gateway_respond,
             mcp_clients::detect_mcp_clients,
             mcp_clients::install_mcp_client,

@@ -1,0 +1,54 @@
+.dialog {
+  box-sizing: border-box;
+  width: min(602px, calc(100vw - 32px));
+  max-height: calc(100vh - 40px);
+  overflow: auto;
+  margin: auto;
+  padding: 20px;
+  background: var(--bg-surface);
+  color: var(--text-1);
+  border: var(--border);
+  border-radius: var(--radius-node);
+  box-shadow: var(--shadow-float);
+  font-size: var(--fs-label);
+  line-height: 1.5;
+}
+.dialog::backdrop {
+  background: color-mix(in srgb, var(--text-1) 16%, transparent);
+  backdrop-filter: blur(4px);
+}
+.header { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
+.header button { flex: none; }
+.header h2 { margin: 0; font-size: 16px; line-height: 1.4; }
+.header p { margin: 4px 0 0; color: var(--text-2); }
+.logo {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  background: var(--bg-subtle);
+  border: var(--border);
+  border-radius: var(--radius-control);
+}
+.field {
+  background: var(--bg-subtle);
+  border: var(--border);
+  border-radius: var(--radius-studio);
+  padding: 9px 12px;
+  margin-top: 8px;
+  font-size: var(--fs-chip);
+}
+.field > div, .footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.field > div:first-child { color: var(--text-2); flex-wrap: wrap; margin-bottom: 3px; }
+.field code { font-family: var(--font-mono); overflow-wrap: anywhere; user-select: text; }
+.field button { height: 26px; font-size: inherit; padding: 0 8px; flex: none; }
+.footer { flex-wrap: wrap; margin-top: 16px; }
+.footer button { height: 36px; }
+.dialog button:disabled { opacity: .55; cursor: wait; }
+.error { color: var(--danger); margin-top: 8px; overflow-wrap: anywhere; }

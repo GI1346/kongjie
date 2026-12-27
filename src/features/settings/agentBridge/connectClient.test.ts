@@ -2,11 +2,38 @@ import { describe, expect, it, vi } from 'vitest'
 import { buildContinueProjectPrompt } from './bridgeClientCatalog'
 import { invoke } from '@tauri-apps/api/core'
 import { connectClient, launchDesktop, QUICK_CLIENTS } from './connectClient'
+import { needsDoubaoSetup, rememberDoubaoCommand } from './doubaoConnector'
+import { closeDoubaoSetup } from '../../../state/ui/agentBridgeState'
 import { getAgentBridgeState, setMcpAllowWriteAndGenerate } from '../../../state/ui/agentBridgeState'
 
 vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true, invoke: vi.fn() }))
 
 describe('首页和画布共用 MCP', () => {
+  it('豆包只在确认相同路径后直启，路径变化或主动查看时重开引导', async () => {
+    const values = new Map<string, string>()
+    vi.stubGlobal('window', { localStorage: {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => values.set(key, value),
+    } })
+    try {
+      const cmd = 'C:\\空界\\resources\\canvas-mcp.cmd'
+      vi.mocked(invoke).mockResolvedValue(cmd)
+      expect(await needsDoubaoSetup(false)).toBe(true)
+      closeDoubaoSetup()
+      expect(await needsDoubaoSetup(false)).toBe(true)
+      closeDoubaoSetup()
+      rememberDoubaoCommand(cmd)
+      expect(await needsDoubaoSetup(false)).toBe(false)
+      expect(await needsDoubaoSetup(true)).toBe(true)
+      closeDoubaoSetup()
+      vi.mocked(invoke).mockResolvedValue('D:\\空界\\resources\\canvas-mcp.cmd')
+      expect(await needsDoubaoSetup(false)).toBe(true)
+    } finally {
+      closeDoubaoSetup()
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('七个桌面客户端启动和重新唤起只传客户端与唤起标记', async () => {
     expect(QUICK_CLIENTS).toEqual(['workbuddy', 'antigravity', 'codex', 'claude-code', 'doubao-work'])
     for (const clientId of [...QUICK_CLIENTS, 'cursor', 'trae'] as const) {

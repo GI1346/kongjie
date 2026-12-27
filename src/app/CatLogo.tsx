@@ -1,6 +1,6 @@
 import logoUrl from '../assets/kongjie-logo.png'
 
-/** 首页、侧栏和 Agent 共用同一张透明图标。 */
+/** 首页、侧栏和 Agent 共用同一张空界图标。 */
 export function CatLogo({ size = 28, className }: { size?: number; className?: string }) {
   return (
     <img

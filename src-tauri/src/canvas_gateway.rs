@@ -156,6 +156,29 @@ pub fn resolved_mcp_args(app: &AppHandle) -> (String, Vec<String>) {
     (script_path, mcp_args)
 }
 
+// 豆包的命令栏只接收一个路径。入口与适配器一起安装，不把令牌写入命令。
+fn doubao_adapter(script: &std::path::Path, config: &str) -> PathBuf {
+    script.with_file_name(match mcp_switch_for_config_name(config) {
+        Some("-Dev") => "canvas-mcp.dev.cmd",
+        Some("-ReleaseGate") => "canvas-mcp.release-gate.cmd",
+        _ => "canvas-mcp.cmd",
+    })
+}
+
+#[tauri::command]
+pub fn doubao_mcp_command(app: AppHandle) -> Result<String, String> {
+    if !cfg!(windows) {
+        return Err("豆包工作连接器需要 Windows 桌面版".into());
+    }
+    let (path, _) = resolved_mcp_args(&app);
+    let script = std::path::Path::new(&path);
+    let cmd = doubao_adapter(script, active_gateway_config_name());
+    if !script.is_file() || !cmd.is_file() {
+        return Err("找不到豆包工作连接脚本，请重新安装空界完整版".into());
+    }
+    Ok(cmd.display().to_string())
+}
+
 #[tauri::command]
 pub fn canvas_gateway_info(app: AppHandle) -> Result<GatewayInfo, String> {
     let state = GATEWAY
@@ -720,6 +743,20 @@ mod tests {
             gateway_config_name(std::path::Path::new("E:\\apps\\空界\\kongjie.exe"), true),
             "canvas-gateway.release-gate.json"
         );
+    }
+
+    #[test]
+    fn doubao_mcp_adapters_match_the_gateway_and_packaged_resources() {
+        let resources = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources");
+        let conf: Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        for name in ["canvas-gateway.json", "canvas-gateway.dev.json", "canvas-gateway.release-gate.json"] {
+            let cmd = doubao_adapter(&resources.join("canvas-mcp.ps1"), name);
+            let key = format!("resources/{}", cmd.file_name().unwrap().to_string_lossy());
+            assert_eq!(conf["bundle"]["resources"][&key], key);
+            let text = std::fs::read_to_string(cmd).unwrap();
+            let (_, tail) = text.trim().split_once(r#"-File "%~dp0canvas-mcp.ps1""#).unwrap();
+            assert_eq!(tail.trim(), mcp_switch_for_config_name(name).unwrap_or(""));
+        }
     }
 
     #[test]

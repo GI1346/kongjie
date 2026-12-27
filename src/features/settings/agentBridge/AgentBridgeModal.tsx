@@ -1,6 +1,7 @@
 import { chooseBridgeClient } from '../../../state/ui/agentBridgeState'
 import { canLaunch } from './connectClient'
 import { useConnectClient } from './useConnectClient'
+import { DoubaoSetupDialog } from './DoubaoSetupDialog'
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { detectRuntime } from '../../../platform'
@@ -83,13 +84,13 @@ export function AgentBridgeModal() {
   }, [desktop])
 
   useEffect(() => {
-    if (!bridge.open) return
+    if (!bridge.open || bridge.doubaoSetup) return
     setNotice('')
     void refresh()
-  }, [bridge.open, refresh])
+  }, [bridge.open, bridge.doubaoSetup, refresh])
 
   useEffect(() => {
-    if (!bridge.open || typeof window === 'undefined') return
+    if (!bridge.open || bridge.doubaoSetup || typeof window === 'undefined') return
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation()
@@ -98,7 +99,7 @@ export function AgentBridgeModal() {
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [bridge.open])
+  }, [bridge.open, bridge.doubaoSetup])
 
   const detectedMap = useMemo(
     () => new Map(detectedList.map((item) => [item.id, item] as const)),
@@ -181,12 +182,12 @@ export function AgentBridgeModal() {
     }
   }
 
-  const launch = async () => {
+  const launch = async (configure = false) => {
     if (busy) return
     setBusy(true)
     setNotice('正在连接客户端…')
     try {
-      await connect(selectedId)
+      await connect(selectedId, configure)
       setNotice('')
     } catch (error) {
       setNotice(String(error instanceof Error ? error.message : error))
@@ -195,6 +196,8 @@ export function AgentBridgeModal() {
     }
   }
   if (!bridge.open) return null
+  if (bridge.doubaoSetup) return <DoubaoSetupDialog command={bridge.doubaoSetup.command} />
+  const doubao = selectedId === 'doubao-work'
 
   return (
     <div
@@ -271,29 +274,30 @@ export function AgentBridgeModal() {
             detected={detectedMap}
             onSelect={(id) => {
               chooseBridgeClient(id)
+              setDrawerTab(null)
               setNotice('')
             }}
           />
 
           <div className={styles.columns}>
             <div className={styles.leftCol}>
-              <div className={styles.sectionTitle}>目标配置路径</div>
+              <div className={styles.sectionTitle}>{doubao ? '豆包工作内的设置入口' : '目标配置路径'}</div>
               <div className={styles.pathBox} data-bridge-selected-path>
                 <code>{selectedStatus?.configPath ?? selectedClient.defaultPathHint}</code>
               </div>
 
               {canLaunch(selectedId) && <p className={styles.notice}>
-                {selectedId === 'doubao-work' ? '请先配置自定义连接器。' : '启动前会写入空界配置，修改前自动备份。'}
+                {doubao ? '首次连接请在豆包工作中保存 STDIO 连接器。' : '启动前会写入空界配置，修改前自动备份。'}
                 {current ? '使用当前画布。' : '启动成功后新建画布。'}保留当前权限。
               </p>}
-              <div className={styles.safetyGrid}>
+              {!doubao && <div className={styles.safetyGrid}>
                 {SAFETY_PILLS.map((label) => (
                   <span key={label} className={styles.safetyPill}>
                     <Icon icon={Check} px={12} />
                     <span>{label}</span>
                   </span>
                 ))}
-              </div>
+              </div>}
 
               {selectedId === 'deepseek-harness' ? (
                 <div className={styles.dshNotice} data-bridge-dsh-notice>
@@ -330,9 +334,9 @@ export function AgentBridgeModal() {
               type="button"
               className={`${styles.linkBtn} ${drawerTab === 'config' ? styles.linkBtnOn : ''}`}
               data-bridge-toggle-config
-              onClick={() => setDrawerTab((cur) => (cur === 'config' ? null : 'config'))}
+              onClick={() => doubao ? void launch(true) : setDrawerTab((cur) => (cur === 'config' ? null : 'config'))}
             >
-              查看写入配置
+              {doubao ? '查看连接器配置' : '查看写入配置'}
             </button>
             <button
               type="button"
@@ -362,7 +366,7 @@ export function AgentBridgeModal() {
               <Icon icon={Copy} px={13} />
               <span>复制提示词</span>
             </button>
-            <button
+            {!doubao && <button
               type="button"
               className={styles.secondaryBtn}
               data-bridge-install
@@ -370,7 +374,7 @@ export function AgentBridgeModal() {
               onClick={() => void handleInstall()}
             >
               {selectedClient.autoInstallable ? '仅写入配置' : '复制通用配置'}
-            </button>
+            </button>}
             {canLaunch(selectedId) && (
               <button type="button" className={styles.primaryBtn} data-bridge-launch disabled={busy}
                 onClick={() => void launch()}>

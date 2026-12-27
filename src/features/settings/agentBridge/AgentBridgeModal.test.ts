@@ -5,6 +5,9 @@ import { createElement } from 'react'
 import TestRenderer, { act } from 'react-test-renderer'
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
+  closeDoubaoSetup,
+  getAgentBridgeState,
+  openDoubaoSetup,
   openAgentBridge,
   resetAgentBridgeStateForTests,
   setAgentBridgeProjectMeta,
@@ -27,6 +30,30 @@ beforeEach(() => {
 })
 
 describe('AgentBridgeModal · 外部 Agent 桥接中心', () => {
+  it('豆包快捷入口可取消，配置页重开后返回原页，保留权限与三项手填信息', () => {
+    const command = 'C:\\Program Files\\空界\\resources\\canvas-mcp.cmd'
+    openDoubaoSetup(command)
+    closeDoubaoSetup()
+    expect(getAgentBridgeState().open).toBe(false)
+    openAgentBridge()
+    openDoubaoSetup(command)
+    let tree!: TestRenderer.ReactTestRenderer
+    act(() => {
+      tree = TestRenderer.create(createElement(MemoryRouter, null,
+        createElement(PlatformProvider, { create: () => createMemoryPlatform() }, createElement(AgentBridgeModal))))
+    })
+    const dialog = tree.root.findByType('dialog')
+    expect(dialog.findAllByType('code').map(field => field.children[0])).toEqual([
+      'kongjie-canvas', 'STDIO', command,
+    ])
+    expect(dialog.findAllByType('button').filter(b => b.props['aria-label']?.startsWith('复制'))).toHaveLength(3)
+    expect(JSON.stringify(tree.toJSON())).toContain('「参数」和「环境变量」留空')
+    act(() => { closeDoubaoSetup() })
+    expect(getAgentBridgeState()).toMatchObject({ open: true, selectedClientId: 'doubao-work', mcpAllowWriteAndGenerate: false })
+    expect(tree.root.findAllByType('dialog')).toHaveLength(0)
+    act(() => tree.unmount())
+  })
+
   it('支持切换客户端、展示 DeepSeek Harness YAML 预览（无 \\\\?\\）与权限分段切换', () => {
     setAgentBridgeProjectMeta({ projectId: 'p1', projectName: '春季主视觉', nodeCount: 8 })
     openAgentBridge()
