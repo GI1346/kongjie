@@ -177,7 +177,8 @@
  * 溢出不会挡住别的节点（画布按节点矩形做命中与选区，浮层只在 hover 时出现）。
  */
 .body:has([data-loop-node]),
-.body:has([data-fusion-node]) {
+.body:has([data-fusion-node]),
+.body:has([data-sticky-node]) {
   overflow: visible;
 }
 
@@ -259,4 +260,19 @@
   .frame {
     transition: none;
   }
+}
+
+/* 纯文字便签：外框完全退让给纸面，隐藏通用粗白选中环改由便签自身纯内描边呈现（#1380 / #1381） */
+.frame[data-node-type='sticky'] {
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-node);
+}
+
+.frame[data-node-type='sticky']::after {
+  display: none;
+}
+
+.frame[data-node-type='sticky'] .resizeHandle:hover {
+  background: transparent;
 }

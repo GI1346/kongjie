@@ -1,0 +1,17 @@
+.bar, .bar strong, .bar button { display:flex; align-items:center; gap: 7px; }
+.bar {
+  padding: 10px 14px;
+  border: 1px solid var(--stroke);
+  border-radius: 14px;
+  background: var(--bg-surface);
+  box-shadow: var(--home-composer-shadow);
+  flex-wrap: wrap;
+  font-size: var(--fs-body);
+}
+.bar button { padding: 7px 6px; background: transparent; color: var(--text-1); border: none; border-radius: 8px; font: inherit; cursor: pointer; }
+.bar button:hover { background: var(--bg-subtle); }
+.bar button:disabled { cursor: wait; opacity: .55; }
+.bar span { font-size: var(--fs-label); color: var(--text-2); }
+.config { margin-left: auto; }
+.bar div { flex-basis: 100%; color: var(--text-2); }
+@media(max-width:1210px) { .caption {display:none;} .bar button { padding-inline: 4px; font-size: 13px; gap: 5px; } .bar { gap: 3px; padding-inline: 9px; } }

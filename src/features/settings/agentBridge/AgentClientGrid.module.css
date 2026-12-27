@@ -103,3 +103,11 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+@media (min-width: 850px) {
+  .grid { grid-template-columns: minmax(0,1fr); align-content: start; gap: 4px; }
+  .card { min-height: 39px; border-color: transparent; background: transparent; padding: 8px; justify-content: center; }
+  .cardSelected { border-color: var(--stroke-focus); background: var(--bg-surface); }
+  .bottomRow { display: none; }
+  .name { font-size: var(--fs-body); }
+}

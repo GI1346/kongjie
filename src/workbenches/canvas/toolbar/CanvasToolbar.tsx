@@ -1,3 +1,4 @@
+import { Icon as NoteIcon, StickyNote } from '../../../ui/icon'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { MouseEvent as ReactMouseEvent } from 'react'
 import { useCanvasStore, useSelection } from '../storeContext'
@@ -71,6 +72,7 @@ const NODE_MENU: readonly { type: NodeType; label: string; icon: ReactNode }[] =
   { type: 'generation', label: '生成节点', icon: <IconGeneration size={ICON_SIZE} /> },
   { type: 'compare', label: '对比节点', icon: <IconCompare size={ICON_SIZE} /> },
   { type: 'fusion', label: '融合节点', icon: <IconFusion size={ICON_SIZE} /> },
+  { type: 'sticky', label: '纯文字便签', icon: <NoteIcon icon={StickyNote} px={ICON_SIZE} /> },
   { type: 'table', label: '多维表格', icon: <Icon icon={Grid3x3} px={ICON_SIZE} /> },
   { type: 'concurrent', label: '并发生成', icon: <Icon icon={Network} px={ICON_SIZE} /> },
 ]
@@ -179,7 +181,7 @@ export function CanvasToolbar({
     if (r.kind === 'too-few') store.notify('至少选中 2 个节点才能排列', 'error')
     setOpenMenu(null)
   }
-
+
 
   /**
    * 工具的统一定义：一个图标 + 一个名称 + 一个动作。

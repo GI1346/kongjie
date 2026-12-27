@@ -442,7 +442,7 @@ export async function executeConfirmedTool(
       const blocked = referenceAnalysisBlockedProblems('applyPlan', ctx)
       if (blocked.length > 0) return { ok: false, problems: blocked }
       const existing = ctx.store.getSnapshot().nodes.flatMap((n) => {
-        if (n.type === 'batch' || n.type === 'loop' || n.type === 'table' || n.type === 'concurrent') return []
+        if (n.type === 'batch' || n.type === 'loop' || n.type === 'table' || n.type === 'concurrent' || n.type === 'sticky') return []
         return [{ id: n.id, type: n.type }]
       })
       const { problems, plan: validatedPlan } = planProblems(a, existing, ctx.resolveNodeIds)

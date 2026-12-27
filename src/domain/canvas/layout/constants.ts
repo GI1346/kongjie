@@ -87,6 +87,9 @@ export const NODE_MINIMUMS: Record<NodeType, Size> = {
    * 参考实现把这个卡片叫「紧凑卡片」；高度同样由视图按内容写回（`ResizeObserver`），
    * 这只是开箱可用值。
    */
+  sticky: { w: 196, h: 172 },
   fusion: { w: 280, h: 260 },
 }
 
+
+export const STICKY_NODE_DEFAULT_SIZE = { w: 236, h: 224 }

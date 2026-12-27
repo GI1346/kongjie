@@ -73,7 +73,18 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
+}
+
+.listGuide {
+  margin-left: 11px;
+  padding: 2px 0 3px 10px;
+  border-left: 1px solid var(--tree-guide);
+  transition: border-color 150ms var(--ease-out);
+}
+
+.listGuideActive {
+  border-left-color: var(--tree-guide-active);
 }
 
 .groupRow,
@@ -101,7 +112,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 0 52px 0 4px;
+  padding: 0 var(--space-2) 0 4px;
   border: 0;
   border-radius: inherit;
   background: transparent;
@@ -113,7 +124,12 @@
   cursor: pointer;
 }
 
-.groupMain {
+.groupRow:hover .groupMain,
+.groupRow:focus-within .groupMain,
+.groupRow:has(.iconButtonOn) .groupMain,
+.projectRow:hover .projectMain,
+.projectRow:focus-within .projectMain,
+.projectRow:has(.iconButtonOn) .projectMain {
   padding-right: 52px;
 }
 
@@ -165,23 +181,43 @@
   font-variant-numeric: tabular-nums;
 }
 
+.groupRow:has(.rowActions):hover .groupCount,
+.groupRow:has(.rowActions):focus-within .groupCount,
+.groupRow:has(.iconButtonOn) .groupCount {
+  opacity: 0;
+}
+
 .projectMain {
-  padding-left: 23px;
+  padding-left: 8px;
 }
 
 .projectName {
-  color: var(--text-3);
+  color: var(--text-2);
 }
 
-.projectTime {
-  flex: 0 0 auto;
-  color: var(--text-3);
-  font-size: var(--fs-chip);
-  font-variant-numeric: tabular-nums;
+.projectRow:hover .projectName,
+.projectRow:focus-within .projectName {
+  color: var(--text-1);
 }
 
-.projectRowActive {
-  background: var(--bg-surface);
+.projectRowActive,
+.projectRowActive:hover {
+  background: var(--bg-selected);
+}
+
+.projectRowActive::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 5px;
+  bottom: 5px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.listGuide .projectRowActive::before {
+  left: -11px;
 }
 
 .projectRowActive .projectName {
@@ -189,6 +225,7 @@
   font-weight: 600;
 }
 
+.projectRow:hover .projectIcon,
 .projectRowActive .projectIcon {
   color: var(--text-1);
 }

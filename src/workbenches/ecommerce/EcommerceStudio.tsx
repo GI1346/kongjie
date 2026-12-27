@@ -25,7 +25,7 @@ import {
   type EcommerceUpload,
   type EcommerceStudioProps,
 } from './studio/studioContracts'
-import { GenerationStageView } from './studio/EcommerceStudioStatusViews'
+import { EcommerceStudioFormFooter, GenerationStageView } from './studio/EcommerceStudioStatusViews'
 import { EcommerceStudioCategoryRail } from './studio/EcommerceStudioCategoryRail'
 import { EcommerceStudioUploadPanels } from './studio/EcommerceStudioUploadPanels'
 import { EcommerceStudioCommonParameters } from './studio/EcommerceStudioCommonParameters'
@@ -614,26 +614,20 @@ export function EcommerceStudio({
 
         </div>
 
-        {error ? (
-          <p className={styles.error} role="alert" data-ecommerce-error>
-            {error}
-          </p>
-        ) : null}
-        <button
-          type="button"
-          className={styles.generate}
-          disabled={running}
-          data-ecommerce-generate
-          onClick={start}
-        >
-          {running ? '生成中…' : mode.mediaKind === 'video' ? '生成视频' : `生成${mode.label}`}
-        </button>
-        <GenerationStageView stage={generationStage} />
-        {textRecordWarning ? (
-          <p className={styles.error} role="alert" data-ecommerce-record-warning>
-            {textRecordWarning}
-          </p>
-        ) : null}
+        <EcommerceStudioFormFooter
+          error={error}
+          running={running}
+          label={
+            running
+              ? '生成中…'
+              : mode.mediaKind === 'video'
+                ? `生成视频（1 条）`
+                : `生成${mode.label}（${batchOutputCount} 张）`
+          }
+          generationStage={generationStage}
+          textRecordWarning={textRecordWarning}
+          onStart={start}
+        />
 
       </aside>
 

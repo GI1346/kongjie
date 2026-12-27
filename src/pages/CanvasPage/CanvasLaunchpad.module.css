@@ -1,0 +1,320 @@
+/* 无限画布启动台：素材与生成双入口（100% tokens.css 中性单色语义令牌） */
+.stage {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 32px;
+  box-sizing: border-box;
+  background-color: var(--bg-canvas);
+  color: var(--text-1);
+  font-family: var(--font-sans);
+  --spot-x: 50%;
+  --spot-y: 45%;
+  --spot-opacity: 0;
+}
+
+.stageDragOver::after {
+  content: '';
+  position: absolute;
+  inset: 14px;
+  z-index: 4;
+  border-radius: 18px;
+  border: 2px dashed var(--stroke-strong);
+  background: color-mix(in srgb, var(--text-1) 4%, transparent);
+  pointer-events: none;
+}
+
+.backdrop {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+}
+
+.dotsBase {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(var(--home-dot-base) 1.15px, transparent 1.15px);
+  background-size: 24px 24px;
+}
+
+.dotsLit {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(var(--home-dot-lit) 1.3px, transparent 1.3px);
+  background-size: 24px 24px;
+  opacity: var(--spot-opacity, 0);
+  transition: opacity 260ms var(--ease-out);
+  -webkit-mask-image: radial-gradient(
+    360px circle at var(--spot-x, 50%) var(--spot-y, 45%),
+    var(--home-spot-mask-solid) 0%,
+    var(--home-spot-mask-mid) 48%,
+    transparent 100%
+  );
+  mask-image: radial-gradient(
+    360px circle at var(--spot-x, 50%) var(--spot-y, 45%),
+    var(--home-spot-mask-solid) 0%,
+    var(--home-spot-mask-mid) 48%,
+    transparent 100%
+  );
+}
+
+.spotHalo {
+  position: absolute;
+  inset: 0;
+  opacity: var(--spot-opacity, 0);
+  transition: opacity 320ms var(--ease-out);
+  background: radial-gradient(
+    460px circle at var(--spot-x, 50%) var(--spot-y, 45%),
+    var(--home-spot-halo) 0%,
+    transparent 72%
+  );
+}
+
+.inner {
+  position: relative;
+  z-index: 2;
+  width: min(1020px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 38px;
+}
+
+.head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+}
+
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.title {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  line-height: 1.25;
+  color: var(--text-1);
+}
+
+.cue {
+  margin-top: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 15px 7px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--stroke);
+  background: var(--bg-surface);
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition:
+    border-color 180ms var(--ease-out),
+    color 180ms var(--ease-out),
+    background-color 180ms var(--ease-out);
+}
+
+.cue:hover:not(:disabled) {
+  border-color: var(--stroke-strong);
+  color: var(--text-1);
+  background: var(--bg-hover);
+}
+
+.cue:focus-visible {
+  outline: 2px solid var(--text-1);
+  outline-offset: 2px;
+}
+
+.cue:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.cards {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+@media (max-width: 920px) {
+  .cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.card {
+  box-sizing: border-box;
+  border: 1px solid var(--stroke);
+  border-radius: 18px;
+  background: var(--bg-surface);
+  color: var(--text-1);
+  font-family: inherit;
+  padding: 24px 22px 22px;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 176px;
+  transition:
+    transform 220ms var(--ease-out),
+    border-color 220ms var(--ease-out),
+    background-color 220ms var(--ease-out),
+    box-shadow 220ms var(--ease-out);
+}
+
+.card:hover:not(:disabled) {
+  transform: translateY(-3px);
+  border-color: var(--stroke-strong);
+  background: var(--bg-subtle);
+  box-shadow: var(--shadow-float);
+}
+
+.card:focus-visible {
+  outline: 2px solid var(--text-1);
+  outline-offset: 2px;
+}
+
+.card:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.cardTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.cardIcon {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  border: 1px solid var(--stroke);
+  background: var(--bg-subtle);
+  color: var(--text-1);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  transition:
+    background-color 220ms var(--ease-out),
+    color 220ms var(--ease-out),
+    border-color 220ms var(--ease-out);
+}
+
+.card:hover:not(:disabled) .cardIcon {
+  background: var(--accent);
+  color: var(--accent-text);
+  border-color: var(--accent);
+}
+
+.numWrap {
+  position: relative;
+  width: 22px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+}
+
+.num {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-3);
+  transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out);
+}
+
+.arrow {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  color: var(--text-1);
+  opacity: 0;
+  transform: translateX(-5px);
+  transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out);
+}
+
+.card:hover:not(:disabled) .num {
+  opacity: 0;
+  transform: translateX(4px);
+}
+
+.card:hover:not(:disabled) .arrow {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+.cardCopy {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.cardTitle {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+  color: var(--text-1);
+}
+
+.cardDesc {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+
+.footHint {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-3);
+  text-align: center;
+}
+
+.error {
+  margin: 0;
+  color: var(--danger);
+  font-size: var(--fs-label);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dotsLit,
+  .spotHalo,
+  .cue,
+  .card,
+  .cardIcon,
+  .num,
+  .arrow {
+    transition: none;
+  }
+}
+
+:global([data-motion='reduced']) .dotsLit,
+:global([data-motion='reduced']) .spotHalo,
+:global([data-motion='reduced']) .cue,
+:global([data-motion='reduced']) .card,
+:global([data-motion='reduced']) .cardIcon,
+:global([data-motion='reduced']) .num,
+:global([data-motion='reduced']) .arrow {
+  transition: none;
+}

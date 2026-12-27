@@ -665,17 +665,61 @@
   inset: 0;
   display: grid;
   place-content: center;
-  gap: 6px;
-  text-align: center;
+  padding: var(--space-4);
   pointer-events: none;
 }
 
-.empty span {
-  color: var(--text-2);
-  font-size: var(--fs-body);
+.emptyGuide {
+  position: relative;
+  max-width: min(540px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 36px 48px;
+  box-sizing: border-box;
+  background: transparent;
+  text-align: center;
 }
 
-.empty small {
+.emptyCorner {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  border-color: var(--text-3);
+  border-style: solid;
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.emptyCornerTl { top: 0; left: 0; border-width: 1.5px 0 0 1.5px; }
+.emptyCornerTr { top: 0; right: 0; border-width: 1.5px 1.5px 0 0; }
+.emptyCornerBl { bottom: 0; left: 0; border-width: 0 0 1.5px 1.5px; }
+.emptyCornerBr { bottom: 0; right: 0; border-width: 0 1.5px 1.5px 0; }
+
+.emptyEyebrow {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: var(--text-3);
+}
+
+.emptyTitle {
+  color: var(--text-1);
+  font-size: 17px;
+  line-height: 1.4;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.emptyFlow {
+  color: var(--text-2);
+  font-size: var(--fs-label);
+  line-height: 1.6;
+}
+
+.emptyShortcuts {
+  margin-top: 4px;
   color: var(--text-3);
   font-size: var(--fs-chip);
 }

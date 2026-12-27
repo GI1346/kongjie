@@ -48,9 +48,10 @@ describe('节点规格注册表', () => {
       'generation',
       'group',
       'prompt',
+      'sticky',
       'table',
     ])
-    expect(allSpecs()).toHaveLength(7)
+    expect(allSpecs()).toHaveLength(8)
   })
 
   it('提示词节点默认数据可用，输入收集返回自身文本', () => {

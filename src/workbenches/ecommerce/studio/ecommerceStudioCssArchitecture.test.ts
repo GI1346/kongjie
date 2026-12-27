@@ -68,5 +68,9 @@ describe('ecommerce studio CSS architecture', () => {
       expect(baseStyles).toBeTypeOf('object')
       expect(source).not.toContain('System.Object[]')
     }
+    const statusSource = sourceText(PART_GLOB['./EcommerceStudioStatus.module.css'])
+    if (statusSource) {
+      expect(statusSource).not.toMatch(/\.(?:generate|emptySlot|addSlot|seg)\b/)
+    }
   })
 })

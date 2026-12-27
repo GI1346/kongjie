@@ -1,0 +1,579 @@
+.wrap {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 16px;
+}
+
+.card {
+  position: relative;
+  width: 100%;
+  border-radius: 20px;
+  border: 1px solid var(--stroke);
+  background: var(--bg-surface);
+  box-shadow:
+    var(--home-composer-shadow),
+    inset 0 1px 0 var(--home-card-inner-highlight);
+  padding: 18px 24px 16px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow: visible;
+  transition: border-color var(--dur-hover) var(--ease-out), box-shadow var(--dur-hover) var(--ease-out);
+}
+
+.card:focus-within,
+.cardDragOver {
+  border-color: var(--stroke-strong);
+  box-shadow: 0 12px 32px var(--agent-panel-shadow);
+}
+
+/* 左上角参考图缩略条（样式对齐画布创作面板） */
+.assetsStrip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.assetThumb {
+  position: relative;
+  flex: 0 0 auto;
+  width: 48px;
+  height: 48px;
+  box-sizing: border-box;
+  overflow: visible;
+  background: var(--bg-subtle);
+  border-radius: 8px;
+}
+
+.assetThumbHidden .assetThumbFrame {
+  opacity: 0.35;
+}
+
+.assetThumbFrame {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  box-sizing: border-box;
+  border: 1px solid var(--stroke);
+  border-radius: 7px;
+  background: transparent;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: border-color var(--dur-hover) var(--ease-out);
+}
+
+.assetThumbFrame:hover {
+  border-color: var(--stroke-strong);
+}
+
+.assetThumbFrame img,
+.assetThumbFrame video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.assetKindBadge {
+  position: absolute;
+  left: 3px;
+  bottom: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  background: var(--overlay-scrim);
+  color: var(--overlay-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.assetAudioCard {
+  width: 100%;
+  height: 100%;
+  padding: 4px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  color: var(--text-1);
+}
+
+.assetAudioLabel {
+  width: 100%;
+  font-size: 9px;
+  line-height: 1.1;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-2);
+}
+
+.assetBadge {
+  position: absolute;
+  left: -7px;
+  top: -7px;
+  z-index: 2;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: var(--overlay-scrim);
+  color: var(--overlay-text);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.assetDeleteBadge {
+  position: absolute;
+  right: -7px;
+  top: -7px;
+  z-index: 3;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 999px;
+  background: var(--danger);
+  color: var(--accent-text);
+  cursor: pointer;
+  opacity: 0;
+  box-shadow: 0 0 0 1.5px var(--bg-surface);
+  transition: opacity var(--dur-hover) var(--ease-out);
+}
+
+.assetThumb:hover .assetDeleteBadge,
+.assetThumb:focus-within .assetDeleteBadge {
+  opacity: 1;
+}
+
+.assetEye {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  z-index: 2;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--stroke);
+  border-radius: 999px;
+  background: var(--bg-surface);
+  color: var(--text-1);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--dur-hover) var(--ease-out);
+}
+
+.assetThumb:hover .assetEye,
+.assetEye:focus-visible,
+.assetThumbHidden .assetEye {
+  opacity: 1;
+}
+
+.assetAddBtn {
+  width: 48px;
+  height: 48px;
+  flex: 0 0 48px;
+  padding: 0;
+  box-sizing: border-box;
+  border: 1px dashed var(--stroke);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    border-color var(--dur-hover) var(--ease-out),
+    color var(--dur-hover) var(--ease-out),
+    background var(--dur-hover) var(--ease-out);
+}
+
+.assetAddBtn:hover,
+.assetAddBtn:focus-visible {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--bg-hover);
+}
+
+@keyframes cursorBlink {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+:global([data-motion='reduced']) .typeCursor {
+  animation: none;
+}
+
+.textareaStage {
+  position: relative;
+  width: 100%;
+  min-height: 82px;
+}
+
+.textareaStage .editorInput {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  min-height: 82px;
+  max-height: 200px;
+  padding: 0;
+  font-size: 15.5px;
+  line-height: 1.65;
+}
+
+.exampleOverlay {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  color: var(--text-3);
+  font-family: var(--font-sans);
+  font-size: 15.5px;
+  line-height: 1.65;
+  display: flex;
+  align-items: flex-start;
+}
+
+.typeCursor {
+  display: inline-block;
+  width: 2px;
+  height: 1.05em;
+  background: var(--text-3);
+  margin-left: 2px;
+  vertical-align: -0.15em;
+  animation: cursorBlink 0.9s steps(2, start) infinite;
+}
+
+.tabHint {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 8px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--stroke);
+  background: var(--bg-subtle);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-3);
+  vertical-align: 1px;
+}
+
+.mentionMenu {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 6px);
+  z-index: 60;
+  width: 296px;
+  max-width: 100%;
+  padding: var(--space-3);
+  border-radius: 12px;
+  border: 1px solid var(--stroke-strong);
+  background: var(--bg-surface);
+  box-shadow: 0 12px 28px var(--agent-panel-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.mentionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.mentionTitle {
+  color: var(--text-1);
+  font-size: var(--fs-label);
+  font-weight: var(--fw-title);
+}
+
+.mentionHint {
+  color: var(--text-3);
+  font-size: var(--fs-chip);
+}
+
+.mentionGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.mentionGridExpanded {
+  max-height: 224px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.mentionCell {
+  position: relative;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 1.5px solid transparent;
+  border-radius: calc(var(--radius-control) - 2px);
+  background: var(--bg-subtle);
+  overflow: hidden;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-hover) var(--ease-out),
+    transform var(--dur-hover) var(--ease-out);
+}
+
+.mentionCell:hover,
+.mentionCell:focus-visible,
+.mentionCellActive {
+  border-color: var(--stroke-focus);
+  transform: translateY(-1px);
+  outline: none;
+}
+
+.mentionCell img,
+.mentionCell video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.mentionCellBadge {
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: var(--overlay-scrim);
+  color: var(--overlay-text);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.mentionKindTag {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  background: var(--overlay-scrim);
+  color: var(--overlay-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.mentionAudioCell {
+  width: 100%;
+  height: 100%;
+  padding: 4px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  color: var(--text-1);
+}
+
+.mentionAudioLabel {
+  width: 100%;
+  font-size: 9.5px;
+  line-height: 1.15;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-2);
+}
+
+.mentionMore {
+  width: 100%;
+  height: 28px;
+  border: 1px solid var(--stroke);
+  border-radius: var(--radius-control);
+  background: var(--bg-subtle);
+  color: var(--text-2);
+  font-family: var(--font-sans);
+  font-size: var(--fs-chip);
+  cursor: pointer;
+  transition: background var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
+}
+
+.mentionMore:hover {
+  background: var(--bg-hover);
+  color: var(--text-1);
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0;
+  border-top: none;
+  flex-wrap: wrap;
+}
+
+.toolsLeft {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  --home-chip-h: 34px;
+  --home-chip-r: 10px;
+  --home-chip-pad: 0 11px;
+  --home-chip-fs: 13px;
+  --home-chip-gap: 6px;
+  --home-chip-color: var(--text-2);
+  --home-chip-label-max: 140px;
+}
+
+.hiddenInput {
+  display: none;
+}
+
+.paramBtn {
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 10px;
+  border: 0;
+  background: transparent;
+  color: var(--text-2);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: background var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
+}
+
+.paramBtn:hover,
+.paramBtn:focus-visible {
+  color: var(--text-1);
+  background: var(--bg-hover);
+}
+
+.paramBtnActive {
+  color: var(--text-1);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.paramBtnActive:hover {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.submitBtn {
+  height: 36px;
+  padding: 0 20px;
+  border-radius: 10px;
+  border: 0;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  font-weight: var(--fw-title);
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity var(--dur-hover) var(--ease-out);
+}
+
+.submitBtn:hover:not(:disabled) {
+  opacity: 0.9;
+}
+
+.submitBtn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.chips {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+}
+
+.chip {
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 11px;
+  border: 1px solid var(--stroke);
+  background: var(--bg-surface);
+  color: var(--text-2);
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  font-weight: var(--fw-title);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  transition:
+    background var(--dur-hover) var(--ease-out),
+    color var(--dur-hover) var(--ease-out),
+    border-color var(--dur-hover) var(--ease-out),
+    transform var(--dur-hover) var(--ease-out);
+}
+
+.chip:hover {
+  background: var(--bg-hover);
+  border-color: var(--stroke-strong);
+  color: var(--text-1);
+  transform: translateY(-1px);
+}
+
+.chipTag {
+  font-size: var(--fs-chip);
+  color: var(--text-3);
+  font-weight: 400;
+}
+
+.skillPicker { position: absolute; bottom: 104px; left: 120px; display: grid; gap: 4px; background: var(--bg-surface); color: var(--text-1); padding: 8px; max-height: 244px; overflow: auto; border: var(--border); border-radius: var(--radius-control); box-shadow: var(--home-composer-shadow); z-index: 4; }
+.skillPicker button { background: transparent; color: inherit; border: 0; cursor: pointer; font: inherit; padding: 8px 14px; text-align: left; }
+.skillPicker button:hover { background: var(--bg-hover); }

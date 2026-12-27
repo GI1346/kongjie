@@ -93,3 +93,44 @@ export function GenerationStageView({ stage }: { stage: EcommerceGenerationStage
     </div>
   )
 }
+
+export function EcommerceStudioFormFooter({
+  error,
+  running,
+  label,
+  generationStage,
+  textRecordWarning,
+  onStart,
+}: {
+  error: string
+  running: boolean
+  label: string
+  generationStage: EcommerceGenerationStage | null
+  textRecordWarning: string
+  onStart: () => void
+}) {
+  return (
+    <div className={styles.formFooter} data-ecommerce-form-footer>
+      {error ? (
+        <p className={styles.error} role="alert" data-ecommerce-error>
+          {error}
+        </p>
+      ) : null}
+      <button
+        type="button"
+        className={styles.generate}
+        disabled={running}
+        data-ecommerce-generate
+        onClick={onStart}
+      >
+        {label}
+      </button>
+      <GenerationStageView stage={generationStage} />
+      {textRecordWarning ? (
+        <p className={styles.error} role="alert" data-ecommerce-record-warning>
+          {textRecordWarning}
+        </p>
+      ) : null}
+    </div>
+  )
+}

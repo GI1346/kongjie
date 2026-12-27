@@ -7,24 +7,41 @@ import { StoryboardEpisodeListPanel } from './StoryboardEpisodeListPanel'
 import { StoryboardEpisodeWorkspacePanel } from './StoryboardEpisodeWorkspacePanel'
 import { StoryboardSourcePanel } from './StoryboardSourcePanel'
 import { StoryboardTopBar } from './StoryboardTopBar'
-import type { StoryboardEditorViewProps } from './StoryboardEditor.types'
+import type { StoryboardEditorViewProps, StoryboardStage } from './StoryboardEditor.types'
 import styles from './StoryboardPage.module.css'
+import stageStyles from './StoryboardStages.module.css'
 
 export function StoryboardEditorView(props: StoryboardEditorViewProps) {
   const { preview, sourcePreview, selected, timeline, actions } = props
   const [logsOpen, setLogsOpen] = useState(false)
+  const [localStage, setLocalStage] = useState<StoryboardStage>(
+    props.episodes.length > 0 ? 'shots' : 'script',
+  )
+  const activeStage = props.stage ?? localStage
+  const handleStageChange = props.onStageChange ?? setLocalStage
 
   return (
-    <div className={styles.page} data-storyboard-page>
-      <StoryboardTopBar {...props} onOpenLogs={() => setLogsOpen(true)} />
-      <div className={styles.body}>
-        <section className={styles.left} aria-label="剧本与分集">
-          <StoryboardSourcePanel {...props} />
-          <StoryboardEpisodeListPanel {...props} />
-          <StoryboardAssetPanel {...props} />
-        </section>
-        <StoryboardEpisodeWorkspacePanel {...props} />
-      </div>
+    <div className={styles.page} data-storyboard-page data-storyboard-active-stage={activeStage}>
+      <StoryboardTopBar
+        {...props}
+        stage={activeStage}
+        onStageChange={handleStageChange}
+        onOpenLogs={() => setLogsOpen(true)}
+      />
+
+      {activeStage === 'script' ? (
+        <StoryboardSourcePanel {...props} />
+      ) : activeStage === 'cast' ? (
+        <StoryboardAssetPanel {...props} />
+      ) : (
+        <div className={stageStyles.shotsLayout} data-storyboard-stage="shots">
+          <aside className={stageStyles.epRail} aria-label="分集列表">
+            <StoryboardEpisodeListPanel {...props} />
+          </aside>
+          <StoryboardEpisodeWorkspacePanel {...props} />
+        </div>
+      )}
+
       {preview && timeline.clips.length > 0 ? (
         <EpisodePreview
           clips={timeline.clips}

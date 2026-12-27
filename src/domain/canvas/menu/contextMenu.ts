@@ -55,6 +55,7 @@ export const CREATABLE_TYPES: readonly { type: NodeType; label: string }[] = [
   { type: 'fusion', label: '融合节点' },
   { type: 'table', label: '多维表格' },
   { type: 'concurrent', label: '并发生成' },
+  { type: 'sticky', label: '纯文字便签' },
 ]
 
 /** 右键菜单里带「生成」项的类型（§4.1：生成节点 / 批量节点） */
@@ -132,7 +133,7 @@ export function nodeMenuItems(
    * 禁用 / 启用（§4.1 / §9.3）：只列另一侧那一项 —— 已经禁用的节点再列「禁用」
    * 就是一个点了没反应的死项。它归「编辑 / 结构」那一组，删除仍单独置底。
    */
-  items.push({
+  if (type !== 'sticky') items.push({
     id: opts.disabled ? 'enable' : 'disable',
     label: opts.disabled ? '启用' : '禁用',
     action: { kind: 'toggleDisabled' },

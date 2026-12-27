@@ -339,8 +339,9 @@ export function ProjectTree({ open, activeProjectId, recentOnly = false }: Proje
     pendingRuntimeOperations,
   ])
 
-  const menuProject =
-    menu?.kind === 'project'
+  const guide = (items: readonly ProjectListItem[]) => [styles.list, styles.listGuide,
+    items.some(item => item.id === activeProjectId) ? styles.listGuideActive : ''].join(' ')
+  const menuProject = menu?.kind === 'project'
       ? projects.find((project) => project.id === menu.id) ?? null
       : null
   const menuFolder =
@@ -432,7 +433,7 @@ export function ProjectTree({ open, activeProjectId, recentOnly = false }: Proje
                     onMore={(button) => showMenu({ kind: 'folder', id: folder.id }, button)}
                   />
                   {!isCollapsed && (
-                    <ul className={styles.list}>
+                    <ul className={guide(folderProjects)}>
                       {folderProjects.length === 0 ? (
                         <li className={styles.groupEmpty}>文件夹为空</li>
                       ) : (
@@ -483,7 +484,7 @@ export function ProjectTree({ open, activeProjectId, recentOnly = false }: Proje
                     onMore={undefined}
                   />
                   {!isCollapsed && (
-                    <ul className={styles.list}>
+                    <ul className={guide(groupProjects)}>
                       {groupProjects.length === 0 ? (
                         <li className={styles.groupEmpty}>暂无项目</li>
                       ) : (

@@ -1,3 +1,4 @@
+import { Icon as NoteIcon, StickyNote } from '../../../ui/icon'
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import { useSyncExternalStore } from 'react'
 import { useCanvasStore, useGraph } from '../storeContext'
@@ -66,6 +67,7 @@ const MENU_ICON: Record<string, ReactNode> = {
   'create:loop': <IconLoop size={MENU_ICON_SIZE} />,
   /** 融合节点：与左侧「＋」菜单取同一份图标组件（各画一套迟早漂） */
   'create:fusion': <IconFusion size={MENU_ICON_SIZE} />,
+  'create:sticky': <NoteIcon icon={StickyNote} px={MENU_ICON_SIZE} />,
   'create:table': <Icon icon={Grid3x3} px={MENU_ICON_SIZE} />,
   'create:concurrent': <Icon icon={Network} px={MENU_ICON_SIZE} />,
   /** 运行类 / 编辑类：与节点功能栏取同一份矢量图标（用户 2026-10-16：#550） */

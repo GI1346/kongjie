@@ -1,3 +1,4 @@
+import { useAgentPromptHandoff } from './useAgentPromptHandoff'
 import type { TaskShutdownControl } from '../../../../features/shared/lifecycle/taskLifecycle'
 import { visualWorldRectInGraph } from '../../../../domain/canvas/layout/packContainer'
 import { useCanvasStore } from '../../storeContext'
@@ -47,6 +48,17 @@ export function AgentPanel({
     tool,
     refs,
     onDisposeReady,
+  })
+  useAgentPromptHandoff({
+    active, projectId, currentId: session.current?.id,
+    store, attachFiles: session.attachFiles, setSkill: session.setSkill,
+    pickModel: session.pickModel,
+    setModelKind: session.setModelKind,
+    patchContextWindow: (contextWindow) => session.patchSession({ contextWindow }),
+    setAutoRun: turn.setAutoRun, setDraft: session.setDraft,
+    loadLatestSession: () =>
+      session.current?.id ? session.sessions.get(session.current.id) : Promise.resolve(null),
+    sendText: turn.sendText, runPromiseDetached: session.runPromiseDetached,
   })
   const locateNode = (nodeId: string) => {
     const graph = store.getSnapshot()

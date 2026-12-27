@@ -1,3 +1,4 @@
+import { STICKY_NODE_DEFAULT_SIZE } from '../../domain/canvas/layout/constants'
 import type { CanvasStore } from '../../state/workbenches/canvas/store'
 import type { NodeType } from '../../domain/canvas/model/node'
 import type { ChannelStore } from '../../state/channel/channelStore'
@@ -130,6 +131,7 @@ export function applyDefaults(opts: {
     projectId,
     type,
     at,
+    ...(type === 'sticky' ? { size: STICKY_NODE_DEFAULT_SIZE } : {}),
     ...(Object.keys(data).length > 0 ? { data } : {}),
   })
   const created = res.patches.find((p) => p.op === 'upsert' && p.table === 'nodes') as

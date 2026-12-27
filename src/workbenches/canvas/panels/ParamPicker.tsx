@@ -525,15 +525,16 @@ export function ParamPicker(props: ParamPickerProps) {
       })
       setBelow(placement.below)
       setMaxHeight(placement.maxHeight)
+      const home = wrap.closest('[data-home-page]')?.getBoundingClientRect()
       const bounds = portal || props.fitViewport
-        ? { left: 12, right: window.innerWidth - 12 }
+        ? { left: (home?.left ?? 0) + 12, right: (home?.right ?? window.innerWidth) - 12 }
         : wrap.closest('[data-agent-panel]')?.getBoundingClientRect()
       if (bounds) {
         const rect = pop.getBoundingClientRect()
         const applied = shiftXRef.current * scale
         // Portal alignment uses the stable layout width, not its animated transform.
         const halfWidth = pop.offsetWidth * scale / 2
-        const unshifted = portal ? { left: center - halfWidth, right: center + halfWidth }
+        const unshifted = portal || home ? { left: center - halfWidth, right: center + halfWidth }
           : { left: rect.left - applied, right: rect.right - applied }
         const shift = popupShiftIntoBounds(
           unshifted,

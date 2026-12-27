@@ -1,3 +1,6 @@
+import { chooseBridgeClient } from '../../../state/ui/agentBridgeState'
+import { canLaunch } from './connectClient'
+import { useConnectClient } from './useConnectClient'
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { detectRuntime } from '../../../platform'
@@ -13,7 +16,6 @@ import {
   BRIDGE_CLIENTS,
   buildContinueProjectPrompt,
   renderClientConfigPreview,
-  type BridgeClientId,
   type DetectedClientStatus,
 } from './bridgeClientCatalog'
 import { AgentClientGrid } from './AgentClientGrid'
@@ -50,7 +52,8 @@ const SAFETY_PILLS = [
 
 export function AgentBridgeModal() {
   const bridge = useSyncExternalStore(subscribeAgentBridge, getAgentBridgeState, getAgentBridgeState)
-  const [selectedId, setSelectedId] = useState<BridgeClientId>('antigravity')
+  const { connect, current } = useConnectClient()
+  const selectedId = BRIDGE_CLIENTS.find(c => c.id === bridge.selectedClientId)?.id ?? 'codex'
   const [exportFormat, setExportFormat] = useState<'json' | 'toml' | 'yaml'>('json')
   const [drawerTab, setDrawerTab] = useState<BridgeDrawerTab>(null)
   const [info, setInfo] = useState<GatewayInfo | null>(null)
@@ -178,6 +181,20 @@ export function AgentBridgeModal() {
     }
   }
 
+  const launch = async () => {
+    if (busy) return
+    setBusy(true)
+    setNotice('正在连接客户端…')
+    try {
+      const detail = await connect(selectedId)
+      if (current) await refresh()
+      setNotice(detail + '。已运行的客户端可能需要重新加载 MCP。')
+    } catch (error) {
+      setNotice(String(error instanceof Error ? error.message : error))
+    } finally {
+      setBusy(false)
+    }
+  }
   if (!bridge.open) return null
 
   return (
@@ -254,7 +271,7 @@ export function AgentBridgeModal() {
             selectedId={selectedId}
             detected={detectedMap}
             onSelect={(id) => {
-              setSelectedId(id)
+              chooseBridgeClient(id)
               setNotice('')
             }}
           />
@@ -266,6 +283,10 @@ export function AgentBridgeModal() {
                 <code>{selectedStatus?.configPath ?? selectedClient.defaultPathHint}</code>
               </div>
 
+              {canLaunch(selectedId) && <p className={styles.notice}>
+                {selectedId === 'doubao-work' ? '请先配置自定义连接器。' : '启动前会写入空界配置，修改前自动备份。'}
+                {current ? '使用当前画布。' : '启动成功后新建画布。'}保留当前权限。
+              </p>}
               <div className={styles.safetyGrid}>
                 {SAFETY_PILLS.map((label) => (
                   <span key={label} className={styles.safetyPill}>
@@ -320,7 +341,7 @@ export function AgentBridgeModal() {
               data-bridge-toggle-tools
               onClick={() => setDrawerTab((cur) => (cur === 'tools' ? null : 'tools'))}
             >
-              查看全部工具（共 {MCP_ALL_TOOLS.length} 项：只读 {MCP_READ_TOOLS.length} / 操控 {MCP_WRITE_TOOLS.length}，仅当前画布）
+              仅当前画布 · {MCP_ALL_TOOLS.length} 工具（读 {MCP_READ_TOOLS.length} / 写 {MCP_WRITE_TOOLS.length}）
             </button>
           </div>
           <div className={styles.footerRight}>
@@ -332,7 +353,7 @@ export function AgentBridgeModal() {
                 void copyText(
                   buildContinueProjectPrompt(
                     selectedId,
-                    bridge.projectMeta,
+                    current ? bridge.projectMeta : null,
                     bridge.mcpAllowWriteAndGenerate,
                   ),
                   '继续项目提示词',
@@ -340,19 +361,23 @@ export function AgentBridgeModal() {
               }
             >
               <Icon icon={Copy} px={13} />
-              <span>复制继续项目提示词</span>
+              <span>复制提示词</span>
             </button>
             <button
               type="button"
-              className={styles.primaryBtn}
+              className={styles.secondaryBtn}
               data-bridge-install
               disabled={busy}
               onClick={() => void handleInstall()}
             >
-              {selectedClient.autoInstallable
-                ? `${selectedStatus?.installed ? '更新配置' : '一键配置'} ${selectedClient.name}`
-                : '复制通用配置'}
+              {selectedClient.autoInstallable ? '仅写入配置' : '复制通用配置'}
             </button>
+            {canLaunch(selectedId) && (
+              <button type="button" className={styles.primaryBtn} data-bridge-launch disabled={busy}
+                onClick={() => void launch()}>
+                一键连接并启动 {selectedClient.name} ↗
+              </button>
+            )}
           </div>
         </footer>
       </section>

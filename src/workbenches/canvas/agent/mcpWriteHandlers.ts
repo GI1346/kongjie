@@ -96,7 +96,7 @@ export async function executeMcpWriteTool(
       if ('groupTitle' in args) return { ok: false, error: '外部 MCP 不支持打组，请移除 groupTitle' }
       const normalizedArgs = normalizeMcpApplyPlanArgs(args)
       const existing = graph.nodes.flatMap((n) => {
-        if (n.type === 'batch' || n.type === 'loop' || n.type === 'table' || n.type === 'concurrent') return []
+        if (n.type === 'batch' || n.type === 'loop' || n.type === 'table' || n.type === 'concurrent' || n.type === 'sticky') return []
         return [{ id: n.id, type: n.type }]
       })
       const checked = planProblems(normalizedArgs, existing)

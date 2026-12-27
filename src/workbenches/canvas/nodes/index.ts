@@ -5,6 +5,7 @@ import { CompareNodeView } from './compare/CompareNodeView'
 import { GroupNodeView } from './group/GroupNodeView'
 import { TableNodeView } from './table/TableNodeView'
 import { ConcurrentNodeView } from './concurrent/ConcurrentNodeView'
+import { StickyNodeView } from './sticky/StickyNodeView'
 import { FusionNodeView } from './fusion/FusionNodeView'
 
 /**
@@ -20,6 +21,7 @@ export function registerAllViews(): void {
   registerView('generation', { View: GenerationNodeView })
   registerView('compare', { View: CompareNodeView })
   registerView('group', { View: GroupNodeView })
+  registerView('sticky', { View: StickyNodeView })
   registerView('fusion', { View: FusionNodeView })
   registerView('table', { View: TableNodeView })
   registerView('concurrent', { View: ConcurrentNodeView })

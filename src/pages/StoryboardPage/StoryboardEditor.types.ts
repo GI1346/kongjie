@@ -30,6 +30,8 @@ import type { createStoryboardImageExecutionController } from '../../workbenches
 import type { createStoryboardVideoExecutionController } from '../../workbenches/storyboard/useStoryboardVideoExecutionController'
 import type { ShotCardProps } from './ShotCard.types'
 
+export type StoryboardStage = 'script' | 'cast' | 'shots'
+
 export type NoticeState = {
   kind: 'idle' | 'running' | 'done' | 'error'
   text: string
@@ -139,6 +141,8 @@ export interface StoryboardEditorViewProps {
   projectId: string
   projectName: string
   status: string
+  stage?: StoryboardStage
+  onStageChange?: (stage: StoryboardStage) => void
   doc: StoryboardDoc
   stats: StoryboardStats
   episodes: readonly StoryboardEpisode[]

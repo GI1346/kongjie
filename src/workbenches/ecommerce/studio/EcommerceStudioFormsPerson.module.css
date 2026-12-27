@@ -62,12 +62,22 @@
   font: inherit;
   font-size: var(--fs-label);
   padding: 0 var(--space-2);
-  height: 32px;
+  height: 34px;
+}
+
+.select:focus,
+.input:focus,
+.textarea:focus {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
 }
 
 .textarea {
-  height: 76px;
-  padding: var(--space-2);
+  height: auto;
+  min-height: 82px;
+  padding: 9px 11px;
+  line-height: 1.55;
+  background: var(--bg-canvas);
   resize: vertical;
 }
 

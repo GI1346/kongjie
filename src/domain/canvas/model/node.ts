@@ -9,6 +9,7 @@ export type NodeType =
   // Legacy discriminators for loading saved files only; neither has a registered spec or view.
   | 'batch'
   | 'loop'
+  | 'sticky'
   | 'fusion'
   | 'table'
   | 'concurrent'
@@ -463,6 +464,7 @@ export type NodeData =
   | BatchData
   | LoopData
   | FusionData
+  | StickyData
   | TableData
   | ConcurrentData
 
@@ -499,4 +501,19 @@ export function isExecutablePromptNode(node: NodeSnapshot): boolean {
   if (!model) return false
   const channelId = typeof data.channelId === 'string' ? data.channelId.trim() : ''
   return Boolean(channelId) || model.startsWith('web:')
+}
+
+export const STICKY_COLORS = ['yellow', 'blue', 'mint', 'rose', 'slate'] as const
+export type StickyColor = (typeof STICKY_COLORS)[number]
+
+/** 纯文字便签字号档位 */
+export type StickyFontSize = 'sm' | 'md' | 'lg'
+
+/**
+ * 纯文字便签数据（#1375）：纸质便签语义，完全不参与模型推理或连线执行。
+ */
+export interface StickyData {
+  text: string
+  color?: StickyColor
+  fontSize?: StickyFontSize
 }

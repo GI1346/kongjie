@@ -1,9 +1,9 @@
 import { useParams } from 'react-router-dom'
-import { StoryboardEmpty } from './StoryboardEmpty'
+import { StoryboardLaunchpad } from './StoryboardLaunchpad'
 import { StoryboardProject } from './StoryboardProject'
 
 export function StoryboardPage() {
   const { projectId } = useParams<{ projectId?: string }>()
-  if (!projectId) return <StoryboardEmpty />
+  if (!projectId) return <StoryboardLaunchpad />
   return <StoryboardProject key={projectId} projectId={projectId} />
 }

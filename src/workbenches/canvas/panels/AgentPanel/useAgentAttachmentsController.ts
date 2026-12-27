@@ -80,7 +80,7 @@ export interface AgentAttachmentsControllerInput {
 
 export interface AgentAttachmentsController {
   addFromLibrary: (hash: string) => Promise<void>
-  attachFiles: (files: FileList | null) => Promise<void>
+  attachFiles: (files: FileList | readonly File[] | null, opts?: { insertMentions?: boolean }) => Promise<void>
   thumbOf: (id: string) => string | null
   thumbVersion: number
 }
@@ -257,7 +257,7 @@ export function useAgentAttachmentsController(
   )
 
   const attachFiles = useCallback(
-    (files: FileList | null) =>
+    (files: FileList | readonly File[] | null, opts?: { insertMentions?: boolean }) =>
       input.trackRun(async () => {
         if (!files || files.length === 0 || !input.current) return
         const deps = {
@@ -274,7 +274,7 @@ export function useAgentAttachmentsController(
           if (id) added.push(id)
         }
         if (added.length === 0) return
-        for (const id of added) {
+        if (opts?.insertMentions !== false) for (const id of added) {
           input.insertMention('node', id, input.nodeLabelOf(id))
         }
         const next = await input.appendPendingAssetIds(input.current.id, added)

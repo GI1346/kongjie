@@ -14,6 +14,7 @@ export type BridgeClientId =
   | 'cursor'
   | 'trae'
   | 'workbuddy'
+  | 'doubao-work'
   | 'more'
 
 export interface BridgeClientMeta {
@@ -32,6 +33,7 @@ export const BRIDGE_CLIENTS: readonly BridgeClientMeta[] = [
   { id: 'cursor', name: 'Cursor', format: 'JSON', defaultPathHint: '%USERPROFILE%\\.cursor\\mcp.json', autoInstallable: true },
   { id: 'trae', name: 'TRAE', format: 'JSON', defaultPathHint: '%USERPROFILE%\\.trae\\mcp.json', autoInstallable: true },
   { id: 'workbuddy', name: 'WorkBuddy', format: 'JSON', defaultPathHint: '%USERPROFILE%\\.workbuddy\\mcp.json', autoInstallable: true },
+  { id: 'doubao-work', name: '豆包工作', format: '通用', defaultPathHint: '首次使用请在豆包工作中添加自定义 MCP 连接器', autoInstallable: false },
   { id: 'more', name: '更多客户端', format: '通用', defaultPathHint: '手动复制 JSON / Codex TOML / DSH YAML 配置', autoInstallable: false },
 ]
 

@@ -200,7 +200,126 @@ export function subscribeWebPageAgentHandoff(
   }
 }
 
+/** 首页参考图缩略项向画布交接的有序载体（保留首页草稿 id 以原位替换正文里的 `@` 芯片）。 */
+export interface AgentPromptHandoffAttachment {
+  draftId: string
+  file: File
+  label: string
+}
+
 /** 项目删除后同时清掉未消费交接与陈旧订阅，恢复项目时会重新注册。 */
+export interface AgentPromptHandoff {
+  text: string
+  skillId?: string | null
+  model?: string
+  imageModel?: string
+  videoModel?: string
+  audioModel?: string
+  contextWindow?: number
+  autoRun?: boolean
+  files?: readonly File[]
+  attachments?: readonly AgentPromptHandoffAttachment[]
+  autoSend?: boolean
+}
+
+const pendingPromptByProject = new Map<string, AgentPromptHandoff>()
+const promptListenersByProject = new Map<
+  string,
+  Set<(handoff: AgentPromptHandoff) => void>
+>()
+
+/** 首页 Agent 对话框调用：在创建新画布项目后交接提示词、技能、对话/生成模型、上下文参数与参考图。 */
+export function sendPromptToAgent(
+  projectId: string,
+  handoff: AgentPromptHandoff,
+): void {
+  const text = handoff.text.trim()
+  const attachments = handoff.attachments?.filter((item) => Boolean(item?.draftId && item?.file))
+  const normalizedAttachments = attachments?.length ? [...attachments] : undefined
+  const files = normalizedAttachments
+    ? normalizedAttachments.map((item) => item.file)
+    : handoff.files?.length
+      ? [...handoff.files]
+      : undefined
+  const skillId = handoff.skillId?.trim() || undefined
+  const model = handoff.model?.trim() || undefined
+  const imageModel = handoff.imageModel?.trim() || undefined
+  const videoModel = handoff.videoModel?.trim() || undefined
+  const audioModel = handoff.audioModel?.trim() || undefined
+  const contextWindow =
+    typeof handoff.contextWindow === 'number' &&
+    Number.isFinite(handoff.contextWindow) &&
+    handoff.contextWindow > 0
+      ? Math.trunc(handoff.contextWindow)
+      : undefined
+  const autoRun = typeof handoff.autoRun === 'boolean' ? handoff.autoRun : undefined
+  if (
+    !projectId ||
+    (!text &&
+      !files?.length &&
+      !normalizedAttachments?.length &&
+      !skillId &&
+      !model &&
+      !imageModel &&
+      !videoModel &&
+      !audioModel &&
+      contextWindow === undefined &&
+      autoRun === undefined)
+  ) {
+    return
+  }
+  const next: AgentPromptHandoff = {
+    text,
+    ...(skillId ? { skillId } : {}),
+    ...(model ? { model } : {}),
+    ...(imageModel ? { imageModel } : {}),
+    ...(videoModel ? { videoModel } : {}),
+    ...(audioModel ? { audioModel } : {}),
+    ...(contextWindow !== undefined ? { contextWindow } : {}),
+    ...(autoRun !== undefined ? { autoRun } : {}),
+    ...(files ? { files } : {}),
+    ...(normalizedAttachments ? { attachments: normalizedAttachments } : {}),
+    ...(handoff.autoSend ? { autoSend: true } : {}),
+  }
+  pendingPromptByProject.set(projectId, next)
+  for (const fn of promptListenersByProject.get(projectId) ?? []) fn(next)
+}
+
+export function hasPendingPromptAgentHandoff(projectId: string): boolean {
+  return pendingPromptByProject.has(projectId)
+}
+
+export function peekPromptAgentHandoff(
+  projectId: string,
+): AgentPromptHandoff | null {
+  return pendingPromptByProject.get(projectId) ?? null
+}
+
+/** 对话窗调用：取走并清空，防止切换或重渲染重复发首轮消息。 */
+export function takePromptAgentHandoff(
+  projectId: string,
+): AgentPromptHandoff | null {
+  const out = pendingPromptByProject.get(projectId) ?? null
+  pendingPromptByProject.delete(projectId)
+  return out
+}
+
+export function subscribePromptAgentHandoff(
+  projectId: string,
+  fn: (handoff: AgentPromptHandoff) => void,
+): () => void {
+  let listeners = promptListenersByProject.get(projectId)
+  if (!listeners) {
+    listeners = new Set()
+    promptListenersByProject.set(projectId, listeners)
+  }
+  listeners.add(fn)
+  return () => {
+    listeners.delete(fn)
+    if (listeners.size === 0) promptListenersByProject.delete(projectId)
+  }
+}
+
 export function clearAgentHandoff(projectId: string): void {
   pendingByProject.delete(projectId)
   listenersByProject.delete(projectId)
@@ -208,4 +327,6 @@ export function clearAgentHandoff(projectId: string): void {
   referenceListenersByProject.delete(projectId)
   pendingPagesByProject.delete(projectId)
   pageListenersByProject.delete(projectId)
+  pendingPromptByProject.delete(projectId)
+  promptListenersByProject.delete(projectId)
 }

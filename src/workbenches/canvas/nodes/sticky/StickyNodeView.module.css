@@ -1,0 +1,284 @@
+.root {
+  --sticky-bg: var(--sticky-yellow-bg);
+  --sticky-band: var(--sticky-yellow-band);
+  --sticky-fold: var(--sticky-yellow-fold);
+  --sticky-border: var(--sticky-yellow-border);
+  --sticky-sel: var(--sticky-yellow-sel);
+  --sticky-ink: var(--sticky-yellow-ink);
+  --sticky-muted: var(--sticky-yellow-muted);
+  --sticky-fs: 14px;
+  --sticky-lh: 1.65;
+
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.root[data-sticky-color='blue'] {
+  --sticky-bg: var(--sticky-blue-bg);
+  --sticky-band: var(--sticky-blue-band);
+  --sticky-fold: var(--sticky-blue-fold);
+  --sticky-border: var(--sticky-blue-border);
+  --sticky-sel: var(--sticky-blue-sel);
+  --sticky-ink: var(--sticky-blue-ink);
+  --sticky-muted: var(--sticky-blue-muted);
+}
+
+.root[data-sticky-color='mint'] {
+  --sticky-bg: var(--sticky-mint-bg);
+  --sticky-band: var(--sticky-mint-band);
+  --sticky-fold: var(--sticky-mint-fold);
+  --sticky-border: var(--sticky-mint-border);
+  --sticky-sel: var(--sticky-mint-sel);
+  --sticky-ink: var(--sticky-mint-ink);
+  --sticky-muted: var(--sticky-mint-muted);
+}
+
+.root[data-sticky-color='rose'] {
+  --sticky-bg: var(--sticky-rose-bg);
+  --sticky-band: var(--sticky-rose-band);
+  --sticky-fold: var(--sticky-rose-fold);
+  --sticky-border: var(--sticky-rose-border);
+  --sticky-sel: var(--sticky-rose-sel);
+  --sticky-ink: var(--sticky-rose-ink);
+  --sticky-muted: var(--sticky-rose-muted);
+}
+
+.root[data-sticky-color='slate'] {
+  --sticky-bg: var(--sticky-slate-bg);
+  --sticky-band: var(--sticky-slate-band);
+  --sticky-fold: var(--sticky-slate-fold);
+  --sticky-border: var(--sticky-slate-border);
+  --sticky-sel: var(--sticky-slate-sel);
+  --sticky-ink: var(--sticky-slate-ink);
+  --sticky-muted: var(--sticky-slate-muted);
+}
+
+.root[data-sticky-font='sm'] {
+  --sticky-fs: 12.5px;
+  --sticky-lh: 1.58;
+}
+
+.root[data-sticky-font='lg'] {
+  --sticky-fs: 17px;
+  --sticky-lh: 1.54;
+}
+
+/*
+ * 纸面本体（#1381 根治四角黑块与缩放残影）：
+ * 严禁任何向外扩散的 box-shadow / outline！React Flow `.react-flow__node` 启用了
+ * `content-visibility: auto`（硬矩形 paint containment），任何超出 0..W / 0..H 的
+ * 外投影或外扩描边都会在四个圆角外被硬切出黑角，并在缩放时留下脏像素残影。
+ * 选中态改用纯 `inset` 内描边，与提示词/生成节点保持完全一致的零溢出边界。
+ */
+.paper {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  border-radius: var(--radius-node);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--sticky-band) 48%, var(--sticky-bg)) 0%,
+    var(--sticky-bg) 32%
+  );
+  border: 1px solid var(--sticky-border);
+  box-shadow: inset 0 3px 0 color-mix(in srgb, var(--sticky-sel) 55%, transparent);
+  color: var(--sticky-ink);
+  overflow: hidden;
+  transition: border-color var(--dur-hover) var(--ease-out),
+    box-shadow var(--dur-hover) var(--ease-out);
+}
+
+.root.selected .paper {
+  border-color: var(--sticky-sel);
+  box-shadow:
+    inset 0 0 0 1px var(--sticky-sel),
+    inset 0 3px 0 var(--sticky-sel);
+}
+
+/* 左上角极简斜角图钉图标（Lucide Pin，克制利落、融入轻画图标体系） */
+.pin {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  color: var(--sticky-sel);
+  opacity: 0.88;
+  transform: rotate(-32deg);
+  pointer-events: none;
+}
+
+.titleRow {
+  flex: none;
+  padding: 13px 16px 0 34px;
+}
+
+.title {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  color: var(--sticky-muted);
+}
+
+.titleInput {
+  width: 100%;
+  box-sizing: border-box;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--sticky-border);
+  border-radius: 6px;
+  background: var(--sticky-bg);
+  color: var(--sticky-ink);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  outline: none;
+  user-select: text;
+}
+
+.bodyWrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+}
+
+.text,
+.editor {
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 36px 16px 34px 16px;
+  font-family: var(--font-sans);
+  font-size: var(--sticky-fs);
+  line-height: var(--sticky-lh);
+  color: var(--sticky-ink);
+  overflow-y: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.titleRow + .bodyWrap .text,
+.titleRow + .bodyWrap .editor {
+  padding-top: 10px;
+}
+
+.text {
+  cursor: inherit;
+}
+
+.editor {
+  border: none;
+  outline: none;
+  resize: none;
+  background: transparent;
+  user-select: text;
+  cursor: text;
+}
+
+.editor::placeholder,
+.placeholder {
+  color: var(--sticky-muted);
+  opacity: 0.78;
+}
+
+/* 底部轻声工具条：常态隐身、悬停或选中时沿底边轻浮，绝不遮挡首行文字与左上角图钉 */
+.floatingTools {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 7px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  height: 24px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-hover) var(--ease-out);
+}
+
+.root:hover .floatingTools,
+.root.selected .floatingTools,
+.root[data-sticky-editing='true'] .floatingTools {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.swatches {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.swatch {
+  width: 12px;
+  height: 12px;
+  padding: 0;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--stroke-strong);
+  cursor: pointer;
+  transition: transform var(--dur-hover) var(--ease-out);
+}
+
+.swatch:hover {
+  transform: scale(1.18);
+}
+
+.swatchActive {
+  outline: 1.5px solid var(--sticky-ink);
+  outline-offset: 1.5px;
+}
+
+.swatch[data-sticky-swatch='yellow'] { background: var(--sticky-yellow-sel); }
+.swatch[data-sticky-swatch='blue'] { background: var(--sticky-blue-sel); }
+.swatch[data-sticky-swatch='mint'] { background: var(--sticky-mint-sel); }
+.swatch[data-sticky-swatch='rose'] { background: var(--sticky-rose-sel); }
+.swatch[data-sticky-swatch='slate'] { background: var(--sticky-slate-sel); }
+
+.toolActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.toolBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--sticky-muted);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
+}
+
+.toolBtn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--sticky-ink) 10%, transparent);
+  color: var(--sticky-ink);
+}
+
+.toolBtn:disabled {
+  opacity: 0.36;
+  cursor: default;
+}

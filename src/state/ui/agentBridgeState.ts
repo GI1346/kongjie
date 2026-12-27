@@ -7,6 +7,7 @@ export interface AgentBridgeProjectMeta {
 }
 
 export interface AgentBridgeState {
+  selectedClientId?: string
   open: boolean
   mcpAllowWriteAndGenerate: boolean
   gatewayUrl: string
@@ -32,7 +33,12 @@ function writePersistedAllowWrite(allowed: boolean): void {
   }
 }
 
+function lastClient() {
+  try { return window.localStorage.getItem('kongjie:mcpClient') ?? undefined } catch { return undefined }
+}
+
 let state: AgentBridgeState = {
+  selectedClientId: lastClient(),
   open: false,
   mcpAllowWriteAndGenerate: readPersistedAllowWrite(),
   gatewayUrl: 'http://127.0.0.1:28766',
@@ -55,6 +61,13 @@ export function subscribeAgentBridge(listener: () => void): () => void {
   return () => {
     listeners.delete(listener)
   }
+}
+
+export function chooseBridgeClient(id: string): void {
+  if (state.selectedClientId === id) return
+  state = { ...state, selectedClientId: id }
+  try { window.localStorage.setItem('kongjie:mcpClient', id) } catch { /* temporary session */ }
+  emit()
 }
 
 export function openAgentBridge(): void {

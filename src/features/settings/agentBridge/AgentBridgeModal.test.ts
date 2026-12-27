@@ -1,3 +1,6 @@
+import { MemoryRouter } from 'react-router-dom'
+import { PlatformProvider } from '../../../app/providers/PlatformProvider'
+import { createMemoryPlatform } from '../../../platform/memory'
 import { createElement } from 'react'
 import TestRenderer, { act } from 'react-test-renderer'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -30,14 +33,15 @@ describe('AgentBridgeModal · 外部 Agent 桥接中心', () => {
 
     let tree!: TestRenderer.ReactTestRenderer
     act(() => {
-      tree = TestRenderer.create(createElement(AgentBridgeModal))
+      tree = TestRenderer.create(createElement(MemoryRouter, null,
+        createElement(PlatformProvider, { create: () => createMemoryPlatform() }, createElement(AgentBridgeModal))))
     })
 
-    // 4x2 = 8 张客户端卡片且每张均渲染品牌 SVG 图标
+    // 9 张客户端卡片且每张均渲染品牌 SVG 图标
     const cards = tree.root.findAll((el) => typeof el.props['data-bridge-client'] === 'string')
-    expect(cards).toHaveLength(8)
+    expect(cards).toHaveLength(9)
     const icons = tree.root.findAll((el) => typeof el.props['data-bridge-client-icon'] === 'string')
-    expect(icons).toHaveLength(8)
+    expect(icons).toHaveLength(9)
 
     // 默认处于只读观察，写/生成能力卡锁定
     expect(getMcpAllowWriteAndGenerate()).toBe(false)

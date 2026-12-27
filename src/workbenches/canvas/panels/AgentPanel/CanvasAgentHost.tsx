@@ -19,6 +19,8 @@ import {
   registerProjectRuntime,
 } from '../../../../app/ProjectRuntimeRegistry'
 import {
+  hasPendingPromptAgentHandoff,
+  subscribePromptAgentHandoff,
   subscribeAgentHandoff,
   subscribeReferenceAgentHandoff,
   subscribeWebPageAgentHandoff,
@@ -213,5 +215,14 @@ export function CanvasAgentHostBridge({
     [hostId, projectId],
   )
 
+  /** 首页发起创作交接（#1304）：挂载时如有 pending 立即打开，后续订阅实时打开 */
+  useEffect(() => {
+    if (hasPendingPromptAgentHandoff(projectId)) {
+      setAgentHostOpen(hostId, true)
+    }
+    return subscribePromptAgentHandoff(projectId, () => {
+      setAgentHostOpen(hostId, true)
+    })
+  }, [hostId, projectId])
   return null
 }

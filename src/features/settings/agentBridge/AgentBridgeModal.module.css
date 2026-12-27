@@ -300,3 +300,13 @@
     flex-wrap: wrap;
   }
 }
+
+.footer, .footerLeft, .footerRight { flex-wrap: wrap; }
+.footerRight { margin-left: auto; }
+
+@media (min-width: 850px) {
+  .body { display: grid; grid-template-columns: 196px minmax(0,1fr); padding: 0; gap: 0; }
+  .body > [data-bridge-client-grid] { background: var(--bg-subtle); padding: 12px 9px; border-right: var(--border); }
+  .columns { padding: 18px; gap: 16px; align-content: start; }
+  .body > :nth-child(3) { grid-column: 1/-1; }
+}

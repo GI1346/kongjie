@@ -3,10 +3,11 @@ import { StoryboardShotListPanel } from './StoryboardShotListPanel'
 import { StoryboardShotToolbar } from './StoryboardShotToolbar'
 import type { StoryboardEditorViewProps } from './StoryboardEditor.types'
 import styles from './StoryboardPage.module.css'
+import stageStyles from './StoryboardStages.module.css'
 
 export function StoryboardEpisodeWorkspacePanel(props: StoryboardEditorViewProps) {
   return (
-    <section className={styles.right} aria-label="这一集的分镜">
+    <section className={stageStyles.shotsMain} aria-label="这一集的分镜">
       {!props.selected ? (
         <div className={styles.placeholder} data-storyboard-no-episode>
           <p className={styles.hint}>

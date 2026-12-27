@@ -5,6 +5,7 @@ import { promptSpec } from './prompt'
 import { generationSpec } from './generation'
 import { compareSpec } from './compare'
 import { groupSpec } from './group'
+import { stickySpec } from './sticky'
 import { fusionSpec } from './fusion'
 
 /**
@@ -18,6 +19,7 @@ export function registerAllSpecs(): void {
   registerSpec(compareSpec)
   registerSpec(groupSpec)
   registerSpec(fusionSpec)
+  registerSpec(stickySpec)
   registerSpec(tableSpec)
   registerSpec(concurrentSpec)
 }

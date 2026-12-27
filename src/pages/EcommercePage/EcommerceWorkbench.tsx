@@ -49,6 +49,7 @@ import {
 import { workbenchDisplayStatusOf } from './ecommercePage/pageResultProjection'
 import {
   ToolIcon,
+  WorkbenchEmptyGuide,
   WorkbenchMedia,
   WorkbenchResultPlaceholder,
   elapsedLabel,
@@ -965,12 +966,7 @@ export function EcommerceWorkbench({
         </aside>
       )}
 
-      {localItems.length === 0 ? (
-        <div className={styles.empty} data-ecommerce-workbench-empty>
-          <span>生成结果会按任务顺序出现在这里</span>
-          <small>滚轮缩放 · 左键拖空白平移 · Ctrl+拖动框选</small>
-        </div>
-      ) : null}
+      {localItems.length === 0 ? <WorkbenchEmptyGuide /> : null}
 
       <input
         ref={fileRef}

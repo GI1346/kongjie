@@ -37,13 +37,14 @@ import { useChannels } from '../../app/providers/ChannelStoreProvider'
 import { useCanvasStyle } from '../../app/providers/CanvasStyleProvider'
 import { nodeDensityFactor } from '../../domain/project/canvasStyle'
 import { createAssetNode, importAssetFile, isImportableMedia } from '../../features/canvas/importAsset'
-import { seedTemplate, type TemplateId } from '../../state/project/templates'
+import { seedTemplate } from '../../state/project/templates'
 import type { NodeSnapshot, NodeType } from '../../domain/canvas/model/node'
 import type { Edge } from '../../domain/canvas/model/edge'
 import { migrateLegacyGeneratedTitles } from '../../domain/canvas/naming/autoTitle'
 import { rememberActiveCanvas } from '../../state/project/activeCanvas'
 import { createProjectRepository } from '../../state/project/repository'
-import { projectRoute } from '../../domain/shared/workbench'
+import { CanvasLaunchpad, type CanvasLaunchState } from './CanvasLaunchpad'
+import { importDroppedFiles } from '../../features/canvas/dropImport'
 import {
   openContextKitsDialog,
 } from '../../state/ui/contextKitsDialog'
@@ -94,55 +95,18 @@ const CanvasAgentHostBridge = lazy(() =>
  */
 export function CanvasPage() {
   const { projectId } = useParams<{ projectId?: string }>()
-  if (!projectId) return <CanvasEmpty />
+  if (!projectId) return <CanvasLaunchpad />
   // 用 projectId 作 key，确保切换项目时整棵画布子树重新挂载（store 重建）
   return <CanvasProject key={projectId} projectId={projectId} />
 }
 
 /** 没有画布项目时的入口页：与电商 / 漫剧保持同一套“先新建再进入”路径。 */
-function CanvasEmpty() {
-  const platform = usePlatform()
-  const navigate = useNavigate()
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-
-  const create = async (template?: TemplateId) => {
-    setBusy(true)
-    setError('')
-    try {
-      const repo = createProjectRepository(platform.storage)
-      const project = await repo.create({ name: '未命名项目', workbench: 'canvas' })
-      navigate(projectRoute('canvas', project.id), { state: { template } })
-    } catch {
-      setError('新建项目失败，稍后再试')
-      setBusy(false)
-    }
-  }
-
-  return (
-    <div className={styles.emptyWrap} data-canvas-empty-page>
-      <h1 className={styles.emptyTitle}>无限画布</h1>
-      <p className={styles.emptyText}>
-        从素材、提示词与模型节点开始，在一块可以无限延展的工作区里完成生图、生视频和后续修改。
-      </p>
-      <div className={styles.launchGrid}>
-        <button type="button" className={styles.launchCard} disabled={busy} data-canvas-create onClick={() => void create()}><strong>空白画布</strong><span>从零开始自由创作 →</span></button>
-        <button type="button" className={styles.launchCard} disabled={busy} onClick={() => void create('table-concurrent')}><strong>多维表格并发流</strong><span>逐行组织素材与生成任务 →</span></button>
-        <button type="button" className={styles.launchCard} disabled={busy} onClick={() => void createProjectRepository(platform.storage).list().then(items => { const recent = items.filter(p => p.workbench === 'canvas').sort((a,b) => b.updatedAt-a.updatedAt)[0]; navigate(recent ? projectRoute('canvas', recent.id) : '/projects') }).catch(() => setError('读取项目失败'))}><strong>打开最近画布</strong><span>继续上次创作 →</span></button>
-      </div>
-      {error ? <p className={styles.error}>{error}</p> : null}
-      <p className={styles.emptyHint}>
-        也可以从「项目」页新建，在类型菜单中选择画布。
-      </p>
-    </div>
-  )
-}
-
 function CanvasProject({ projectId }: { projectId: string }) {
   const platform = usePlatform()
   const location = useLocation()
   const navigate = useNavigate()
-  const template = (location.state as { template?: TemplateId } | null)?.template
+  const launchState = location.state as CanvasLaunchState | null
+  const template = launchState?.template
   const seededRef = useRef(false)
   const [externalEdit, setExternalEdit] = useState(false)
   const [logOpen, setLogOpen] = useState(false)
@@ -312,6 +276,30 @@ function CanvasProject({ projectId }: { projectId: string }) {
       //   刷新后 `template` 依然在（history.state.usr.template 跨 reload 存活），
       //   而 seededRef 已随页面重建归零 —— 只靠 ref 会让每次刷新都把整套模板再套一遍，
       //   节点成倍增长且全部落库。以「库里已有节点」为准才是持久化的判据。
+      if (!seededRef.current && !template && !n.length && !e.length && launchState) {
+        seededRef.current = true
+        const { seedNodeType, pendingFiles, openContextMenuAt } = launchState
+        const current = window.history.state
+        if (current?.usr) window.history.replaceState({ ...current, usr: null }, '')
+        if (seedNodeType === 'generation') {
+          const size = NODE_MINIMUMS.generation
+          const id = await createNodeWithDefaults({ store, channels, projectId, type: 'generation',
+            at: { x: -size.w / 2, y: -size.h / 2 } })
+          if (!cancelled && id) requestAnimationFrame(() => focusCanvasNode(store, id))
+        } else if (pendingFiles?.length) {
+          const result = await importDroppedFiles({ platform, store, projectId }, pendingFiles, { x: 0, y: 0 })
+          if (result.ids.length) {
+            store.setSelection(result.ids)
+            requestAnimationFrame(() => fitCanvasView(store))
+          } else store.notify('未能导入所选素材', 'error')
+        } else if (openContextMenuAt) {
+          requestAnimationFrame(() => {
+            const rect = document.querySelector('[data-canvas-surface]')?.getBoundingClientRect()
+            if (!cancelled && rect) store.setMenu(openContextMenuAt.clientX - rect.left,
+              openContextMenuAt.clientY - rect.top, { kind: 'canvas' })
+          })
+        }
+      }
       if (template && !seededRef.current && n.length === 0 && e.length === 0) {
         seededRef.current = true
         seedTemplate(store, template)

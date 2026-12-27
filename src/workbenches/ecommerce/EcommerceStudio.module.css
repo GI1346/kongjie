@@ -20,28 +20,32 @@
   grid-area: categories;
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  align-items: center;
+  gap: 6px;
   min-height: 0;
-  padding: var(--space-2) 5px;
-  border-radius: 8px;
+  padding: 10px 6px;
+  border: var(--border);
+  border-radius: var(--radius-node);
   background: var(--bg-app);
 }
 
 .categoryButton {
-  width: 56px;
-  height: 62px;
+  width: 54px;
+  height: 58px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  border: 0;
-  border-radius: 8px;
+  gap: 4px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--text-3);
   font-family: var(--font-sans);
   font-size: var(--fs-chip);
   cursor: pointer;
+  transition: background-color var(--dur-hover) var(--ease-out),
+    color var(--dur-hover) var(--ease-out);
 }
 
 .categoryButton:hover,
@@ -52,7 +56,9 @@
 
 .categoryButtonOn,
 .categoryButtonOn:hover {
+  border-color: var(--stroke);
   background: var(--bg-surface);
+  box-shadow: var(--shadow-float);
   color: var(--text-1);
   font-weight: 600;
 }
@@ -61,11 +67,11 @@
   grid-area: form;
   display: flex;
   flex-direction: column;
-  gap: 12px;
   min-height: 0;
-  border-radius: 8px;
-  background: var(--bg-app);
-  padding: 20px 0 20px 18px;
+  border: var(--border);
+  border-radius: var(--radius-node);
+  background: var(--bg-surface);
+  padding: 0;
   box-sizing: border-box;
   overflow: hidden;
 }
@@ -75,86 +81,37 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 16px;
   overflow-y: auto;
-  padding-right: 18px;
+  padding: 16px 16px 18px;
 }
 
-.formScroll > [data-param-section='product'] {
-  order: 1;
+.formScroll > .block,
+.formScroll > [data-param-section] {
+  padding-bottom: 14px;
+  border-bottom: var(--border);
 }
 
-.formScroll > [data-param-section='common'] {
-  order: 2;
-}
+.formScroll > [data-param-section='product'] { order: 1; }
+.formScroll > [data-param-section='common'] { order: 2; }
+.formScroll > [data-param-section='selling'] { order: 3; }
+.formScroll > [data-param-section='plan-model'] { order: 4; }
+.formScroll > [data-param-section='generate-model'] { order: 5; }
+.formScroll > [data-param-section='mode'] { order: 6; }
+.formScroll > .error { order: 99; }
 
-.formScroll > [data-param-section='selling'] {
-  order: 3;
-}
-
-.formScroll > [data-param-section='plan-model'] {
-  order: 4;
-}
-
-.formScroll > [data-param-section='generate-model'] {
-  order: 5;
-}
-
-.formScroll > [data-param-section='mode'] {
-  order: 6;
-}
-
-.formScroll > .error {
-  order: 99;
-}
-
-.formScroll[data-ecommerce-param-mode='product-recreate'] > [data-param-section='mode'] {
-  order: 2;
-}
-
-.formScroll[data-ecommerce-param-mode='product-recreate'] > [data-param-section='common'] {
-  order: 6;
-}
-
-.formScroll[data-ecommerce-param-mode='product-retouch'] > [data-param-section='mode'] {
-  order: 2;
-}
-
-.formScroll[data-ecommerce-param-mode='product-recolor'] > [data-param-section='mode'] {
-  order: 2;
-}
-
-.formScroll[data-ecommerce-param-mode='product-recolor'] > [data-param-section='plan-model'] {
-  order: 3;
-}
-
-.formScroll[data-ecommerce-param-mode='product-recolor'] > [data-param-section='generate-model'] {
-  order: 4;
-}
-
-.formScroll[data-ecommerce-param-mode='video-recreate'] > [data-param-section='mode'] {
-  order: 2;
-}
-
-.formScroll[data-ecommerce-param-mode='video-recreate'] > [data-param-section='common'] {
-  order: 3;
-}
-
-.formScroll[data-ecommerce-param-mode='video-commerce'] > [data-param-section='mode'] {
-  order: 4;
-}
-
-.formScroll[data-ecommerce-param-mode='wear-set'] > [data-param-section='selling'] {
-  order: 2;
-}
-
-.formScroll[data-ecommerce-param-mode='wear-set'] > [data-param-section='common'] {
-  order: 3;
-}
-
-.formScroll[data-ecommerce-param-mode='wear-set'] > [data-param-section='mode'] {
-  order: 4;
-}
+.formScroll[data-ecommerce-param-mode='product-recreate'] > [data-param-section='mode'] { order: 2; }
+.formScroll[data-ecommerce-param-mode='product-recreate'] > [data-param-section='common'] { order: 6; }
+.formScroll[data-ecommerce-param-mode='product-retouch'] > [data-param-section='mode'] { order: 2; }
+.formScroll[data-ecommerce-param-mode='product-recolor'] > [data-param-section='mode'] { order: 2; }
+.formScroll[data-ecommerce-param-mode='product-recolor'] > [data-param-section='plan-model'] { order: 3; }
+.formScroll[data-ecommerce-param-mode='product-recolor'] > [data-param-section='generate-model'] { order: 4; }
+.formScroll[data-ecommerce-param-mode='video-recreate'] > [data-param-section='mode'] { order: 2; }
+.formScroll[data-ecommerce-param-mode='video-recreate'] > [data-param-section='common'] { order: 3; }
+.formScroll[data-ecommerce-param-mode='video-commerce'] > [data-param-section='mode'] { order: 4; }
+.formScroll[data-ecommerce-param-mode='wear-set'] > [data-param-section='selling'] { order: 2; }
+.formScroll[data-ecommerce-param-mode='wear-set'] > [data-param-section='common'] { order: 3; }
+.formScroll[data-ecommerce-param-mode='wear-set'] > [data-param-section='mode'] { order: 4; }
 
 .formScroll[data-ecommerce-param-mode='wear-model'] > [data-param-section='mode'],
 .formScroll[data-ecommerce-param-mode='wear-tryon'] > [data-param-section='mode'],
@@ -180,14 +137,15 @@
   gap: 6px;
   min-width: 0;
   overflow-x: auto;
-  padding-bottom: 2px;
+  padding: 2px 2px 8px;
+  border-bottom: var(--border);
 }
 
 .modeButton {
   flex: 0 0 auto;
   height: 32px;
-  padding: 0 var(--space-3);
-  border: 0;
+  padding: 0 13px;
+  border: 1px solid transparent;
   border-radius: var(--radius-pill);
   background: transparent;
   color: var(--text-2);
@@ -195,6 +153,8 @@
   font-size: var(--fs-label);
   white-space: nowrap;
   cursor: pointer;
+  transition: background-color var(--dur-hover) var(--ease-out),
+    color var(--dur-hover) var(--ease-out);
 }
 
 .modeButton:hover,
@@ -205,6 +165,7 @@
 
 .modeButtonOn,
 .modeButtonOn:hover {
+  border-color: var(--control-inverse-bg);
   background: var(--control-inverse-bg);
   color: var(--control-inverse-text);
   font-weight: 600;

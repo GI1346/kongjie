@@ -2,7 +2,9 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import {
+  addCharacter,
   addEpisode,
+  addScene,
   addShot,
   addShotLine,
   emptyStoryboard,
@@ -11,26 +13,33 @@ import {
 } from '../../domain/storyboard/storyboard'
 import { AssetPlatformProvider } from '../../features/shared/assets/AssetPlatformContext'
 import { StoryboardEditorView } from './StoryboardEditorView'
-import type { StoryboardEditorViewProps } from './StoryboardEditor.types'
-import styles from './StoryboardPage.module.css'
+import type { StoryboardEditorViewProps, StoryboardStage } from './StoryboardEditor.types'
 
-function props(options: { shotImageHash?: string } = {}): StoryboardEditorViewProps {
-  const withEpisode = addEpisode(emptyStoryboard('project-1', 1), 2)
-  const episode = withEpisode.episodes[0]!
-  const withShot = addShot(withEpisode, episode.id, 3)
-  const shot = withShot.shots[0]!
-  const withLine = addShotLine(withShot, shot.id, { text: '测试台词' }, 4)
-  const doc = options.shotImageHash
-    ? {
-        ...withLine,
-        shots: withLine.shots.map((item) =>
-          item.id === shot.id
-            ? { ...item, imageHash: options.shotImageHash }
-            : item,
+function props(
+  options: { shotImageHash?: string; emptyEpisodes?: boolean; stage?: StoryboardStage; withAssets?: boolean } = {},
+): StoryboardEditorViewProps {
+  let doc = emptyStoryboard('project-1', 1)
+  if (options.withAssets) {
+    doc = addCharacter(doc, 2)
+    doc = addScene(doc, 3)
+  }
+  if (!options.emptyEpisodes) {
+    doc = addEpisode(doc, 4)
+    const episode = doc.episodes[0]!
+    doc = addShot(doc, episode.id, 5)
+    const shot = doc.shots[0]!
+    doc = addShotLine(doc, shot.id, { text: '测试台词' }, 6)
+    if (options.shotImageHash) {
+      doc = {
+        ...doc,
+        shots: doc.shots.map((item) =>
+          item.id === shot.id ? { ...item, imageHash: options.shotImageHash } : item,
         ),
       }
-    : withLine
-  const shots = shotsOf(doc, episode.id)
+    }
+  }
+  const episode = doc.episodes[0] ?? null
+  const shots = episode ? shotsOf(doc, episode.id) : []
   const noop = () => undefined
   const actions = new Proxy(
     {},
@@ -41,11 +50,12 @@ function props(options: { shotImageHash?: string } = {}): StoryboardEditorViewPr
     projectId: doc.projectId,
     projectName: '结构测试',
     status: '',
+    ...(options.stage ? { stage: options.stage } : {}),
     doc,
     stats: storyboardStats(doc),
     episodes: doc.episodes,
     selected: episode,
-    selectedIndex: 0,
+    selectedIndex: episode ? 0 : -1,
     shots,
     selectedSourceText: '',
     liveNodeIds: new Set<string>(),
@@ -104,110 +114,73 @@ function props(options: { shotImageHash?: string } = {}): StoryboardEditorViewPr
   }
 }
 
-function dataAttributesInOrder(html: string): string[] {
-  return Array.from(html.matchAll(/(data-[a-z-]+)(?:=|\s|>)/g), (match) => match[1]!)
+function render(viewProps: StoryboardEditorViewProps): string {
+  return renderToStaticMarkup(
+    createElement(
+      AssetPlatformProvider,
+      {
+        platform: {
+          assets: {
+            read: async () => null,
+            readUrl: async () => null,
+          },
+        } as never,
+      },
+      createElement(StoryboardEditorView, viewProps),
+    ),
+  )
 }
 
-describe('StoryboardEditorView structure', () => {
-  it('keeps the stable storyboard marker hierarchy and shot list contract', () => {
-    const html = renderToStaticMarkup(
-      createElement(
-        AssetPlatformProvider,
-        {
-          platform: {
-            assets: {
-              read: async () => null,
-              readUrl: async () => null,
-            },
-          } as never,
-        },
-        createElement(StoryboardEditorView, props()),
-      ),
-    )
-    const attributes = dataAttributesInOrder(html)
-
-    expect(html.startsWith('<div')).toBe(true)
-    expect(attributes[0]).toBe('data-storyboard-page')
-    expect(attributes).toContain('data-storyboard-title')
-    expect(attributes).toContain('data-storyboard-source-text')
-    expect(attributes).toContain('data-storyboard-add-episode')
-    expect(attributes).toContain('data-storyboard-add-character')
-    expect(attributes).toContain('data-storyboard-episode-title')
-    expect(attributes).toContain('data-storyboard-shot')
-    expect(attributes).not.toContain('data-storyboard-shots-empty')
-
-    const page = attributes.indexOf('data-storyboard-page')
-    const source = attributes.indexOf('data-storyboard-source-text')
-    const episodes = attributes.indexOf('data-storyboard-add-episode')
-    const characters = attributes.indexOf('data-storyboard-add-character')
-    const workspace = attributes.indexOf('data-storyboard-episode-title')
-    const shot = attributes.indexOf('data-storyboard-shot')
-    expect(page).toBeLessThan(source)
-    expect(source).toBeLessThan(episodes)
-    expect(episodes).toBeLessThan(characters)
-    expect(characters).toBeLessThan(workspace)
-    expect(workspace).toBeLessThan(shot)
+describe('StoryboardEditorView three-stage layout', () => {
+  it('defaults to script stage when project has no episodes and keeps source/script hooks', () => {
+    const html = render(props({ emptyEpisodes: true }))
+    expect(html).toContain('data-storyboard-active-stage="script"')
+    expect(html).toContain('data-storyboard-stage-tab="script"')
+    expect(html).toContain('data-storyboard-stage-tab="cast"')
+    expect(html).toContain('data-storyboard-stage-tab="shots"')
+    expect(html).toContain('data-storyboard-preview')
+    expect(html).toContain('data-storyboard-export')
+    expect(html).toContain('data-storyboard-export-menu-toggle')
+    expect(html).toContain('data-storyboard-log')
+    expect(html).toContain('data-storyboard-source-import')
+    expect(html).toContain('data-storyboard-source-text')
+    expect(html).toContain('data-storyboard-split-run')
+    expect(html).toContain('data-storyboard-script-title')
+    expect(html).toContain('data-storyboard-script-logline')
+    expect(html).toContain('data-storyboard-script-body')
   })
 
-  it('keeps the frozen page/body/left/right/block/shots layout classes', () => {
-    const html = renderToStaticMarkup(
-      createElement(
-        AssetPlatformProvider,
-        {
-          platform: {
-            assets: {
-              read: async () => null,
-              readUrl: async () => null,
-            },
-          } as never,
-        },
-        createElement(StoryboardEditorView, props()),
-      ),
-    )
+  it('renders full-width cast stage with asset management and duplicate scan controls', () => {
+    const html = render(props({ stage: 'cast', withAssets: true }))
+    expect(html).toContain('data-storyboard-active-stage="cast"')
+    expect(html).toContain('② 角色与场景 (2)')
+    expect(html).toContain('data-storyboard-merge-scan')
+    expect(html).toContain('data-storyboard-add-character')
+    expect(html).toContain('data-storyboard-add-scene')
+    expect(html).toContain('data-storyboard-character')
+    expect(html).toContain('data-storyboard-scene')
+  })
 
-    for (const className of [
-      styles.page,
-      styles.body,
-      styles.left,
-      styles.right,
-      styles.block,
-      styles.shots,
-    ]) {
-      expect(html).toContain(className)
-    }
-
-    const page = html.indexOf(styles.page)
-    const body = html.indexOf(styles.body)
-    const left = html.indexOf(styles.left)
-    const right = html.indexOf(styles.right)
-    const rightBlock = html.indexOf(styles.block, right)
-    const shots = html.indexOf(styles.shots)
-
-    expect(page).toBeLessThan(body)
-    expect(body).toBeLessThan(left)
-    expect(left).toBeLessThan(right)
-    expect(right).toBeLessThan(rightBlock)
-    expect(rightBlock).toBeLessThan(shots)
+  it('defaults to shots stage when episodes exist and groups shot toolbar into 3 semantic sections', () => {
+    const html = render(props())
+    expect(html).toContain('data-storyboard-active-stage="shots"')
+    expect(html).toContain('data-storyboard-add-episode')
+    expect(html).toContain('data-storyboard-episode-title')
+    expect(html).toContain('data-storyboard-tb-group="breakdown"')
+    expect(html).toContain('data-storyboard-tb-group="generate"')
+    expect(html).toContain('data-storyboard-tb-group="canvas"')
+    expect(html).toContain('data-storyboard-breakdown-run')
+    expect(html).toContain('data-storyboard-add-shot')
+    expect(html).toContain('data-storyboard-run-all')
+    expect(html).toContain('data-storyboard-lay-out')
+    expect(html).toContain('data-storyboard-sync-prompts')
+    expect(html).toContain('data-storyboard-open-canvas')
+    expect(html).toContain('data-storyboard-shot')
+    expect(html).not.toContain('data-storyboard-shots-empty')
   })
 
   it('uses business media before canvas projection for status and generation', () => {
-    const html = renderToStaticMarkup(
-      createElement(
-        AssetPlatformProvider,
-        {
-          platform: {
-            assets: {
-              read: async () => null,
-              readUrl: async () => null,
-            },
-          } as never,
-        },
-        createElement(
-          StoryboardEditorView,
-          props({ shotImageHash: 'image-hash' }),
-        ),
-      ),
-    )
+    const html = render(props({ shotImageHash: 'image-hash' }))
     const runButton = html.match(
       /<button[^>]*data-storyboard-shot-run[^>]*>/,
     )?.[0]

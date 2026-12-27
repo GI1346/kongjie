@@ -1,5 +1,6 @@
 import type { StoryboardEditorViewProps } from './StoryboardEditor.types'
 import styles from './StoryboardPage.module.css'
+import stageStyles from './StoryboardStages.module.css'
 
 export function StoryboardShotToolbar({
   shots,
@@ -7,32 +8,26 @@ export function StoryboardShotToolbar({
   laidCount,
   videoPending,
   voicePending,
-  timeline,
-  timelineSrt,
-  timelineSrtCues,
   breaking,
   breakMsg,
   breakConfirm,
   lay,
-  rendering,
   voiceBusy,
   chatTarget,
   speechTarget,
   executionStatus,
-  canRenderLocally,
   actions,
   authoringActions,
   imageActions,
   videoActions,
   audioActions,
-  exportActions,
   shotActions,
 }: StoryboardEditorViewProps) {
   return (
     <>
-      <div className={styles.blockHead}>
-        <h2 className={styles.blockTitle}>分镜</h2>
-        <div className={styles.headTools}>
+      <div className={stageStyles.groupedToolbar} data-storyboard-shot-toolbar>
+        <div className={stageStyles.tbGroup} data-storyboard-tb-group="breakdown">
+          <span className={stageStyles.tbLabel}>拆镜</span>
           {breaking === 'running' ? (
             <button
               type="button"
@@ -55,14 +50,15 @@ export function StoryboardShotToolbar({
           <button
             type="button"
             className={styles.ghost}
-            data-storyboard-lay-out
-            disabled={shots.length === 0}
-            onClick={() => void shotActions.layOut()}
+            data-storyboard-add-shot
+            onClick={actions.addShot}
           >
-            {needNodes.length > 0
-              ? `铺到画布（${needNodes.length} 镜）`
-              : '已铺到画布'}
+            新增一镜
           </button>
+        </div>
+
+        <div className={stageStyles.tbGroup} data-storyboard-tb-group="generate">
+          <span className={stageStyles.tbLabel}>整集批量生成</span>
           <button
             type="button"
             className={styles.ghost}
@@ -106,50 +102,21 @@ export function StoryboardShotToolbar({
           >
             补齐本集配音
           </button>
+        </div>
+
+        <div className={stageStyles.tbGroup} data-storyboard-tb-group="canvas">
+          <span className={stageStyles.tbLabel}>画布联动</span>
           <button
             type="button"
             className={styles.ghost}
-            data-storyboard-preview
-            disabled={timeline.clips.length === 0}
-            onClick={actions.openPreview}
-          >
-            预览这一集
-          </button>
-          <button
-            type="button"
-            className={styles.ghost}
-            data-storyboard-export-pack
+            data-storyboard-lay-out
             disabled={shots.length === 0}
-            onClick={() => void exportActions.onExportPack()}
+            onClick={() => void shotActions.layOut()}
           >
-            导出合成包
+            {needNodes.length > 0
+              ? `铺到画布（${needNodes.length} 镜）`
+              : '已铺到画布'}
           </button>
-          <button
-            type="button"
-            className={styles.ghost}
-            data-storyboard-export-srt
-            disabled={!timelineSrt}
-            title={
-              timelineSrt
-                ? `下载这一集的 SRT，共 ${timelineSrtCues} 条字幕`
-                : '这一集还没有可导出的台词字幕'
-            }
-            onClick={() => void exportActions.onExportSrt()}
-          >
-            导出 SRT
-          </button>
-          {canRenderLocally ? (
-            <button
-              type="button"
-              className={styles.ghost}
-              data-storyboard-render-video
-              disabled={timeline.clips.length === 0 || rendering}
-              title="调用本机 FFmpeg 直接合成并保存成片；需要 FFmpeg 已加入 PATH"
-              onClick={() => void exportActions.renderEpisode()}
-            >
-              {rendering ? '本机合成中…' : '本机合成成片'}
-            </button>
-          ) : null}
           <button
             type="button"
             className={styles.ghost}
@@ -162,18 +129,25 @@ export function StoryboardShotToolbar({
           <button
             type="button"
             className={styles.ghost}
-            data-storyboard-add-shot
-            onClick={actions.addShot}
+            data-storyboard-open-canvas
+            onClick={actions.openCanvas}
           >
-            新增一镜
+            在画布里打开
           </button>
         </div>
       </div>
-      <p className={styles.hint} data-storyboard-breakdown-hint>
-        {chatTarget
-          ? `将用 ${chatTarget.label} 拆解；结果只写进这一集`
-          : '还没有可用的对话模型 —— 去「全局设置 → 模型服务」给一条服务勾上对话模型'}
-      </p>
+
+      <div className={stageStyles.statusStrip}>
+        <span data-storyboard-breakdown-hint>
+          {chatTarget
+            ? `拆镜模型：${chatTarget.label}`
+            : '还没有可用的对话模型 —— 去「全局设置 → 模型服务」给一条服务勾上对话模型'}
+        </span>
+        <span data-storyboard-canvas-hint={laidCount}>
+          画布：这一集 {laidCount}/{shots.length} 镜已在画布上
+        </span>
+      </div>
+
       {breaking !== 'idle' ? (
         <p
           className={breaking === 'error' ? styles.error : styles.hint}
@@ -183,17 +157,6 @@ export function StoryboardShotToolbar({
           {breaking === 'running' ? '正在拆解…' : breakMsg}
         </p>
       ) : null}
-      <p className={styles.hint} data-storyboard-canvas-hint={laidCount}>
-        画布：这一集 {laidCount}/{shots.length} 镜已在画布上
-        <button
-          type="button"
-          className={styles.linkBtn}
-          data-storyboard-open-canvas
-          onClick={actions.openCanvas}
-        >
-          在画布里打开
-        </button>
-      </p>
       {lay.kind !== 'idle' ? (
         <p
           className={lay.kind === 'error' ? styles.error : styles.hint}

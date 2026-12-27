@@ -288,3 +288,24 @@ export function WorkbenchResultPlaceholder({
     </div>
   )
 }
+
+export function WorkbenchEmptyGuide() {
+  return (
+    <div className={styles.empty} data-ecommerce-workbench-empty>
+      <div className={styles.emptyGuide} data-ecommerce-empty-frame>
+        <span className={`${styles.emptyCorner} ${styles.emptyCornerTl}`} aria-hidden="true" />
+        <span className={`${styles.emptyCorner} ${styles.emptyCornerTr}`} aria-hidden="true" />
+        <span className={`${styles.emptyCorner} ${styles.emptyCornerBl}`} aria-hidden="true" />
+        <span className={`${styles.emptyCorner} ${styles.emptyCornerBr}`} aria-hidden="true" />
+        <span className={styles.emptyEyebrow}>无限结果画布</span>
+        <strong className={styles.emptyTitle}>放入商品原图，成片将落在这里</strong>
+        <span className={styles.emptyFlow}>
+          上传原图 · 选模式与卖点 · 画布内精修 / 超清 / 拼长图
+        </span>
+        <small className={styles.emptyShortcuts}>
+          滚轮缩放 · 左键拖空白平移 · Ctrl+框选
+        </small>
+      </div>
+    </div>
+  )
+}

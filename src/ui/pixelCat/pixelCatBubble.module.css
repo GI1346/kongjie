@@ -1,0 +1,65 @@
+/* 气泡 1 · 经典复古白底阶梯像素气泡（首页与画布像素猫共用，纯 CSS 令牌零硬编码色） */
+.pixelBubble {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px 8px;
+  border: 0;
+  border-radius: 0;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+  cursor: pointer;
+  image-rendering: pixelated;
+}
+
+.steppedClassic {
+  background: var(--px-bubble-bg);
+  color: var(--px-bubble-text);
+  box-shadow:
+    inset 0 -2px 0 0 var(--px-bubble-shade),
+    inset -2px 0 0 0 var(--px-bubble-shade),
+    0 -2px 0 0 var(--px-bubble-bg),
+    0 -4px 0 0 var(--px-bubble-border),
+    0 2px 0 0 var(--px-bubble-shade),
+    0 4px 0 0 var(--px-bubble-border),
+    -2px 0 0 0 var(--px-bubble-bg),
+    -4px 0 0 0 var(--px-bubble-border),
+    2px 0 0 0 var(--px-bubble-shade),
+    4px 0 0 0 var(--px-bubble-border),
+    -2px -2px 0 0 var(--px-bubble-border),
+    2px -2px 0 0 var(--px-bubble-border),
+    -2px 2px 0 0 var(--px-bubble-border),
+    2px 2px 0 0 var(--px-bubble-border);
+}
+
+.tailPixels {
+  position: absolute;
+  bottom: -2px;
+  right: 30px;
+  width: 2px;
+  height: 2px;
+  background: var(--px-bubble-border);
+  pointer-events: none;
+  box-shadow:
+    2px 0 0 0 var(--px-bubble-bg),
+    4px 0 0 0 var(--px-bubble-bg),
+    6px 0 0 0 var(--px-bubble-bg),
+    8px 0 0 0 var(--px-bubble-bg),
+    10px 0 0 0 var(--px-bubble-border),
+    0 2px 0 0 var(--px-bubble-border),
+    2px 2px 0 0 var(--px-bubble-shade),
+    4px 2px 0 0 var(--px-bubble-shade),
+    6px 2px 0 0 var(--px-bubble-shade),
+    8px 2px 0 0 var(--px-bubble-border),
+    0 4px 0 0 var(--px-bubble-border),
+    2px 4px 0 0 var(--px-bubble-shade),
+    4px 4px 0 0 var(--px-bubble-shade),
+    6px 4px 0 0 var(--px-bubble-border),
+    0 6px 0 0 var(--px-bubble-border),
+    2px 6px 0 0 var(--px-bubble-border),
+    4px 6px 0 0 var(--px-bubble-border);
+}

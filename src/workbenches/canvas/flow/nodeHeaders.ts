@@ -59,7 +59,7 @@ export function nodeHeaderLabels(
   }
 
   return nodes
-    .filter((node) => node.type !== 'group')
+    .filter((node) => node.type !== 'group' && node.type !== 'sticky')
     .map((node) => {
       const prevNode = !node.parentId ? previousNodeById.get(node.id) : null
       const prevLabel = prevNode === node ? previousLabelById.get(node.id) : null

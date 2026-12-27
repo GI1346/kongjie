@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import { EcommerceLaunchpad } from './EcommerceLaunchpad'
+import { clearWindowLaunchHandoffState, consumeEcommerceLaunchHandoff } from './ecommerceLaunchpadState'
 import { usePlatform } from '../../app/providers/PlatformProvider'
 import { useChannels } from '../../app/providers/ChannelStoreProvider'
 import {
@@ -102,52 +104,8 @@ import {
 
 export function EcommercePage() {
   const { projectId } = useParams<{ projectId?: string }>()
-  if (!projectId) return <EcommerceEmpty />
+  if (!projectId) return <EcommerceLaunchpad />
   return <EcommerceProject key={projectId} projectId={projectId} />
-}
-
-/** 没有项目时的引导页：给出口，不空白（D3 的验收判据之一） */
-function EcommerceEmpty() {
-  const platform = usePlatform()
-  const navigate = useNavigate()
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-
-  const create = async () => {
-    setBusy(true)
-    setError('')
-    try {
-      const repo = createProjectRepository(platform.storage)
-      const project = await repo.create({ name: '电商出图', workbench: 'ecommerce' })
-      navigate(projectRoute('ecommerce', project.id))
-    } catch {
-      setError('新建项目失败，稍后再试')
-      setBusy(false)
-    }
-  }
-
-  return (
-    <div className={styles.emptyWrap} data-ecommerce-empty-page>
-      <h1 className={styles.emptyTitle}>电商工作台</h1>
-      <p className={styles.emptyText}>
-        上传产品图、选平台与用途，右边直接出图。任务与结果都留在这个电商工作台，
-        不会和无限画布项目混在一起。
-      </p>
-      <button
-        type="button"
-        className={styles.primary}
-        disabled={busy}
-        data-ecommerce-create
-        onClick={() => void create()}
-      >
-        {busy ? '正在新建…' : '新建电商项目'}
-      </button>
-      {error ? <p className={styles.error}>{error}</p> : null}
-      <p className={styles.emptyHint}>
-        也可以从「项目」页新建 —— 新建菜单里选「电商工作台」。
-      </p>
-    </div>
-  )
 }
 
 function EcommerceProject({ projectId }: { projectId: string }) {
@@ -210,7 +168,10 @@ function restoredUploadsOf(
 
 function StudioHost({ projectId }: { projectId: string }) {
   const platform = usePlatform()
+  const location = useLocation()
   const navigate = useNavigate()
+  const launchHandoff = useMemo(() => consumeEcommerceLaunchHandoff(location.state, projectId), [location.state, projectId])
+  const launchConsumedRef = useRef(false)
   const [projectOptions, setProjectOptions] = useState<{ id: string; name: string }[]>([])
   useEffect(() => {
     let active = true
@@ -891,9 +852,39 @@ function StudioHost({ projectId }: { projectId: string }) {
     [results],
   )
 
+
+  useEffect(() => {
+    if (!launchHandoff || launchConsumedRef.current) return
+    if (
+      launchHandoff.intentModel &&
+      intentModel !== launchHandoff.intentModel &&
+      intentModelOptions.includes(launchHandoff.intentModel)
+    ) {
+      setIntentModel(launchHandoff.intentModel)
+      return
+    }
+    if (savedDraft === undefined || !taskLoaded) return
+    launchConsumedRef.current = true
+    clearWindowLaunchHandoffState()
+    navigate(projectRoute('ecommerce', projectId), { replace: true, state: null })
+    void onGenerate(launchHandoff.request).catch((error) => {
+      const detail = describeError(error)
+      setGenerationStage({ phase: 'failed', label: '生成失败', detail })
+      platform.logger.log('warn', '[ecommerce] 启动页自动发起生成失败', { error: detail })
+    })
+  }, [
+    intentModel,
+    intentModelOptions,
+    launchHandoff,
+    navigate,
+    onGenerate,
+    platform,
+    projectId,
+    savedDraft,
+    taskLoaded,
+  ])
   /* 草稿读出来再挂工作台：否则会先闪一版默认值，再把刚恢复的上传槽顶掉。 */
   if (savedDraft === undefined) return null
-
   return (
     <EcommerceStudio
       projectName={projectName || '未命名项目'}

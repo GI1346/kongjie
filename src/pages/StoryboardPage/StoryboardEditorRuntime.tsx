@@ -7,7 +7,7 @@ import {
   type MutableRefObject,
   type SetStateAction,
 } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import type { ChannelStore } from '../../state/channel/channelStore'
 import type { StoryboardStore } from '../../state/project/storyboardStore'
 import type { PlatformKit } from '../../platform'
@@ -68,7 +68,12 @@ import type {
   NoticeState,
   StoryboardEditorActions,
   StoryboardEditorViewProps,
+  StoryboardStage,
 } from './StoryboardEditor.types'
+import {
+  clearWindowStoryboardHandoffState,
+  consumeStoryboardLaunchHandoff,
+} from './storyboardLaunchHandoff'
 import { StoryboardEditorView } from './StoryboardEditorView'
 
 type MergeState = { dropId: string; keepId: string | null }
@@ -90,6 +95,8 @@ interface StoryboardEditorRuntimeProps {
   flush: () => Promise<void>
   selectedId: string
   setSelectedId: Dispatch<SetStateAction<string>>
+  stage: StoryboardStage
+  setStage: Dispatch<SetStateAction<StoryboardStage>>
   confirming: string
   setConfirming: Dispatch<SetStateAction<string>>
   merge: MergeState | null
@@ -119,6 +126,8 @@ export function StoryboardEditorRuntime({
   flush,
   selectedId,
   setSelectedId,
+  stage,
+  setStage,
   confirming,
   setConfirming,
   merge,
@@ -181,7 +190,10 @@ export function StoryboardEditorRuntime({
   } = useStoryboardTargets(channels)
   const skills = useSkillsOptional()
   const navigate = useNavigate()
+  const location = useLocation()
   const storyboardExecution = useStoryboardExecution()
+  const launchConsumedRef = useRef(false)
+  const prevSplitKindRef = useRef<NoticeState['kind']>('idle')
   const actionState = useStoryboardActionState()
   const [breaking, setBreaking] = useState<NoticeState['kind']>('idle')
   const [breakMsg, setBreakMsg] = useState('')
@@ -501,10 +513,37 @@ export function StoryboardEditorRuntime({
     closePreview: () => setPreview(null),
   }
 
+  useEffect(() => {
+    const prev = prevSplitKindRef.current
+    prevSplitKindRef.current = split.kind
+    if (prev === 'running' && split.kind === 'done' && doc.episodes.length > 0) {
+      if (!doc.episodes.some((ep) => ep.id === selectedId)) {
+        setSelectedId(doc.episodes[0]!.id)
+      }
+      setStage('shots')
+    }
+  }, [doc.episodes, selectedId, setSelectedId, setStage, split.kind])
+
+  useEffect(() => {
+    if (launchConsumedRef.current) return
+    const handoff = consumeStoryboardLaunchHandoff(location.state, projectId)
+    if (!handoff) return
+    launchConsumedRef.current = true
+    clearWindowStoryboardHandoffState()
+    navigate(location.pathname, { replace: true, state: null })
+    if (handoff.autoSplit && doc.sourceText.trim()) {
+      void authoringActions.runSplit().catch(() => {
+        setSplit({ kind: 'error', text: '自动拆集失败，请点击「拆成多集」重试' })
+      })
+    }
+  }, [authoringActions, doc.sourceText, location.pathname, location.state, navigate, projectId])
+
   const viewProps: StoryboardEditorViewProps = {
     projectId,
     projectName,
     status,
+    stage,
+    onStageChange: setStage,
     doc,
     stats,
     episodes,

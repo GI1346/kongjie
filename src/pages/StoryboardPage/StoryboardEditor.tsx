@@ -5,7 +5,7 @@ import type { MergeSuggestion } from '../../domain/storyboard/mergeSuggest'
 import { useStoryboardProjection } from '../../features/storyboard/StoryboardProjectionContext'
 import { useStoryboardCanvasMirror } from '../../features/storyboard/useStoryboardCanvasMirror'
 import { useStoryboardDocument } from '../../features/storyboard/useStoryboardDocument'
-import type { NoticeState } from './StoryboardEditor.types'
+import type { NoticeState, StoryboardStage } from './StoryboardEditor.types'
 import { StoryboardEditorRuntime } from './StoryboardEditorRuntime'
 import styles from './StoryboardPage.module.css'
 
@@ -25,6 +25,7 @@ export function StoryboardEditor({ projectId }: { projectId: string }) {
     flush,
   } = useStoryboardDocument(projectId, platform)
   const [selectedId, setSelectedId] = useState('')
+  const [stage, setStage] = useState<StoryboardStage>('script')
   const selectionHydrated = useRef(false)
   const [confirming, setConfirming] = useState('')
   const [merge, setMerge] = useState<{
@@ -42,6 +43,7 @@ export function StoryboardEditor({ projectId }: { projectId: string }) {
     if (!doc || selectionHydrated.current) return
     selectionHydrated.current = true
     setSelectedId(doc.episodes[0]?.id ?? '')
+    setStage(doc.episodes.length > 0 ? 'shots' : 'script')
   }, [doc])
 
   useStoryboardCanvasMirror({ doc, nodes: graph.nodes, replaceDoc })
@@ -72,6 +74,8 @@ export function StoryboardEditor({ projectId }: { projectId: string }) {
       flush={flush}
       selectedId={selectedId}
       setSelectedId={setSelectedId}
+      stage={stage}
+      setStage={setStage}
       confirming={confirming}
       setConfirming={setConfirming}
       merge={merge}
