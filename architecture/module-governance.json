@@ -7567,6 +7567,86 @@
       "budget": 76
     },
     {
+      "module": "src/domain/canvas/layout/promptTemplates.ts",
+      "owner": "canvas-prompt-library",
+      "responsibility": "提供五条内置正文和换行追加规则。",
+      "owns": [
+        "提供五条内置正文和换行追加规则。"
+      ],
+      "doesNotOwn": [
+        "模型参数或生成任务调度"
+      ],
+      "publicApi": [
+        "FIXED_PROMPTS",
+        "PromptTemplate",
+        "appendPrompt"
+      ],
+      "test": [
+        "src/state/ui/promptLibrary.test.ts",
+        "src/workbenches/canvas/panels/creation/creationPromptCoordinator.test.ts"
+      ],
+      "budget": 80
+    },
+    {
+      "module": "src/state/ui/promptLibrary.ts",
+      "owner": "canvas-prompt-library",
+      "responsibility": "管理本机提示词的读取、校验和变更。",
+      "owns": [
+        "管理本机提示词的读取、校验和变更。"
+      ],
+      "doesNotOwn": [
+        "模型参数或生成任务调度"
+      ],
+      "publicApi": [
+        "readLibrary",
+        "changeLibrary"
+      ],
+      "test": [
+        "src/state/ui/promptLibrary.test.ts",
+        "src/workbenches/canvas/panels/creation/creationPromptCoordinator.test.ts"
+      ],
+      "budget": 70
+    },
+    {
+      "module": "src/workbenches/canvas/panels/PromptLibrary.tsx",
+      "owner": "canvas-prompt-library",
+      "responsibility": "展示内置与自定义提示词，处理查找、录入和选择。",
+      "owns": [
+        "展示内置与自定义提示词，处理查找、录入和选择。"
+      ],
+      "doesNotOwn": [
+        "模型参数或生成任务调度"
+      ],
+      "publicApi": [
+        "PromptLibrary",
+        "LibraryActions"
+      ],
+      "test": [
+        "src/state/ui/promptLibrary.test.ts",
+        "src/workbenches/canvas/panels/creation/creationPromptCoordinator.test.ts"
+      ],
+      "budget": 165
+    },
+    {
+      "module": "src/workbenches/canvas/panels/PromptLibrary.module.css",
+      "owner": "canvas-prompt-library",
+      "responsibility": "提示词库的列表、表单与滚动区样式。",
+      "owns": [
+        "提示词库的列表、表单与滚动区样式。"
+      ],
+      "doesNotOwn": [
+        "模型参数或生成任务调度"
+      ],
+      "publicApi": [
+        "CSS_MODULE:生成节点提示词库列表和编辑器"
+      ],
+      "test": [
+        "src/state/ui/promptLibrary.test.ts",
+        "src/workbenches/canvas/panels/creation/creationPromptCoordinator.test.ts"
+      ],
+      "budget": 110
+    },
+    {
       "module": "src/workbenches/canvas/panels/creation/CreationRunActionsView.tsx",
       "owner": "canvas-creation-run-actions-view",
       "responsibility": "渲染预设、情绪、生成/停止按钮及面板禁用和错误提示。",

@@ -1,6 +1,8 @@
+import { useState } from 'react'
+import { PromptLibrary, type LibraryActions } from './PromptLibrary'
 import { PRESETS, PRESET_CATEGORIES, presetById } from '../../../domain/canvas/layout/presets'
 import type { PresetCategoryId } from '../../../domain/canvas/layout/presets'
-import { Icon } from '../../../ui/icon'
+import { BookOpen, ChevronRight, Icon } from '../../../ui/icon'
 import { IconCheck } from '../toolbar/icons'
 import { PRESET_ICON } from './presetIcons'
 import styles from './PresetMenu.module.css'
@@ -9,8 +11,9 @@ import styles from './PresetMenu.module.css'
  * 预设菜单（用户 2026-10-05 第 14 条，参考图十八那两栏）。
  *
  * 分工钉在这里，别在别处再摆一份：
- * - 本组件只负责**选哪个 id**（`onPick(presetId)`），
+ * - 原预设只负责**选哪个 id**（`onPick(presetId)`），
  *   名字 / 示例小字 / 会拼进提示词的那句全在 `domain/canvas/layout/presets.ts`；
+ * - 提示词库只插入可编辑正文，不改变预设 id。
  * - 二级搭配是**另一个组件**（下面那个 `PresetOptions`），因为它的入口不是「换预设」
  *   而是预设上那枚齿轮（图十九：点右边不是切换，是选具体搭配）。
  */
@@ -29,17 +32,25 @@ const MENU_COLUMNS: readonly (readonly PresetCategoryId[])[] = [
 ]
 
 export function PresetMenu({
+  library,
   activeId,
   onPick,
   emotionOn,
   onPickEmotion,
 }: {
+  library?: LibraryActions
   activeId: string | null
   onPick: (presetId: string) => void
   /** 「情绪调节」开着没有（它有自己的状态，不是一条预设） */
   emotionOn: boolean
   onPickEmotion: () => void
 }) {
+  const [showLibrary, setShowLibrary] = useState(false)
+  if (library && showLibrary) return (
+    <div className={styles.menu} data-preset-menu>
+      <PromptLibrary {...library} back={() => setShowLibrary(false)} />
+    </div>
+  )
   return (
     <div className={styles.menu} data-preset-menu>
       {MENU_COLUMNS.map((column, i) => (
@@ -103,6 +114,13 @@ export function PresetMenu({
             </div>
             )
           })}
+          {library && i === 1 && (
+            <button type="button" className={styles.item} data-open-library onClick={() => setShowLibrary(true)}>
+              <Icon icon={BookOpen} size="md" />
+              <span className={styles.itemName}>提示词库</span>
+              <Icon icon={ChevronRight} size="md" />
+            </button>
+          )}
         </div>
       ))}
     </div>

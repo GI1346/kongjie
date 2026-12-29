@@ -77,11 +77,10 @@ export function mentionPointerAction(target: ClosestTarget | null): MenuPointerA
   return target?.closest('[data-panel-mention]') ? 'keep' : 'close'
 }
 
-/**
- * 预设菜单的捕获阶段判定：选项按钮与开关按钮交给 click，菜单空白和别处关闭。
- */
+/** 预设按钮和提示词库内部交互由菜单处理。 */
 export function presetPointerAction(target: ClosestTarget | null): MenuPointerAction {
   if (
+    target?.closest('[data-prompt-library]') ||
     target?.closest('[data-preset-menu] button') ||
     target?.closest('[data-preset-options] button')
   ) {

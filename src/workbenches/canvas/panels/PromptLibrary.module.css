@@ -1,0 +1,82 @@
+.library {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  height: 380px;
+  gap: var(--space-2);
+  font: var(--fs-label)/1.45 var(--font-sans);
+  color: var(--text-1);
+  text-align: left;
+  white-space: normal;
+}
+
+.library :is(button, input, textarea) {
+  box-sizing: border-box;
+  min-width: 0;
+  font: inherit;
+  color: inherit;
+  border: var(--border);
+  border-radius: var(--radius-control);
+  background: transparent;
+  padding: var(--space-2);
+}
+
+.library :is(button, input, textarea):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.library button {
+  display: inline-flex;
+  gap: var(--space-1);
+  justify-content: center;
+  align-items: center;
+  min-height: 32px;
+  padding: var(--space-1) var(--space-2);
+  border-color: transparent;
+  cursor: pointer;
+}
+
+.library button:disabled { opacity: .5; cursor: default; }
+.library button:enabled:hover { background: var(--bg-hover); }
+.library button.primary, .library button.primary:enabled:hover {
+  background: var(--text-1);
+  color: var(--bg-surface);
+  padding-inline: var(--space-3);
+}
+.library button.primary:enabled:hover { opacity: .85; }
+.library textarea, .list {
+  flex: 1 1 auto;
+  min-height: 0;
+  resize: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.library textarea { line-height: 1.65; user-select: text; }
+.library input { user-select: text; }
+.list h4, .list p {
+  font-weight: 400;
+  font-size: var(--fs-chip);
+  color: var(--text-2);
+  margin: var(--space-2) var(--space-2) var(--space-1);
+}
+.bar, .row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.bar strong { flex: 1; font-size: var(--fs-panel-title); }
+.bar span { flex: 1; padding-left: var(--space-2); color: var(--text-2); }
+.bar:last-child { border-top: var(--border); padding-top: var(--space-2); }
+.row .name {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.library .danger { color: var(--danger); }

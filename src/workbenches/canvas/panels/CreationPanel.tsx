@@ -1,3 +1,4 @@
+import { appendPrompt } from '../../../domain/canvas/layout/promptTemplates'
 import {
   useCallback,
   useEffect,
@@ -953,6 +954,16 @@ export function CreationPanel(props: CreationPanelProps) {
           blockedReason={blockedReason}
           disabled={props.disabled === true}
           onTogglePreset={togglePreset}
+          library={{
+            current: promptDraft,
+            insert: (text) => {
+              const next = appendPrompt(promptDraft, text)
+              closePresetMenus()
+              promptTimer.cancel()
+              setPromptDraft(next)
+              onEvent({ type: 'setPrompt', text: next })
+            },
+          }}
           onPickPreset={pickPreset}
           onPickEmotion={pickEmotion}
           onPickPresetOption={pickPresetOption}

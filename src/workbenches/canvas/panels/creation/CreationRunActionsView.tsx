@@ -1,3 +1,4 @@
+import type { LibraryActions } from '../PromptLibrary'
 import type { PanelModel } from '../panelModel'
 import { IconPreset, IconSpinner } from '../../toolbar/icons'
 import { PresetMenu, PresetOptions } from '../PresetMenu'
@@ -10,12 +11,8 @@ function RunArrow() {
 }
 
 interface CreationRunActionsViewProps {
-  /**
-   * 隐藏「预设」入口（工作流模式）。
-   *
-   * 预设是 **API 生图**那套「分镜叙事 / 空间与机体 / 设定图」的风格配方，
-   * 工作流的参数由条目自己决定，摆着一个点不出东西的按钮只会让人以为漏了功能。
-   */
+  library?: LibraryActions
+  /** 工作流模式隐藏预设入口。 */
   hidePreset?: boolean
   promptMode: boolean
   activePreset: { id: string } | undefined
@@ -40,6 +37,7 @@ interface CreationRunActionsViewProps {
 }
 
 export function CreationRunActionsView({
+  library,
   hidePreset = false,
   promptMode,
   activePreset,
@@ -77,13 +75,14 @@ export function CreationRunActionsView({
             aria-label="预设"
             aria-haspopup="menu"
             aria-expanded={presetOpen}
-            title="预设：分镜叙事 / 空间与机位 / 设定图 / 质感调节"
+            title="预设与提示词库"
             onClick={onTogglePreset}
           >
             <IconPreset size={28} />
           </button>
           {presetOpen && (
             <PresetMenu
+              library={library}
               activeId={model.preset}
               emotionOn={emotionOn}
               onPick={onPickPreset}
