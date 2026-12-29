@@ -53,6 +53,9 @@
 }
 
 .profileDrawerLayer {
+  --focus-ring: var(--text-1);
+  --accent: var(--text-1);
+  --accent-text: var(--bg-surface);
   position: fixed;
   z-index: 70;
   display: flex;

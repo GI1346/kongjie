@@ -80,16 +80,16 @@ export function SettingsChannelGroupWorkspaceCard({
     <div className={styles.groupWorkspaceCard} data-settings-group-workspace>
       <SettingsModelsView
         keyTabs={(
-      <SettingsKeyGroupView
-        activeGroup={activeGroup}
-        selectedKeyGroups={selectedKeyGroups}
-        busy={busy}
-        onAddKeyGroup={onAddKeyGroup}
-        onRemoveKeyGroup={onRemoveKeyGroup}
-        onActiveGroupChange={onActiveGroupChange}
-        onRenameKeyGroup={onRenameKeyGroup}
-        onSetKeyGroupPriority={onSetKeyGroupPriority}
-      />
+          <SettingsKeyGroupView
+            activeGroup={activeGroup}
+            selectedKeyGroups={selectedKeyGroups}
+            busy={busy}
+            onAddKeyGroup={onAddKeyGroup}
+            onRemoveKeyGroup={onRemoveKeyGroup}
+            onActiveGroupChange={onActiveGroupChange}
+            onRenameKeyGroup={onRenameKeyGroup}
+            onSetKeyGroupPriority={onSetKeyGroupPriority}
+          />
         )}
         channelId={channel.id}
         busy={busy}

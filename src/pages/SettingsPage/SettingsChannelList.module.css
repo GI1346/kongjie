@@ -1,11 +1,14 @@
 .page {
   height: 100%;
   min-height: 0;
-  overflow: auto;
+  overflow: hidden;
   color: var(--text-1);
   font: var(--fs-label) var(--font-sans);
 }
-.layout { padding: var(--space-4); }
+.layout { padding: var(--space-4); box-sizing: border-box; }
+/* 编辑资料按工作区矩形定位。只有内部内容滚动，展开选路策略也不改变定位范围。 */
+.layout, .layoutEmbedded, .workarea { height: 100%; }
+.workarea { overflow: auto; overscroll-behavior: contain; }
 .layoutEmbedded, .workarea { width: 100%; min-width: 0; }
 .page [data-settings-routing-disclosure] { width: 100%; max-width: none; box-sizing: border-box; }
 .itemBuiltin {
