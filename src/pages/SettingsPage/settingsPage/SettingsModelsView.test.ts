@@ -213,9 +213,9 @@ describe('已勾选模型的显示名', () => {
   })
 })
 
-it('四格保留已选缺失项，选中优先，可展开、筛选与保存草稿', () => {
+it('四列保留已选缺失项，选中优先，可展开、筛选与保存草稿', () => {
   const store = createChannelStore(createMemoryPlatform(), { seedBuiltins: false })
-  const cache = Array.from({ length: 10 }, (_, i) => ({ id: 'gpt-' + i, category: 'chat' as const, inputTypes: [] }))
+  const cache = Array.from({ length: 20 }, (_, i) => ({ id: 'gpt-' + i, category: 'chat' as const, inputTypes: [] }))
   const save = vi.fn()
   let renderer!: TestRenderer.ReactTestRenderer
   act(() => { renderer = TestRenderer.create(h(ChannelStoreContext.Provider, { value: store }, h(SettingsModelsView, {
@@ -229,16 +229,50 @@ it('四格保留已选缺失项，选中优先，可展开、筛选与保存草�
     const cells = () => renderer.root.findAll(n => n.props['data-board-cell']).map(n => n.props['data-board-cell'])
     const ids = () => renderer.root.findAll(n => n.props['data-model-id']).map(n => n.props['data-model-id'])
     expect(cells()).toEqual(['chat','image','video','audio'])
-    expect(ids()).toHaveLength(8)
+    expect(ids()).toHaveLength(16)
     expect(ids()).toContain('gpt-old')
     expect(ids()).toContain('gpt-9')
     act(() => renderer.root.find(n => n.type === 'button' && n.children.join('').includes('更多模型')).props.onClick())
-    expect(ids()).toHaveLength(11)
+    expect(ids()).toHaveLength(21)
     act(() => renderer.root.findByProps({ 'data-board-tab': 'chat' }).props.onClick())
     expect(cells()).toEqual(['chat'])
     act(() => renderer.root.findByProps({ 'aria-label': '搜索模型' }).props.onChange({ target: { value: 'old' } }))
     expect(ids()).toEqual(['gpt-old'])
     act(() => renderer.root.findByProps({ 'data-board-save': true }).props.onClick())
     expect(save).toHaveBeenCalledOnce()
+  } finally { act(() => renderer.unmount()) }
+})
+
+it.each([false, true])('看板行点击仅切换一次，控件独立处理，busy=%s', busy => {
+  const store = createChannelStore(createMemoryPlatform(), { seedBuiltins: false })
+  const toggle = vi.fn()
+  let renderer!: TestRenderer.ReactTestRenderer
+  act(() => { renderer = TestRenderer.create(h(ChannelStoreContext.Provider, { value: store }, h(SettingsModelsView, {
+    busy, activeGroup: null, activeModelCache: [], inlineDraft: true,
+    selectedGroups: [{ category: 'image', label: '图片', models: [{ id }, { id: 'another' }] }],
+    panelOpen: false, draftCategory: 'all', draftChecked: new Set([id]), draftList: [],
+    onRefresh: noop, onOpenPanel: noop, onClosePanel: noop, onDraftCategoryChange: noop,
+    onToggleDraft: toggle, onModelCategoryChange: noop, onDropSelectedModel: noop, onApplyDraft: noop,
+  }))) })
+  try {
+    const row = renderer.root.findByProps({ 'data-model-id': id })
+    const box = row.findByProps({ type: 'checkbox' })
+    expect(box.props.disabled).toBe(busy)
+    expect(row.findAllByType('small')).toHaveLength(0)
+    for (const selector of ['button', 'input', '[data-choice-picker]']) {
+      const stopPropagation = vi.fn()
+      row.props.onClick({ target: { closest: (s: string) => s.split(', ').includes(selector) }, stopPropagation })
+      expect(stopPropagation).toHaveBeenCalledOnce()
+    }
+    expect(toggle).not.toHaveBeenCalled()
+    const click = { target: { closest: () => null } }
+    row.props.onClick(click)
+    renderer.root.findByProps({ 'data-model-id': 'another' }).props.onClick(click)
+    expect(toggle.mock.calls).toEqual(busy ? [] : [[id, false], ['another', true]])
+    if (!busy) {
+      toggle.mockClear()
+      box.props.onChange({ target: { checked: false } })
+      expect(toggle.mock.calls).toEqual([[id, false]])
+    }
   } finally { act(() => renderer.unmount()) }
 })

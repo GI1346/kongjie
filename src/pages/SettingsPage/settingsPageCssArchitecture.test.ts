@@ -85,9 +85,13 @@ describe('SettingsPage CSS 模块结构护栏', () => {
 
   it('keeps model picker scroll containers in block flow without clipping vendor groups', () => {
     const modelsCss = fs.readFileSync(new URL('./SettingsModels.module.css', import.meta.url), 'utf8') as string
-    expect(modelsCss).toMatch(/\.boardGrid\s*\{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/)
-    expect(modelsCss).toMatch(/@media \(max-width: 640px\)\s*\{\s*\.boardGrid/)
-    expect(modelsCss).toMatch(/\.boardScroll\s*\{[^}]*overflow-y: auto;[^}]*max-height:/)
+    expect(modelsCss).toMatch(/\.boardGrid\s*\{[^}]*grid-template-columns: repeat\(4, minmax\(0, 1fr\)\)/)
+    expect(modelsCss).toMatch(/@media \(max-width: 760px\)\s*\{\s*\.boardGrid\s*\{[^}]*repeat\(2, minmax\(0, 1fr\)\)/)
+    expect(modelsCss).toMatch(/@media \(max-width: 520px\)\s*\{\s*\.boardGrid\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\)/)
+    expect(modelsCss).toMatch(/\.boardScroll\s*\{[^}]*overflow-y: auto;[^}]*min-height: 410px;[^}]*max-height: 500px;/)
+    expect(modelsCss).toMatch(/\.boardModel\s*\{[^}]*cursor: pointer;/)
+    expect(modelsCss).toMatch(/\.boardModel \.chipX\s*\{[^}]*width: 0;/)
+    expect(modelsCss).toContain('.boardModel:is(:hover, :focus-within) .chipX')
     expect(modelsCss).toMatch(/\.modelsScroll\s*\{[^}]*overflow-y:\s*auto;[^}]*display:\s*block;/)
     expect(modelsCss).toMatch(/\.vendorRail\s*\{[^}]*overflow-y:\s*auto;[^}]*display:\s*block;/)
     const vendorGroupRule = modelsCss.match(/\.vendorGroup\s*\{[^}]*\}/)?.[0] ?? ''

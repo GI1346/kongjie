@@ -8,7 +8,7 @@ import { settingsPageStyles as styles } from './settingsPageStyles'
 
 const modalities = ['chat', 'image', 'video', 'audio'] as const
 const labels = { chat: '文本', image: '图片', video: '视频', audio: '音频', unknown: '未分类' }
-const initialLimit = 8
+const initialLimit = 16
 type Row = { id: string; category: ModelCategory }
 type Props = SettingsModelsViewProps & { displayNameOf: (id: string) => string }
 
@@ -44,10 +44,19 @@ export function SettingsModelBoard(props: Props) {
             <div key={group.vendor} data-board-vendor={group.vendor}>
               <div className={styles.boardVendor}>{group.label.split(' · ')[0]}</div>
               {group.models.map(({ id }) => (
-                <div className={styles.boardModel} key={id} data-model-chip data-model-id={id} title={id}>
+                <div className={styles.boardModel} key={id} data-model-chip data-model-id={id} title={id}
+                  onClick={event => {
+                    // 分类弹层与改名控件也在行内，交给各自的处理器，复选框只走 onChange。
+                    if ((event.target as Element).closest('button, input, [data-choice-picker]')) {
+                      event.stopPropagation()
+                      return
+                    }
+                    if (!busy) props.onToggleDraft(id, !checked.has(id))
+                  }}
+                >
                   {group.vendor !== 'other' ? <ModelIcon vendor={group.vendor} size={15} /> : <span>·</span>}
                   <SettingsModelDisplayName id={id} label={displayNameOf(id)} onSave={props.onSaveModelDisplayName} />
-                  {saved.has(id) !== checked.has(id) ? <small>待保存</small> : saved.has(id) && <small>已选</small>}
+                  {saved.has(id) !== checked.has(id) && <small title="待保存">待保存</small>}
                   <ChoicePicker name={'model-category-' + id} value={category} ariaLabel={id + ' 的模型分类'}
                     compact alignEnd options={MODEL_CATEGORIES} disabled={busy}
                     onChange={next => props.onModelCategoryChange(id, next as ModelCategory)} />

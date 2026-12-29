@@ -139,11 +139,14 @@
 .boardFilters button:disabled { opacity: .55; cursor: default; }
 .boardGrid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-3);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
 }
 .boardGrid[data-single='true'] { grid-template-columns: minmax(0, 1fr); }
-@media (max-width: 640px) {
+@media (max-width: 760px) {
+  .boardGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 520px) {
   .boardGrid { grid-template-columns: minmax(0, 1fr); }
 }
 .boardCell {
@@ -151,24 +154,61 @@
   background: var(--bg-surface);
   border: var(--border);
   border-radius: var(--radius-studio);
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-2);
 }
 .boardCell > header { padding-bottom: var(--space-1); justify-content: space-between; border-bottom: var(--border); }
 .boardScroll {
   overflow-y: auto;
-  max-height: clamp(148px, 22vh, 248px);
-  min-height: 80px;
+  min-height: 410px;
+  height: 54vh;
+  max-height: 500px;
   scrollbar-width: thin;
   overscroll-behavior: contain;
 }
-.boardGrid[data-single='true'] .boardScroll { max-height: 46vh; }
 .boardVendor { margin: var(--space-2) 0 var(--space-1); color: var(--text-3); font-weight: var(--fw-title); }
-.boardModel { min-height: 32px; padding: 0 var(--space-1); border-radius: var(--radius-control); }
-.boardModel:hover { background: var(--bg-hover); }
+.boardModel {
+  min-height: 30px;
+  gap: var(--space-1);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+.boardModel:hover, .boardModel:focus-within { background: var(--bg-hover); }
 .boardModel > * { flex-shrink: 0; }
 .boardModel .modelDisplayWrap { flex: 1 1 0; }
-.boardModel .modelDisplayTop { flex-wrap: nowrap; }
+.boardModel .modelDisplayTop { flex-wrap: nowrap; gap: 0; }
+.boardModel .modelDisplayText { flex: 1; }
+.boardModel .modelDisplayInput { width: 100%; }
+.boardModel .chipX {
+  flex: none;
+  width: 0;
+  overflow: hidden;
+  padding: 0;
+  color: var(--text-2);
+}
+.boardModel:is(:hover, :focus-within) .chipX { width: 20px; height: 24px; }
+@media (hover: none) {
+  .boardModel .chipX { width: 20px; height: 24px; }
+}
+.boardModel .chipX:hover { color: var(--text-1); }
+.boardModel .modelCustomTag, .boardModel .modelRestoreBtn span { display: none; }
+.boardModel .modelRestoreBtn { padding-inline: var(--space-1); }
 .boardModel small { font-size: var(--fs-chip); color: var(--text-2); }
-.boardModel input[type='checkbox'] { cursor: pointer; accent-color: var(--text-1); }
-.boardModel [data-choice-picker] > button { min-height: 26px; height: 26px; padding-inline: var(--space-1); }
+.boardGrid[data-single='false'] .boardModel small {
+  width: 6px;
+  height: 6px;
+  overflow: hidden;
+  text-indent: 100%;
+  white-space: nowrap;
+  border-radius: var(--radius-control);
+  background: currentColor;
+}
+.boardModel input[type='checkbox'] { margin: 0 var(--space-1); cursor: pointer; accent-color: var(--text-1); }
+.boardModel:has(input[type='checkbox']:disabled), .boardModel input:disabled { cursor: default; }
+.boardModel [data-choice-picker] > button {
+  min-height: 24px;
+  height: 24px;
+  gap: 0;
+  padding-inline: var(--space-1);
+}
+.boardModel [role='listbox'] { min-width: max-content; }
 .moreModels { margin: var(--space-2) auto; display: block; }
