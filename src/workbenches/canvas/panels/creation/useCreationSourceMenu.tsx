@@ -251,9 +251,17 @@ export function useCreationSourceMenu(input: CreationSourceMenuInput) {
     }
   }
 
+  // 旧结果可能保留了上一条渠道。仅复用菜单实际展示且已勾选的同一模型，停用或删除的渠道仍由严格预检拦截。
+  const model = data.model?.trim()
+  const repeatBinding = state.source === 'api' && model && resolvedApiChannelId !== data.channelId &&
+    (!data.channelId || enabled.some(channel => channel.id === data.channelId)) &&
+    apiProviders.some(provider => provider.channelId === resolvedApiChannelId && provider.models.includes(model))
+    ? { channelId: resolvedApiChannelId, model, previousChannelId: data.channelId }
+    : undefined
   const source: GenerationSource = input.enabledMenu && !apiOnly ? state.source : 'api'
   return {
     source,
+    repeatBinding,
     picker,
     cliTool: apiOnly ? null : state.cliTool,
     webSiteId: state.webSite?.id ?? null,

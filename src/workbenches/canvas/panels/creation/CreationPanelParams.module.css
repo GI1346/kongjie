@@ -4,23 +4,19 @@
   flex-direction: row;
   flex-wrap: wrap;
   align-items: center;
-  /*
-   * 换行后的行距比列距大一档（用户 2026-10-03：「有点太挤了」）。
-   *
-   * 列距仍是 8：同一行的 chip 靠在一起是「一组参数」的直观表达；
-   * 而折到第二行时如果还是 8，两行会糊成一片 —— 12 让「换行了」看得出来。
-   */
+
   column-gap: var(--space-2);
   row-gap: var(--space-3);
 }
 
-/*
- * 参数行里的**分组竖线**（用户 2026-09-24 定下的做法，与 `.toolGroup::before` 同一套）。
- *
- * 「模型」与后面那一串参数是两件事：前者决定这次发给谁，后者决定怎么发。
- * 六个 chip 平铺时它们看起来是同一类东西 —— 一条竖线就把这句话说明白了，
- * 也让整行不再是一堵密不透风的墙（用户 2026-10-03：「有点太挤了」）。
- */
+/* 长比例标签和再抽按钮同时出现时，让模型胶囊先收缩，保留按钮和比例全文。 */
+.params:has(> [data-same-source]) > :first-child:has(> [data-param-chip="model"]) {
+  flex: 1 1 168px;
+  min-width: 0;
+  max-width: 322px;
+}
+.params [data-param-chip="model"] { min-width: 0; max-width: 100%; }
+
 .paramDivider {
   flex: none;
   width: 1px;
@@ -396,13 +392,7 @@
   background: var(--bg-hover);
 }
 
-/*
- * 选中态：**底色**（用户 2026-10-06：「那个小点没有任何意义」⇒ 右上角那颗小点已删）。
- *
- * 小点原本是"已选"的唯一信号，删掉之后必须换个表达，否则用户看不出当前有没有预设。
- * 换成的就是面板里既有的那套语言 —— 预设菜单里"当前那一条"（`.itemOn`）与参数 chip
- * 展开态（`.chipOpen`）都用同一个底色，三处一致。
- */
+
 .presetBtnOn {
   color: var(--text-1);
   background: var(--bg-hover);

@@ -1,3 +1,4 @@
+import type { RepeatBinding } from '../../../../features/canvas/execution/sameSource'
 import type { GenerationData } from '../../../../domain/canvas/model/node'
 import type { PromptToolAction } from '../../../../features/shared/promptTools/promptTools'
 import type { PromptToolTarget } from '../../../../features/shared/promptTools/usePromptTools'
@@ -11,7 +12,7 @@ export interface PanelPromptTools {
 }
 
 export interface OutputActions {
-  repeat: () => void
+  repeat: (binding?: RepeatBinding) => void
   preview: (kind: 'repeat' | 'run' | null) => void
 }
 

@@ -40,11 +40,23 @@ export function sameSourceInputs(node: NodeSnapshot, graph: GraphSnapshot) {
   return { inputs, copy }
 }
 
-export function createSameSourceNodes(store: CanvasStore, id: string): string[] {
+export interface RepeatBinding {
+  channelId: string
+  model: string
+  previousChannelId: string
+}
+
+export function createSameSourceNodes(store: CanvasStore, id: string, binding?: RepeatBinding): string[] {
   const graph = store.getSnapshot()
   const node = graph.nodes.find(n => n.id === id)
   if (!node || node.type !== 'generation' || node.disabled) return []
   const { inputs, copy } = sameSourceInputs(node, graph)
+  if (binding) {
+    if (copy.channelId !== binding.previousChannelId || String(copy.model).trim() !== binding.model) {
+      throw new Error('模型配置已变化，请重新点击同源再抽')
+    }
+    copy.channelId = binding.channelId
+  }
   const ids: string[] = []
   store.beginPlan(createId('plan'), '同源再抽')
   try {

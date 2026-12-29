@@ -32,3 +32,20 @@ it('repeats a generated child using the original producer inputs', () => {
   const g = { ...graph, edges: [...graph.edges, { source: 'src', target: 'child' }] } as GraphSnapshot
   expect(sameSourceInputs(child, g).inputs.map(x => x.source)).toEqual(['text','ref1','ref2'])
 })
+
+it('同源再抽对齐面板展示的同一模型，保留原节点、参数与并发数量', () => {
+  const created: Record<string, unknown>[] = []
+  const store = { getSnapshot: () => graph, beginPlan() {}, endPlan() {},
+    dispatch(c: { kind: string; data: Record<string, unknown> }) {
+      if (c.kind === 'node.create') created.push(c.data)
+    } } as unknown as Parameters<typeof createSameSourceNodes>[0]
+  const binding = { channelId: 'shown', previousChannelId: '65536', model: 'gpt-image-2.6-flare-eco' }
+  expect(createSameSourceNodes(store, 'src', binding)).toHaveLength(3)
+  for (const data of created) expect(data).toMatchObject({
+    channelId: 'shown', model: binding.model, quality: 'max', ratio: '9:16', count: 1,
+  })
+  expect(source.data).toMatchObject({ channelId: '65536', count: 3 })
+  expect(() => createSameSourceNodes(store, 'src', { ...binding, model: 'changed' })).toThrow('模型配置已变化')
+  expect(() => createSameSourceNodes(store, 'src', { ...binding, previousChannelId: 'changed' })).toThrow('模型配置已变化')
+  expect(created).toHaveLength(3)
+})

@@ -276,10 +276,10 @@ const workflowSources = useWorkflowPanelSources()
         key={visibleNode.id}
         outputActions={visibleNode.type !== 'generation' ? undefined : {
           preview: kind => setPreview(kind ? { id: visibleNode.id, repeat: kind === 'repeat' } : null),
-          repeat: () => {
+          repeat: (binding) => {
             setPreview(null)
             try {
-              const ids = createSameSourceNodes(store, visibleNode.id)
+              const ids = createSameSourceNodes(store, visibleNode.id, binding)
               for (const id of ids) {
                 void exec.runNode(id, { inPlace: true, strictChannel: true })
                   .catch(() => store.notify('同源再抽未完成，请查看节点状态', 'error'))

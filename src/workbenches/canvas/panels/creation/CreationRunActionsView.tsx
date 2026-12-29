@@ -109,7 +109,7 @@ export function CreationRunActionsView({
           onFocus={() => outputActions.preview('repeat')}
           onPointerLeave={() => outputActions.preview(null)}
           onBlur={() => outputActions.preview(null)}
-          onClick={outputActions.repeat}
+          onClick={() => outputActions.repeat()}
         >
           同源再抽
         </button>
