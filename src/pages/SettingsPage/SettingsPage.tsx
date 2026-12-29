@@ -118,7 +118,13 @@ export function SettingsPage({ embedded = false }: { embedded?: boolean } = {}) 
     () => channels.getState().routingPolicy,
   )
 
-  const [selectedId, setSelectedId] = useState<string | null>(initialSelectedChannelId)
+  const [requestedId, setSelectedId] = useState<string | null>(initialSelectedChannelId)
+  const [quickId, setQuickId] = useState<string | null>(null)
+  const selectedId = channelsList.find((c) => c.id === requestedId)?.id
+    ?? channelsList.find((c) => c.enabled)?.id ?? channelsList[0]?.id ?? requestedId
+  useEffect(() => {
+    if (selectedId && selectedId !== requestedId) setSelectedId(selectedId)
+  }, [requestedId, selectedId])
   const [activeGroupId, setActiveGroupId] = useState<string | null>(null)
   const [channelMenu, setChannelMenu] = useState<{
     channelId: string
@@ -234,6 +240,7 @@ export function SettingsPage({ embedded = false }: { embedded?: boolean } = {}) 
   )
   const selectedKeyGroups = useMemo(() => channelPresentation.credentialGroupsFor(selected), [selected])
   const activeGroup = channelPresentation.activeCredentialGroupFor(selectedKeyGroups, activeGroupId)
+  useEffect(() => { setPanelOpen(false) }, [selectedId, activeGroup?.id])
   const activeModels = activeGroup?.models ?? selected?.models ?? []
   const activeModelCache = activeGroup?.modelCache ?? selected?.modelCache ?? []
 
@@ -385,73 +392,11 @@ export function SettingsPage({ embedded = false }: { embedded?: boolean } = {}) 
   const builtinSelected = !!selectedId && isBuiltinChannelId(selectedId)
   return (
     <div className={styles.page} data-settings-page>
-      {/*
-        ⛔ 页内标题「后台设置」与左侧二级菜单**已删除**（用户 2026-09-27 第 9 轮）：
-        「后台设置这几个词贴边了，不需要了，后台设置工作区里面左边的几个菜单也不需要了」。
-
-        两条理由：
-        ① 身份与导航**已由应用壳侧栏表达**（它那一项就叫「渠道配置」），
-           页内再放标题与菜单就是同一个事实的第二份说法；
-        ② 三个菜单项里，功能预设词与技能库已按 §7A 迁去技能库一级页，
-           只剩「渠道」一项 —— 一个只有单个选项的菜单没有任何导航价值。
-
-        于是这个页面现在就是**渠道配置本身**，从内容直接开始。
-      */}
-      {(
       <div className={embedded ? styles.layoutEmbedded : styles.layout} data-settings-card>
-        {/*
-          **选路策略默认收起**（用户 2026-11-15：「后台渠道的位置不要全部塞在一起了」）：
-          它是**全局**设置，不是这条渠道的字段，常驻展开会把渠道页顶掉半屏。
-          收起来后只留一行摘要，要用时点开 —— 与参考站「渠道页从渠道自己开始」一致。
-        */}
-        <details className={styles.disclosure} data-settings-routing-disclosure>
-          <summary>选路策略 · {ROUTE_PLAN_STRATEGIES.find((item) => item.value === routingPolicy.strategy)?.label ?? routingPolicy.strategy} · 最多 {routingPolicy.maxAttempts} 次 · 路由范围 {selectedRoutingCandidateKeys.size}/{routingCandidates.length}</summary>
-        <SettingsGlobalRouteView
-          strategy={routingPolicy.strategy}
-          strategyOptions={ROUTE_PLAN_STRATEGIES.map((strategy) => ({ value: strategy.value, label: strategy.label, hint: strategy.hint }))}
-          maxAttempts={routingPolicy.maxAttempts}
-          scopeOpen={routingScopeOpen}
-          allowedCandidatesCount={routingPolicy.allowedCandidates.length}
-          routingCandidatesCount={routingCandidates.length}
-          selectedRoutingCandidateKeys={selectedRoutingCandidateKeys}
-          routingChannelGroups={routingChannelGroups}
-          expandedRoutingChannels={expandedRoutingChannels}
-          onStrategyChange={(value) => void channels.setRoutingPolicy({ strategy: value as RoutePlanStrategy })}
-          onMaxAttemptsChange={(value) => void channels.setRoutingPolicy({ maxAttempts: Number(value) })}
-          onToggleScope={() => setRoutingScopeOpen((open) => !open)}
-          onResetScope={() => void channels.setRoutingPolicy({ allowedCandidates: [] })}
-          onToggleRoutingChannel={toggleRoutingChannel}
-          onToggleRoutingChannelExpanded={toggleRoutingChannelExpanded}
-          onToggleRoutingCandidate={toggleRoutingCandidate}
-        />
-        </details>
-
         <div className={styles.workarea} data-settings-workarea>
-          <SettingsChannelSidebarView
-            catalog={catalog}
-            channels={channelsList}
-            visibleChannels={visibleChannels}
-            selectedId={selectedId}
-            channelSearch={channelSearch}
-            channelFilter={channelFilter}
-            dragId={dragId}
-            openChannelId={channelMenu?.channelId ?? null}
-            onSearchChange={setChannelSearch}
-            onFilterChange={setChannelFilter}
-            onSelectChannel={setSelectedId}
-            onOpenChannelMenu={openChannelMenu}
-            onOpenChannelMenuFromButton={openChannelMenuFromButton}
-            onDragStart={setDragId}
-            onDragEnd={() => setDragId(null)}
-            onDropOnChannel={(channelId) => void dropOnChannel(channelId)}
-            onCreate={() => void handleCreate()}
-          />
-
         <section className={styles.editor} data-settings-editor>
-          {!selected ? (
-            <div className={styles.placeholder}>从左侧选择，或新增一个模型服务</div>
-          ) : (
-            <div className={styles.form} data-settings-form>
+          <div className={styles.form} data-settings-form>
+            {selected && (
               <SettingsChannelConnectionCard
                 channel={selected}
                 name={name}
@@ -484,7 +429,65 @@ export function SettingsPage({ embedded = false }: { embedded?: boolean } = {}) 
                 onVerify={handleVerify}
               />
 
+            )}
+          <SettingsChannelSidebarView
+            catalog={catalog}
+            channels={channelsList}
+            visibleChannels={visibleChannels}
+            selectedId={selectedId}
+            channelSearch={channelSearch}
+            channelFilter={channelFilter}
+            dragId={dragId}
+            openChannelId={channelMenu?.channelId ?? null}
+            onSearchChange={setChannelSearch}
+            onFilterChange={setChannelFilter}
+            onSelectChannel={(id) => { setQuickId(null); setSelectedId(id) }}
+            onQuickTest={(id) => { setSelectedId(id); setQuickId(selectedId === id && quickId === id ? null : id) }}
+            onOpenChannelMenu={openChannelMenu}
+            onOpenChannelMenuFromButton={openChannelMenuFromButton}
+            onDragStart={setDragId}
+            onDragEnd={() => setDragId(null)}
+            onDropOnChannel={(channelId) => void dropOnChannel(channelId)}
+            onCreate={() => void handleCreate()}
+          />
+
+          {selected && selected.id === quickId && (
+            <div>
+              <button className={styles.ghostBtn} onClick={() => setQuickId(null)}>关闭快速测试</button>
+              <SettingsChannelQuickTest
+                channel={selected}
+                groupId={activeGroup?.id}
+                channels={channels}
+                platform={platform}
+              />
+            </div>
+          )}
+        <details className={styles.disclosure} data-settings-routing-disclosure>
+          <summary>选路策略 · {ROUTE_PLAN_STRATEGIES.find((item) => item.value === routingPolicy.strategy)?.label ?? routingPolicy.strategy} · 最多尝试 {routingPolicy.maxAttempts} 次 · 路由范围 {selectedRoutingCandidateKeys.size}/{routingCandidates.length}</summary>
+        <SettingsGlobalRouteView
+          strategy={routingPolicy.strategy}
+          strategyOptions={ROUTE_PLAN_STRATEGIES.map((strategy) => ({ value: strategy.value, label: strategy.label, hint: strategy.hint }))}
+          maxAttempts={routingPolicy.maxAttempts}
+          scopeOpen={routingScopeOpen}
+          allowedCandidatesCount={routingPolicy.allowedCandidates.length}
+          routingCandidatesCount={routingCandidates.length}
+          selectedRoutingCandidateKeys={selectedRoutingCandidateKeys}
+          routingChannelGroups={routingChannelGroups}
+          expandedRoutingChannels={expandedRoutingChannels}
+          onStrategyChange={(value) => void channels.setRoutingPolicy({ strategy: value as RoutePlanStrategy })}
+          onMaxAttemptsChange={(value) => void channels.setRoutingPolicy({ maxAttempts: Number(value) })}
+          onToggleScope={() => setRoutingScopeOpen((open) => !open)}
+          onResetScope={() => void channels.setRoutingPolicy({ allowedCandidates: [] })}
+          onToggleRoutingChannel={toggleRoutingChannel}
+          onToggleRoutingChannelExpanded={toggleRoutingChannelExpanded}
+          onToggleRoutingCandidate={toggleRoutingCandidate}
+        />
+        </details>
+
+          {selected && (
+            <>
               <SettingsChannelGroupWorkspaceCard
+                key={JSON.stringify([selected.id, activeGroup?.id])}
                 channel={selected}
                 activeGroup={activeGroup}
                 selectedKeyGroups={selectedKeyGroups}
@@ -499,10 +502,13 @@ export function SettingsPage({ embedded = false }: { embedded?: boolean } = {}) 
                 onRenameKeyGroup={(groupId, nextName) => void channels.renameCredentialGroup(selected.id, groupId, nextName)}
                 onSetKeyGroupPriority={(groupId, priority) => void channels.setCredentialGroupPriority(selected.id, groupId, priority)}
                 onRefresh={() => void handleRefresh()}
-                onOpenPanel={() => void openPanel()}
+                onOpenPanel={() => { if (!panelOpen) openPanel() }}
                 onClosePanel={() => setPanelOpen(false)}
                 onDraftCategoryChange={setDraftCategory}
-                onToggleDraft={toggleDraft}
+                onToggleDraft={(id, checked) => {
+                  if (!panelOpen) openPanel()
+                  toggleDraft(id, checked)
+                }}
                 onModelCategoryChange={(modelId, category) => void channels.setModelCategory(selected.id, modelId, category, activeGroup?.id)}
                 onDropSelectedModel={(modelId) => void dropSelectedModel(modelId)}
                 onApplyDraft={() => void applyDraft()}
@@ -515,18 +521,12 @@ export function SettingsPage({ embedded = false }: { embedded?: boolean } = {}) 
                 <SettingsWorkflowManager channel={selected} platform={platform} onOpen={() => openWorkflowsPage(selected.id)} />
               ) : null}
 
-              <SettingsChannelQuickTest
-                channel={selected}
-                groupId={activeGroup?.id}
-                channels={channels}
-                platform={platform}
-              />
-            </div>
+            </>
           )}
+          </div>
         </section>
         </div>
       </div>
-      )}
       <SettingsChannelOverlays
         channel={selected}
         channelsList={channelsList}

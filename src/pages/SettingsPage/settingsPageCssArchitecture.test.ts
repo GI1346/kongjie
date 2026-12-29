@@ -74,7 +74,9 @@ describe('SettingsPage CSS 模块结构护栏', () => {
   })
 
   it('uses global color and control-radius tokens', () => {
-    for (const [path, source] of Object.entries(PART_SOURCES)) {
+    for (const name of [...PART_NAMES, '../../app/GlobalSettingsOverlay']) {
+      const path = './' + name + '.module.css'
+      const source = fs.readFileSync(new URL(path, import.meta.url), 'utf8') as string
       const declarations = source.replace(/\/\*[\s\S]*?\*\//g, '')
       expect(declarations, path).not.toMatch(/#[0-9a-f]{3,8}\b|\brgba?\(|\bhsla?\(/i)
       expect(declarations, path).not.toMatch(/border-radius:\s*\d+px\b/)
@@ -83,6 +85,9 @@ describe('SettingsPage CSS 模块结构护栏', () => {
 
   it('keeps model picker scroll containers in block flow without clipping vendor groups', () => {
     const modelsCss = fs.readFileSync(new URL('./SettingsModels.module.css', import.meta.url), 'utf8') as string
+    expect(modelsCss).toMatch(/\.boardGrid\s*\{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/)
+    expect(modelsCss).toMatch(/@media \(max-width: 640px\)\s*\{\s*\.boardGrid/)
+    expect(modelsCss).toMatch(/\.boardScroll\s*\{[^}]*overflow-y: auto;[^}]*max-height:/)
     expect(modelsCss).toMatch(/\.modelsScroll\s*\{[^}]*overflow-y:\s*auto;[^}]*display:\s*block;/)
     expect(modelsCss).toMatch(/\.vendorRail\s*\{[^}]*overflow-y:\s*auto;[^}]*display:\s*block;/)
     const vendorGroupRule = modelsCss.match(/\.vendorGroup\s*\{[^}]*\}/)?.[0] ?? ''

@@ -1,3 +1,4 @@
+import { SettingsModelBoard } from './SettingsModelBoard'
 import { useEffect, useMemo, useState } from 'react'
 import { Icon, RotateCcw } from '../../../ui/icon'
 import {
@@ -20,6 +21,8 @@ type SelectedModelGroup = {
 }
 
 export type SettingsModelsViewProps = {
+  keyTabs?: React.ReactNode
+  inlineDraft?: boolean
   channelId?: string
   busy: boolean
   activeGroup: ChannelCredentialGroup | null
@@ -41,27 +44,26 @@ export type SettingsModelsViewProps = {
   onResetChannelModelDisplayNames?: () => Promise<void>
 }
 
-export function SettingsModelsView({
-  channelId,
-  busy,
-  activeGroup,
-  activeModelCache,
-  selectedGroups,
-  panelOpen,
-  draftCategory,
-  draftChecked,
-  draftList,
-  onRefresh,
-  onOpenPanel,
-  onClosePanel,
-  onDraftCategoryChange,
-  onToggleDraft,
-  onModelCategoryChange,
-  onDropSelectedModel,
-  onApplyDraft,
-  onSaveModelDisplayName,
-  onResetChannelModelDisplayNames,
-}: SettingsModelsViewProps) {
+export function SettingsModelsView(props: SettingsModelsViewProps) {
+  const {
+    channelId,
+    busy,
+    activeGroup,
+    activeModelCache,
+    selectedGroups,
+    panelOpen,
+    draftCategory,
+    draftChecked,
+    draftList,
+    onClosePanel,
+    onDraftCategoryChange,
+    onToggleDraft,
+    onModelCategoryChange,
+    onDropSelectedModel,
+    onApplyDraft,
+    onSaveModelDisplayName,
+    onResetChannelModelDisplayNames,
+  } = props
   const displayNameOf = useModelDisplayName(channelId)
   const [selectedViewMode, setSelectedViewMode] = useState<'category' | 'vendor'>('category')
   const [selectedQuery, setSelectedQuery] = useState('')
@@ -115,7 +117,7 @@ export function SettingsModelsView({
         className={styles.chipX}
         aria-label={`移除模型 ${model.id}`}
         data-model-remove={model.id}
-        onClick={() => onDropSelectedModel(model.id)}
+        onClick={() => { onToggleDraft(model.id, false); onDropSelectedModel(model.id) }}
       >
         ×
       </button>
@@ -124,41 +126,8 @@ export function SettingsModelsView({
 
   return (
     <section className={styles.editorSection} data-settings-models>
-      <div className={styles.modelsHead}>
-        <div className={styles.modelsTitleBox}>
-          <span className={styles.cardTitle}>模型列表</span>
-        </div>
-        {allSelectedModels.length > 0 && (
-          <div className={styles.selectedToolbar}>
-            <input
-              type="search"
-              className={styles.selectedSearch}
-              data-selected-model-search
-              aria-label="筛选已选模型"
-              placeholder="筛选已选模型…"
-              value={selectedQuery}
-              onChange={(event) => setSelectedQuery(event.target.value)}
-            />
-            <div className={styles.viewSwitch} role="group" aria-label="已选模型分组方式">
-              <button
-                type="button"
-                className={selectedViewMode === 'category' ? `${styles.viewSwitchBtn} ${styles.viewSwitchBtnOn}` : styles.viewSwitchBtn}
-                data-selected-view="category"
-                onClick={() => setSelectedViewMode('category')}
-              >
-                按分类
-              </button>
-              <button
-                type="button"
-                className={selectedViewMode === 'vendor' ? `${styles.viewSwitchBtn} ${styles.viewSwitchBtnOn}` : styles.viewSwitchBtn}
-                data-selected-view="vendor"
-                onClick={() => setSelectedViewMode('vendor')}
-              >
-                按供应商
-              </button>
-            </div>
-          </div>
-        )}
+      {!panelOpen ? <SettingsModelBoard {...props} displayNameOf={displayNameOf} /> : props.keyTabs}
+      <div className={styles.boardFooter}>
         {onResetChannelModelDisplayNames && (
           confirmResetNames ? (
             <div className={styles.resetNamesConfirm} data-reset-channel-names-confirm>
@@ -196,22 +165,54 @@ export function SettingsModelsView({
             </button>
           )
         )}
-        <button className={`${styles.ghostBtn} ${styles.connectionActionButton}`} data-settings-refresh-models disabled={busy} onClick={onRefresh}>
-          拉取模型
-        </button>
-        <button className={`${styles.ghostBtn} ${styles.connectionActionButton}`} disabled={busy || activeModelCache.length === 0} onClick={onOpenPanel}>
-          选择模型
-        </button>
+      </div>
+      {panelOpen && <>
+      <div className={styles.modelsHead}>
+        <div className={styles.modelsTitleBox}>
+          <span className={styles.cardTitle}>模型列表</span>
+        </div>
+        {allSelectedModels.length > 0 && (
+          <div className={styles.selectedToolbar}>
+            <input
+              type="search"
+              className={styles.selectedSearch}
+              data-selected-model-search
+              aria-label="筛选已选模型"
+              placeholder="筛选已选模型…"
+              value={selectedQuery}
+              onChange={(event) => setSelectedQuery(event.target.value)}
+            />
+            <div className={styles.viewSwitch} role="group" aria-label="已选模型分组方式">
+              <button
+                type="button"
+                className={selectedViewMode === 'category' ? `${styles.viewSwitchBtn} ${styles.viewSwitchBtnOn}` : styles.viewSwitchBtn}
+                data-selected-view="category"
+                onClick={() => setSelectedViewMode('category')}
+              >
+                按分类
+              </button>
+              <button
+                type="button"
+                className={selectedViewMode === 'vendor' ? `${styles.viewSwitchBtn} ${styles.viewSwitchBtnOn}` : styles.viewSwitchBtn}
+                data-selected-view="vendor"
+                onClick={() => setSelectedViewMode('vendor')}
+              >
+                按供应商
+              </button>
+            </div>
+          </div>
+        )}
+
       </div>
 
       {activeModelCache.length === 0 && selectedGroups.length === 0 ? (
         <p className={styles.modelsEmpty} data-models-empty>
-          还没有拉取过模型。点「拉取模型」从上游取回全部可用模型，再点「选择模型」勾选要用的。
+          还没有拉取过模型。点「拉取模型」从上游取回全部可用模型，再勾选要用的。
         </p>
       ) : selectedGroups.length === 0 ? (
         <p className={styles.modelsEmpty} data-models-none>
           上游有 {activeModelCache.length} 个模型，但还没勾选任何一个——画布的模型下拉只列这里选中的。
-          点「选择模型」去挑。
+
         </p>
       ) : (
         <div key={activeGroup?.id ?? 'legacy'} className={styles.selectedGroups} data-model-group-content={activeGroup?.id ?? 'legacy'}>
@@ -238,7 +239,6 @@ export function SettingsModelsView({
         </div>
       )}
 
-      {panelOpen && (
         <SettingsModelPickerPanel
           busy={busy}
           activeModelCache={activeModelCache}
@@ -252,7 +252,7 @@ export function SettingsModelsView({
           onModelCategoryChange={onModelCategoryChange}
           onApplyDraft={onApplyDraft}
         />
-      )}
+      </>}
     </section>
   )
 }

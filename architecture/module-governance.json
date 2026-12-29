@@ -3965,7 +3965,7 @@
       "publicApi": [
         "CSS_MODULE:SettingsChannelForm 的页面局部样式域",
         "CSS_CLASS:editor",
-        "CSS_CLASS:shell",
+        "CSS_CLASS:protocolRow",
         "CSS_CLASS:placeholder",
         "CSS_CLASS:form",
         "CSS_CLASS:providerEditorHead"
@@ -4005,7 +4005,7 @@
     {
       "module": "src/pages/SettingsPage/SettingsChannelList.module.css",
       "owner": "settings-ui",
-      "responsibility": "定义设置页渠道列表、预设渠道栏、搜索、工作区和侧栏布局样式。",
+      "responsibility": "定义横向服务商卡片带、搜索与全宽工作区样式。",
       "owns": [
         "设置页样式分区",
         "渠道头像和令牌控件",
@@ -4019,10 +4019,10 @@
       "publicApi": [
         "CSS_MODULE:SettingsChannelList 的页面局部样式域",
         "CSS_CLASS:page",
-        "CSS_CLASS:topbar",
-        "CSS_CLASS:back",
-        "CSS_CLASS:heading",
-        "CSS_CLASS:tsx"
+        "CSS_CLASS:sidebar",
+        "CSS_CLASS:list",
+        "CSS_CLASS:item",
+        "CSS_CLASS:itemActive"
       ],
       "test": [
         "src/pages/SettingsPage/settingsPageCssArchitecture.test.ts"
@@ -7772,6 +7772,25 @@
         "src/pages/SettingsPage/settingsPage/SettingsPageViews.test.ts"
       ],
       "budget": 160
+    },
+    {
+      "module": "src/pages/SettingsPage/settingsPage/SettingsModelBoard.tsx",
+      "owner": "pages-settings-model-board",
+      "responsibility": "按模态与厂商展示当前 Key 的模型选择。",
+      "owns": [
+        "模态汇总、筛选与厂商分组",
+        "模型勾选、显示名与分类入口"
+      ],
+      "doesNotOwn": [
+        "渠道持久化、网络请求与路由"
+      ],
+      "publicApi": [
+        "SettingsModelBoard"
+      ],
+      "test": [
+        "src/pages/SettingsPage/settingsPage/SettingsModelsView.test.ts"
+      ],
+      "budget": 180
     },
     {
       "module": "src/pages/SettingsPage/settingsPage/SettingsModelsView.tsx",

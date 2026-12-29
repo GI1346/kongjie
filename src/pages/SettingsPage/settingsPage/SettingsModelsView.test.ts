@@ -212,3 +212,33 @@ describe('已勾选模型的显示名', () => {
     } finally { act(() => renderer.unmount()) }
   })
 })
+
+it('四格保留已选缺失项，选中优先，可展开、筛选与保存草稿', () => {
+  const store = createChannelStore(createMemoryPlatform(), { seedBuiltins: false })
+  const cache = Array.from({ length: 10 }, (_, i) => ({ id: 'gpt-' + i, category: 'chat' as const, inputTypes: [] }))
+  const save = vi.fn()
+  let renderer!: TestRenderer.ReactTestRenderer
+  act(() => { renderer = TestRenderer.create(h(ChannelStoreContext.Provider, { value: store }, h(SettingsModelsView, {
+    busy: false, activeGroup: null, activeModelCache: cache, inlineDraft: true,
+    selectedGroups: [{ category: 'chat', label: '文本', models: [{ id: 'gpt-9' }, { id: 'gpt-old' }] }],
+    panelOpen: false, draftCategory: 'all', draftChecked: new Set(['gpt-old']), draftList: cache,
+    onRefresh: noop, onOpenPanel: noop, onClosePanel: noop, onDraftCategoryChange: noop,
+    onToggleDraft: noop, onModelCategoryChange: noop, onDropSelectedModel: noop, onApplyDraft: save,
+  }))) })
+  try {
+    const cells = () => renderer.root.findAll(n => n.props['data-board-cell']).map(n => n.props['data-board-cell'])
+    const ids = () => renderer.root.findAll(n => n.props['data-model-id']).map(n => n.props['data-model-id'])
+    expect(cells()).toEqual(['chat','image','video','audio'])
+    expect(ids()).toHaveLength(8)
+    expect(ids()).toContain('gpt-old')
+    expect(ids()).toContain('gpt-9')
+    act(() => renderer.root.find(n => n.type === 'button' && n.children.join('').includes('更多模型')).props.onClick())
+    expect(ids()).toHaveLength(11)
+    act(() => renderer.root.findByProps({ 'data-board-tab': 'chat' }).props.onClick())
+    expect(cells()).toEqual(['chat'])
+    act(() => renderer.root.findByProps({ 'aria-label': '搜索模型' }).props.onChange({ target: { value: 'old' } }))
+    expect(ids()).toEqual(['gpt-old'])
+    act(() => renderer.root.findByProps({ 'data-board-save': true }).props.onClick())
+    expect(save).toHaveBeenCalledOnce()
+  } finally { act(() => renderer.unmount()) }
+})

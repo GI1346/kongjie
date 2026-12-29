@@ -49,276 +49,47 @@
   animation: menuInkOut 160ms var(--ease-out) forwards;
 }
 
-.brandHead {
-  flex: none;
-  height: 54px;
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: 0 var(--space-4);
-  border-bottom: var(--border);
-  box-sizing: border-box;
+.body { flex: 1; display: flex; min-height: 0; --focus-ring: var(--text-1); --accent: var(--text-1); --accent-text: var(--bg-surface); }
+.brandHead, .headActions, .search, .close, .back, .heading {
+  display: flex; align-items: center; gap: var(--space-2);
 }
-
-.brandLogo {
-  flex: none;
-  display: block;
+.brandHead { font-size: var(--settings-title-size); color: var(--text-1); }
+.brandBadge, .escHint {
+  border: var(--border); border-radius: var(--radius-control);
+  padding: var(--space-1) var(--space-2); color: var(--text-2); font: var(--fs-chip) var(--font-sans);
 }
-
-.title {
-  font-size: var(--fs-panel-title);
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: var(--text-1);
+.crumb { font-size: var(--fs-label); color: var(--text-2); margin-left: var(--space-2); }
+.search { width: min(26vw, 320px); padding: 0 var(--space-3); height: 34px; color: var(--text-2);
+  background: var(--bg-subtle); border: var(--border); border-radius: var(--radius-control); }
+.search input { min-width: 0; flex: 1; border: 0; color: var(--text-1); background: transparent; outline: 0; }
+.search input::-webkit-search-cancel-button { display: none; }
+.search:focus-within { border-color: var(--text-1); }
+.headActions button, .back {
+  padding: var(--space-2); color: var(--text-1); background: none; cursor: pointer;
+  border: none; border-radius: var(--radius-control); font: var(--fs-label) var(--font-sans);
 }
-
-.brandBadge {
-  margin-left: auto;
-  padding: 2px var(--space-2);
-  border: var(--border);
-  border-radius: var(--radius-pill);
-  background: var(--bg-surface);
-  color: var(--text-2);
-  font-size: var(--fs-chip);
-  font-weight: 500;
-  line-height: 1.3;
+.back { border: var(--border); }
+.headActions button:hover, .back:hover { background: var(--bg-hover); }
+.domain + .domain { margin-top: var(--space-5); }
+.domain h2 { display: flex; align-items: center; gap: var(--space-3); margin: 0 0 var(--space-2); color: var(--text-2); }
+.domain h2::after { content: ''; border-bottom: var(--border); flex: 1; }
+.cards { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: var(--space-3); }
+.card {
+  display: flex; flex-direction: column; gap: var(--space-2); text-align: left;
+  background: var(--bg-subtle); color: var(--text-2); border: var(--border);
+  border-radius: var(--radius-control); padding: var(--space-3) var(--space-4); cursor: pointer;
 }
-
-.headActions {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
+.card:hover { background: var(--bg-hover); border-color: var(--text-2); }
+.heading { color: var(--text-1); font-size: var(--fs-panel-title); font-weight: 600; width: 100%; }
+.heading > :last-child { margin-left: auto; color: var(--text-2); }
+.summary { margin-top: auto; font-size: var(--fs-chip); color: var(--text-2); }
+@media (max-width: 1180px) { .cards { grid-template-columns: repeat(3,minmax(0,1fr)); } }
+@media (max-width: 820px) { .cards { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media (max-width: 600px) {
+  .cards { grid-template-columns: 1fr; }
+  .crumb, .escHint { display: none; }
+  .sectionHead { flex-wrap: wrap; }
 }
-
-.escHint {
-  padding: 2px 6px;
-  border: var(--border);
-  border-radius: var(--radius-control);
-  background: var(--bg-subtle);
-  color: var(--text-3);
-  font-family: var(--font-mono);
-  font-size: var(--fs-chip);
-  line-height: 1.3;
-}
-
-.close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border: var(--border);
-  background: var(--bg-subtle);
-  border-radius: var(--radius-control);
-  color: var(--text-2);
-  cursor: pointer;
-  transition: background var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
-}
-
-.close:hover {
-  background: var(--bg-hover);
-  color: var(--text-1);
-}
-
-.close:focus-visible,
-.navItem:focus-visible,
-.searchClear:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-
-.body {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  /* 左导航 + 右内容（对账 #284）。原来是顶部一排标签，用户给的是参考图五那种形态 */
-  overflow: hidden;
-}
-
-/*
- * 左侧一列导航。
- *
- * 定宽 200px、自己可滚（栏目将来变多也不会把面板撑坏）；
- * 与右侧之间只有一条 1px 分隔线 —— 内容区自带底色，不需要再加第二层卡片。
- */
-.nav {
-  flex: none;
-  width: var(--studio-settings-nav-width);
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  background: var(--bg-app);
-  border-right: var(--border);
-  overflow: hidden;
-}
-
-.navList {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 0 var(--space-3) var(--space-4);
-  overflow-y: auto;
-}
-
-/*
- * 设置搜索（对账 #385）。
- *
- * 输入框用与设置页其它输入框同一套（`--bg-surface` 在浅灰导航上抬高一层 + 聚焦环），
- * 因为导航底色是 `--bg-app` —— 用透明底会让它看起来像一行文字而不是可输入的地方。
- */
-.search {
-  position: relative;
-  flex: none;
-  display: flex;
-  align-items: center;
-  padding: var(--space-3) var(--space-3) var(--space-2);
-}
-
-.searchInput {
-  flex: 1 1 auto;
-  min-width: 0;
-  height: var(--space-8);
-  box-sizing: border-box;
-  border: var(--border);
-  border-radius: var(--radius-control);
-  background: var(--bg-surface);
-  color: var(--text-1);
-  padding: 0 var(--space-3);
-  /* 右侧给清空按钮留位，免得长词被压在按钮下面 */
-  padding-right: 32px;
-  font: inherit;
-  font-size: var(--fs-nav);
-}
-
-.searchInput::placeholder {
-  color: var(--text-3);
-}
-
-.searchInput:focus {
-  outline: none;
-  border-color: var(--focus-ring);
-  box-shadow: 0 0 0 2px var(--focus-ring);
-}
-
-.searchClear {
-  position: absolute;
-  right: calc(var(--space-3) + var(--space-1));
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  border: none;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--text-3);
-  cursor: pointer;
-}
-
-.searchClear:hover {
-  background: var(--bg-hover);
-  color: var(--text-1);
-}
-
-/* 搜不到时的一句话：弱化，不装成错误（用户只是敲了个词） */
-.searchEmpty {
-  margin: 0;
-  padding: var(--space-2) var(--space-3);
-  font-size: var(--fs-nav);
-  color: var(--text-3);
-}
-
-.navItem {
-  position: relative;
-  min-height: 32px;
-  box-sizing: border-box;
-  border: none;
-  background: transparent;
-  border-radius: var(--radius-control);
-  padding: 0 var(--space-3);
-  /* 图标 + 标签同一行（用户 2026-10-10 #8）：图标列定宽，标签左对齐才不会一栏一个位置 */
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  font: inherit;
-  font-size: var(--fs-nav);
-  color: var(--text-2);
-  text-align: left;
-  cursor: pointer;
-  transition: background var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
-}
-
-/* 图标列：宽度固定，长标签换行时标签仍在同一条左边线上 */
-.navIcon {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  color: inherit;
-}
-
-/**
- * 设置分组（用户 2026-10-09，参考 Cherry 的组织逻辑）：
- * 组标题是**弱化的说明文字**，不做成可点的胶囊 —— 它只是分隔，不是栏目。
- * 组与组之间留 20px（比栏目之间的 2px 大一档），让"这是另一类设置"一眼可读。
- */
-.navGroup {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-
-.navGroup + .navGroup {
-  margin-top: var(--space-3);
-}
-
-.navGroupTitle {
-  padding: var(--space-1) var(--space-3) var(--space-1);
-  font-size: var(--fs-chip);
-  font-weight: var(--fw-chip);
-  letter-spacing: 0.03em;
-  color: var(--text-3);
-}
-
-.navItem:hover:not(.navItemOn) {
-  background: var(--bg-hover);
-  color: var(--text-1);
-}
-
-/* 选中态走 --bg-selected，配合左侧细指示条形成空界工作室锚点 */
-.navItemOn {
-  background: var(--bg-selected);
-  color: var(--text-1);
-  font-weight: 600;
-}
-
-.navItemOn::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 7px;
-  bottom: 7px;
-  width: 3px;
-  border-radius: var(--radius-pill);
-  background: var(--accent);
-}
-
-/*
- * 右侧内容区 —— **这一层就是滚动容器**（用户报的「素材传输无法下拉」，对账 #284）。
- *
- * `HostingPage` 是照"整页工作区"写的：它自己**没有** `overflow`（靠外层壳滚）。
- * 放进浮层之后，外层是 `overflow: hidden` 的 flex ⇒ 多出来的字段被裁掉、滚轮无处可滚。
- * 这里给它一个真正能滚的父级即可（`min-height: 0` 是 flex 列子项能被压缩的前提，
- * 少了它这个盒子会被内容顶开、永远不出现滚动条）。
- *
- * `SettingsPage` 不受影响：它自己 `height: 100%` + 内部两栏各自滚，
- * 在这一层里高度仍是确定的。
- */
 .content {
   --settings-title-size: 18px;
   --settings-title-weight: 600;
@@ -401,7 +172,7 @@
 
 .sectionPane > * {
   width: 100%;
-  max-width: 1120px;
+  max-width: none;
 }
 
 /*
@@ -417,7 +188,7 @@
   max-width: none;
 }
 
-/* 普通设置面板共用同一套页面节奏。模型服务是独立双栏工作区，单独处理。 */
+/* 普通设置面板共用同一套页面节奏。模型服务是独立工作区，单独处理。 */
 .sectionBody [data-settings-panel] {
   display: flex;
   flex-direction: column;
@@ -542,9 +313,7 @@
     height: calc(100vh - var(--space-4) * 2);
   }
 
-  .nav {
-    width: 192px;
-  }
+
 
   .brandHead {
     padding-inline: var(--space-3);

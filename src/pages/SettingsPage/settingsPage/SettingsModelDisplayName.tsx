@@ -102,7 +102,7 @@ export function SettingsModelDisplayName({ id, label, onSave }: {
           </>
         )}
       </div>
-      <span className={styles.modelRawId} data-model-raw-id={id} title={id}>原名：{id}</span>
+      {isCustomized && <span className={styles.modelRawId} data-model-raw-id={id} title={id}>原名：{id}</span>}
     </div>
   )
 }

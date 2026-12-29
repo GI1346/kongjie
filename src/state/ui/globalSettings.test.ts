@@ -3,6 +3,8 @@ import {
   GLOBAL_SETTINGS_GROUPS,
   GLOBAL_SETTINGS_SECTIONS,
   __resetGlobalSettingsForTest,
+  openAgentSettings,
+  backGlobalSettings,
   closeGlobalSettings,
   getGlobalSettings,
   matchSettingsSections,
@@ -15,7 +17,7 @@ import {
  * 全局设置浮层的状态（用户 2026-10-06 定，对账 #259）。
  *
  * 它是模块级单例 ⇒ 每个用例前复位（与 `sidebarState` 同一套路子）。
- * 这里钉住的都是"写错就没人发现"的地方：**默认落在渠道配置**、
+ * 这里钉住的都是"写错就没人发现"的地方：**默认打开总览**、
  * **关掉后记住上次那一栏**、以及**已开着且栏目没变时不重复通知**（免得白重渲）。
  */
 describe('globalSettings · 全局设置浮层', () => {
@@ -25,17 +27,32 @@ describe('globalSettings · 全局设置浮层', () => {
 
   it('★ 初始是关着的（不替用户打开）', () => {
     expect(getGlobalSettings().open).toBe(false)
-    expect(getGlobalSettings().section).toBe('channels')
+    expect(getGlobalSettings().section).toBeNull()
     expect(getGlobalSettings().agentTab).toBe('basic')
   })
 
-  it('★ 默认落在「渠道配置」；也可以直接指定栏目', () => {
+  it('★ 默认落在总览；也可以直接指定栏目', () => {
     openGlobalSettings()
     expect(getGlobalSettings().open).toBe(true)
-    expect(getGlobalSettings().section).toBe('channels')
+    expect(getGlobalSettings().section).toBeNull()
 
     openGlobalSettings('hosting')
     expect(getGlobalSettings().section).toBe('hosting')
+  })
+
+  it('渠道深链返回总览时清空目标，再返回关闭，普通入口重开仍显示总览', () => {
+    openChannelSettings('a')
+    backGlobalSettings()
+    expect(getGlobalSettings()).toMatchObject({ open: true, section: null, channelId: null })
+    backGlobalSettings()
+    expect(getGlobalSettings().open).toBe(false)
+    openAgentSettings('memory')
+    closeGlobalSettings()
+    openGlobalSettings()
+    expect(getGlobalSettings()).toMatchObject({ open: true, section: null, agentTab: 'memory' })
+    closeGlobalSettings()
+    backGlobalSettings()
+    expect(getGlobalSettings().open).toBe(false)
   })
 
   it('★★ 画布里的「去后台设置」能一步落到渠道配置（不是只打开浮层）', () => {

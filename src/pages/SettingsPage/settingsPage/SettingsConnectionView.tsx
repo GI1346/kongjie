@@ -24,6 +24,7 @@ export type SettingsConnectionViewProps = {
   showMockNote: boolean
   networkMode?: 'system' | 'direct'
   onNetworkModeChange?: (value: string) => void
+  enabledControl?: ReactNode
   credentialField?: ReactNode
   newProtoOpen: boolean
   hiddenBuiltinProtocolCount: number
@@ -64,7 +65,7 @@ export function SettingsConnectionView({
   showMockNote,
   networkMode,
   onNetworkModeChange,
-  credentialField,
+  enabledControl, credentialField,
   newProtoOpen,
   hiddenBuiltinProtocolCount,
   npNotice,
@@ -137,40 +138,6 @@ export function SettingsConnectionView({
 
   return (
     <section className={styles.editorSection} data-settings-connection>
-      <div className={styles.cardHeadRow}>
-        <div className={styles.cardHead}>
-          <span className={styles.cardTitle}>连接与鉴权</span>
-          <span className={styles.cardSub}>站点地址与协议</span>
-        </div>
-        <div className={styles.connectionActions}>
-          <button
-            className={`${styles.ghostBtn} ${styles.connectionActionButton}`}
-            data-settings-detect
-            disabled={busy}
-            onClick={onDetect}
-            title="按候选协议逐个试打，第一个通的自动选中"
-          >
-            验证协议
-          </button>
-          <button
-            className={`${styles.ghostBtn} ${styles.connectionActionButton}`}
-            data-settings-verify
-            disabled={busy}
-            onClick={onVerify}
-          >
-            验证地址
-          </button>
-          <button
-            className={`${styles.ghostBtn} ${styles.connectionActionButton}`}
-            data-proto-add-toggle
-            onClick={onToggleNewProtocol}
-          >
-            {newProtoOpen ? '收起导入' : '导入协议'}
-          </button>
-        </div>
-      </div>
-
-      {/* 参考图一：地址与协议**同一行**（地址占满剩余宽度，协议在右） */}
       <div className={styles.protocolRow}>
         <label className={`${styles.field} ${styles.grow}`}>
           <span className={styles.label}>地址</span>
@@ -183,6 +150,7 @@ export function SettingsConnectionView({
             onBlur={() => void onPersistForm()}
           />
         </label>
+        {credentialField}
         <label className={styles.field}>
           <span className={styles.label}>协议</span>
           <ChoicePicker
@@ -212,6 +180,34 @@ export function SettingsConnectionView({
             />
           </label>
         )}
+        <div className={styles.connectionActions}>
+          <button className={styles.ghostBtn} data-settings-save disabled={busy} onClick={() => void onPersistForm()}>保存</button>
+          <button
+            className={`${styles.ghostBtn} ${styles.connectionActionButton}`}
+            data-settings-detect
+            disabled={busy}
+            onClick={onDetect}
+            title="按候选协议逐个试打，第一个通的自动选中"
+          >
+            探测协议
+          </button>
+          <button
+            className={`${styles.ghostBtn} ${styles.connectionActionButton}`}
+            data-settings-verify
+            disabled={busy}
+            onClick={onVerify}
+          >
+            验证地址
+          </button>
+          <button
+            className={`${styles.ghostBtn} ${styles.connectionActionButton}`}
+            data-proto-add-toggle
+            onClick={onToggleNewProtocol}
+          >
+            {newProtoOpen ? '收起导入' : '导入协议'}
+          </button>
+          {enabledControl}
+        </div>
       </div>
 
       {protocol === 'comfyui-local' && (
@@ -223,7 +219,6 @@ export function SettingsConnectionView({
         </div>
       )}
 
-      {credentialField}
 
       <SettingsProtocolDetailsView
         pendingProtocols={pendingProtocols}

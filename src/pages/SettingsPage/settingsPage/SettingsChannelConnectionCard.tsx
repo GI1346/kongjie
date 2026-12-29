@@ -10,7 +10,7 @@ import {
 } from './settingsChannelPresentation'
 import { SettingsConnectionView } from './SettingsConnectionView'
 import { SettingsCredentialFieldView } from './SettingsCredentialFieldView'
-import { SettingsProviderHeaderView } from './SettingsProviderHeaderView'
+import { SettingsProviderHeaderView, SettingsChannelEnabled } from './SettingsProviderHeaderView'
 import { settingsPageStyles as styles } from './settingsPageStyles'
 import { useChannelProtocolDraft } from './useChannelProtocolDraft'
 
@@ -106,17 +106,15 @@ export function SettingsChannelConnectionCard({
         protocol={protocol}
         icon={channel.icon}
         name={name}
-        ariaName={channel.name}
-        enabled={enabled}
         priority={channel.priority}
         weight={channel.weight}
         onEditProfile={onEditProfile}
-        onEnabledChange={onEnabledChange}
         onPriorityChange={onPriorityChange}
         onWeightChange={onWeightChange}
       />
       <div className={styles.settingsCard} data-settings-section="connection">
         <SettingsConnectionView
+          enabledControl={<SettingsChannelEnabled channelId={channel.id} ariaName={channel.name} enabled={enabled} onEnabledChange={onEnabledChange} />}
           baseUrl={baseUrl}
           busy={busy}
           protocol={protocol}

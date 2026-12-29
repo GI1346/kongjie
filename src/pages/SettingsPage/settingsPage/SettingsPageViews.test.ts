@@ -16,7 +16,7 @@ import { SettingsKeyGroupView } from './SettingsKeyGroupView'
 import { SettingsModelsView } from './SettingsModelsView'
 import { SettingsProfileDrawerView } from './SettingsProfileDrawerView'
 import { SettingsProtocolDetailsView } from './SettingsProtocolDetailsView'
-import { SettingsProviderHeaderView } from './SettingsProviderHeaderView'
+import { SettingsProviderHeaderView, SettingsChannelEnabled } from './SettingsProviderHeaderView'
 
 const render = <Props extends object>(
   component: (props: Props) => ReactNode,
@@ -102,25 +102,23 @@ describe('SettingsPage 视图拆分', () => {
       protocol: 'openai',
       icon: null,
       name: '服务商',
-      ariaName: '服务商',
-      enabled: true,
       priority: 0,
       weight: 0,
       onEditProfile: () => {},
-      onEnabledChange: () => {},
       onPriorityChange: () => {},
       onWeightChange: () => {},
     })
     expect(headerHtml).toMatch(/^<div /)
     expect(headerHtml).toContain('data-settings-provider-head')
     expect(headerHtml).toContain('data-settings-profile-edit')
-    expect(headerHtml).toContain('data-channel-enabled="channel-1"')
+    expect(headerHtml).not.toContain('data-channel-enabled')
     expect(headerHtml).toContain('data-settings-channel-routing-panel')
     expect(headerHtml).toContain('data-settings-provider-route-inline')
     expect(headerHtml).not.toContain('仅影响不同渠道之间的竞争')
     expect(headerHtml).not.toContain('data-settings-channel-routing=')
 
     const connectionHtml = render(SettingsConnectionView, {
+      enabledControl: createElement(SettingsChannelEnabled, { channelId: "channel-1", ariaName: "服务商", enabled: true, onEnabledChange: () => {} }),
       baseUrl: '',
       busy: false,
       protocol: 'openai',
@@ -156,6 +154,8 @@ describe('SettingsPage 视图拆分', () => {
       onCheckImportedProtocol: () => {},
       onSaveImportedProtocol: () => {},
     })
+    expect(connectionHtml).toContain('data-channel-enabled="channel-1"')
+    expect(connectionHtml).toContain('data-settings-save')
     expect(connectionHtml).toMatch(/^<section /)
     expect(connectionHtml).toContain('data-settings-connection')
     expect(connectionHtml).toContain('data-settings-baseurl')

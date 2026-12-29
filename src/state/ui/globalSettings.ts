@@ -96,7 +96,7 @@ export type GlobalSettingsSection =
 export interface GlobalSettingsState {
   open: boolean
   /** 打开时落在哪一栏。关闭后保留 —— 下次打开回到上次看的那一栏，符合直觉。 */
-  section: GlobalSettingsSection
+  section: GlobalSettingsSection | null
   /** Agent 设置页内部的页签；其他设置栏目保留该值，重新进入 Agent 时回到原页签。 */
   agentTab: AgentSettingsTab
   /**
@@ -297,7 +297,7 @@ export function matchSettingsSections(query: string): GlobalSettingsEntry[] {
   return GLOBAL_SETTINGS_SECTIONS.filter((entry) => searchableText(entry).includes(needle))
 }
 
-let state: GlobalSettingsState = { open: false, section: 'channels', agentTab: 'basic', channelId: null }
+let state: GlobalSettingsState = { open: false, section: null, agentTab: 'basic', channelId: null }
 const listeners = new Set<() => void>()
 
 function notify(): void {
@@ -309,17 +309,17 @@ export function getGlobalSettings(): GlobalSettingsState {
 }
 
 /**
- * 打开（默认落在「模型服务」）。已经开着、栏目与目标渠道都没变时不通知 —— 免得白重渲。
+ * 打开（默认展示设置总览）。已经开着、栏目与目标渠道都没变时不通知 —— 免得白重渲。
  *
  * `channelId` 只在「模型服务」栏有意义：浮层里的渠道视图必须落在那条渠道上
  * （见 `openChannelSettings`）。其他栏目传了也不消费，留着不影响下次。
  */
 export function openGlobalSettings(
-  section: GlobalSettingsSection = 'channels',
+  section: GlobalSettingsSection | null = null,
   agentTab?: AgentSettingsTab,
   channelId: string | null = null,
 ): void {
-  const normalizedSection: GlobalSettingsSection = section === 'agentMemory' ? 'agent' : section
+  const normalizedSection = section === 'agentMemory' ? 'agent' : section
   const normalizedTab = section === 'agentMemory' ? 'memory' : agentTab ?? state.agentTab
   if (
     state.open &&
@@ -348,6 +348,13 @@ export function openAgentSettings(tab: AgentSettingsTab = 'basic'): void {
   openGlobalSettings('agent', tab)
 }
 
+/** Escape goes up one level. The close button always dismisses the overlay. */
+export function backGlobalSettings(): void {
+  if (!state.open) return
+  if (state.section === null) closeGlobalSettings()
+  else openGlobalSettings()
+}
+
 export function closeGlobalSettings(): void {
   if (!state.open) return
   state = { ...state, open: false, channelId: null }
@@ -366,6 +373,6 @@ export const GLOBAL_SETTINGS_BRIDGE_KEY = '__QINGHUA_OPEN_SETTINGS__'
 
 /** 仅供测试：复位成「关着 + 模型服务」。 */
 export function __resetGlobalSettingsForTest(): void {
-  state = { open: false, section: 'channels', agentTab: 'basic', channelId: null }
+  state = { open: false, section: null, agentTab: 'basic', channelId: null }
   notify()
 }

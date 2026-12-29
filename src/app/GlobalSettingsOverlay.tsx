@@ -1,4 +1,6 @@
-import { lazy, Suspense, useDeferredValue, useEffect, useState, useSyncExternalStore, type ComponentType } from 'react'
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore, type ComponentType } from 'react'
+import { useChannels } from './providers/ChannelStoreProvider'
+import { ArrowLeft, ArrowRight, Icon, Search } from '../ui/icon'
 import { IconClose } from './AppSidebarIcons'
 import { CatLogo } from './CatLogo'
 import {
@@ -27,6 +29,7 @@ import { getAgentBridgeState, subscribeAgentBridge } from '../state/ui/agentBrid
 import {
   GLOBAL_SETTINGS_BRIDGE_KEY,
   GLOBAL_SETTINGS_SECTIONS,
+  backGlobalSettings,
   closeGlobalSettings,
   getGlobalSettings,
   matchSettingsSections,
@@ -171,33 +174,25 @@ const SECTION_INTROS: Record<GlobalSettingsSection, string> = {
   about: '版本、更新与隐私。',
 }
 
-/**
- * 全局设置浮层（用户 2026-10-06 定，对账 #259）。
- *
- * ## 为什么直接复用两个页面组件，而不是重写一份"设置内容"
- *
- * `SettingsPage` / `HostingPage` 本来就是这个业务（渠道、图床）的**唯一实现**，
- * 而且它们都只依赖 `platform` 端口与 store，**不吃 props、不认路由**。
- * 在这里重写一份"浮层版"等于把同一套表单维护两遍 —— 那正是仓库里反复记过的教训
- * （"两处各写一遍必然分叉"）。所以浮层只负责**外壳**：遮罩、面板、子菜单、关闭。
- *
- * ## 交互三条
- *
- * - **模态**：遮罩铺满整窗，点击遮罩即关闭（用户："需要关掉才能点击其他的功能"）；
- * - **Esc 关闭**（浮层的通行约定）；
- * - 打开时**滚动锁在浮层内**：面板自己滚，底下的页面收不到滚轮（遮罩挡住了指针）。
- *
- * ## 布局：左侧一列导航 + 右侧内容（用户 2026-10-06，对账 #284）
- *
- * 原来是一排顶部标签（图四），用户给了参考图五：**左侧一列**，右侧是具体区域。
- * 同时修掉「素材传输无法下拉」—— 病根是那一栏的内容**没有滚动容器**：
- * `HostingPage` 是照"整页工作区"写的（自己没有 `overflow`，靠外层壳滚），
- * 而浮层里它的外层是 `overflow: hidden` 的 flex 列 ⇒ 多出来的字段被直接裁掉、
- * 滚轮无处可滚。现在右栏**自带 `overflow-y: auto`**，两页各按自己的方式滚：
- * `HostingPage` 交给这层滚，`SettingsPage` 内部两栏自己滚（它本来就是这么写的）。
- */
+const summaries: Partial<Record<GlobalSettingsSection, string>> = {
+  defaults: '生成参数与锁定', agentMemory: '对话记忆',
+  cli: '本机命令行', webChannels: '浏览器账号', hosting: '上传与直链', storage: '本机目录与占用',
+  allLogs: '全部工作台', appearance: '明暗模式与动效', typography: '界面与节点', canvasLook: '当前项目',
+  backup: '导入与导出', snapshots: '项目历史', agent: '模型与工具', packs: '技能与平台规则',
+  notify: '任务提醒', help: '常见问题', shortcuts: '键盘操作', about: '版本与隐私',
+}
+
+function ChannelSummary() {
+  const store = useChannels()
+  const snapshot = () => store.getState().channels
+  const list = useSyncExternalStore(store.subscribe, snapshot, snapshot)
+  const total = list.reduce((sum, ch) => sum + new Set(ch.credentialGroups?.length
+    ? ch.credentialGroups.flatMap(group => group.models.map(m => m.id)) : ch.models.map(m => m.id)).size, 0)
+  return <>{list.filter(ch => ch.enabled).length} 个渠道已启用 · 已选 {total} 个模型</>
+}
+
 export function GlobalSettingsOverlay() {
-  const { open, section, agentTab } = useSyncExternalStore(
+  const { open, section, agentTab, channelId } = useSyncExternalStore(
     subscribeGlobalSettings,
     getGlobalSettings,
     getGlobalSettings,
@@ -217,7 +212,7 @@ export function GlobalSettingsOverlay() {
   const [query, setQuery] = useState('')
   const [rendered, setRendered] = useState(open)
   const [closing, setClosing] = useState(false)
-  const activeSection = useDeferredValue(section)
+  const activeSection = section
   const visible = matchSettingsSections(query)
   const currentSection = GLOBAL_SETTINGS_SECTIONS.find((item) => item.id === section) ?? null
 
@@ -252,7 +247,9 @@ export function GlobalSettingsOverlay() {
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closeGlobalSettings()
+      if (e.key !== 'Escape' || e.repeat || e.isComposing || e.defaultPrevented || getAgentBridgeState().open) return
+      if (document.querySelector('[data-settings-profile-drawer], [data-channel-context-menu], [data-key-group-menu]')) return
+      backGlobalSettings()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -292,125 +289,57 @@ export function GlobalSettingsOverlay() {
         data-global-settings-panel
       >
         <div className={styles.body} data-global-settings-body>
-          {/*
-            左：空界双栏设置导航（品牌头 + 搜索框 + 三组能力域导航）。
-            `data-global-settings-tab` 这个锚点**没变** —— 它是"栏目切换"的既有接口，
-            冒烟与页内跳转（画布里那处"去后台设置"）都按它找人，换布局不该换锚点。
-          */}
-          <nav className={styles.nav} aria-label="设置栏目">
-            <div className={styles.brandHead}>
-              <CatLogo size={22} className={styles.brandLogo} />
-              <span className={styles.title}>空界</span>
-              <span className={styles.brandBadge}>全局设置</span>
-            </div>
-            {/*
-              搜索框（对账 #385）。用户找设置时想的是"事情"不是栏目名，
-              所以每个栏目都带了一组用户可能敲的词（见 `state/ui/globalSettings`）。
-            */}
-            <div className={styles.search}>
-              <input
-                className={styles.searchInput}
-                data-global-settings-search
-                type="search"
-                value={query}
-                placeholder="搜索设置..."
-                aria-label="搜索设置"
-                onChange={(e) => setQuery(e.target.value)}
-              />
-              {query ? (
-                <button
-                  type="button"
-                  className={styles.searchClear}
-                  data-global-settings-search-clear
-                  aria-label="清空搜索"
-                  title="清空"
-                  onClick={() => setQuery('')}
-                >
-                  <IconClose size="sm" />
-                </button>
-              ) : null}
-            </div>
-            <div className={styles.navList}>
-              {/*
-                按**能力域**分段渲染（用户 2026-10-09，参考 Cherry 的组织逻辑）：
-                分组顺序与栏目归属都在 `state/ui/globalSettings` 里定义，
-                这里只负责画出来 —— 菜单顺序与搜索、路由共用同一份数据，不会漂移。
-              */}
-              {(['模型与渠道', '数据与存储', '外观与系统'] as const).map((group) => {
-                const items = visible.filter((item) => group === '模型与渠道' ? item.group === '连接' || item.group === '生成' : group === '数据与存储' ? item.group === '数据' : item.group === '外观' || item.group === '系统')
-                if (items.length === 0) return null
-                return (
-                  <div key={group} className={styles.navGroup}>
-                    <div className={styles.navGroupTitle} data-global-settings-group={group}>
-                      {group}
-                    </div>
-                    {items.map((item) => {
-                      /* 栏目图标（用户 2026-10-10 #8）：与标签同一行、跟随选中态着色 —— 映射见文件顶部 */
-                      const Icon = SECTION_ICONS[item.id]
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          className={
-                            currentSection?.id === item.id
-                              ? `${styles.navItem} ${styles.navItemOn}`
-                              : styles.navItem
-                          }
-                          data-global-settings-tab={item.id}
-                          aria-pressed={currentSection?.id === item.id}
-                          onClick={() => openGlobalSettings(item.id)}
-                        >
-                          <span className={styles.navIcon} aria-hidden>
-                            <Icon size="md" />
-                          </span>
-                          {item.label}
-                        </button>
-                      )
-                    })}
-                  </div>
-                )
-              })}
-              {/* 搜不到时给一句话，而不是留一片空白菜单（用户会以为界面坏了） */}
-              {visible.length === 0 && (
-                <p className={styles.searchEmpty} data-global-settings-search-empty>
-                  没有匹配的设置项
-                </p>
-              )}
-            </div>
-          </nav>
-          {/*
-            右：具体内容。**这一层是滚动容器**（`overflow-y: auto`）—— 没有它，
-            `HostingPage` 那段"靠外层滚"的内容就会被裁掉（用户报的无法下拉）。
-            顶栏合并栏目主标题、简介与关闭操作，释放更多垂直工作空间。
-          */}
           <div className={styles.content} data-global-settings-content>
             <header className={styles.sectionHead} data-settings-section-head>
-              <div className={styles.sectionHeadMain}>
-                <h2 className={styles.sectionTitle} data-settings-section-title>
-                  {currentSection?.label ?? '全局设置'}
-                </h2>
-                <p className={styles.sectionIntro} data-settings-section-intro>
-                  {SECTION_INTROS[currentSection?.id ?? section]}
-                </p>
-              </div>
-              <div className={styles.headActions}>
-                <kbd className={styles.escHint} aria-hidden="true">ESC</kbd>
-                <button
-                  type="button"
-                  className={styles.close}
-                  data-global-settings-close
-                  aria-label="关闭全局设置"
-                  title="关闭 (Esc)"
-                  onClick={() => closeGlobalSettings()}
-                >
-                  <IconClose size="md" />
+              {section ? <div className={styles.brandHead}>
+                <button type="button" className={styles.back} data-global-settings-back onClick={backGlobalSettings}>
+                  <Icon icon={ArrowLeft} size="md" />返回全局设置
                 </button>
+                <span className={styles.crumb}>全局设置 /</span>
+                <h2 className={styles.sectionTitle} data-settings-section-title>{currentSection?.label ?? '默认参数'}</h2>
+              </div> : <div className={styles.brandHead}>
+                <CatLogo size={24} /><strong>空界</strong><span className={styles.brandBadge}>全局设置</span>
+              </div>}
+              <div className={styles.headActions}>
+                {!section && <div className={styles.search}>
+                  <Icon icon={Search} size="md" />
+                  <input type="search" data-global-settings-search value={query} placeholder="搜索设置" aria-label="搜索设置"
+                    onChange={e => setQuery(e.target.value)} />
+                  {query && <button type="button" data-global-settings-search-clear aria-label="清空搜索" onClick={() => setQuery('')}>
+                    <IconClose size="sm" />
+                  </button>}
+                </div>}
+                <kbd className={styles.escHint} aria-hidden="true">ESC</kbd>
+                <button type="button" className={styles.close} data-global-settings-close
+                  aria-label="关闭全局设置" title="关闭" onClick={closeGlobalSettings}><IconClose size="md" /></button>
               </div>
             </header>
-            <div className={styles.sectionBody} data-settings-section-body>
+            <div key={section ?? 'home'} className={styles.sectionBody} data-settings-section-body>
+              {!section ? <nav aria-label="设置栏目" data-settings-overview>
+                {(['模型与渠道', '数据与存储', '外观与系统'] as const).map(group => {
+                  const items = visible.filter(item => group === '模型与渠道' ? ['连接','生成'].includes(item.group)
+                    : group === '数据与存储' ? item.group === '数据' : ['外观','系统'].includes(item.group))
+                  return items.length ? <section key={group} className={styles.domain}>
+                    <h2>{group}</h2>
+                    <div className={styles.cards}>
+                      {items.map(item => {
+                        const Glyph = SECTION_ICONS[item.id]
+                        return <button type="button" className={styles.card} key={item.id} data-global-settings-tab={item.id}
+                          onClick={() => openGlobalSettings(item.id)}>
+                          <span className={styles.heading}><Glyph size="lg" />{item.label}<Icon icon={ArrowRight} size="md" /></span>
+                          <span>{SECTION_INTROS[item.id]}</span>
+                          <span className={styles.summary}>{item.id === 'channels' ? <ChannelSummary />
+                            : item.id === 'canvasMcp' ? bridge.mcpAllowWriteAndGenerate ? '全能力操控' : '只读观察' : summaries[item.id]}</span>
+                        </button>
+                      })}
+                    </div>
+                  </section> : null
+                })}
+                {!visible.length && <p data-global-settings-search-empty>没有匹配的设置项</p>}
+              </nav> :
               <Suspense fallback={null}>
                 <div key={activeSection} className={styles.sectionPane}>
-                  {activeSection === 'channels' && <SettingsPage key="channels" embedded />}
+                  {activeSection === 'channels' && <SettingsPage key={channelId ?? "channels"} embedded />}
                   {activeSection === 'cli' && <CliPanel key="cli" />}
                   {activeSection === 'webChannels' && <WebChannelsPanel key="webChannels" />}
                   {activeSection === 'hosting' && <HostingPage key="hosting" />}
@@ -444,7 +373,7 @@ export function GlobalSettingsOverlay() {
                   {/* 「关于与隐私」（对账 #386 的 E6）：五段如实说明 + 隐私声明 */}
                   {activeSection === 'about' && <AboutPanel key="about" />}
                 </div>
-              </Suspense>
+              </Suspense>}
             </div>
           </div>
         </div>

@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { Channel, ChannelCredentialGroup } from '../../../domain/project/channel'
 import type { CategoryFilter } from '../../../domain/project/modelSelection'
 import type { ModelCapability } from '../../../domain/shared/capability'
@@ -71,11 +72,14 @@ export function SettingsChannelGroupWorkspaceCard({
   onSaveModelDisplayName,
   onResetChannelModelDisplayNames,
 }: SettingsChannelGroupWorkspaceCardProps) {
+  const [advanced, setAdvanced] = useState(false)
   const draftList = draftModelsFor(channel, activeModelCache, draftCategory, '')
   const selectedGroups = selectedModelGroupsFor(activeGroup?.models ?? channel.models ?? [])
 
   return (
     <div className={styles.groupWorkspaceCard} data-settings-group-workspace>
+      <SettingsModelsView
+        keyTabs={(
       <SettingsKeyGroupView
         activeGroup={activeGroup}
         selectedKeyGroups={selectedKeyGroups}
@@ -86,22 +90,22 @@ export function SettingsChannelGroupWorkspaceCard({
         onRenameKeyGroup={onRenameKeyGroup}
         onSetKeyGroupPriority={onSetKeyGroupPriority}
       />
-
-      <SettingsModelsView
+        )}
         channelId={channel.id}
         busy={busy}
         activeGroup={activeGroup}
         activeModelCache={activeModelCache}
         selectedGroups={selectedGroups}
-        panelOpen={panelOpen}
+        panelOpen={panelOpen && advanced}
+        inlineDraft={panelOpen && !advanced}
         draftCategory={draftCategory}
         draftChecked={draftChecked}
         draftList={draftList}
         onRefresh={onRefresh}
-        onOpenPanel={onOpenPanel}
-        onClosePanel={onClosePanel}
+        onOpenPanel={() => { setAdvanced(true); onOpenPanel() }}
+        onClosePanel={() => { setAdvanced(false); onClosePanel() }}
         onDraftCategoryChange={onDraftCategoryChange}
-        onToggleDraft={onToggleDraft}
+        onToggleDraft={(id, checked) => { if (!panelOpen) setAdvanced(false); onToggleDraft(id, checked) }}
         onModelCategoryChange={onModelCategoryChange}
         onDropSelectedModel={onDropSelectedModel}
         onApplyDraft={onApplyDraft}

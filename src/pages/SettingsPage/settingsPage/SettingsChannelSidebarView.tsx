@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import type {
   DragEvent as ReactDragEvent,
   KeyboardEvent as ReactKeyboardEvent,
@@ -14,19 +15,13 @@ import {
   protocolById,
   type ProtocolCatalog,
 } from '../../../domain/project/protocol'
-import {
-  IconFilter,
-  IconGrip,
-  IconMoreVertical,
-  IconSearch,
-} from '../../../app/SettingsIcons'
+import { IconFilter, IconGrip, IconMoreVertical, IconSearch } from '../../../app/SettingsIcons'
 import { SettingsChannelAvatar } from '../SettingsChannelAvatar'
 import {
   CHANNEL_FILTER_OPTIONS,
   type ChannelFilterKey,
 } from '../settingsPageConstants'
 import { settingsPageStyles as styles } from './settingsPageStyles'
-
 export type SettingsChannelSidebarViewProps = {
   catalog: ProtocolCatalog
   channels: readonly Channel[]
@@ -47,28 +42,27 @@ export type SettingsChannelSidebarViewProps = {
   onDragStart: (channelId: string) => void
   onDragEnd: () => void
   onDropOnChannel: (channelId: string) => void
+  onQuickTest?: (id: string) => void
   onCreate: () => void
 }
-
 export function SettingsChannelSidebarView({
-  catalog,
-  channels,
-  visibleChannels,
-  selectedId,
-  channelSearch,
-  channelFilter,
-  dragId,
-  openChannelId,
-  onSearchChange,
-  onFilterChange,
-  onSelectChannel,
-  onOpenChannelMenu,
+  catalog, channels, visibleChannels, selectedId,
+  channelSearch, channelFilter, dragId, openChannelId,
+  onSearchChange, onFilterChange, onSelectChannel, onOpenChannelMenu,
   onOpenChannelMenuFromButton,
   onDragStart,
   onDragEnd,
   onDropOnChannel,
-  onCreate,
+  onQuickTest, onCreate,
 }: SettingsChannelSidebarViewProps) {
+  const list = useRef<HTMLUListElement>(null)
+  useEffect(() => {
+    const host = list.current
+    const card = host?.querySelector<HTMLElement>('[data-channel-selected]')
+    if (!host || !card) return
+    const x = card.getBoundingClientRect().left - host.getBoundingClientRect().left
+    host.scrollLeft += x < 0 ? x : Math.max(0, x + card.offsetWidth - host.clientWidth)
+  }, [selectedId, channelSearch, channelFilter])
   return (
     <aside className={styles.sidebar} data-settings-sidebar>
       <div className={styles.sidebarTools} data-channel-tools>
@@ -77,7 +71,7 @@ export function SettingsChannelSidebarView({
           <input
             value={channelSearch}
             data-channel-search
-            placeholder="搜索模型平台..."
+            placeholder="搜索服务商"
             aria-label="搜索模型服务"
             onChange={(event) => onSearchChange(event.target.value)}
           />
@@ -95,8 +89,10 @@ export function SettingsChannelSidebarView({
           />
         </div>
       </div>
-      <ul className={styles.list} data-channel-list>
+      <ul className={styles.list} data-channel-list ref={list}>
         {visibleChannels.map((ch: Channel) => {
+          const url = URL.canParse(ch.baseUrl) ? new URL(ch.baseUrl).host : ''
+          const key = ch.credentialGroups?.[0] ?? ch
           const caps = channelCapabilities(
             ch,
             protocolById(ch.protocol, catalog)?.capabilities ?? [],
@@ -179,9 +175,12 @@ export function SettingsChannelSidebarView({
                   </span>
                   <span className={styles.itemBody} data-channel-body>
                     <span className={styles.itemName}>{ch.name}</span>
+                    <small title={url}>{url || protocolShort(ch.protocol, catalog)}</small>
+                    <small>{key.tokenTail ? '••••' + key.tokenTail.slice(-4) : key.hasToken ? '••••' : '未设置 Key'}</small>
                   </span>
                 </button>
                 <span className={styles.itemTrailing}>
+                  <button type="button" data-channel-quick={ch.id} onClick={() => onQuickTest?.(ch.id)}>测试</button>
                   {ch.enabled ? (
                     <span
                       className={styles.itemEnabledDot}
@@ -212,16 +211,16 @@ export function SettingsChannelSidebarView({
         {visibleChannels.length === 0 && (
           <li className={styles.empty}>
             {channels.length === 0
-              ? '还没有模型服务，点下方「添加服务商」'
+              ? '还没有模型服务，点「添加服务商」'
               : '没有符合搜索或筛选条件的模型服务'}
           </li>
         )}
-      </ul>
-      <div className={styles.sidebarFoot}>
+        <li className={styles.sidebarFoot}>
         <button className={styles.addBtn} data-channel-add onClick={onCreate}>
           + 添加服务商
         </button>
-      </div>
+        </li>
+      </ul>
     </aside>
   )
 }

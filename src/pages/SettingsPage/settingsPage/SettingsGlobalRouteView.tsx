@@ -1,14 +1,11 @@
 import { ChoicePicker } from '../../../features/shared/choicePicker/ChoicePicker'
-import { StrategyPicker } from '../SettingsPicker'
 import type { RouteCandidateRow } from '../settingsPageRoutingRules'
 import { settingsPageStyles as styles } from './settingsPageStyles'
-
 type RoutingChannelGroup = {
   channelId: string
   channelName: string
   candidates: RouteCandidateRow[]
 }
-
 export type SettingsGlobalRouteViewProps = {
   strategy: string
   strategyOptions: { value: string; label: string; hint?: string }[]
@@ -30,12 +27,8 @@ export type SettingsGlobalRouteViewProps = {
   onToggleRoutingChannelExpanded: (channelId: string) => void
   onToggleRoutingCandidate: (key: string, checked: boolean) => void
 }
-
 export function SettingsGlobalRouteView({
-  strategy,
-  strategyOptions,
-  maxAttempts,
-  scopeOpen,
+  strategy, strategyOptions, maxAttempts, scopeOpen,
   allowedCandidatesCount,
   routingCandidatesCount,
   selectedRoutingCandidateKeys,
@@ -59,11 +52,14 @@ export function SettingsGlobalRouteView({
           </span>
         </div>
         <div className={styles.globalRouteControls}>
-          <StrategyPicker
-            value={strategy}
-            options={strategyOptions}
-            onChange={onStrategyChange}
-          />
+          <div className={styles.strategyCards} aria-label="选路策略">
+            {strategyOptions.map(({ value, label, hint }) => (
+              <button key={value} type="button" aria-pressed={value === strategy}
+                onClick={() => onStrategyChange(value)} title={hint}>
+                {label}<small>{hint}</small>
+              </button>
+            ))}
+          </div>
           <ChoicePicker
             name="routing-max-attempts"
             value={String(maxAttempts)}
@@ -92,7 +88,6 @@ export function SettingsGlobalRouteView({
           </button>
         </div>
       </section>
-
       {scopeOpen && (
         <section className={styles.routeScopePanel} data-routing-scope>
           <div className={styles.routeScopeHead}>

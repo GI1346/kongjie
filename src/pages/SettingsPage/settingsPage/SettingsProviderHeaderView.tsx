@@ -7,12 +7,9 @@ export type SettingsProviderHeaderViewProps = {
   protocol: string
   icon: string | null | undefined
   name: string
-  ariaName: string
-  enabled: boolean
   priority: number
   weight: number
   onEditProfile: (channelId: string) => void
-  onEnabledChange: (enabled: boolean) => void
   onPriorityChange: (value: number) => void
   onWeightChange: (value: number) => void
 }
@@ -22,12 +19,9 @@ export function SettingsProviderHeaderView({
   protocol,
   icon,
   name,
-  ariaName,
-  enabled,
   priority,
   weight,
   onEditProfile,
-  onEnabledChange,
   onPriorityChange,
   onWeightChange,
 }: SettingsProviderHeaderViewProps) {
@@ -77,18 +71,29 @@ export function SettingsProviderHeaderView({
             </label>
           </div>
         </div>
-        <label className={styles.switch} title={enabled ? '停用模型服务' : '启用模型服务'}>
-          <input
-            className={styles.switchInput}
-            type="checkbox"
-            checked={enabled}
-            aria-label={`${ariaName}：${enabled ? '已启用' : '未启用'}`}
-            data-channel-enabled={channelId}
-            onChange={(event) => onEnabledChange(event.target.checked)}
-          />
-          <span className={styles.switchTrack} aria-hidden="true" />
-        </label>
+
       </div>
     </div>
+  )
+}
+
+export function SettingsChannelEnabled({ channelId, ariaName, enabled, onEnabledChange }: {
+  channelId: string
+  ariaName: string
+  enabled: boolean
+  onEnabledChange: (enabled: boolean) => void
+}) {
+  return (
+    <label className={styles.switch} title={enabled ? '停用模型服务' : '启用模型服务'}>
+      <input
+        className={styles.switchInput}
+        type="checkbox"
+        checked={enabled}
+        aria-label={`${ariaName}：${enabled ? '已启用' : '未启用'}`}
+        data-channel-enabled={channelId}
+        onChange={(event) => onEnabledChange(event.target.checked)}
+      />
+      <span className={styles.switchTrack} aria-hidden="true" />
+    </label>
   )
 }

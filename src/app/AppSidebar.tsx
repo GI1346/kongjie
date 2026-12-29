@@ -476,7 +476,7 @@ export function AppSidebar() {
           aria-haspopup="dialog"
           aria-expanded={settingsOpen}
           title="全局设置"
-          onClick={() => openGlobalSettings('channels')}
+          onClick={() => openGlobalSettings()}
         >
           <span className={styles.itemIcon} aria-hidden="true">
             <IconSettings size="lg" />

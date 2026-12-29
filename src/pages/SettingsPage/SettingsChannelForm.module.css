@@ -1,18 +1,4 @@
-.editor {
-  /**
-   * 内边距收成 16px：外面 `.shell` 已有 16px，两段相加即「内容离边缘远一点」。
-   * 之前写 32 是**还没加外层大容器**时的口径，那时它要独自承担留白。
-   *
-   * ⚠️ 2026-10-08（用户第 2 条「上面空的，要和左边顶对齐」）：**上内距归零** ——
-   * 左栏那块底色是从工作区最上沿铺满的，而右栏第一张卡却从 20px 处才开始，
-   * 于是上面留出一条"空着的白带"。去掉上内距后，第一张卡与左栏**同一条顶线**。
-   * 左右 24px 与底部 20px 保持不变（卡片仍不贴边）。
-   */
-  padding: 0 var(--space-6) calc(var(--space-5) + var(--mapping-scroll-reserve, 0px));
-  overflow: auto;
-  min-height: 0;
-}
-
+.editor { min-width: 0; }
 .placeholder {
   min-height: 100%;
   display: flex;
@@ -23,17 +9,14 @@
   font-size: var(--fs-label);
   text-align: center;
 }
-
 .form {
-  /* 普通渠道页收在 1080（大窗更舒展）；打开应用与工作流 / 条目设置时放开到整宽 */
-  max-width: 1080px;
+  min-width: 0;
   margin-inline: auto;
   --settings-control-height: 34px; --settings-icon-control-size: 28px; --settings-inline-icon-height: 26px; --settings-switch-height: 20px;
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-2);
 }
-
 .providerEditorHead {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -43,14 +26,12 @@
   min-height: var(--settings-control-height, 34px);
   padding-bottom: var(--space-1);
 }
-
 .providerNameGroup {
   min-width: 0;
   display: flex;
   align-items: center;
   gap: var(--space-2);
 }
-
 .providerNameText {
   min-width: 0;
   overflow: hidden;
@@ -61,7 +42,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
 .providerGear {
   flex: 0 0 auto;
   width: 28px;
@@ -76,12 +56,10 @@
   color: var(--text-3);
   cursor: pointer;
 }
-
 .providerGear:hover {
   background: var(--bg-hover);
   color: var(--text-1);
 }
-
 .editorSection {
   display: flex;
   flex-direction: column;
@@ -89,12 +67,10 @@
   padding: var(--space-1) 0 var(--space-5);
   border-bottom: var(--border);
 }
-
 .editorSection:last-child {
   padding-bottom: 0;
   border-bottom: 0;
 }
-
 .settingsCard {
   display: flex;
   flex-direction: column;
@@ -104,12 +80,10 @@
   border: var(--border); border-radius: var(--radius-studio);
   background: var(--bg-subtle);
 }
-
 .settingsCard > section {
   padding: 0;
   border-bottom: 0;
 }
-
 .card {
   display: flex;
   flex-direction: column;
@@ -118,48 +92,40 @@
   background: var(--bg-subtle);
   padding: var(--space-4);
 }
-
 .cardHead {
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
-
 .cardTitle {
   font-size: var(--fs-title);
   font-weight: 600;
   color: var(--text-1);
 }
-
 .cardSub {
   font-size: var(--fs-label);
   line-height: 1.5;
   color: var(--text-2);
 }
-
 .field {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
 }
-
 .grow {
   flex: 1 1 200px;
   min-width: 0;
 }
-
 .fieldRowTop {
   display: flex;
   align-items: flex-end;
   gap: var(--space-2);
 }
-
 .label {
   font-size: var(--fs-label);
   color: var(--text-2);
   font-weight: var(--fw-title);
 }
-
 .input {
   height: var(--settings-control-height, 34px); min-height: var(--settings-control-height, 34px);
   box-sizing: border-box;
@@ -172,42 +138,31 @@
   font-size: var(--fs-label);
   font-family: var(--font-sans);
 }
-
 .input:focus {
   outline: none;
   border-color: var(--focus-ring);
   box-shadow: 0 0 0 2px var(--focus-ring);
 }
-
 .tokenRow {
   display: flex;
   gap: var(--space-2);
   align-items: center;
 }
-
 .credentialFieldStack {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
 }
-
 .tokenRow .ghostBtn { height: var(--settings-control-height, 34px); min-height: var(--settings-control-height, 34px); }
-
 .saved {
   font-size: var(--fs-label);
   color: var(--success);
 }
-
 .fieldRow {
   display: flex;
   align-items: center;
-  /**
-   * 补上间距（用户 2026-10-08 第 2 条：图标那一行「内容挤压在一起了」）。
-   * 此前是 gap 0 —— 图标 / 上传按钮 / 格式说明三者首尾相接，读起来像一整块。
-   */
   gap: var(--space-3);
 }
-
 .switch {
   display: flex;
   align-items: center;
@@ -215,16 +170,8 @@
   font-size: var(--fs-label);
   color: var(--text-2);
   cursor: pointer;
-  /**
-   * **必须有**：`.switchInput` 是 `position: absolute`（隐形但保持在命中层，见下）。
-   * 缺了它，包含块会一路往上落到最近的定位祖先 —— 2026-10-08 实测落点是
-   * `x=0, y=350`，即**页面最左侧的导航栏上**：开关看着好好的，实际命中的
-   * 是一块 36×20 的透明层压在导航栏上（自动化按坐标点它当然点不动开关）。
-   * 补上之后隐形 checkbox 正好铺在轨道上，代码注释里写的那件事才真的成立。
-   */
   position: relative;
 }
-
 .switchInput {
   position: absolute;
   top: 50%;
@@ -237,20 +184,10 @@
   opacity: 0;
   cursor: pointer;
   transform: translateY(-50%);
-  /**
-   * **必须压在轨道之上**（2026-10-08）。
-   *
-   * 两个都是定位元素、`z-index` 都是 auto ⇒ 按 DOM 顺序画：输入框在前、轨道在后，
-   * 于是**轨道盖住了输入框**。后果不是"看着不对"，而是自动化 `check()` /
-   * `uncheck()` **永远点不中**：它们会先做一次命中判定，发现落点的元素不是目标就
-   * 一直重试到超时（实测 G69 卡在 `uncheck` 30s，整组中断）。
-   * 上面注释写着「保持在命中层」，这一行才是真的让它进命中层。
-   */
   z-index: 1;
   -webkit-appearance: none;
   appearance: none;
 }
-
 .switchTrack {
   position: relative;
   flex: none;
@@ -260,7 +197,6 @@
   background: var(--bg-hover);
   transition: background var(--dur-hover) var(--ease-out);
 }
-
 .switchTrack::after {
   content: '';
   position: absolute;
@@ -273,41 +209,33 @@
   box-shadow: var(--shadow-float);
   transition: transform var(--dur-hover) var(--ease-out);
 }
-
 .switchInput:checked + .switchTrack {
   background: var(--accent);
 }
-
 .switchInput:checked + .switchTrack::after {
   transform: translateX(16px);
 }
-
 .switchInput:focus-visible + .switchTrack {
   outline: none;
   box-shadow: 0 0 0 2px var(--focus-ring);
 }
-
 .protocolRow {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   gap: var(--space-2);
 }
-
 .protocolPicker > button { height: var(--settings-control-height, 34px); min-height: var(--settings-control-height, 34px); box-sizing: border-box; background: var(--bg-surface); }
-
 .protoTools {
   display: flex;
   align-items: center;
   gap: var(--space-3);
   flex-wrap: wrap;
 }
-
 /* 没有任何按钮 / 提示时不留空行，否则会再叠加一段 gap */
 .protoTools:empty {
   display: none;
 }
-
 .protoForm {
   width: 100%;
   max-width: 100%;
@@ -321,32 +249,27 @@
   background: var(--bg-surface);
   padding: var(--space-3);
 }
-
 .protoLead {
   margin: 0;
   font-size: var(--fs-label);
   line-height: 1.6;
   color: var(--text-2);
 }
-
 .protoImportActions {
   display: flex;
   align-items: center;
   gap: var(--space-2);
   flex-wrap: wrap;
 }
-
 .protoImportActions .ghostBtn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
 }
-
 .protoImportActions label {
   cursor: pointer;
 }
-
 .protoImportText {
   width: 100%;
   max-width: 100%;
@@ -362,13 +285,11 @@
   font-size: var(--fs-label);
   line-height: 1.55;
 }
-
 .protoImportText:focus {
   outline: none;
   border-color: var(--accent);
   box-shadow: 0 0 0 2px var(--focus-ring);
 }
-
 .protoPreview {
   min-width: 0;
   display: flex;
@@ -382,12 +303,10 @@
   font-size: var(--fs-label);
   overflow-wrap: anywhere;
 }
-
 .protoPreview strong {
   color: var(--text-1);
   font-weight: 600;
 }
-
 .protoFoot {
   display: flex;
   justify-content: flex-end;
@@ -395,20 +314,17 @@
   flex-wrap: wrap;
   gap: var(--space-2);
 }
-
 .protoError {
   margin: 0;
   font-size: var(--fs-label);
   line-height: 1.7;
   color: var(--danger);
 }
-
 .protoMine {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
 }
-
 .protoMineRow {
   display: flex;
   align-items: center;
@@ -419,7 +335,6 @@
   border-radius: var(--radius-control);
   background: var(--bg-surface);
 }
-
 .protoMineName {
   min-width: 0;
   display: inline-flex;
@@ -429,23 +344,19 @@
   color: var(--text-1);
   overflow-wrap: anywhere;
 }
-
 .protoMineName strong {
   min-width: 0;
   font-weight: 600;
 }
-
 .protoMineName span {
   flex: 0 0 auto;
   color: var(--text-3);
   font-size: var(--fs-chip);
 }
-
 .protoInlineError {
   font-size: var(--fs-label);
   color: var(--danger);
 }
-
 .protoPendingWhy {
   flex: 1 1 auto;
   min-width: 0;
@@ -454,7 +365,6 @@
   color: var(--text-3);
   text-align: right;
 }
-
 @media (max-width: 900px) {
   .protoForm {
     gap: var(--space-1);
@@ -464,11 +374,9 @@
     min-height: 96px;
   }
 }
-
 .dangerZone {
   margin-top: var(--space-1);
 }
-
 .dangerBtn {
   width: 100%;
   height: var(--settings-control-height, 34px);
@@ -482,16 +390,13 @@
   font-size: var(--fs-label);
   cursor: pointer;
 }
-
 .dangerBtn:hover {
   background: var(--bg-hover);
 }
-
 .dangerBtn:disabled {
   opacity: 0.5;
   cursor: default;
 }
-
 .confirmBox {
   display: flex;
   flex-direction: column;
@@ -500,18 +405,15 @@
   border-radius: var(--radius-control);
   padding: var(--space-3);
 }
-
 .confirmText {
   font-size: var(--fs-label);
   line-height: 1.6;
   color: var(--text-2);
 }
-
 .confirmRow {
   display: flex;
   gap: var(--space-2);
 }
-
 .dangerSolid {
   height: var(--settings-control-height, 34px);
   min-height: var(--settings-control-height, 34px);
@@ -525,12 +427,10 @@
   font-weight: var(--fw-chip);
   cursor: pointer;
 }
-
 .dangerSolid:disabled {
   opacity: 0.5;
   cursor: default;
 }
-
 .primary {
   height: var(--settings-control-height, 34px); min-height: var(--settings-control-height, 34px); display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
   border: var(--border);
@@ -542,12 +442,10 @@
   font-weight: var(--fw-chip);
   cursor: pointer;
 }
-
 .primary:disabled {
   opacity: 0.5;
   cursor: default;
 }
-
 .ghostBtn {
   height: var(--settings-control-height, 34px); min-height: var(--settings-control-height, 34px); display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
   border: var(--border);
@@ -559,27 +457,22 @@
   cursor: pointer;
   white-space: nowrap;
 }
-
 .ghostBtn:hover {
   background: var(--bg-hover);
 }
-
 .ghostBtn:disabled {
   opacity: 0.5;
   cursor: default;
 }
-
 .status {
   font-size: var(--fs-label);
   min-height: var(--fs-label);
   color: var(--text-2);
 }
-
 /* 没有状态文案时不占一行：否则卡片底部会凭空多出一条空行 + 两段 gap */
 .status:empty {
   display: none;
 }
-
 .offlineNote {
   margin: 0;
   padding-left: var(--space-3);
@@ -588,9 +481,26 @@
   line-height: 1.7;
   color: var(--text-3);
 }
-
 /* 折叠分区（原生 details）：收起只占一行、展开才铺开（用户 2026-11-15）；summary 关掉文字选中，免得连点两下变双击选中（2026-11-18 图三） */
 .disclosure { border: var(--border); border-radius: var(--radius-control); background: var(--bg-surface); }
 .disclosure > summary { padding: var(--space-2) var(--space-3); color: var(--text-2); font-size: var(--fs-label); font-weight: 600; cursor: pointer; list-style: none; user-select: none; }
 .disclosure > summary::-webkit-details-marker { display: none; }
 .disclosure[open] > summary { border-bottom: var(--border); }
+
+.settingsCard { padding: var(--space-3); }
+.protocolRow > * { min-width: 0; }
+.protocolRow > .grow { flex: 1 1 160px; min-width: 0; }
+.protocolRow .credentialFieldStack { flex: 1 1 210px; min-width: 0; }
+.protocolRow [data-choice-picker] { max-width: 155px; }
+.protocolRow [data-choice-picker] > button { width: 100%; }
+.protocolRow > div:last-child { display: flex; gap: var(--space-1); flex-wrap: wrap; }
+.protocolRow > div:last-child button { white-space: nowrap; min-height: var(--settings-control-height); }
+
+@media (min-width: 970px) {
+  .protocolRow { flex-wrap: nowrap; }
+  .protocolRow > .grow { flex: 1 1 180px; }
+  .protocolRow .credentialFieldStack { flex: 1 1 230px; }
+  .protocolRow > div:last-child { flex: none; align-items: center; }
+  .protocolRow > div:last-child button { padding-inline: var(--space-2); }
+  .protocolRow [data-choice-picker] { max-width: clamp(110px, 12vw, 180px); }
+}

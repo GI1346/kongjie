@@ -26,7 +26,6 @@
   background: var(--bg-subtle);
   border-radius: var(--radius-studio);
 }
-
 .globalRouteText {
   display: flex;
   flex-direction: column;
@@ -35,7 +34,6 @@
   /* 连点两下展开/收起时，第二下会落在刚展开的这块标题上被浏览器当双击选中（用户 2026-11-18 图三） */
   user-select: none;
 }
-
 .globalRouteControls {
   display: flex;
   align-items: center;
@@ -43,16 +41,13 @@
   flex-wrap: wrap;
   gap: var(--space-2);
 }
-
 .globalRouteControls [data-choice-picker] > button {
   background: var(--bg-surface);
 }
-
 .globalRouteControls [data-choice-picker] > button:hover,
 .globalRouteControls [data-choice-picker] > button[aria-expanded='true'] {
   background: var(--bg-hover);
 }
-
 .routeScopeButton,
 .routeScopeReset {
   min-height: 32px;
@@ -66,29 +61,24 @@
   font-size: var(--fs-label);
   cursor: pointer;
 }
-
 .routeScopeButton {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
 }
-
 .routeScopeButton span {
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
 }
-
 .routeScopeButton:hover,
 .routeScopeButtonOpen,
 .routeScopeReset:hover {
   background: var(--bg-hover);
 }
-
 .routeScopeReset:disabled {
   opacity: 0.5;
   cursor: default;
 }
-
 .routeScopePanel {
   width: 100%;
   max-width: 1344px;
@@ -102,20 +92,17 @@
   transform-origin: top center;
   animation: routeScopePanelIn 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
-
 .routeScopeHead {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
 }
-
 .routeScopeChannels {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
 }
-
 .routeScopeChannel {
   overflow: hidden;
   border: var(--border);
@@ -123,7 +110,6 @@
   background: var(--bg-surface);
   animation: routeScopeChannelIn 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
-
 .routeScopeChannelHead {
   min-height: 52px;
   display: flex;
@@ -131,7 +117,6 @@
   gap: var(--space-3);
   padding: var(--space-2) var(--space-3);
 }
-
 .routeScopeChannelCheck {
   width: 20px;
   height: 20px;
@@ -148,23 +133,19 @@
   line-height: 1;
   cursor: pointer;
 }
-
 .routeScopeChannelCheck[aria-checked='true'],
 .routeScopeChannelCheck[aria-checked='mixed'] {
   border-color: var(--accent);
   background: var(--accent);
 }
-
 .routeScopeChannelCheck:focus-visible,
 .routeScopeChannelExpand:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
-
 .routeScopeChannelHead .routeScopeOptionText {
   flex: 1;
 }
-
 .routeScopeChannelExpand {
   flex: none;
   display: inline-flex;
@@ -179,12 +160,10 @@
   font-size: var(--fs-label);
   cursor: pointer;
 }
-
 .routeScopeChannelExpand:hover {
   background: var(--bg-hover);
   color: var(--text-1);
 }
-
 .routeScopeGrid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
@@ -194,7 +173,6 @@
   transform-origin: top center;
   animation: routeScopeGridIn 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
-
 .routeScopeOption {
   min-width: 0;
   display: flex;
@@ -207,53 +185,44 @@
   background: var(--bg-subtle);
   cursor: pointer;
 }
-
 .routeScopeOption:hover {
   background: var(--bg-hover);
 }
-
 .routeScopeOption input {
   flex: 0 0 auto;
   accent-color: var(--accent);
 }
-
 .routeScopeOptionText {
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 1px;
 }
-
 .routeScopeOptionText b,
 .routeScopeOptionText small {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
 .routeScopeOptionText b {
   color: var(--text-1);
   font-size: var(--fs-label);
   font-weight: 600;
 }
-
 .routeScopeOptionText small,
 .routeScopeEmpty {
   color: var(--text-3);
   font-size: var(--fs-label);
 }
-
 .routeScopeEmpty {
   margin: 0;
 }
-
 .labelRow {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: var(--space-3);
 }
-
 .tokenRequired {
   margin-left: var(--space-1);
   padding: 0 var(--space-1);
@@ -262,7 +231,6 @@
   color: var(--text-3);
   font-size: var(--fs-label);
 }
-
 .docLink {
   display: inline-flex;
   align-items: center;
@@ -278,18 +246,15 @@
   font-size: var(--fs-label);
   text-decoration: none;
 }
-
 .docLink:hover {
   background: var(--bg-hover);
   color: var(--text-1);
 }
-
 .keyGroups {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
 }
-
 .keyGroupsHead,
 .keyGroupFoot {
   display: flex;
@@ -297,13 +262,11 @@
   justify-content: space-between;
   gap: var(--space-2);
 }
-
 .keyGroupTabs {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
 }
-
 .keyGroupTab {
   min-height: 30px;
   padding: 0 var(--space-3);
@@ -315,18 +278,15 @@
   font-size: var(--fs-label);
   cursor: pointer;
 }
-
 .keyGroupTab:hover {
   background: var(--bg-hover);
 }
-
 .keyGroupTabOn {
   border-color: var(--stroke-focus);
   background: var(--bg-surface);
   color: var(--text-1);
   font-weight: 600;
 }
-
 .keyGroupEditor {
   display: flex;
   flex-direction: column;
@@ -336,11 +296,9 @@
   border-radius: var(--radius-control);
   background: var(--bg-app);
 }
-
 .fileInput {
   display: none;
 }
-
 @keyframes routeScopePanelIn {
   from {
     opacity: 0;
@@ -351,7 +309,6 @@
     transform: translateY(0) scale(1);
   }
 }
-
 @keyframes routeScopeChannelIn {
   from {
     opacity: 0;
@@ -362,7 +319,6 @@
     transform: translateY(0);
   }
 }
-
 @keyframes routeScopeGridIn {
   from {
     opacity: 0;
@@ -373,7 +329,6 @@
     transform: translateY(0);
   }
 }
-
 @media (prefers-reduced-motion: reduce) {
   .routeScopePanel,
   .routeScopeChannel,
@@ -381,3 +336,14 @@
     animation: none;
   }
 }
+
+.globalRoute[data-settings-global-route] { display: block; max-width: none; }
+.globalRoute .globalRouteControls { display: flex; flex-wrap: wrap; margin-top: var(--space-2); }
+.strategyCards { flex: 1 1 540px; display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.strategyCards button {
+  flex: 1 1 130px; padding: var(--space-2); color: var(--text-1); text-align: left;
+  border: var(--border); background: var(--bg-subtle); border-radius: var(--radius-control); cursor: pointer;
+}
+.strategyCards button[aria-pressed='true'] { border-color: var(--text-1); }
+.strategyCards button:hover { background: var(--bg-hover); }
+.strategyCards button small { display: block; color: var(--text-2); }
