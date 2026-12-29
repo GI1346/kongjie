@@ -16,9 +16,9 @@ const [s, n, b, sa] = [{ type: 'string' }, { type: 'number' }, { type: 'boolean'
 export const NO_CANVAS_OPEN_ERROR = '当前未打开画布页面，请先在空界中进入目标画布'
 
 export const MCP_WORKSPACE_INSTRUCTIONS =
-  '仅当前画布。readGraph 看 lockedParams，生成只传用户指定字段。明确长期锁定用 updateNode(lockDefaults:true)。' +
+  '仅当前画布。pingGateway 查权限，readGraph 看 lockedParams，生成只传用户指定字段。明确长期锁定用 updateNode(lockDefaults:true)。' +
   '按指定顺序用 attach+edges 复用文案和图，歧义先问。data.prompt 只写新增要求，否则留空。改已出图另建节点。' +
-  '多张用 count 拆分，一次 runNode(nodeIds) 并发，勿逐张等或重发。getRunStatus 默认等 45 秒，无需 sleep。查 hasOutput，按需 readImage。'
+  '多张用 count 拆分，一次 runNode(nodeIds) 并发，勿逐张等或重发。getRunStatus 默认等 45 秒，无需 sleep。readGraph 核对 hasOutput 和尺寸。批量 readImage 默认抽检 2–3 张，按要求逐张查。'
 
 const APPLY_PLAN_SCHEMA = obj(
   {

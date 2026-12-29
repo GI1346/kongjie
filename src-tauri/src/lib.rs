@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use tauri::Manager;
 /**
- * 轻画桌面壳（Tauri 2）的入口。
+ * 空界桌面壳（Tauri 2）的入口。
  *
  * **P0**：把窗口开出来、加载同一套前端（`tauri.conf.json` 里配 devUrl / frontendDist）。
  * 前端一行不改 —— 壳里跑的还是那套 React 应用（画布、素材、执行引擎全在 Web 侧）。
@@ -9,8 +9,6 @@ use tauri::Manager;
  * **P1**（方案 §4.3）：`AssetFolderPort` / `FilePort` 的原生实现。这里只做三件**必须**在 Rust 侧做的事
  * —— 弹系统对话框、并且**把用户选中的路径加进 fs 插件的作用域**（选过才算授权，与浏览器侧"刷新后要重选"
  * 同一口径）；真正的读写交给 `tauri-plugin-fs`，前端只调 JS 的那几个函数。
- *
- * 后续：P3 接 `tauri-plugin-updater`（自动更新）。
  */
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_fs::FsExt;
@@ -26,6 +24,8 @@ mod mcp_clients;
 mod canvas_mcp_launcher;
 #[cfg(windows)]
 mod canvas_mcp_window;
+#[cfg(windows)]
+mod canvas_mcp_prefill;
 mod channel_webview;
 mod clipper_receiver;
 mod clipper_update;
@@ -303,6 +303,7 @@ pub fn run() {
             mcp_clients::detect_mcp_clients,
             mcp_clients::install_mcp_client,
             canvas_mcp_launcher::connect_mcp_client,
+            canvas_mcp_launcher::prefill_mcp_chat,
             clipper_receiver::clipper_receiver_info,
             clipper_receiver::clipper_take_pending,
             clipper_receiver::clipper_pending_snapshot,

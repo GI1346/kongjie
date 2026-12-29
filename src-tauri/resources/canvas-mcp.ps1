@@ -10,7 +10,7 @@ $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 
 $sessionId = [guid]::NewGuid().ToString('N')
-$DEFAULT_INSTRUCTIONS = "仅当前画布。readGraph 查锁定参数，按指定连线复用上游，生成只填额外要求。多张用 count，一次 runNode 并发，勿重发。getRunStatus 默认等 45 秒。"
+$DEFAULT_INSTRUCTIONS = "仅当前画布。pingGateway 查权限，readGraph 查 lockedParams，仅覆盖指定参数。复用上游文案和图，只填额外要求。改已出图另建节点。多张用 count，一次 runNode 并发，勿重发。getRunStatus 默认等 45 秒。核对 hasOutput 和尺寸，批量 readImage 默认抽检 2–3 张。"
 
 function Resolve-GatewayConfig {
   $envUrl = $env:QINGHUA_CANVAS_URL
@@ -187,7 +187,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
         Write-Rpc -Id $request.id -Result ([ordered]@{
           protocolVersion = '2024-11-05'
           capabilities = @{ tools = @{} }
-          serverInfo = @{ name = 'kongjie-canvas'; version = '0.1.14' }
+          serverInfo = @{ name = 'kongjie-canvas'; version = '0.1.15' }
           instructions = $guide
         })
       }

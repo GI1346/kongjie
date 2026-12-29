@@ -2122,7 +2122,7 @@ dependencies = [
 
 [[package]]
 name = "kongjie"
-version = "0.1.14"
+version = "0.1.15"
 dependencies = [
  "base64 0.22.1",
  "flate2",
@@ -2145,6 +2145,7 @@ dependencies = [
  "tiny_http",
  "tokio",
  "webview2-com",
+ "windows",
  "windows-core",
  "windows-sys 0.61.2",
  "zip",

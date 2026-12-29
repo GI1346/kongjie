@@ -16868,6 +16868,8 @@
         "toggleAgentBridge",
         "getMcpAllowWriteAndGenerate",
         "setMcpAllowWriteAndGenerate",
+        "setPrefill",
+        "shouldPrefill",
         "setAgentBridgeProjectMeta",
         "setAgentBridgeGatewayStatus",
         "resetAgentBridgeStateForTests"
@@ -18566,10 +18568,31 @@
       "budget": 140
     },
     {
+      "module": "src/features/settings/agentBridge/messageDraft.ts",
+      "owner": "canvas-mcp-bridge",
+      "responsibility": "读取当前项目并在连接期间定向请求聊天草稿。",
+      "publicApi": [
+        "projectPrompt",
+        "cursorDraft",
+        "watchDraft"
+      ],
+      "owns": [
+        "读取当前项目并在连接期间定向请求聊天草稿。"
+      ],
+      "doesNotOwn": [
+        "不替代网关权限检查"
+      ],
+      "test": [
+        "src/features/settings/agentBridge/connectClient.test.ts"
+      ],
+      "budget": 60
+    },
+    {
       "module": "src/features/settings/agentBridge/launchNotice.ts",
       "owner": "canvas-mcp-bridge",
       "responsibility": "按项目传递一次性客户端启动反馈。",
       "publicApi": [
+        "Notice",
         "getLaunchNotice",
         "showLaunchNotice",
         "subscribeLaunchNotice"

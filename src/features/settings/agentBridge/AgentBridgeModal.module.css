@@ -310,3 +310,11 @@
   .columns { padding: 18px; gap: 16px; align-content: start; }
   .body > :nth-child(3) { grid-column: 1/-1; }
 }
+
+.prefill {
+  display: flex; align-items: flex-start; gap: var(--space-2);
+  padding: var(--space-2) 0; cursor: pointer;
+  font-size: var(--fs-label); color: var(--text-1);
+}
+.prefill input { margin: 2px 0; accent-color: var(--node-action); cursor: pointer; }
+.prefill small { display: block; margin-top: var(--space-1); color: var(--text-2); font-size: var(--fs-chip); }

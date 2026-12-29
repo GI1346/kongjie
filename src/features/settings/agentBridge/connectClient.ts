@@ -9,6 +9,7 @@ export function canLaunch(id: BridgeClientId) {
 }
 
 export interface ClientLaunch {
+  method?: string
   launched: boolean
   detail: string
   wasRunning?: boolean
@@ -38,7 +39,8 @@ export async function connectClient(id: BridgeClientId, deps: LaunchDeps) {
   }
 }
 
-export async function launchDesktop(clientId: BridgeClientId, wakeOnly = false): Promise<ClientLaunch> {
+export async function launchDesktop(clientId: BridgeClientId, wakeOnly = false, cursorPrompt?: string): Promise<ClientLaunch> {
   if (detectRuntime() !== 'desktop') throw new Error('请在空界桌面版中使用一键连接')
-  return invoke('connect_mcp_client', { clientId, wakeOnly })
+  const params = clientId === 'cursor' && cursorPrompt && !wakeOnly ? { cursorPrompt } : {}
+  return invoke('connect_mcp_client', { clientId, wakeOnly, ...params })
 }

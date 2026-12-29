@@ -1,10 +1,10 @@
-//! Read-only check for the "already running" notice. Never move or edit a window.
+//! Match one client window in Z order. Never tile or resize it.
 use crate::canvas_mcp_launcher::{process_names_for_client, running_processes};
 use windows_sys::Win32::{
     Foundation::{HWND, LPARAM, RECT},
     Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED},
     UI::WindowsAndMessaging::{
-        EnumWindows, GetWindow, GetWindowLongW, GetWindowRect,
+        EnumWindows, GetWindow, GetWindowLongW, GetWindowRect, GetForegroundWindow, SetForegroundWindow, ShowWindowAsync, SW_RESTORE,
         GetWindowThreadProcessId, IsIconic, IsWindowVisible, GWL_EXSTYLE, GW_OWNER,
         WS_EX_TOOLWINDOW,
     },
@@ -12,11 +12,11 @@ use windows_sys::Win32::{
 
 struct Search {
     processes: Vec<u32>,
-    found: bool,
+    found: Option<HWND>,
 }
 
 unsafe extern "system" fn check_window(hwnd: HWND, param: LPARAM) -> i32 {
-    // EnumWindows calls back synchronously with the search passed by already_open.
+    // EnumWindows calls back synchronously with the search passed by top_window.
     let search = &mut *(param as *mut Search);
     let mut pid = 0;
     GetWindowThreadProcessId(hwnd, &mut pid);
@@ -45,11 +45,11 @@ unsafe extern "system" fn check_window(hwnd: HWND, param: LPARAM) -> i32 {
     {
         return 1;
     }
-    search.found = true;
+    search.found = Some(hwnd);
     0
 }
 
-pub fn already_open(id: &str) -> bool {
+pub fn top_window(id: &str) -> Option<HWND> {
     let names = process_names_for_client(id);
     let mut search = Search {
         processes: running_processes()
@@ -57,10 +57,23 @@ pub fn already_open(id: &str) -> bool {
             .filter(|(pid, exe)| *pid != std::process::id() && names.contains(&exe.as_str()))
             .map(|(pid, _)| pid)
             .collect(),
-        found: false,
+        found: None,
     };
     if !search.processes.is_empty() {
         unsafe { EnumWindows(Some(check_window), &mut search as *mut Search as LPARAM) };
     }
     search.found
+}
+
+pub fn activate(hwnd: HWND) {
+    unsafe {
+        if IsIconic(hwnd) != 0 {
+            ShowWindowAsync(hwnd, SW_RESTORE);
+        }
+        SetForegroundWindow(hwnd);
+    }
+}
+
+pub fn active(hwnd: HWND) -> bool {
+    unsafe { GetForegroundWindow() == hwnd && IsIconic(hwnd) == 0 }
 }

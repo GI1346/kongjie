@@ -10,6 +10,8 @@ import {
   getAgentBridgeState,
   setAgentBridgeGatewayStatus,
   setMcpAllowWriteAndGenerate,
+  shouldPrefill,
+  setPrefill,
   subscribeAgentBridge,
 } from '../../../state/ui/agentBridgeState'
 import {
@@ -286,6 +288,13 @@ export function AgentBridgeModal() {
                 启动前会写入空界配置，修改前自动备份。
                 {current ? '使用当前画布。' : '启动成功后新建画布。'}保留当前权限。
               </p>}
+              {canLaunch(selectedId) && (
+                <label className={styles.prefill}>
+                  <input type="checkbox" data-bridge-prefill checked={shouldPrefill(selectedId)}
+                    disabled={busy} onChange={e => setPrefill(selectedId, e.currentTarget.checked)} />
+                  <span>启动时自动填写项目提示词<small>仅对 {selectedClient.name} 生效，填写后由你发送</small></span>
+                </label>
+              )}
               <div className={styles.safetyGrid}>
                 {SAFETY_PILLS.map((label) => (
                   <span key={label} className={styles.safetyPill}>

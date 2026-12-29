@@ -13,10 +13,41 @@ pub struct McpLaunchResult {
     pub detail: String,
 }
 
-// Only open the client. Never pass the project, prompt or other conversation data.
+// Use ordinary launch routes unless a client explicitly supports unsent drafts.
+fn valid_prompt(text: &str) -> bool {
+    text.starts_with("请通过已连接的空界 Canvas MCP") && text.len() <= 8192
+        && text.lines().count() == 3 && !text.contains('\0')
+}
+
+fn cursor_draft(text: &str) -> Option<String> {
+    if !valid_prompt(text) {return None;}
+    let mut link = "cursor://anysphere.cursor-deeplink/prompt?text=".to_owned();
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-_.~".contains(&byte) {
+            link.push(byte as char);
+        } else {
+            use std::fmt::Write;
+            write!(link,"%{byte:02X}").ok()?;
+        }
+    }
+    (link.len() < 8000).then_some(link)
+}
+
+#[tauri::command]
+pub async fn prefill_mcp_chat(client_id: String, prompt: String, retry: bool, verify_only: bool, new_chat: bool) -> &'static str {
+    if process_names_for_client(&client_id).is_empty() || !valid_prompt(&prompt) { return "failed"; }
+    #[cfg(windows)]
+    {
+        tauri::async_runtime::spawn_blocking(move || {
+            crate::canvas_mcp_prefill::fill(&client_id, &prompt, retry, verify_only, new_chat)
+        }).await.unwrap_or("failed")
+    }
+    #[cfg(not(windows))]
+    { let _ = (retry, verify_only, new_chat); "failed" }
+}
+
 fn build_launch_uri(client_id: &str, prefer_trae_cn: bool) -> Option<&'static str> {
     Some(match client_id {
-        "antigravity" => "antigravity://",
         "claude-code" => "claude://code/new",
         "codex" => "codex://threads/new",
         "workbuddy" => "workbuddy://",
@@ -98,32 +129,89 @@ fn find_fallback_exe(client_id: &str, home: &Path) -> Option<PathBuf> {
 
 // 只允许已知桌面客户端。配置写入和启动始终共用本机空界网关。
 #[tauri::command]
-pub fn connect_mcp_client(
+pub async fn connect_mcp_client(
     app: tauri::AppHandle,
     client_id: String,
     wake_only: Option<bool>,
+    cursor_prompt: Option<String>,
 ) -> Result<McpLaunchResult, String> {
     if uri_schemes_for_client(&client_id).is_empty() {
         return Err("该客户端需要手动启动".into());
     }
+    // Keep simultaneous requests out of the config writer and launcher.
+    static LAST: std::sync::Mutex<Option<(String, std::time::Instant)>> = std::sync::Mutex::new(None);
+    let mut last = LAST.try_lock().map_err(|_| "客户端正在启动，请稍候")?;
+    if !wake_only.unwrap_or(false) && last.as_ref().is_some_and(|(id,t)| id == &client_id && t.elapsed().as_millis() < 900) {
+        return Err("客户端正在启动，请稍候".into());
+    }
+    let result = connect_once(app, client_id.clone(), wake_only, cursor_prompt)?;
+    *last = Some((client_id, std::time::Instant::now()));
+    Ok(result)
+}
+
+fn connect_once(app: tauri::AppHandle, client_id: String, wake_only: Option<bool>, cursor_prompt: Option<String>)
+    -> Result<McpLaunchResult, String> {
     crate::canvas_gateway::canvas_gateway_info(app.clone())?;
     let home = crate::mcp_clients::user_home_dir()?;
     let local = local_appdata_dir(&home);
-    if !uri_schemes_for_client(&client_id).iter().any(|s| uri_scheme_registered(s))
+    if client_id != "antigravity" && !uri_schemes_for_client(&client_id).iter().any(|s| uri_scheme_registered(s))
         && find_msix_apps_folder_target(&client_id, &local).is_none()
         && find_fallback_exe(&client_id, &home).is_none()
     {
         return Err("未找到客户端，请安装桌面版或选择仅写入配置".into());
     }
+    #[cfg(windows)]
+    if client_id == "antigravity" {
+        return connect_antigravity(&home, || {
+            if !wake_only.unwrap_or(false) {
+                crate::mcp_clients::install_mcp_client(app, client_id.clone())?;
+            }
+            Ok(())
+        });
+    }
     if !wake_only.unwrap_or(false) {
         crate::mcp_clients::install_mcp_client(app, client_id.clone())?;
     }
-    launch_external_client(&client_id, &home)
+    let draft = cursor_prompt.filter(|_| client_id == "cursor" && !wake_only.unwrap_or(false));
+    launch_external_client(&client_id, &home, draft.as_deref())
 }
 
-fn launch_external_client(client_id: &str, home: &Path) -> Result<McpLaunchResult, String> {
+#[cfg(windows)]
+fn connect_antigravity(home: &Path, configure: impl FnOnce() -> Result<(), String>) -> Result<McpLaunchResult, String> {
+    use crate::canvas_mcp_window::{activate, top_window};
+    use std::time::{Duration, Instant};
+    static STARTED: std::sync::Mutex<Option<Instant>> = std::sync::Mutex::new(None);
+    let mut last = STARTED.lock().map_err(|_| "无法检查反重力启动状态")?;
+    let id = "antigravity";
+    let current = top_window(id);
+    if current.is_none() && last.is_some_and(|t| t.elapsed() < Duration::from_secs(12)) {
+        return Err("反重力正在启动，请稍候".into());
+    }
+    let exe = find_fallback_exe(id, home);
+    if current.is_none() && exe.is_none() {
+        return Err("未找到反重力程序，请先手动打开反重力再连接".into());
+    }
+    configure()?;
+    let reused = if let Some(hwnd) = top_window(id) {
+        activate(hwnd);
+        *last = None;
+        true
+    } else {
+        let path = exe.ok_or("反重力窗口已关闭，请重新连接")?;
+        shell_open(&path.to_string_lossy())?;
+        *last = Some(Instant::now());
+        false
+    };
+    Ok(McpLaunchResult {
+        ok: true, client_id: id.into(), launched: true, was_running: reused,
+        method: if reused { "existing" } else { "exe" }.into(),
+        detail: if reused { "已唤醒反重力窗口" } else { "已启动反重力" }.into(),
+    })
+}
+
+fn launch_external_client(client_id: &str, home: &Path, draft: Option<&str>) -> Result<McpLaunchResult, String> {
     #[cfg(windows)]
-    let was_running = crate::canvas_mcp_window::already_open(client_id);
+    let was_running = crate::canvas_mcp_window::top_window(client_id).is_some();
     #[cfg(not(windows))]
     let was_running = false;
     let local = local_appdata_dir(home);
@@ -136,12 +224,13 @@ fn launch_external_client(client_id: &str, home: &Path) -> Result<McpLaunchResul
 
     if scheme_registered {
         if let Some(uri) = build_launch_uri(client_id, prefer_trae_cn) {
-            shell_open(uri)?;
+            let link = draft.and_then(cursor_draft);
+            shell_open(link.as_deref().unwrap_or(uri))?;
             return Ok(McpLaunchResult {
                 ok: true,
                 client_id: client_id.to_string(),
                 launched: true,
-                method: "deeplink".to_string(),
+                method: if link.is_some() { "draft" } else { "deeplink" }.into(),
                 was_running,
                 detail: "已唤醒外部客户端窗口".to_string(),
             });
@@ -358,9 +447,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn cursor_encodes_only_valid_unsent_drafts() {
+        assert_eq!(cursor_draft("other"), None);
+        let url = cursor_draft("请通过已连接的空界 Canvas MCP\nA & B\n#C").unwrap();
+        assert!(url.starts_with("cursor://anysphere.cursor-deeplink/prompt?text="));
+        assert!(url.ends_with("%0AA%20%26%20B%0A%23C"));
+    }
+
+    #[test]
     fn launches_only_known_clients_without_conversation_parameters() {
         for (id, uri) in [
-            ("antigravity", "antigravity://"),
             ("claude-code", "claude://code/new"),
             ("codex", "codex://threads/new"),
             ("workbuddy", "workbuddy://"),
@@ -369,6 +465,7 @@ mod tests {
         ] {
             assert_eq!(build_launch_uri(id, false), Some(uri));
         }
+        assert_eq!(build_launch_uri("antigravity", false), None);
         assert_eq!(build_launch_uri("trae", true), Some("trae-cn://"));
         assert!(uri_schemes_for_client("doubao-work").is_empty());
         assert_eq!(build_launch_uri("doubao-work", false), None);

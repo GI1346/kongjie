@@ -7,6 +7,7 @@ export interface AgentBridgeProjectMeta {
 }
 
 export interface AgentBridgeState {
+  prefill?: Readonly<Record<string, boolean>>
   selectedClientId?: string
   open: boolean
   mcpAllowWriteAndGenerate: boolean
@@ -16,21 +17,13 @@ export interface AgentBridgeState {
 }
 
 function readPersistedAllowWrite(): boolean {
-  if (typeof window === 'undefined') return false
-  try {
-    return window.localStorage.getItem(STORAGE_KEY) === 'true'
-  } catch {
-    return false
-  }
+  try { return window.localStorage.getItem(STORAGE_KEY) === 'true' }
+  catch { return false }
 }
 
 function writePersistedAllowWrite(allowed: boolean): void {
-  if (typeof window === 'undefined') return
-  try {
-    window.localStorage.setItem(STORAGE_KEY, allowed ? 'true' : 'false')
-  } catch {
-    // ignore storage errors in restricted contexts
-  }
+  try { window.localStorage.setItem(STORAGE_KEY, String(allowed)) }
+  catch { /* Keep in memory when storage is unavailable. */ }
 }
 
 function lastClient() {
@@ -67,6 +60,21 @@ export function chooseBridgeClient(id: string): void {
   if (state.selectedClientId === id) return
   state = { ...state, selectedClientId: id }
   try { window.localStorage.setItem('kongjie:mcpClient', id) } catch { /* temporary session */ }
+  emit()
+}
+
+const PREFILL_PREFIX = 'kongjie:mcpPrefill:'
+export function shouldPrefill(id: string): boolean {
+  const current = state.prefill?.[id]
+  if (typeof current === 'boolean') return current
+  try { return window.localStorage.getItem(PREFILL_PREFIX + id) !== 'false' }
+  catch { return true }
+}
+
+export function setPrefill(id: string, enabled: boolean): void {
+  state = { ...state, prefill: { ...state.prefill, [id]: enabled } }
+  try { window.localStorage.setItem(PREFILL_PREFIX + id, String(enabled)) }
+  catch { /* Session only when storage is unavailable. */ }
   emit()
 }
 
