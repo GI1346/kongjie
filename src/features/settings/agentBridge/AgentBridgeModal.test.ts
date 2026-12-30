@@ -3,7 +3,7 @@ import { PlatformProvider } from '../../../app/providers/PlatformProvider'
 import { createMemoryPlatform } from '../../../platform/memory'
 import { createElement } from 'react'
 import TestRenderer, { act } from 'react-test-renderer'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   openAgentBridge,
   resetAgentBridgeStateForTests,
@@ -16,6 +16,12 @@ import {
   renderClientConfigPreview,
 } from './bridgeClientCatalog'
 import { AgentBridgeModal } from './AgentBridgeModal'
+import * as connection from './useConnectClient'
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
 
 const reactActEnvironment = globalThis as typeof globalThis & {
   IS_REACT_ACT_ENVIRONMENT?: boolean
@@ -45,6 +51,11 @@ describe('AgentBridgeModal · 外部 Agent 桥接中心', () => {
 
     // 默认处于只读观察，写/生成能力卡锁定
     expect(getMcpAllowWriteAndGenerate()).toBe(false)
+    const toggleToolsBtn = tree.root.findByProps({ 'data-bridge-toggle-tools': true })
+    expect(toggleToolsBtn.props['aria-expanded']).toBe(false)
+    expect(tree.root.findAllByProps({ 'data-bridge-capabilities': true })).toHaveLength(0)
+    expect(toggleToolsBtn.children.join('')).toContain('8 项只读能力')
+    act(() => toggleToolsBtn.props.onClick())
     const paramsCapBefore = tree.root.find((el) => el.props['data-bridge-cap'] === 'params')
     expect(paramsCapBefore.props['data-bridge-cap-state']).toBe('locked')
 
@@ -54,6 +65,7 @@ describe('AgentBridgeModal · 外部 Agent 桥接中心', () => {
       fullBtn.props.onClick()
     })
     expect(getMcpAllowWriteAndGenerate()).toBe(true)
+    expect(toggleToolsBtn.children.join('')).toContain('23 项能力')
     const paramsCapAfter = tree.root.find((el) => el.props['data-bridge-cap'] === 'params')
     expect(paramsCapAfter.props['data-bridge-cap-state']).toBe('unlocked')
 
@@ -82,6 +94,7 @@ describe('AgentBridgeModal · 外部 Agent 桥接中心', () => {
     }
 
     // 切换查看全部工具抽屉，确认文案展示「共 23 项（只读 8 / 操控 15，仅当前画布）」
+    act(() => toggleToolsBtn.props.onClick())
     const capPanel = tree.root.find((el) => el.props['data-bridge-capabilities'] === true)
     const capText = collectText(capPanel)
     expect(capText).toContain('23')
@@ -89,10 +102,6 @@ describe('AgentBridgeModal · 外部 Agent 桥接中心', () => {
     expect(capText).toContain('15')
     expect(capText).toContain('仅当前画布')
 
-    const toggleToolsBtn = tree.root.find((el) => el.props['data-bridge-toggle-tools'] === true)
-    act(() => {
-      toggleToolsBtn.props.onClick()
-    })
     const toolsList = tree.root.find((el) => el.props['data-bridge-tools-list'] === true)
     expect(toolsList).toBeDefined()
     const toolsText = collectText(toolsList)
@@ -103,6 +112,43 @@ describe('AgentBridgeModal · 外部 Agent 桥接中心', () => {
     expect(toolsText).not.toContain('deleteEdges')
     expect(toolsText).not.toContain('manageGroups')
     expect(toolsText).not.toContain('runGroup')
+    act(() => tree.unmount())
+  })
+
+  it('卡片选择不启动，直启仅连接点击的客户端，通用复制不沿用上一张卡的格式', async () => {
+    const connect = vi.fn().mockResolvedValue('就绪')
+    vi.spyOn(connection, 'useConnectClient').mockReturnValue({ current: true, connect })
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    openAgentBridge()
+    let tree!: TestRenderer.ReactTestRenderer
+    await act(async () => {
+      tree = TestRenderer.create(createElement(AgentBridgeModal))
+    })
+    const find = (key: string, value: string | boolean = true) =>
+      tree.root.findByProps({ ['data-bridge-' + key]: value })
+    const stopPropagation = vi.fn()
+    const action = async (id: string) => {
+      await act(async () => find('action', id).props.onClick({ stopPropagation }))
+      expect(find('client', id).props['aria-pressed']).toBe(true)
+    }
+    act(() => find('client', 'codex').props.onClick())
+    expect(connect).not.toHaveBeenCalled()
+    await action('workbuddy')
+    expect(connect).toHaveBeenCalledWith('workbuddy')
+    expect(find('selected-path').findByType('code').props.title).toContain('.workbuddy')
+    act(() => find('prefill').props.onChange({ currentTarget: { checked: false } }))
+    await action('cursor')
+    expect(find('prefill').props.checked).toBe(true)
+    act(() => find('client', 'workbuddy').props.onClick())
+    expect(find('prefill').props.checked).toBe(false)
+    await action('deepseek-harness')
+    expect(find('dsh-notice')).toBeDefined()
+    await action('more')
+    expect(JSON.parse(writeText.mock.calls[0]![0]).mcpServers['kongjie-canvas']).toBeDefined()
+    expect(stopPropagation).toHaveBeenCalledTimes(4)
+    expect(connect).toHaveBeenCalledTimes(2)
+    act(() => tree.unmount())
   })
 
   it('continue-project 提示词与 YAML 渲染自动剥离 \\\\?\\ 并区分 DeepSeek Harness 命名空间', () => {

@@ -65,37 +65,42 @@ export function AgentConfigDrawer({
           </pre>
         </>
       ) : (
-        <div className={styles.toolsWrap} data-bridge-tools-list>
-          <div className={styles.toolGroup}>
-            <div className={styles.groupTitle}>
-              共 {MCP_ALL_TOOLS.length} 项（只读 {MCP_READ_TOOLS.length} / 操控 {MCP_WRITE_TOOLS.length}，仅当前画布）· 只读工具（{MCP_READ_TOOLS.length} 项 · 始终开放）
+        <details data-bridge-tools-list onToggle={event => {
+          if (event.currentTarget.open) event.currentTarget.scrollIntoView({ block: 'nearest' })
+        }}>
+          <summary className={styles.summary}>查看工具明细（{MCP_ALL_TOOLS.length} 项）</summary>
+          <div className={styles.toolsWrap}>
+            <div className={styles.toolGroup}>
+              <div className={styles.groupTitle}>
+                共 {MCP_ALL_TOOLS.length} 项（只读 {MCP_READ_TOOLS.length} / 操控 {MCP_WRITE_TOOLS.length}，仅当前画布）· 只读工具（{MCP_READ_TOOLS.length} 项 · 始终开放）
+              </div>
+              <div className={styles.toolGrid}>
+                {MCP_READ_TOOLS.map((tool) => (
+                  <div key={tool.name} className={styles.toolItem}>
+                    <code className={styles.toolName}>{tool.name}</code>
+                    <span className={styles.toolDesc}>{tool.description}</span>
+                  </div>
+                ))}
+              </div>
             </div>
-            <div className={styles.toolGrid}>
-              {MCP_READ_TOOLS.map((tool) => (
-                <div key={tool.name} className={styles.toolItem}>
-                  <code className={styles.toolName}>{tool.name}</code>
-                  <span className={styles.toolDesc}>{tool.description}</span>
-                </div>
-              ))}
+            <div className={styles.toolGroup}>
+              <div className={styles.groupTitle}>
+                当前画布操控工具（{MCP_WRITE_TOOLS.length} 项 · {allowWrite ? '全能力操控' : '需切换为全能力操控'}）
+              </div>
+              <div className={styles.toolGrid}>
+                {MCP_WRITE_TOOLS.map((tool) => (
+                  <div
+                    key={tool.name}
+                    className={`${styles.toolItem} ${allowWrite ? '' : styles.toolLocked}`}
+                  >
+                    <code className={styles.toolName}>{tool.name}</code>
+                    <span className={styles.toolDesc}>{tool.description}</span>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
-          <div className={styles.toolGroup}>
-            <div className={styles.groupTitle}>
-              当前画布操控工具（{MCP_WRITE_TOOLS.length} 项 · {allowWrite ? '已放开' : '需切换为全能力操控'}）
-            </div>
-            <div className={styles.toolGrid}>
-              {MCP_WRITE_TOOLS.map((tool) => (
-                <div
-                  key={tool.name}
-                  className={`${styles.toolItem} ${allowWrite ? '' : styles.toolLocked}`}
-                >
-                  <code className={styles.toolName}>{tool.name}</code>
-                  <span className={styles.toolDesc}>{tool.description}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
+        </details>
       )}
     </div>
   )

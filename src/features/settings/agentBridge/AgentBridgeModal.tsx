@@ -1,7 +1,7 @@
 import { chooseBridgeClient } from '../../../state/ui/agentBridgeState'
 import { canLaunch } from './connectClient'
 import { useConnectClient } from './useConnectClient'
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { detectRuntime } from '../../../platform'
 import { Check, Copy, Icon, Link, RefreshCw, X } from '../../../ui/icon'
@@ -19,6 +19,7 @@ import {
   buildContinueProjectPrompt,
   renderClientConfigPreview,
   type DetectedClientStatus,
+  type BridgeClientMeta,
 } from './bridgeClientCatalog'
 import { AgentClientGrid } from './AgentClientGrid'
 import { AgentCapabilityPanel } from './AgentCapabilityPanel'
@@ -26,7 +27,6 @@ import { AgentConfigDrawer, type BridgeDrawerTab } from './AgentConfigDrawer'
 import {
   MCP_ALL_TOOLS,
   MCP_READ_TOOLS,
-  MCP_WRITE_TOOLS,
 } from '../../../workbenches/canvas/agent/mcpToolCatalog'
 import styles from './AgentBridgeModal.module.css'
 
@@ -47,7 +47,7 @@ interface InstallResult {
 
 const SAFETY_PILLS = [
   '自动剥离 \\\\?\\',
-  '保留原配置 + .bak',
+  '保留原配置 + .bak 备份',
   'API Key 不出本机',
   '全变更支持 Ctrl+Z',
 ] as const
@@ -57,6 +57,7 @@ export function AgentBridgeModal() {
   const { connect, current } = useConnectClient()
   const selectedId = BRIDGE_CLIENTS.find(c => c.id === bridge.selectedClientId)?.id ?? 'codex'
   const [exportFormat, setExportFormat] = useState<'json' | 'toml' | 'yaml'>('json')
+  const detailsRef = useRef<HTMLElement>(null)
   const [drawerTab, setDrawerTab] = useState<BridgeDrawerTab>(null)
   const [info, setInfo] = useState<GatewayInfo | null>(null)
   const [detectedList, setDetectedList] = useState<DetectedClientStatus[]>([])
@@ -87,6 +88,7 @@ export function AgentBridgeModal() {
   useEffect(() => {
     if (!bridge.open) return
     setNotice('')
+    setDrawerTab(null)
     void refresh()
   }, [bridge.open, refresh])
 
@@ -101,6 +103,13 @@ export function AgentBridgeModal() {
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
   }, [bridge.open])
+
+  useEffect(() => {
+    if (!bridge.open || (!drawerTab && !notice)) return
+    const details = detailsRef.current
+    const target = notice ? details?.querySelector('[data-bridge-notice]') : details
+    target?.scrollIntoView({ block: 'nearest' })
+  }, [bridge.open, drawerTab, notice])
 
   const detectedMap = useMemo(
     () => new Map(detectedList.map((item) => [item.id, item] as const)),
@@ -159,9 +168,9 @@ export function AgentBridgeModal() {
     }
   }
 
-  const handleInstall = async () => {
-    if (!selectedClient.autoInstallable) {
-      await copyText(previewText, '通用 MCP 配置')
+  const handleInstall = async (client: BridgeClientMeta) => {
+    if (!client.autoInstallable) {
+      await copyText(renderClientConfigPreview(client.id, info?.mcpConfig ?? fallbackConfig, exportFormat), '通用 MCP 配置')
       return
     }
     if (!desktop) {
@@ -171,11 +180,11 @@ export function AgentBridgeModal() {
     setBusy(true)
     setNotice('')
     try {
-      const result = await invoke<InstallResult>('install_mcp_client', { clientId: selectedClient.id })
+      const result = await invoke<InstallResult>('install_mcp_client', { clientId: client.id })
       await refresh()
       const bakHint = result.backupPath ? `（已自动备份 .bak）` : ''
-      const restartHint = selectedClient.id === 'deepseek-harness' ? '，请重启 DeepSeek Harness 生效' : ''
-      setNotice(`已${result.updated ? '更新' : '写入'} ${selectedClient.name} 配置${bakHint}${restartHint}`)
+      const restartHint = client.id === 'deepseek-harness' ? '，请重启 DeepSeek Harness 生效' : ''
+      setNotice(`已${result.updated ? '更新' : '写入'} ${client.name} 配置${bakHint}${restartHint}`)
     } catch (err) {
       setNotice(`写入失败：${err instanceof Error ? err.message : String(err)}`)
     } finally {
@@ -183,12 +192,12 @@ export function AgentBridgeModal() {
     }
   }
 
-  const launch = async () => {
+  const launch = async (client: BridgeClientMeta) => {
     if (busy) return
     setBusy(true)
     setNotice('正在连接客户端…')
     try {
-      await connect(selectedId)
+      await connect(client.id)
       setNotice('')
     } catch (error) {
       setNotice(String(error instanceof Error ? error.message : error))
@@ -197,6 +206,11 @@ export function AgentBridgeModal() {
     }
   }
   if (!bridge.open) return null
+  const path = selectedStatus?.configPath ?? selectedClient.defaultPathHint
+  const allowWrite = bridge.mcpAllowWriteAndGenerate
+  const toggle = (tab: BridgeDrawerTab) => setDrawerTab(cur => cur === tab ? null : tab)
+  const showTools = drawerTab === 'tools'
+  const showConfig = drawerTab === 'config'
 
   return (
     <div
@@ -271,19 +285,43 @@ export function AgentBridgeModal() {
           <AgentClientGrid
             selectedId={selectedId}
             detected={detectedMap}
+            busy={busy}
+            onAction={client => void (canLaunch(client.id) ? launch(client) : handleInstall(client))}
             onSelect={(id) => {
               chooseBridgeClient(id)
               setNotice('')
             }}
           />
 
-          <div className={styles.columns}>
-            <div className={styles.leftCol}>
-              <div className={styles.sectionTitle}>目标配置路径</div>
-              <div className={styles.pathBox} data-bridge-selected-path>
-                <code>{selectedStatus?.configPath ?? selectedClient.defaultPathHint}</code>
+          <section ref={detailsRef} className={styles.details} aria-label="当前客户端详情">
+            <div className={styles.detailHead}>
+              <h3 className={styles.selectedTitle}>当前选中：{selectedClient.name}</h3>
+              <div className={styles.actions}>
+                <button type="button" data-bridge-copy-prompt
+                  onClick={() => void copyText(buildContinueProjectPrompt(
+                    selectedId, current ? bridge.projectMeta : null, allowWrite,
+                  ), '继续项目提示词')}>
+                  <Icon icon={Copy} px={13} />复制提示词
+                </button>
+                <button type="button" data-bridge-install disabled={busy}
+                  onClick={() => void handleInstall(selectedClient)}>
+                  {selectedClient.autoInstallable ? '仅写入配置' : '复制通用配置'}
+                </button>
+                <button type="button" data-bridge-toggle-config aria-expanded={showConfig}
+                  onClick={() => toggle('config')}>
+                  查看写入配置
+                </button>
+                <button type="button" data-bridge-toggle-tools aria-expanded={showTools}
+                  onClick={() => toggle('tools')}>
+                  {allowWrite ? MCP_ALL_TOOLS.length : MCP_READ_TOOLS.length} 项{allowWrite ? '' : '只读'}能力
+                  <span aria-hidden="true">{showTools ? '▴' : '▾'}</span>
+                </button>
               </div>
-
+            </div>
+            <div className={styles.pathBox} data-bridge-selected-path>
+              <span>目标配置路径</span><code title={path}>{path}</code>
+            </div>
+            <div className={styles.options}>
               {canLaunch(selectedId) && <p className={styles.notice}>
                 启动前会写入空界配置，修改前自动备份。
                 {current ? '使用当前画布。' : '启动成功后新建画布。'}保留当前权限。
@@ -295,98 +333,34 @@ export function AgentBridgeModal() {
                   <span>启动时自动填写项目提示词<small>仅对 {selectedClient.name} 生效，填写后由你发送</small></span>
                 </label>
               )}
-              <div className={styles.safetyGrid}>
-                {SAFETY_PILLS.map((label) => (
-                  <span key={label} className={styles.safetyPill}>
-                    <Icon icon={Check} px={12} />
-                    <span>{label}</span>
-                  </span>
-                ))}
-              </div>
-
-              {selectedId === 'deepseek-harness' ? (
-                <div className={styles.dshNotice} data-bridge-dsh-notice>
-                  <strong>DeepSeek Harness 专属说明：</strong>
-                  写入 <code>@deepseek-ai/dsh-mcp-client</code> 插件项并保留你原有全部插件；工具命名空间为{' '}
-                  <code>mcp__kongjie_canvas__*</code>，首次写入或更新后请重启 DSH 生效。
-                </div>
-              ) : null}
-
-              {notice ? (
-                <p className={styles.notice} role="status" data-bridge-notice>
-                  {notice}
-                </p>
-              ) : null}
             </div>
+            {selectedId === 'deepseek-harness' ? (
+              <div className={styles.dshNotice} data-bridge-dsh-notice>
+                <strong>DeepSeek Harness 专属说明：</strong>
+                写入 <code>@deepseek-ai/dsh-mcp-client</code> 插件项并保留你原有全部插件；工具命名空间为{' '}
+                <code>mcp__kongjie_canvas__*</code>，首次写入或更新后请重启 DSH 生效。
+              </div>
+            ) : null}
 
-            <AgentCapabilityPanel allowWrite={bridge.mcpAllowWriteAndGenerate} />
-          </div>
-
-          <AgentConfigDrawer
-            tab={drawerTab}
-            clientId={selectedId}
-            exportFormat={exportFormat}
-            onExportFormatChange={setExportFormat}
-            previewText={previewText}
-            allowWrite={bridge.mcpAllowWriteAndGenerate}
-            onCopy={(text) => void copyText(text, '配置')}
-          />
+            {notice && <p className={styles.notice} role="status" data-bridge-notice>{notice}</p>}
+            {showTools && <AgentCapabilityPanel allowWrite={allowWrite} />}
+            <AgentConfigDrawer
+              tab={drawerTab}
+              clientId={selectedId}
+              exportFormat={exportFormat}
+              onExportFormatChange={setExportFormat}
+              previewText={previewText}
+              allowWrite={allowWrite}
+              onCopy={(text) => void copyText(text, '配置')}
+            />
+          </section>
         </div>
 
         <footer className={styles.footer}>
-          <div className={styles.footerLeft}>
-            <button
-              type="button"
-              className={`${styles.linkBtn} ${drawerTab === 'config' ? styles.linkBtnOn : ''}`}
-              data-bridge-toggle-config
-              onClick={() => setDrawerTab((cur) => (cur === 'config' ? null : 'config'))}
-            >
-              查看写入配置
-            </button>
-            <button
-              type="button"
-              className={`${styles.linkBtn} ${drawerTab === 'tools' ? styles.linkBtnOn : ''}`}
-              data-bridge-toggle-tools
-              onClick={() => setDrawerTab((cur) => (cur === 'tools' ? null : 'tools'))}
-            >
-              仅当前画布 · {MCP_ALL_TOOLS.length} 工具（读 {MCP_READ_TOOLS.length} / 写 {MCP_WRITE_TOOLS.length}）
-            </button>
+          <div className={styles.safety}>
+            {SAFETY_PILLS.map(label => <span key={label}><Icon icon={Check} px={12} />{label}</span>)}
           </div>
-          <div className={styles.footerRight}>
-            <button
-              type="button"
-              className={styles.secondaryBtn}
-              data-bridge-copy-prompt
-              onClick={() =>
-                void copyText(
-                  buildContinueProjectPrompt(
-                    selectedId,
-                    current ? bridge.projectMeta : null,
-                    bridge.mcpAllowWriteAndGenerate,
-                  ),
-                  '继续项目提示词',
-                )
-              }
-            >
-              <Icon icon={Copy} px={13} />
-              <span>复制提示词</span>
-            </button>
-            <button
-              type="button"
-              className={styles.secondaryBtn}
-              data-bridge-install
-              disabled={busy}
-              onClick={() => void handleInstall()}
-            >
-              {selectedClient.autoInstallable ? '仅写入配置' : '复制通用配置'}
-            </button>
-            {canLaunch(selectedId) && (
-              <button type="button" className={styles.primaryBtn} data-bridge-launch disabled={busy}
-                onClick={() => void launch()}>
-                一键连接并启动 {selectedClient.name} ↗
-              </button>
-            )}
-          </div>
+          <span>点击「连接并启动」自动备份并写入配置</span>
         </footer>
       </section>
     </div>

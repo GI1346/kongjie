@@ -43,7 +43,7 @@
   font-size: var(--fs-chip);
   font-weight: 600;
   padding: 2px 8px;
-  border-radius: calc(var(--radius-control) - 2px);
+  border-radius: var(--radius-icon-button);
   cursor: pointer;
 }
 
@@ -87,7 +87,13 @@
   word-break: break-all;
 }
 
+.summary { cursor: pointer; font-size: var(--fs-label); color: var(--text-2); }
+.summary:hover { color: var(--text-1); }
+.toolItem { overflow-wrap: anywhere; }
+.copyBtn { flex: none; }
+.drawerHead { flex-wrap: wrap; }
 .toolsWrap {
+  margin-top: var(--space-2);
   max-height: 220px;
   overflow: auto;
   display: flex;

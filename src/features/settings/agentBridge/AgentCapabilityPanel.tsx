@@ -48,7 +48,7 @@ export function AgentCapabilityPanel({ allowWrite }: { allowWrite: boolean }) {
           return (
             <div
               key={cap.id}
-              className={`${styles.item} ${unlocked ? styles.unlocked : styles.locked}`}
+              className={styles.item}
               data-bridge-cap={cap.id}
               data-bridge-cap-state={unlocked ? 'unlocked' : 'locked'}
             >
@@ -58,7 +58,7 @@ export function AgentCapabilityPanel({ allowWrite }: { allowWrite: boolean }) {
               <div className={styles.copy}>
                 <div className={styles.titleRow}>
                   <span className={styles.title}>{cap.title}</span>
-                  <span className={styles.badge}>{unlocked ? '已放开' : '已锁定'}</span>
+                  {!unlocked && <span className={styles.badge}>只读隐藏</span>}
                 </div>
                 <p className={styles.detail}>{cap.detail}</p>
               </div>
