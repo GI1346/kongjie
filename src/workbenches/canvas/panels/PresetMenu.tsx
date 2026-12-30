@@ -31,6 +31,14 @@ const MENU_COLUMNS: readonly (readonly PresetCategoryId[])[] = [
   ['camera', 'design'],
 ]
 
+export function PromptLibraryMenu({ library, back }: { library: LibraryActions; back: () => void }) {
+  return (
+    <div className={styles.menu} data-preset-menu>
+      <PromptLibrary {...library} back={back} />
+    </div>
+  )
+}
+
 export function PresetMenu({
   library,
   activeId,
@@ -47,9 +55,7 @@ export function PresetMenu({
 }) {
   const [showLibrary, setShowLibrary] = useState(false)
   if (library && showLibrary) return (
-    <div className={styles.menu} data-preset-menu>
-      <PromptLibrary {...library} back={() => setShowLibrary(false)} />
-    </div>
+    <PromptLibraryMenu library={library} back={() => setShowLibrary(false)} />
   )
   return (
     <div className={styles.menu} data-preset-menu>

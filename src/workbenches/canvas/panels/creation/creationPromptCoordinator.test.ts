@@ -147,6 +147,7 @@ describe('creationPromptCoordinator · 引用与菜单', () => {
     expect(
       presetPointerAction(target(new Set(['[data-preset-menu]']))),
     ).toBe('close')
+    expect(presetPointerAction(target(new Set(['[data-panel-library]'])))).toBe('keep')
     expect(presetPointerAction(target(new Set(['[data-prompt-library]'])))).toBe('keep')
     expect(presetPointerAction(target(new Set()))).toBe('close')
     expect(

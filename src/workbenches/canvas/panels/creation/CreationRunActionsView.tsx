@@ -1,14 +1,10 @@
 import type { LibraryActions } from '../PromptLibrary'
 import type { PanelModel } from '../panelModel'
 import { IconPreset, IconSpinner } from '../../toolbar/icons'
-import { PresetMenu, PresetOptions } from '../PresetMenu'
+import { PresetMenu, PresetOptions, PromptLibraryMenu } from '../PresetMenu'
 import type { OutputActions } from './creationPanelTypes'
 import { ArrowUp, CircleStop, Icon } from '../../../../ui/icon'
 import { creationStyles as styles } from './creationStyles'
-
-function RunArrow() {
-  return <Icon icon={ArrowUp} px={18} className={styles.runArrow} />
-}
 
 interface CreationRunActionsViewProps {
   library?: LibraryActions
@@ -62,15 +58,18 @@ export function CreationRunActionsView({
 }: CreationRunActionsViewProps) {
   return (
     <>
+      {promptMode && library && (
+        <span className={styles.presetAnchor}>
+          <button type="button" className={styles.toolBtn} data-panel-library
+            aria-expanded={presetOpen} onClick={onTogglePreset}>提示词库</button>
+          {presetOpen && <PromptLibraryMenu library={library} back={onTogglePreset} />}
+        </span>
+      )}
       {!promptMode && !hidePreset && (
         <span className={styles.presetAnchor}>
           <button
             type="button"
-            className={
-              activePreset
-                ? `${styles.presetBtn} ${styles.presetBtnOn}`
-                : styles.presetBtn
-            }
+            className={activePreset ? `${styles.presetBtn} ${styles.presetBtnOn}` : styles.presetBtn}
             data-panel-preset
             aria-label="预设"
             aria-haspopup="menu"
@@ -138,7 +137,7 @@ export function CreationRunActionsView({
         ) : busyGlobal ? (
           <IconSpinner size={20} />
         ) : (
-          <RunArrow />
+          <Icon icon={ArrowUp} px={18} className={styles.runArrow} />
         )}
       </button>
       {disabled && (

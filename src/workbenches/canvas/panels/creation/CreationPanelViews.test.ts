@@ -211,35 +211,52 @@ describe('CreationPanel 视图拆分', () => {
     expect(html).not.toContain('data-param-chip="gen-params"')
   })
 
-  it('运行动作直接输出原按钮，预设关闭时不新增 DOM', () => {
-    const html = renderToStaticMarkup(
+  it('提示词节点直接打开共享提示词库，生成节点保留预设入口', () => {
+    const props = {
+      promptMode: true,
+      activePreset: undefined,
+      presetOptionsAvailable: false,
+      presetOpen: false,
+      presetOptionsOpen: false,
+      model,
+      emotionOn: false,
+      running: false,
+      busyGlobal: false,
+      runDisabled: false,
+      runLabel: '生成下游节点',
+      runTitle: '生成下游节点',
+      blockedReason: null,
+      disabled: false,
+      onTogglePreset: () => {},
+      onPickPreset: () => {},
+      onPickEmotion: () => {},
+      onPickPresetOption: () => {},
+      onRunAction: () => {},
+    }
+    const render = (options: Partial<typeof props>, withLibrary = true) => renderToStaticMarkup(
       createElement(CreationRunActionsView, {
-        promptMode: true,
-        activePreset: undefined,
-        presetOptionsAvailable: false,
-        presetOpen: false,
-        presetOptionsOpen: false,
-        model,
-        emotionOn: false,
-        running: false,
-        busyGlobal: false,
-        runDisabled: false,
-        runLabel: '生成下游节点',
-        runTitle: '生成下游节点',
-        blockedReason: null,
-        disabled: false,
-        onTogglePreset: () => {},
-        onPickPreset: () => {},
-        onPickEmotion: () => {},
-        onPickPresetOption: () => {},
-        onRunAction: () => {},
+        ...props,
+        ...options,
+        library: withLibrary ? { current: '草稿', insert: () => {} } : undefined,
       }),
     )
+    const html = render({}, false)
 
     expect(html).toMatch(/^<button /)
     expect(html).toContain('data-panel-run')
     expect(html).toContain('aria-label="生成下游节点"')
     expect(html).not.toContain('data-panel-preset')
+    const closed = render({})
+    expect(closed).toContain('data-panel-library')
+    expect(closed).not.toContain('data-prompt-library')
+    expect(closed.indexOf('提示词库')).toBeLessThan(closed.indexOf('data-panel-run'))
+    const opened = render({ presetOpen: true })
+    expect(opened).toContain('data-prompt-library')
+    expect(opened).toContain('点击名称换行追加')
+    expect(opened).not.toContain('data-preset-category')
+    const generation = render({ promptMode: false, presetOpen: true })
+    expect(generation).toContain('data-open-library')
+    expect(generation).not.toContain('data-panel-library')
   })
 
   it('生成中按钮切换为图标库 CircleStop，透明底且核心为实心方块', () => {

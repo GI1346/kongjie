@@ -80,6 +80,7 @@ export function mentionPointerAction(target: ClosestTarget | null): MenuPointerA
 /** 预设按钮和提示词库内部交互由菜单处理。 */
 export function presetPointerAction(target: ClosestTarget | null): MenuPointerAction {
   if (
+    target?.closest('[data-panel-library]') ||
     target?.closest('[data-prompt-library]') ||
     target?.closest('[data-preset-menu] button') ||
     target?.closest('[data-preset-options] button')
