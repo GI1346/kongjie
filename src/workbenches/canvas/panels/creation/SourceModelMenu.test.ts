@@ -85,6 +85,25 @@ function mount(overrides: Partial<SourceModelMenuProps> = {}) {
 }
 
 describe('模型菜单（两栏树形来源切换）', () => {
+  it('首页对话菜单复用双栏并按选定渠道区别同名模型，不再套一层触发器', () => {
+    const { find, onPick, onClose } = mount({ embedded: true, activeTabId: 'api:c1' })
+    expect(find('data-mock-picker')).toHaveLength(0)
+    expect(find('data-source-menu', 'api:c1')).toHaveLength(1)
+    act(() => find('data-source-tab', 'api:c2')[0]!.props.onClick())
+    const row = find('data-source-option', apiRowValue('GPT Image 2', 'c2'))[0]!
+    expect(row.props['aria-selected']).toBe(false)
+    act(() => row.props.onClick())
+    expect(onPick.mock.calls[0]?.[0].pick.channelId).toBe('c2')
+    expect(onClose).toHaveBeenCalledOnce()
+  })
+
+  it('首页切换到没有当前中转站的模态后，列表与高亮均回到全部 API', () => {
+    const tabs = sampleTabs().filter(tab => tab.id === 'api' || tab.id === 'api:c1')
+    const { find } = mount({ tabs, activeTabId: 'api:c2', popupSize: { width: 522, height: 398 } })
+    expect(find('data-source-tab', 'api')[0]!.props['aria-selected']).toBe(true)
+    expect(find('data-source-menu', 'api')).toHaveLength(1)
+  })
+
   it('左栏平级顺排展示 工作流 / CLI / API / 各中转站（无折叠缩进）', () => {
     const { find } = mount()
     expect(find('data-source-tab').map((n) => n.props['data-source-tab'])).toEqual([

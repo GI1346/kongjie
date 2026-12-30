@@ -1,29 +1,25 @@
 import { useMemo } from 'react'
+import { buildAgentCategoryTabs } from '../../workbenches/canvas/panels/AgentPanel/agentModelMenuTabs'
+import agent from '../../workbenches/canvas/panels/AgentPanel/AgentComposerPane.module.css'
 import type { Channel } from '../../domain/project/channel'
 import type { SkillEntity } from '../../domain/prompt/skill'
 import { BookOpen, Icon } from '../../ui/icon'
 import { AgentWebResearchToggle } from '../../workbenches/canvas/panels/AgentPanel/AgentWebResearchToggle'
-import { withModelIcons } from '../../workbenches/canvas/panels/AgentPanel/agentPanelViewHelpers'
 import { ParamPicker } from '../../workbenches/canvas/panels/ParamPicker'
-import {
-  channelIconFor,
-  SourceModelMenu,
-  vendorIconFor,
-} from '../../workbenches/canvas/panels/creation/SourceModelMenu'
-import {
-  buildSourceMenu,
-  type SourceMenuIcon,
-  type SourceMenuTab,
-  type SourceSettingsAction,
-} from '../../workbenches/canvas/panels/creation/sourceMenuModel'
+import { homeModelIcon, type HomeModelLookup } from './homeModelIcon'
+import { SourceModelMenu } from '../../workbenches/canvas/panels/creation/SourceModelMenu'
+import type { SourceSettingsAction } from '../../workbenches/canvas/panels/creation/sourceMenuModel'
 import { IconAuto, IconManual, IconModelCube } from '../../workbenches/canvas/toolbar/icons'
 import styles from './HomeAgentComposer.module.css'
+
+const popupSize = { width: 522, height: 398 }
 
 export type HomeOpenMenuKind = 'genModel' | 'autorun' | null
 
 export interface HomeAgentToolsRowProps {
   openMenu: HomeOpenMenuKind
   setOpenMenu: (next: HomeOpenMenuKind | ((cur: HomeOpenMenuKind) => HomeOpenMenuKind)) => void
+  enabledChannels: readonly Channel[]
   availableImageModels: readonly { id: string; label: string }[]
   availableVideoModels: readonly { id: string; label: string }[]
   genMediaTab: 'image' | 'video'
@@ -32,7 +28,7 @@ export interface HomeAgentToolsRowProps {
   selectedVideoModel: string
   mentionedModels: ReadonlySet<string>
   mentionedSkillIds: ReadonlySet<string>
-  globalModelOf?: (name: string) => { vendor: Channel['protocol'] extends never ? never : Parameters<typeof vendorIconFor>[0]; label?: string } | undefined
+  globalModelOf?: HomeModelLookup
   onPickGenModel: (value: string, label: string, siteLabel?: string) => void
   onOpenSettings: (action: SourceSettingsAction) => void
   skills: readonly SkillEntity[]
@@ -49,29 +45,16 @@ export interface HomeAgentToolsRowProps {
 
 /** 首页 Agent 启动框底部参数工具条与 Portal 技能库（完全复用画布公共控件）。 */
 export function HomeAgentToolsRow(props: HomeAgentToolsRowProps) {
-  const genTabs = useMemo<SourceMenuTab[]>(() => {
-    const list =
-      props.genMediaTab === 'video'
-        ? props.availableVideoModels
-        : props.availableImageModels
-    return buildSourceMenu({
-      apiModels: list.map((m) => ({ name: m.id, channelId: 'api', channelName: '' })),
-      workflowRows: [],
-      siteOf: () => '',
-      cli: null,
-      wantedCategory: props.genMediaTab,
-      apiOnly: true,
-      currentModel: '',
-      currentInstance: 'default',
-    })
-  }, [props.availableImageModels, props.availableVideoModels, props.genMediaTab])
-
-  const iconForSource = (item: SourceMenuIcon) =>
-    item.kind === 'model'
-      ? withModelIcons([item.name], undefined, props.globalModelOf)[0]?.icon
-      : item.kind === 'vendor'
-        ? vendorIconFor(item.vendor)
-        : channelIconFor(item.protocol)
+  const { enabledChannels, availableImageModels, availableVideoModels } = props
+  const tabs = useMemo(() => ({
+    image: buildAgentCategoryTabs({
+      category: 'image', enabledChannels, fallbackModels: availableImageModels.map(model => model.id),
+    }),
+    video: buildAgentCategoryTabs({
+      category: 'video', enabledChannels, fallbackModels: availableVideoModels.map(model => model.id),
+    }),
+  }), [enabledChannels, availableImageModels, availableVideoModels])
+  const genTabs = tabs[props.genMediaTab]
 
   const selectedGenModels = useMemo(() => {
     if (props.mentionedModels.size > 0) return props.mentionedModels
@@ -91,19 +74,29 @@ export function HomeAgentToolsRow(props: HomeAgentToolsRowProps) {
         <div className={styles.toolsLeft}>
           <SourceModelMenu
             name="home-gen-model"
+            popupSize={popupSize}
             size="compact"
             tabs={genTabs}
-            headerSlot={<div className={styles.toolsLeft}>{(['image','video'] as const).map(kind =>
-              <button key={kind} type="button" aria-pressed={props.genMediaTab === kind}
-                className={props.genMediaTab === kind ? styles.paramBtnActive : styles.paramBtn}
-                onClick={() => props.setGenMediaTab(kind)}>{kind === 'image' ? '图片' : '视频'}</button>)}</div>}
+            headerSlot={
+              <div className={agent.genModeSwitch} role="group" aria-label="生成模型模态">
+                {(['image', 'video'] as const).map(kind => (
+                  <button key={kind} type="button" aria-pressed={props.genMediaTab === kind}
+                    className={agent.genModeBtn + (props.genMediaTab === kind ? ' ' + agent.genModeBtnOn : '')}
+                    data-agent-gen-mode={kind}
+                    onMouseDown={event => event.preventDefault()}
+                    onClick={() => props.setGenMediaTab(kind)}>
+                    {kind === 'image' ? '图片' : '视频'} ({tabs[kind][0]?.count ?? 0})
+                  </button>
+                ))}
+              </div>
+            }
             ariaLabel={modelCount > 0 ? `指定图片或视频模型（已添加 ${modelCount} 枚）` : '指定图片或视频模型'}
             source="api"
             selected={{}}
             selectedValues={selectedGenModels}
             label={modelCount > 0 ? `生成模型 · ${modelCount}` : '生成模型'}
             icon={<IconModelCube size={16} />}
-            iconFor={iconForSource}
+            iconFor={item => homeModelIcon(item, props.globalModelOf)}
             open={props.openMenu === 'genModel'}
             onToggle={() => props.setOpenMenu((m) => (m === 'genModel' ? null : 'genModel'))}
             onClose={() => props.setOpenMenu(null)}

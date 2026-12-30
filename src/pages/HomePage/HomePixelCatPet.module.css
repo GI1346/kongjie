@@ -55,11 +55,17 @@
 .ctxMenu {
   position: fixed;
   box-sizing: border-box;
-  width: 276px;
-  max-height: min(468px, calc(100vh - 24px));
-  overflow-y: auto;
-  padding: 6px 8px 8px;
-  border-radius: 12px;
+  --left: var(--home-left, 12px);
+  --top: var(--home-top, 12px);
+  --right: var(--home-right, 100vw - 12px);
+  --bottom: var(--home-bottom, 100vh - 12px);
+  width: min(522px, var(--right) - var(--left));
+  height: min(448px, var(--bottom) - var(--top));
+  left: clamp(var(--left), var(--drag-x, 12px), var(--right) - 522px);
+  top: clamp(var(--top), var(--drag-y, 12px), var(--bottom) - 448px);
+  overflow: hidden;
+  padding: 6px 14px 14px;
+  border-radius: var(--radius-control);
   border: 1px solid var(--stroke-strong);
   background: var(--bg-surface);
   box-shadow: var(--shadow-float);
@@ -90,67 +96,16 @@
   background: var(--stroke-strong);
 }
 
-.ctxTitle {
-  font-size: var(--fs-chip);
-  color: var(--text-3);
-  padding: 4px 8px 3px;
-  font-weight: 500;
-}
-
-.ctxEmpty {
-  padding: 8px 10px;
-  color: var(--text-3);
-  font-size: var(--fs-chip);
-}
-
-.ctxOpt {
-  border: 0;
-  background: transparent;
-  color: var(--text-1);
-  font-family: var(--font-sans);
-  font-size: var(--fs-label);
-  padding: 7px 10px;
-  border-radius: 8px;
-  text-align: left;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.ctxOpt:hover {
-  background: var(--bg-hover);
-}
-
-.ctxOptActive {
-  background: var(--bg-selected);
-  font-weight: var(--fw-title);
-}
-
-.ctxTick {
-  color: var(--text-2);
-  font-size: var(--fs-chip);
+.wardrobe {
   flex: none;
+  max-height: 40%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
-.ctxManage {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  margin-top: 4px;
-  padding: 7px 10px 5px;
-  border: 0;
-  border-top: 1px solid var(--stroke);
-  background: transparent;
-  color: var(--text-2);
-  font-family: var(--font-sans);
-  font-size: var(--fs-chip);
-  text-align: left;
+.wardrobe summary {
   cursor: pointer;
-}
-
-.ctxManage:hover {
-  color: var(--text-1);
+  font-size: var(--fs-label);
+  color: var(--text-2);
+  padding: var(--space-1) var(--space-2);
 }

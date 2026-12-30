@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
+import { useRef, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
 import { useModelDisplayName } from '../../../../app/providers/ChannelStoreProvider'
 import { matchesChoiceQuery, modelDisplayOption } from '../../../../features/shared/choicePicker/optionSearch'
 import type { GenerationSource } from '../../../../domain/canvas/model/generationSource'
@@ -43,6 +43,9 @@ export interface SourceModelMenuProps {
   onClose: () => void
   onPick: (row: SourceMenuRow) => void
   onSettings: (action: SourceSettingsAction) => void
+  /** 在自带定位与外框的菜单中直接渲染双栏内容。 */
+  embedded?: boolean
+  popupSize?: { width: number; height: number }
   headerSlot?: ReactNode
   disabled?: boolean
 }
@@ -55,8 +58,10 @@ export function SourceModelMenu(props: SourceModelMenuProps) {
   const current = props.modelId
     ? modelDisplayOption(props.modelId, (id) => displayNameOf(id, props.channelId))
     : undefined
+  const fitted = Boolean(props.popupSize || props.embedded)
+  const listRef = useRef<HTMLDivElement>(null)
   const preferredKey = props.activeTabId ?? source
-  const [active, setActive] = useState<string>(preferredKey)
+  const [requestedTab, setActive] = useState<string>(preferredKey)
   const [query, setQuery] = useState('')
 
   useIsoLayoutEffect(() => {
@@ -66,7 +71,8 @@ export function SourceModelMenu(props: SourceModelMenuProps) {
     }
   }, [open, preferredKey])
 
-  const tab = tabs.find((item) => tabKeyOf(item) === active) ?? tabs[0]!
+  const tab = tabs.find((item) => tabKeyOf(item) === requestedTab) ?? tabs[0]!
+  const active = fitted ? tabKeyOf(tab) : requestedTab
   const trimmed = query.trim().toLowerCase()
   const groups = useMemo(() => {
     if (!trimmed) return tab.groups
@@ -77,6 +83,7 @@ export function SourceModelMenu(props: SourceModelMenuProps) {
           matchesChoiceQuery(
             trimmed,
             row.label,
+            fitted ? group.label : '',
             row.hint,
             row.providerBadge ?? '',
             row.pick.model,
@@ -85,7 +92,14 @@ export function SourceModelMenu(props: SourceModelMenuProps) {
         ),
       }))
       .filter((group) => group.rows.length > 0)
-  }, [displayNameOf, tab.groups, trimmed])
+  }, [displayNameOf, tab.groups, trimmed, fitted])
+
+  useIsoLayoutEffect(() => {
+    const list = listRef.current
+    if (!fitted || !open || !list) return
+    const selected = list.querySelector<HTMLElement>('[aria-selected="true"]')
+    list.scrollTop = !trimmed && selected ? selected.offsetTop - (list.clientHeight - selected.offsetHeight) / 2 : 0
+  }, [open, fitted, tab, trimmed])
 
   const selectTab = (key: string) => {
     setActive(key)
@@ -107,6 +121,7 @@ export function SourceModelMenu(props: SourceModelMenuProps) {
     <div
       className={props.size === 'compact' ? `${styles.menu} ${styles.menuCompact}` : styles.menu}
       data-source-menu={active}
+      data-fitted={fitted || undefined}
     >
       <div className={styles.tabs}>
         <div
@@ -203,7 +218,7 @@ export function SourceModelMenu(props: SourceModelMenuProps) {
               </button>
             </div>
           ) : (
-            <div className={styles.groups + ' nowheel'} data-wheel-owner="1" onWheel={(e) => e.stopPropagation()}>
+            <div ref={listRef} className={styles.groups + ' nowheel'} data-wheel-owner="1" onWheel={(e) => e.stopPropagation()}>
               {groups.map((group) => (
                 <div key={group.label || 'all'} className={styles.group} data-source-group={group.label}>
                   {group.label ? <span className={picker.sectionTitle}>{group.label}</span> : null}
@@ -274,6 +289,8 @@ export function SourceModelMenu(props: SourceModelMenuProps) {
     </div>
   )
 
+  if (props.embedded) return body
+
   const triggerLabel = current?.label ?? props.label
   const triggerTitle =
     props.providerLabel && triggerLabel
@@ -289,6 +306,8 @@ export function SourceModelMenu(props: SourceModelMenuProps) {
       triggerBadge={props.providerLabel}
       triggerTitle={triggerTitle}
       fitViewport
+      preferredPlacement={props.popupSize ? 'below' : undefined}
+      popupSize={props.popupSize}
       triggerIcon={props.icon}
       body={body}
       open={open}

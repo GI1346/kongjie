@@ -17977,6 +17977,45 @@
       "budget": 220
     },
     {
+      "module": "src/workbenches/canvas/panels/paramPopupPlacement.ts",
+      "owner": "canvas-creation-ui",
+      "responsibility": "计算参数选择器的可见区域、展开方向和横向纠偏。",
+      "owns": [
+        "视口余量和缩放换算"
+      ],
+      "doesNotOwn": [
+        "DOM 测量、业务选项"
+      ],
+      "publicApi": [
+        "POPUP_EDGE",
+        "popupShiftIntoBounds",
+        "resolvePopupPlacement"
+      ],
+      "test": [
+        "src/workbenches/canvas/panels/ParamPicker.test.ts"
+      ],
+      "budget": 85
+    },
+    {
+      "module": "src/pages/HomePage/homeModelIcon.ts",
+      "owner": "home-studio-launchpad",
+      "responsibility": "首页两种模型菜单共用画布 Agent 图标。",
+      "owns": [
+        "模型、厂商、渠道图标适配"
+      ],
+      "doesNotOwn": [
+        "渠道选择与模型路由"
+      ],
+      "publicApi": [
+        "HomeModelLookup",
+        "homeModelIcon"
+      ],
+      "test": [
+        "src/pages/HomePage/HomePage.test.ts"
+      ],
+      "budget": 40
+    },
+    {
       "module": "src/pages/HomePage/HomePixelCatPet.module.css",
       "owner": "home-studio-launchpad-style",
       "responsibility": "像素猫无投影宠物容器、经典白底阶梯像素气泡 1 及右键对话模型菜单样式，严格使用主题令牌。",
@@ -17999,12 +18038,7 @@
         "CSS_CLASS:dragBar",
         "CSS_CLASS:dragBarActive",
         "CSS_CLASS:dragGrip",
-        "CSS_CLASS:ctxTitle",
-        "CSS_CLASS:ctxEmpty",
-        "CSS_CLASS:ctxOpt",
-        "CSS_CLASS:ctxOptActive",
-        "CSS_CLASS:ctxTick",
-        "CSS_CLASS:ctxManage"
+        "CSS_CLASS:wardrobe"
       ],
       "test": [
         "src/pages/HomePage/HomePage.test.ts"

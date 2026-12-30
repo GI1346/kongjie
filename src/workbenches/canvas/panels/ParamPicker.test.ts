@@ -278,6 +278,14 @@ describe('resolvePopupPlacement（弹层上下方向与剩余高度，#1238）',
     expect(res.maxHeight).toBe(Math.round((800 * 0.5) / 0.75))
   })
 
+  it('首页只使用可见区域，上下都留出边距，底部空间不足时向上展开', () => {
+    const home = { viewportTop: 49, viewportHeight: 635, popupHeight: 398, preferredPlacement: 'below' as const }
+    expect(resolvePopupPlacement({ ...home, anchorTop: 322, anchorBottom: 350 }))
+      .toEqual({ below: true, maxHeight: 316 })
+    expect(resolvePopupPlacement({ ...home, anchorTop: 460, anchorBottom: 488 }))
+      .toEqual({ below: false, maxHeight: 393 })
+  })
+
   it('0.75 缩放的长参数窗在 700px 矮屏下按屏幕余量翻转并还原布局高度', () => {
     const placement = resolvePopupPlacement({ anchorTop: 490, anchorBottom: 526, viewportHeight: 700,
       popupHeight: 420.5, scale: 0.75 })

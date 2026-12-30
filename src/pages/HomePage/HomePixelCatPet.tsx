@@ -1,6 +1,9 @@
 import {
+  type CSSProperties,
   useCallback,
   useEffect,
+  useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -21,6 +24,10 @@ import {
   PixelCatWardrobeGrid,
   useDraggableCatMenu,
 } from '../../ui/pixelCat/pixelCatSprites'
+import type { Channel } from '../../domain/project/channel'
+import { buildAgentCategoryTabs, resolveAgentChatMenuSelection } from '../../workbenches/canvas/panels/AgentPanel/agentModelMenuTabs'
+import { SourceModelMenu } from '../../workbenches/canvas/panels/creation/SourceModelMenu'
+import { homeModelIcon, type HomeModelLookup } from './homeModelIcon'
 import { usePixelCatPhysics } from './usePixelCatPhysics'
 import styles from './HomePixelCatPet.module.css'
 
@@ -36,7 +43,10 @@ export interface HomePixelCatPetProps {
   chatModels: readonly HomePixelCatModelItem[]
   activeModelId: string | null
   typingPulseCount?: number
-  onSelectModel: (modelId: string) => void
+  enabledChannels: readonly Channel[]
+  channelId?: string
+  globalModelOf?: HomeModelLookup
+  onSelectModel: (modelId: string, channelId?: string) => void
   onManageChannels: () => void
 }
 
@@ -48,7 +58,7 @@ export function HomePixelCatPet({
   anchorRef,
   scrollContainerRef,
   modelLabel,
-  chatModels,
+  chatModels, enabledChannels, channelId, globalModelOf,
   activeModelId,
   typingPulseCount = 0,
   onSelectModel,
@@ -57,6 +67,31 @@ export function HomePixelCatPet({
   const menuRef = useRef<HTMLDivElement | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const [menuPos, setMenuPos] = useState({ left: 16, top: 16 })
+  const tabs = useMemo(() => menuOpen ? buildAgentCategoryTabs({
+    category: 'chat', enabledChannels, fallbackModels: chatModels.map(model => model.id),
+    currentModel: activeModelId ?? '',
+  }) : [], [menuOpen, enabledChannels, chatModels, activeModelId])
+  const selection = useMemo(() => menuOpen ? resolveAgentChatMenuSelection({
+    shownModel: activeModelId ?? '', channelId, enabledChannels,
+  }) : undefined, [menuOpen, activeModelId, channelId, enabledChannels])
+
+  useLayoutEffect(() => {
+    const menu = menuRef.current
+    const home = scrollContainerRef?.current
+    if (!menuOpen || !home || !menu) return
+    const measure = () => {
+      const box = home.getBoundingClientRect()
+      menu.style.setProperty('--home-left', box.left + 12 + 'px')
+      menu.style.setProperty('--home-top', box.top + 12 + 'px')
+      menu.style.setProperty('--home-right', box.right - 12 + 'px')
+      menu.style.setProperty('--home-bottom', box.bottom - 12 + 'px')
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(home)
+    return () => observer.disconnect()
+  }, [menuOpen, scrollContainerRef])
+
   const closeMenu = useCallback(() => setMenuOpen(false), [])
 
   const prefs = useSyncExternalStore(
@@ -89,13 +124,13 @@ export function HomePixelCatPet({
     menuOpen,
     menuPos,
     menuRef,
-    { width: 276, height: 468 },
+    { width: 522, height: 448 },
   )
 
   const openMenuAt = useCallback((clientX: number, clientY: number) => {
     window.getSelection?.()?.removeAllRanges()
     hideBubble()
-    setMenuPos(clampCatMenuPosition(clientX, clientY, 276, 468, 12, 0.12))
+    setMenuPos(clampCatMenuPosition(clientX, clientY, 522, 448, 12, 0.12))
     setMenuOpen(true)
   }, [hideBubble])
 
@@ -181,11 +216,11 @@ export function HomePixelCatPet({
         <div
           ref={menuRef}
           className={styles.ctxMenu}
-          role="menu"
+          role="dialog"
           aria-label="选择 Agent 对话模型"
           data-home-model-menu
           data-cat-menu-dragging={menuDragging ? 'true' : undefined}
-          style={{ left: `clamp(12px, ${dragMenuPos.left}px, 100vw - 288px)`, top: `clamp(12px, ${dragMenuPos.top}px, 100vh - 480px)` }}
+          style={{ '--drag-x': dragMenuPos.left + 'px', '--drag-y': dragMenuPos.top + 'px' } as CSSProperties}
         >
           <div
             className={menuDragging ? `${styles.dragBar} ${styles.dragBarActive}` : styles.dragBar}
@@ -195,54 +230,26 @@ export function HomePixelCatPet({
           >
             <span className={styles.dragGrip} aria-hidden="true" />
           </div>
-          <div className={styles.ctxTitle} {...dragHandleProps}>小猫皮肤</div>
-          <PixelCatWardrobeGrid
-            compact
-            selectedSkinId={prefs.skinId}
-            itemAttrName="data-home-cat-skin"
-            onSelectSkin={(id) => {
-              setPixelCatSkin(id)
-              triggerBounce()
-            }}
+          <details className={styles.wardrobe}>
+            <summary>小猫皮肤</summary>
+            <PixelCatWardrobeGrid
+              compact
+              selectedSkinId={prefs.skinId}
+              itemAttrName="data-home-cat-skin"
+              onSelectSkin={(id) => {
+                setPixelCatSkin(id)
+                triggerBounce()
+              }}
+            />
+          </details>
+          <SourceModelMenu
+            embedded open size="compact" source="api" label={modelLabel} tabs={tabs}
+            activeTabId={selection?.activeTabId} selected={selection?.selected ?? {}}
+            iconFor={item => homeModelIcon(item, globalModelOf)}
+            onToggle={closeMenu} onClose={closeMenu}
+            onPick={({ pick }) => { onSelectModel(pick.model, pick.channelId || undefined); triggerBounce() }}
+            onSettings={onManageChannels}
           />
-          <div className={styles.ctxTitle}>选择 Agent 对话模型</div>
-          {chatModels.length === 0 ? (
-            <div className={styles.ctxEmpty}>暂无可用对话模型</div>
-          ) : (
-            chatModels.map((model) => {
-              const active = activeModelId === model.id
-              return (
-                <button
-                  key={model.id}
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={active}
-                  data-home-model-option={model.id}
-                  className={`${styles.ctxOpt} ${active ? styles.ctxOptActive : ''}`}
-                  onClick={() => {
-                    onSelectModel(model.id)
-                    closeMenu()
-                    triggerBounce()
-                  }}
-                >
-                  <span>{model.label}</span>
-                  <span className={styles.ctxTick}>{active ? '✓' : ''}</span>
-                </button>
-              )
-            })
-          )}
-          <button
-            type="button"
-            className={styles.ctxManage}
-            data-home-open-channels
-            onClick={() => {
-              window.getSelection?.()?.removeAllRanges()
-              closeMenu()
-              onManageChannels()
-            }}
-          >
-            <span>管理模型渠道</span>
-          </button>
         </div>
       )}
     </>

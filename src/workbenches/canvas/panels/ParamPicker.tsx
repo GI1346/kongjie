@@ -1,3 +1,4 @@
+import { POPUP_EDGE, popupShiftIntoBounds, resolvePopupPlacement } from './paramPopupPlacement'
 import { matchesChoiceQuery } from '../../../features/shared/choicePicker/optionSearch'
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
@@ -185,6 +186,8 @@ export interface ParamPickerProps {
    */
   body?: ReactNode; triggerTitle?: string; triggerBadge?: string
   fitViewport?: boolean
+  /** 限定浮层外框的目标尺寸，打开后跟随所在工作区。 */
+  popupSize?: { width: number; height: number }
   searchable?: boolean
   bodyKey?: string
   /** 首选展开方向：默认 `'above'`（工具条上弹），面板顶栏锚点传 `'below'` 优先向下展开。 */
@@ -199,58 +202,7 @@ export interface ParamPickerProps {
  */
 const LIST_ROW_H = 46
 
-/** 浮层与所点 chip 之间的空隙（与 CSS 里 `.above` / `.below` 的 6px 对齐） */
-const POPUP_OFFSET = 6
-/** 浮层与视口边缘之间至少留的空白（**屏幕像素**） */
-const POPUP_EDGE = 12
-/**
- * 浮层高度下限（**面板内部单位**）。
- *
- * 窗口极端矮的时候别把它压成一条缝 —— 那种尺寸下「装不下就滚」也是可接受的，
- * 而一条只剩 20px 的浮层连点都点不准。
- */
-const MIN_POPUP_H = 96
-
-/**
- * 浮层水平方向收进边界框所需的**屏幕像素位移**（2026-11-12）。
- *
- * 浮层默认以 chip 中线居中；Agent 输入框左侧的 @ 按钮离面板左边缘不到半个浮层宽，
- * 居中后会越过 Agent 面板盖到画布上。这里只算「往里推多少」：放得下就 0，
- * 比边界框还宽时优先贴左边（与阅读起点对齐）。
- */
-export function popupShiftIntoBounds(
-  pop: { left: number; right: number },
-  bounds: { left: number; right: number },
-  edge = 8,
-): number {
-  const minLeft = bounds.left + edge
-  const maxRight = bounds.right - edge
-  if (pop.left < minLeft) return minLeft - pop.left
-  if (pop.right > maxRight) return Math.max(minLeft - pop.left, maxRight - pop.right)
-  return 0
-}
-
-/** 计算浮层上下展开方向与视口剩余高度上限（屏幕像素输入，面板内单位输出）。 */
-export function resolvePopupPlacement(input: {
-  anchorTop: number
-  anchorBottom: number
-  viewportHeight: number
-  popupHeight: number
-  scale?: number
-  capHeight?: number
-  preferredPlacement?: 'above' | 'below'
-}): { below: boolean; maxHeight: number } {
-  const roomAbove = input.anchorTop - POPUP_OFFSET
-  const roomBelow = input.viewportHeight - input.anchorBottom - POPUP_OFFSET
-  const below =
-    input.preferredPlacement === 'below'
-      ? !(roomBelow < input.popupHeight + POPUP_EDGE && roomAbove > roomBelow)
-      : roomAbove < input.popupHeight + POPUP_EDGE && roomBelow > roomAbove
-  const room = Math.max(0, (below ? roomBelow : roomAbove) - POPUP_EDGE)
-  const capped = input.capHeight ? Math.min(room, input.viewportHeight * input.capHeight) : room
-  const scale = input.scale || 1
-  return { below, maxHeight: Math.max(MIN_POPUP_H, Math.round(capped / scale)) }
-}
+export { popupShiftIntoBounds, resolvePopupPlacement }
 
 /**
  * 分段控件里那块**滑块**的几何（相对轨道的**布局像素**，见组件里 `thumbs` 的说明）。
@@ -301,6 +253,7 @@ export function ParamPickerPortalProvider({ children }: { children: ReactNode })
 export function ParamPicker(props: ParamPickerProps) {
   const portal = useContext(PortalContext)
   const { name, ariaLabel, label, open, onToggle, onClose, size = 'panel' } = props
+  const dismissOutside = props.popupSize ? onClose : undefined
   const [query, setQuery] = useState('')
   /**
    * 单组与多组在这里**归一成同一种形状**：下面只认「若干段」。
@@ -498,6 +451,7 @@ export function ParamPicker(props: ParamPickerProps) {
     const pop = popRef.current
     if (!wrap || !pop) return
     let frame = 0
+    const boundary = props.popupSize ? wrap.closest('[data-home-page]') : null
     let previous = ''
     const measure = () => {
       const anchor = wrap.getBoundingClientRect()
@@ -505,7 +459,12 @@ export function ParamPicker(props: ParamPickerProps) {
       const zoom = parent ? Number.parseFloat(getComputedStyle(parent).zoom) : 0
       const scale = portal ? (Number.isFinite(zoom) && zoom > 0 ? zoom : 0.75)
         : (wrap.offsetHeight > 0 ? anchor.height / wrap.offsetHeight || 1 : 1)
-      const signature = [anchor.top, anchor.left, anchor.width, anchor.height, window.innerWidth, window.innerHeight, scale].join(':')
+      const area = boundary?.getBoundingClientRect()
+      if (area && (anchor.bottom <= area.top || anchor.top >= area.bottom)) {
+        dismissOutside?.()
+        return
+      }
+      const signature = [area?.top, area?.left, area?.width, area?.height, anchor.top, anchor.left, anchor.width, anchor.height, window.innerWidth, window.innerHeight, scale].join(':')
       if (signature === previous) return
       previous = signature
       const center = anchor.left + anchor.width / 2
@@ -513,11 +472,18 @@ export function ParamPicker(props: ParamPickerProps) {
       if (parent) Object.assign(parent.style, {
         left: center / scale + 'px', top: anchor.top / scale + 'px', height: anchor.height / scale + 'px',
       })
-      const height = pop.offsetHeight > 0 ? pop.offsetHeight * scale : pop.getBoundingClientRect().height
+      if (props.popupSize) {
+        const room = (area?.width ?? window.innerWidth) - 2 * POPUP_EDGE
+        pop.style.width = Math.min(props.popupSize.width, Math.floor(room / scale)) + 'px'
+        pop.style.height = props.popupSize.height + 'px'
+      }
+      const height = props.popupSize ? props.popupSize.height * scale
+        : pop.offsetHeight > 0 ? pop.offsetHeight * scale : pop.getBoundingClientRect().height
       const placement = resolvePopupPlacement({
         anchorTop: anchor.top,
         anchorBottom: anchor.bottom,
-        viewportHeight: window.innerHeight,
+        viewportTop: area?.top,
+        viewportHeight: area?.height ?? window.innerHeight,
         popupHeight: height,
         scale,
         capHeight: props.capHeight,
@@ -525,9 +491,9 @@ export function ParamPicker(props: ParamPickerProps) {
       })
       setBelow(placement.below)
       setMaxHeight(placement.maxHeight)
-      const home = wrap.closest('[data-home-page]')?.getBoundingClientRect()
+      const home = area ?? wrap.closest('[data-home-page]')?.getBoundingClientRect()
       const bounds = portal || props.fitViewport
-        ? { left: (home?.left ?? 0) + 12, right: (home?.right ?? window.innerWidth) - 12 }
+        ? { left: (home?.left ?? 0) + POPUP_EDGE, right: (home?.right ?? window.innerWidth) - POPUP_EDGE }
         : wrap.closest('[data-agent-panel]')?.getBoundingClientRect()
       if (bounds) {
         const rect = pop.getBoundingClientRect()
@@ -547,11 +513,11 @@ export function ParamPicker(props: ParamPickerProps) {
       }
     }
     measure()
-    if (!portal) return
+    if (!portal && !boundary) return
     const track = () => { measure(); frame = requestAnimationFrame(track) }
     frame = requestAnimationFrame(track)
     return () => cancelAnimationFrame(frame)
-  }, [open, showPopup, totalOptions, props.capHeight, props.bodyKey, props.fitViewport, props.preferredPlacement, preferredBelow, portal])
+  }, [open, showPopup, totalOptions, props.capHeight, props.bodyKey, props.fitViewport, props.preferredPlacement, preferredBelow, portal, props.popupSize, dismissOutside])
 
   /**
    * 点击浮层外关闭。

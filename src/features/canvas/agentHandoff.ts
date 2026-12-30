@@ -212,6 +212,7 @@ export interface AgentPromptHandoff {
   text: string
   skillId?: string | null
   model?: string
+  chatChannelId?: string
   imageModel?: string
   videoModel?: string
   audioModel?: string
@@ -272,6 +273,7 @@ export function sendPromptToAgent(
     text,
     ...(skillId ? { skillId } : {}),
     ...(model ? { model } : {}),
+    ...(model && handoff.chatChannelId?.trim() ? { chatChannelId: handoff.chatChannelId.trim() } : {}),
     ...(imageModel ? { imageModel } : {}),
     ...(videoModel ? { videoModel } : {}),
     ...(audioModel ? { audioModel } : {}),

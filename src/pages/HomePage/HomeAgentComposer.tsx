@@ -5,7 +5,7 @@ import {
 import { useNavigate } from 'react-router-dom'
 import { usePlatform } from '../../app/providers/PlatformProvider'
 import { useSkillsOptional } from '../../app/providers/SkillStoreContext'
-import { channelIdForLogical } from '../../domain/project/modelCatalog'
+import { channelIdForLogical, selectedModelCatalog } from '../../domain/project/modelCatalog'
 import { sendPromptToAgent } from '../../features/canvas/agentHandoff'
 import { mentionToken, parseMentions } from '../../shared/mentionTokens'
 import { createPresetStore } from '../../state/project/presetStore'
@@ -53,15 +53,19 @@ export function HomeAgentComposer({ scrollContainerRef }: HomeAgentComposerProps
 
   const [text, setText] = useState('')
   const [selectedSkillId, setSelectedSkillId] = useState('')
-  const [savedDefaultModel, setSavedDefaultModel] = useState<string | null>(null)
+  const [savedChat, setSavedChat] = useState<{ model: string; channelId?: string } | null>(null)
   const [selectedModelId, setSelectedModelId] = useState<string | null>(null)
   const {
+    channelCtx,
     enabledChannels,
     availableChatModels,
     availableImageModels,
     availableVideoModels,
     activeModel,
-  } = useHomeComposerModels(selectedModelId, savedDefaultModel)
+  } = useHomeComposerModels(selectedModelId, savedChat?.model ?? null)
+  const chatChannelId = activeModel && savedChat?.model === activeModel.id && savedChat.channelId
+    ? selectedModelCatalog(enabledChannels, 'chat', savedChat.channelId).find(m => m.id === activeModel.id)?.channelId
+    : undefined
   const [selectedImageModel, setSelectedImageModel] = useState('')
   const [selectedVideoModel, setSelectedVideoModel] = useState('')
   const [genMediaTab, setGenMediaTab] = useState<'image' | 'video'>('image')
@@ -116,7 +120,7 @@ export function HomeAgentComposer({ scrollContainerRef }: HomeAgentComposerProps
   useEffect(() => {
     let cancelled = false
     void presetStoreRef.current!.loadAgentDefault().then((saved) => {
-      if (!cancelled && saved?.model) setSavedDefaultModel(saved.model)
+      if (!cancelled && saved?.model) setSavedChat(current => current ?? saved)
     }).catch(() => {})
     void presetStoreRef.current!.loadAgentWebResearch().then((enabled) => {
       if (!cancelled) {
@@ -193,10 +197,10 @@ export function HomeAgentComposer({ scrollContainerRef }: HomeAgentComposerProps
     [],
   )
 
-  const handlePickModel = (modelId: string) => {
+  const handlePickModel = (modelId: string, channelId?: string) => {
     setSelectedModelId(modelId)
-    setSavedDefaultModel(modelId)
-    const chId = channelIdForLogical(enabledChannels, modelId) ?? 'logical'
+    setSavedChat({ model: modelId, channelId })
+    const chId = channelId || channelIdForLogical(enabledChannels, modelId) || 'logical'
     void presetStoreRef.current!.saveAgentDefault({ channelId: chId, model: modelId })
   }
 
@@ -213,6 +217,7 @@ export function HomeAgentComposer({ scrollContainerRef }: HomeAgentComposerProps
         selectedSkillId,
         hasSkillsLoaded: skills.length > 0,
         activeModelId: activeModel?.id,
+        chatChannelId,
         selectedImageModel,
         selectedVideoModel,
         autoRun,
@@ -274,6 +279,9 @@ export function HomeAgentComposer({ scrollContainerRef }: HomeAgentComposerProps
         scrollContainerRef={scrollContainerRef}
         modelLabel={modelLabel}
         chatModels={availableChatModels}
+        enabledChannels={enabledChannels}
+        globalModelOf={channelCtx?.globalModelOf}
+        channelId={chatChannelId}
         activeModelId={activeModel?.id ?? null}
         typingPulseCount={typingPulseCount}
         onSelectModel={handlePickModel}
@@ -351,6 +359,8 @@ export function HomeAgentComposer({ scrollContainerRef }: HomeAgentComposerProps
         <HomeAgentToolsRow
           openMenu={openMenu}
           setOpenMenu={(next) => { setMentionOpen(false); setOpenMenu(next) }}
+          enabledChannels={enabledChannels}
+          globalModelOf={channelCtx?.globalModelOf}
           availableImageModels={availableImageModels}
           availableVideoModels={availableVideoModels}
           genMediaTab={genMediaTab}

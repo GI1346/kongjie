@@ -26,7 +26,7 @@ export interface AgentPromptHandoffInput {
     opts?: { insertMentions?: boolean },
   ) => Promise<unknown>
   setSkill: (skillId: string) => Promise<unknown>
-  pickModel: (model: string) => Promise<unknown>
+  pickModel: (model: string, channelId?: string) => Promise<unknown>
   setModelKind?: (kind: 'imageModel' | 'videoModel', model: string) => Promise<unknown>
   patchContextWindow?: (contextWindow: number) => Promise<unknown>
   setAutoRun?: (autoRun: boolean) => Promise<unknown>
@@ -87,7 +87,9 @@ export function useAgentPromptHandoff({
       }
       const sessionUpdates: Promise<unknown>[] = [
         handoff.skillId ? setSkill(handoff.skillId) : Promise.resolve(),
-        handoff.model ? pickModel(handoff.model) : Promise.resolve(),
+        handoff.model
+          ? handoff.chatChannelId ? pickModel(handoff.model, handoff.chatChannelId) : pickModel(handoff.model)
+          : Promise.resolve(),
         handoff.imageModel && setModelKind ? setModelKind('imageModel', handoff.imageModel) : Promise.resolve(),
         handoff.videoModel && setModelKind ? setModelKind('videoModel', handoff.videoModel) : Promise.resolve(),
 

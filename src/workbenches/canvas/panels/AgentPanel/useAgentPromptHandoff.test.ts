@@ -62,6 +62,7 @@ describe('useAgentPromptHandoff & prompt agentHandoff', () => {
       text: '按这张参考图做海报',
       skillId: 'sk-poster',
       model: 'Gemini 3.8 Flash',
+      chatChannelId: 'station-2',
       files: [file],
       autoSend: true,
     })
@@ -89,7 +90,7 @@ describe('useAgentPromptHandoff & prompt agentHandoff', () => {
 
     expect(attachFiles).toHaveBeenCalledWith([file], { insertMentions: false })
     expect(setSkill).toHaveBeenCalledWith('sk-poster')
-    expect(pickModel).toHaveBeenCalledWith('Gemini 3.8 Flash')
+    expect(pickModel).toHaveBeenCalledWith('Gemini 3.8 Flash', 'station-2')
     expect(sendText).toHaveBeenCalledTimes(1)
     const sent = String(sendText.mock.calls[0][0])
     expect(sent).toContain('@[参考主图](node:node-img-1)')

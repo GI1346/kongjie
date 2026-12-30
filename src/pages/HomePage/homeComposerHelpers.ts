@@ -31,6 +31,7 @@ export function buildHomeAgentSubmission(input: {
   selectedSkillId: string
   hasSkillsLoaded: boolean
   activeModelId?: string
+  chatChannelId?: string
   selectedImageModel: string
   selectedVideoModel: string
   selectedAudioModel?: string
@@ -72,6 +73,7 @@ export function buildHomeAgentSubmission(input: {
           text: input.cleanText,
           skillId: effectiveSkillId,
           model: input.activeModelId,
+          chatChannelId: input.chatChannelId,
           imageModel: input.selectedImageModel || undefined,
           videoModel: input.selectedVideoModel || undefined,
           audioModel: input.selectedAudioModel || undefined,
