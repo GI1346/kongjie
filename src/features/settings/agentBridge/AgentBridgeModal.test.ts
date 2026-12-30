@@ -11,6 +11,7 @@ import {
   getMcpAllowWriteAndGenerate,
 } from '../../../state/ui/agentBridgeState'
 import {
+  BRIDGE_CLIENTS,
   buildContinueProjectPrompt,
   dshYamlConfigText,
   renderClientConfigPreview,
@@ -43,11 +44,14 @@ describe('AgentBridgeModal · 外部 Agent 桥接中心', () => {
         createElement(PlatformProvider, { create: () => createMemoryPlatform() }, createElement(AgentBridgeModal))))
     })
 
-    // 8 张客户端卡片且每张均渲染品牌 SVG 图标
+    // 新增客户端沿用目录顺序，通用导出始终在最后。
     const cards = tree.root.findAll((el) => typeof el.props['data-bridge-client'] === 'string')
-    expect(cards).toHaveLength(8)
+    const builtIn = BRIDGE_CLIENTS.filter(client => client.id !== 'more')
+    expect(cards.map(card => card.props['data-bridge-client'])).toEqual([
+      ...builtIn.map(client => client.id), 'more',
+    ])
     const icons = tree.root.findAll((el) => typeof el.props['data-bridge-client-icon'] === 'string')
-    expect(icons).toHaveLength(8)
+    expect(icons).toHaveLength(BRIDGE_CLIENTS.length)
 
     // 默认处于只读观察，写/生成能力卡锁定
     expect(getMcpAllowWriteAndGenerate()).toBe(false)

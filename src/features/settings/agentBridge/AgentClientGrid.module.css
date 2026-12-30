@@ -1,7 +1,13 @@
 .grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: max-content;
   gap: var(--space-3);
+  /* 常规窗口露出约 2.3 行，详情展开时允许收至一行。 */
+  max-height: 340px;
+  min-height: 146px;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
 }
 
 .card {

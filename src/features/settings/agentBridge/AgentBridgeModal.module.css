@@ -143,12 +143,15 @@
   cursor: not-allowed;
 }
 .body {
+  display: flex;
+  flex-direction: column;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: var(--space-4);
 }
 .details {
+  flex: none;
   scroll-margin-block: var(--space-4);
   display: grid;
   grid-template-columns: minmax(0, 1fr);

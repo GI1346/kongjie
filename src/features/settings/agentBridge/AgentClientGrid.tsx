@@ -4,6 +4,7 @@ import { AgentClientIcon } from './AgentClientIcons'
 import styles from './AgentClientGrid.module.css'
 
 const formats = { JSON: 'MCP JSON', TOML: 'TOML', YAML: 'Cordis YAML', 通用: '通用导出' }
+const wallClients = [...BRIDGE_CLIENTS].sort((a, b) => Number(a.id === 'more') - Number(b.id === 'more'))
 
 export function AgentClientGrid({
   selectedId, detected, busy, onSelect, onAction,
@@ -16,7 +17,7 @@ export function AgentClientGrid({
 }) {
   return (
     <div className={styles.grid} role="group" aria-label="选择外部 Agent 客户端" data-bridge-client-grid>
-      {BRIDGE_CLIENTS.map((client) => {
+      {wallClients.map((client) => {
         const status = detected.get(client.id)
         const selected = selectedId === client.id
         const launches = canLaunch(client.id)
