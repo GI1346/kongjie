@@ -43,29 +43,56 @@ function readPng(b: Uint8Array): ImageSize | null {
   return valid(width, height)
 }
 
+/** 只读 APP1 内主图 IFD0 的 Orientation。嵌入缩略图的方向与主图可能不同。 */
+function exifOrientation(app1: Uint8Array): number | null {
+  if (app1.length < 16 || u32be(app1, 0) !== 0x45786966 || u16be(app1, 4) !== 0) return null
+  const tiff = new DataView(app1.buffer, app1.byteOffset + 6, app1.length - 6)
+  const order = tiff.getUint16(0)
+  if (order !== 0x4949 && order !== 0x4d4d) return null
+  const le = order === 0x4949
+  if (tiff.getUint16(2, le) !== 42) return null
+  const offset = tiff.getUint32(4, le)
+  if (offset < 8 || offset + 2 > tiff.byteLength) return null
+  const count = tiff.getUint16(offset, le)
+  if (offset + 2 + count * 12 > tiff.byteLength) return null
+  for (let i = 0; i < count; i++) {
+    const entry = offset + 2 + i * 12
+    if (tiff.getUint16(entry, le) !== 0x0112) continue
+    if (tiff.getUint16(entry + 2, le) !== 3 || tiff.getUint32(entry + 4, le) !== 1) return null
+    const orientation = tiff.getUint16(entry + 8, le)
+    return orientation >= 1 && orientation <= 8 ? orientation : null
+  }
+  return null
+}
+
 function readJpeg(b: Uint8Array): ImageSize | null {
   if (b.length < 4 || b[0] !== 0xff || b[1] !== 0xd8) return null
+  let orientation: number | null = null
   let at = 2
   while (at + 9 < b.length) {
-    if (b[at] !== 0xff) {
+    if (b[at] !== 0xff || b[at + 1] === 0xff) {
       at += 1 // 填充字节，跳过去继续找标记
       continue
     }
     const marker = b[at + 1]
-    // 独立标记（无长度字段）：RSTn / EOI / TEM
+    if (marker === 0xd9 || marker === 0xda) return null
+    // 独立标记（无长度字段）：RSTn / SOI / TEM
     if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
       at += 2
       continue
     }
     const len = u16be(b, at + 2)
     if (len < 2) return null
+    if (marker === 0xe1 && orientation === null) {
+      orientation = exifOrientation(b.subarray(at + 4, at + 2 + len))
+    }
     if (JPEG_SOF_MARKERS.has(marker)) {
       // 段结构：FF Cx | 长度(2) | 精度(1) | 高(2) | 宽(2)
       const height = u16be(b, at + 5)
       const width = u16be(b, at + 7)
-      return valid(width, height)
+      // 浏览器解码已按 EXIF 转正。5–8 交换坐标轴，缩略图目标也要用显示宽高。
+      return orientation !== null && orientation >= 5 ? valid(height, width) : valid(width, height)
     }
-    if (marker === 0xda) return null // 到了扫描数据还没见到 SOF
     at += 2 + len
   }
   return null

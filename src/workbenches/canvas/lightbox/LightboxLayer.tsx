@@ -18,6 +18,7 @@ import {
 } from '../../../domain/canvas/fusion/fusionPlan'
 import { EXTRACT_RATIO_CHOICES, RATIO_CHOICES } from '../../../domain/canvas/layout/ratioChoices'
 import { cropAsset, extractSelection } from '../../../features/canvas/extractSelection'
+import { correctJpegNodes } from '../../../features/canvas/correctJpegNodes'
 import { downloadAsset } from '../../../features/shared/assets/downloadAsset'
 import { createId } from '../../../shared/id'
 import {
@@ -450,7 +451,9 @@ export function LightboxLayer() {
               onLoad={(e) => {
                 /* 只按原图结算尺寸：预览图像素更小，拿它当 natural 会让画面缩小并偏离中心（#1232 回归） */
                 if (!showSecondOnly && url && e.currentTarget.naturalWidth > 0 && e.currentTarget.naturalHeight > 0) {
-                  settleNaturalSize(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)
+                  const { naturalWidth: width, naturalHeight: height } = e.currentTarget
+                  settleNaturalSize(width, height)
+                  if (mime === 'image/jpeg' && primaryUrl === url) correctJpegNodes(store, assetHash, { width, height })
                 }
                 if (url || showSecondOnly) setGallerySwitching(false)
               }}

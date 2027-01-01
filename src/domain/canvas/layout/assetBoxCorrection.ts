@@ -10,6 +10,21 @@ export interface LearnedSize {
   height: number
 }
 
+/** 只接受原图解码后宽高严格互换的旧记录，不能用小图覆盖原图像素。 */
+export function hasSwappedAxes(stored: LearnedSize | undefined, decoded: LearnedSize): boolean {
+  return decoded.width !== decoded.height && stored?.width === decoded.height && stored.height === decoded.width
+}
+
+/** 旧版把已经转正的 JPEG 缩进反向的 WebP 框。只对精确符合该缩放结果的旧缓存恢复比例。 */
+export function isTransposedThumb(natural: LearnedSize | undefined, thumb: LearnedSize): boolean {
+  if (!natural || !natural.width || !natural.height) return false
+  const longest = Math.max(thumb.width, thumb.height)
+  const scale = longest / Math.max(natural.width, natural.height)
+  return scale > 0 && scale < 1 && (natural.width - natural.height) * (thumb.width - thumb.height) < 0
+    && thumb.width === Math.max(1, Math.round(natural.height * scale))
+    && thumb.height === Math.max(1, Math.round(natural.width * scale))
+}
+
 export interface AssetBoxCorrection {
   /** 记下来的真实像素（`<img>` 的 naturalWidth / `<video>` 的 videoWidth） */
   naturalSize: LearnedSize

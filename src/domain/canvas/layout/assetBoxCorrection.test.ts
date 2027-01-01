@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { assetBoxCorrection } from './assetBoxCorrection'
+import { assetBoxCorrection, isTransposedThumb } from './assetBoxCorrection'
 import { NODE_MINIMUMS } from './constants'
 
 /**
@@ -15,6 +15,15 @@ import { NODE_MINIMUMS } from './constants'
  * —— 灯箱按真实比例，节点就该一样。
  */
 const DEFAULT_BOX = NODE_MINIMUMS.generation
+
+it('仅恢复旧版宽高互换的缩略图，保留正常、裁切、方图和原图的显示模式', () => {
+  const natural = { width: 4672, height: 7008 }
+  expect(isTransposedThumb(natural, { width: 640, height: 427 })).toBe(true)
+  expect(isTransposedThumb(natural, { width: 427, height: 640 })).toBe(false)
+  expect(isTransposedThumb(natural, { width: 640, height: 360 })).toBe(false)
+  expect(isTransposedThumb(natural, { width: 640, height: 640 })).toBe(false)
+  expect(isTransposedThumb(natural, { width: 7008, height: 4672 })).toBe(false)
+})
 
 describe('assetBoxCorrection', () => {
   it('★★ 尺寸未知 + 还是默认框 ⇒ 记下真实像素并换成原比例（16:9 → 341×192）', () => {

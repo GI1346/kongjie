@@ -42,6 +42,44 @@ function jpeg(width: number, height: number): Uint8Array {
   )
 }
 
+function photo(orientation: number, le: boolean) {
+  const app1 = new Uint8Array(36)
+  app1.set([0xff, 0xe1, 0, 34, 69, 120, 105, 102, 0, 0])
+  const tiff = new DataView(app1.buffer, 10)
+  tiff.setUint16(0, le ? 0x4949 : 0x4d4d)
+  tiff.setUint16(2, 42, le)
+  tiff.setUint32(4, 8, le)
+  tiff.setUint16(8, 1, le)
+  tiff.setUint16(10, 0x112, le)
+  tiff.setUint16(12, 3, le)
+  tiff.setUint32(14, 1, le)
+  tiff.setUint16(18, orientation, le)
+  const raw = jpeg(7008, 4672)
+  return new Uint8Array([0, ...raw.slice(0, 20), ...app1, ...raw.slice(20)]).subarray(1)
+}
+
+describe('JPEG 主图方向与浏览器显示尺寸一致', () => {
+  it.each([true, false])('TIFF 小端=%s，只有方向 5 到 8 交换宽高', (le) => {
+    for (const tag of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]) {
+      expect(imageSizeFromHeader(photo(tag, le))).toEqual(tag >= 5 && tag <= 8
+        ? { width: 4672, height: 7008 } : { width: 7008, height: 4672 })
+    }
+  })
+
+  it('跳过非 EXIF 的 APP1，后续元数据不覆盖已读方向', () => {
+    const jpg = photo(8, false)
+    const other = [255, 225, 0, 5, 88, 77, 80]
+    const mixed = new Uint8Array([...jpg.slice(0, 2), ...other, ...jpg.slice(2, 56), ...other, ...jpg.slice(56)])
+    expect(imageSizeFromHeader(mixed)).toEqual({ width: 4672, height: 7008 })
+  })
+
+  it.each([24, 30, 32, 34, 38, 40, 42, 44])('畸形 EXIF 字段偏移 %i 不越界、不误转', (offset) => {
+    const jpg = photo(6, true)
+    jpg[offset] = 255
+    expect(imageSizeFromHeader(jpg)).toEqual({ width: 7008, height: 4672 })
+  })
+})
+
 function gif(width: number, height: number): Uint8Array {
   return bytes([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, width & 0xff, width >> 8, height & 0xff, height >> 8], 16)
 }

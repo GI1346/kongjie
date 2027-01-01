@@ -8702,6 +8702,22 @@
       "budget": 100
     },
     {
+      "module": "src/features/canvas/correctJpegNodes.ts",
+      "owner": "canvas-lightbox-source",
+      "responsibility": "用灯箱解码的 JPEG 原图尺寸校准旧画布中同一素材的节点。",
+      "owns": [
+        "筛选同一哈希且宽高颠倒的生成节点",
+        "通过瞬态指令同步原图像素和节点框"
+      ],
+      "doesNotOwn": [
+        "原图解码和 EXIF 解析",
+        "素材文件及缩略图的读写"
+      ],
+      "publicApi": ["correctJpegNodes"],
+      "test": ["src/features/canvas/correctJpegNodes.test.ts"],
+      "budget": 45
+    },
+    {
       "module": "src/features/canvas/lightboxOpen.ts",
       "owner": "canvas-lightbox-source",
       "responsibility": "把查看灯箱的生产打开动作收口为节点来源与缩略图来源两个公共适配器。",

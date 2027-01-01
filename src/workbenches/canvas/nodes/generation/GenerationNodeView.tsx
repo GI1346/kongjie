@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { GenerationData } from '../../../../domain/canvas/model/node'
-import { assetBoxCorrection } from '../../../../domain/canvas/layout/assetBoxCorrection'
+import { assetBoxCorrection, hasSwappedAxes, isTransposedThumb } from '../../../../domain/canvas/layout/assetBoxCorrection'
 import { normalizeRetryableArtifactUrls } from '../../../../domain/shared/execution/retryableArtifactUrls'
 import type { NodeViewProps } from '../registry'
 import { useAssetThumb } from '../../../../features/shared/assets/index'
@@ -46,7 +46,9 @@ export function GenerationNodeView(props: NodeViewProps) {
    * 拿 4K 原图解码给一个 240px 的框看，一张就是 33MB —— 可见几十张就是 GB 级。
    * 灯箱要原图，它自己用 `useAssetMeta`，与此无关。
    */
-  const { url, mime, missing, expectedPath } = useAssetThumb(data.assetHash)
+  const { url, mime, missing, expectedPath, thumb } = useAssetThumb(data.assetHash)
+  const [jpegThumb, setJpegThumb] = useState<{ url: string; width: number; height: number }>()
+  const restoreRatio = thumb && jpegThumb?.url === url && isTransposedThumb(data.naturalSize, jpegThumb)
   const [dropping, setDropping] = useState(false)
   /**
    * 素材操作菜单（清除 / 替换）挂在**本体那张图的右上角**（用户 2026-09-18 明确位置）。
@@ -75,13 +77,15 @@ export function GenerationNodeView(props: NodeViewProps) {
      * 此时画面上的 `<img>` 可能只是 320px 缩略图，不能拿它的
      * naturalWidth 反过来覆盖真实像素；但框错了仍要用真实尺寸纠正。
      */
-    const natural = data.naturalSize ?? { width, height }
+    const decoded = { width, height }
+    const swapped = mime === 'image/jpeg' && !thumb && hasSwappedAxes(data.naturalSize, decoded)
+    const natural = swapped ? decoded : data.naturalSize ?? decoded
     const fix = assetBoxCorrection({ w: props.node.w, h: props.node.h }, natural)
-    if (!fix) return
+    if (!fix && !swapped) return
     props.emit({
       type: 'updateData',
-      patch: { naturalSize: fix.naturalSize },
-      ...(fix.size ? { size: fix.size } : {}),
+      patch: { naturalSize: fix?.naturalSize ?? natural },
+      ...(fix?.size ? { size: fix.size } : {}),
       // 这是**后台纠错**，不是用户的一次操作：不进撤销栈（否则 Ctrl+Z 会先"撤销尺寸"），
       // 但仍照常落库（store 对 transient 的语义就是"不建撤销点、照样写"）
       transient: true,
@@ -172,13 +176,18 @@ export function GenerationNodeView(props: NodeViewProps) {
           ) : (
             <img
               className={styles.asset}
+              style={restoreRatio ? { objectFit: 'fill' } : undefined}
               src={url}
               alt=""
               draggable={false}
               decoding="async"
               loading="lazy"
               data-node-asset
-              onLoad={(e) => reportNatural(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)}
+              onLoad={(e) => {
+                const { naturalWidth: width, naturalHeight: height } = e.currentTarget
+                if (mime === 'image/jpeg' && thumb) setJpegThumb({ url, width, height })
+                reportNatural(width, height)
+              }}
               onDoubleClick={running ? undefined : () => props.emit({ type: 'openLightbox', assetHash: data.assetHash! })}
             />
           )
