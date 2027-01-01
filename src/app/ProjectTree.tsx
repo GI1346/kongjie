@@ -14,10 +14,7 @@ import {
   projectRoute,
   type WorkbenchId,
 } from '../domain/shared/workbench'
-import type {
-  ProjectFolder,
-  ProjectListItem,
-} from '../domain/project/project'
+import type { ProjectFolder, ProjectListItem } from '../domain/project/project'
 import { createProjectRepository } from '../state/project/repository'
 import { buildProjectExport } from '../state/project/flowIo'
 import { forgetActiveWorkbench } from '../state/project/activeCanvas'
@@ -131,6 +128,7 @@ export function ProjectTree({ open, activeProjectId, recentOnly = false }: Proje
   const [menuFrame, setMenuFrame] = useState<ProjectMenuFrame | null>(null)
   const [moveMenuOpen, setMoveMenuOpen] = useState(false)
   const [renameTarget, setRenameTarget] = useState<RenameTarget | null>(null)
+  const renameOpen = renameTarget !== null
   const [confirmTarget, setConfirmTarget] = useState<ProjectTreeConfirmTarget | null>(null)
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [cleanupOperationId, setCleanupOperationId] =
@@ -186,16 +184,16 @@ export function ProjectTree({ open, activeProjectId, recentOnly = false }: Proje
   useProjectReadRetry(open ? failures : 0, loading, load)
 
   useEffect(() => {
-    if (!renameTarget) return
+    if (!renameOpen) return
     const frame = window.requestAnimationFrame(() => {
       renameInputRef.current?.focus()
       renameInputRef.current?.select()
     })
     return () => window.cancelAnimationFrame(frame)
-  }, [renameTarget])
+  }, [renameOpen])
 
   useEffect(() => {
-    if (!menu && !renameTarget && !confirmTarget) return
+    if (!menu && !renameOpen && !confirmTarget) return
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       if (deleteBusy) return
@@ -205,7 +203,7 @@ export function ProjectTree({ open, activeProjectId, recentOnly = false }: Proje
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [confirmTarget, deleteBusy, menu, renameTarget])
+  }, [confirmTarget, deleteBusy, menu, renameOpen])
 
   const projection = useMemo(
     () => projectTreeProjection(projects, folders, activeProjectId, expandedGroups),

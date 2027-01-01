@@ -4250,18 +4250,16 @@ async function g162(browser) {
   await page.setViewportSize({ width: 1280, height: 1000 })
   await sleep(250)
   const menuRow = collapsedItems.nth(1)
-  const menuRowId = await menuRow.getAttribute('data-project-tree-item')
   const menuButton = menuRow.locator('button[aria-label="更多"]')
   await menuButton.scrollIntoViewIfNeeded()
   await menuRow.hover()
   await sleep(120)
   await menuButton.click()
-  const menuGeometry = await page.evaluate((rowId) => {
+  // 同一个项目也会出现在侧栏，只测刚点击的管理列表按钮。
+  const menuGeometry = await menuButton.evaluate((button) => {
     const menu = document.querySelector('[data-project-menu]')?.getBoundingClientRect()
-    const anchor = document
-      .querySelector(`[data-project-tree-item="${rowId}"] button[aria-label="更多"]`)
-      ?.getBoundingClientRect()
-    if (!menu || !anchor) return null
+    const anchor = button.getBoundingClientRect()
+    if (!menu) return null
     return {
       below: menu.top >= anchor.bottom,
       inside:
@@ -4271,7 +4269,7 @@ async function g162(browser) {
         menu.bottom <= innerHeight - 8,
       maxHeight: getComputedStyle(document.querySelector('[data-project-menu]')).maxHeight,
     }
-  }, menuRowId)
+  })
   rec(
     g,
     '★★ 项目菜单按真实高度优先向下，不再因固定 500px 估算错误上翻',
@@ -4292,12 +4290,39 @@ async function g162(browser) {
     )
     .catch(() => {})
   await ensureSidebarOpen(page)
+  const activeGroup = page.locator('[data-project-tree-group-id="recent"]')
+  const activeRow = activeGroup.locator('[data-project-tree-item="g162-p1"]')
+  await activeRow.hover()
+  await activeRow.locator('button[aria-label="更多"]').click()
+  await page.locator('[data-project-menu]').getByRole('menuitem', { name: '重命名' }).click()
+  const rename = page.getByRole('dialog', { name: '重命名画布' }).getByRole('textbox')
+  // 让每次输入都经过下一帧，才能捕获错误地反复执行的 select()。
+  const readSelection = () => rename.evaluate(async (input) => {
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    return [input.value, input.selectionStart, input.selectionEnd, document.activeElement === input]
+  })
+  const [original, start, end, focused] = await readSelection()
+  rec(g, '打开重命名时全选原名', focused && original === '导航项目 1' && start === 0 && end === original.length)
+  await page.keyboard.insertText('新')
+  const first = await readSelection()
+  await page.keyboard.insertText('图')
+  const second = await readSelection()
+  await page.keyboard.press('ArrowLeft')
+  await page.keyboard.insertText('草')
+  const [draft, left, right, editing] = await readSelection()
+  rec(
+    g,
+    '侧栏重命名能逐字输入并在中间插入，光标留在插入处',
+    first[0] === '新' && second[0] === '新图' &&
+      editing && draft === '新草图' && left === 2 && right === 2,
+    JSON.stringify([first, second, draft, left, right]),
+  )
+  await page.keyboard.press('Escape')
+  await rename.waitFor({ state: 'hidden' })
   await page.locator('[data-sidebar-settings]').click()
   await gotoSettings(page)
   await ensureSidebarOpen(page)
 
-  const activeGroup = page.locator('[data-project-tree-group-id="recent"]')
-  const activeRow = activeGroup.locator('[data-project-tree-item="g162-p1"]')
   rec(
     g,
     '★★ 当前画布在离开画布页后仍高亮',
