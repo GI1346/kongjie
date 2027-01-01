@@ -332,6 +332,8 @@ try {
       localStorage.setItem('flow:onboarded', '1')
       localStorage.setItem('flow:canvasGuideDismissed', '1')
       localStorage.setItem('flow:theme', theme)
+      // 后续需要点击小地图验证视口平移。
+      localStorage.setItem('flow:appearance', JSON.stringify({ showMinimap: true }))
       document.documentElement.dataset.theme = theme
     }, variant.theme)
     await page.reload({ waitUntil: 'domcontentloaded' })

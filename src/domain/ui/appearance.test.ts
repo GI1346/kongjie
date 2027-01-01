@@ -154,10 +154,19 @@ describe('强调色色板', () => {
 })
 
 describe('动效与小地图（#379 剩余项）', () => {
-  it('默认 = 现状：完整动效 + 显示小地图', () => {
+  it('默认关闭「减少动效」和「显示小地图」', () => {
     expect(DEFAULT_APPEARANCE.motion).toBe('full')
-    expect(DEFAULT_APPEARANCE.showMinimap).toBe(true)
+    expect(DEFAULT_APPEARANCE.showMinimap).toBe(false)
     expect(DEFAULT_APPEARANCE.accent).toBe('ink')
+  })
+
+  it('保留已保存的开关，只为缺失的字段补默认值', () => {
+    expect(parseAppearance({ motion: 'reduced' })).toMatchObject({
+      motion: 'reduced', showMinimap: false,
+    })
+    expect(parseAppearance({ showMinimap: true })).toMatchObject({
+      motion: 'full', showMinimap: true,
+    })
   })
 
   it('★ 单项坏值只回落它自己，不牵连其他项', () => {
@@ -169,7 +178,7 @@ describe('动效与小地图（#379 剩余项）', () => {
     })
     expect(parsed.accent).toBe('blue')
     expect(parsed.motion).toBe('full')
-    expect(parsed.showMinimap).toBe(true)
+    expect(parsed.showMinimap).toBe(false)
     expect(parsed.scale).toBe('comfortable')
   })
 })

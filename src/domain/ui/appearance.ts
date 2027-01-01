@@ -39,10 +39,9 @@ export const DEFAULT_APPEARANCE: AppearancePrefs = {
   font: { kind: 'system' },
   scale: 'standard',
   letterSpacing: 'wide',
-  /* 默认 = 现状：近黑/近白强调色、完整动效、显示小地图 —— 升级不改老用户观感 */
   accent: 'ink',
   motion: 'full',
-  showMinimap: true,
+  showMinimap: false,
 }
 
 /** localStorage 键：与 `flow:theme` / 侧栏键同族 */

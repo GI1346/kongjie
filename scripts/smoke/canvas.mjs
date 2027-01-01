@@ -1244,6 +1244,8 @@ async function g16(browser) {
 async function g17(browser) {
   const g = 'G17 框选对齐'
   const ctx = await newCtx(browser)
+  // 窄窗口碰撞检查需要同时显示小地图和工具栏。
+  await ctx.addInitScript(() => localStorage.setItem('flow:appearance', JSON.stringify({ showMinimap: true })))
   const page = await ctx.newPage()
   page.on('pageerror', (e) => rec(g, 'no pageerror', false, String(e).slice(0, 120)))
   await page.goto(BASE, { waitUntil: 'networkidle' })
@@ -1680,9 +1682,12 @@ async function g17(browser) {
 
   await page.locator('[data-toolbar-add]').click()
   await sleep(250)
-  const menuItems = await page.locator('[data-toolbar-menu-item]').count()
-  // 7 项：提示词 / 生成 / 对比 / 分组 / 批量 / 循环 / 融合（画板节点已下线）
-  rec(g, '新建节点菜单展开 6 项（分组节点已撤，第 13 批 #317）', menuItems === 6, `items=${menuItems}`)
+  const menuItems = await page.locator('[data-toolbar-menu-item]').evaluateAll(
+    items => items.map(item => item.dataset.toolbarMenuItem),
+  )
+  const expectedItems = ['prompt', 'generation', 'compare', 'fusion', 'sticky', 'table', 'concurrent']
+  rec(g, '新建节点菜单展开 7 项，包含纯文字便签', menuItems.length === expectedItems.length &&
+    expectedItems.every(type => menuItems.includes(type)), menuItems.join(','))
   await page.keyboard.press('Escape')
   await sleep(200)
   rec(g, 'Esc 关闭新建菜单', (await page.locator('[data-toolbar-menu]').count()) === 0)
@@ -2310,6 +2315,7 @@ async function g48(browser) {
 async function g56(browser) {
   const g = 'G56 小地图'
   const ctx = await newCtx(browser)
+  await ctx.addInitScript(() => localStorage.setItem('flow:appearance', JSON.stringify({ showMinimap: true })))
   const page = await ctx.newPage()
   const pageErrors = []
   page.on('pageerror', (e) => pageErrors.push(String(e).slice(0, 160)))
@@ -2457,27 +2463,11 @@ async function g56(browser) {
     v1 ? `${Math.round(v1.w)}×${Math.round(v1.h)}` : 'null',
   )
 
-  /*
-   * 平移画布 → 视口框跟着动。
-   *
-   * ⚠️ 起点必须落在**空白处**：2026-09-27 起画布右侧多了应用壳侧栏，
-   * 而模板节点也随之整体右移，原先写死的 (600,500) 可能正好压在节点上 ——
-   * 那样拖的是节点、画布没动，视口框自然「没跟着动」（实测就是这条挂了）。
-   * 改为按画布矩形取一个偏右下的空白点。小地图已迁到左下，
-   * 左下方不能再当默认平移起点。
-   */
-  /**
-   * ⚠️ 平移起点必须离左侧栏远一点（`+160`，不是 `+40`）。
-   *
-   * 2026-10-09 探针实测：起点取 `surface.x + 40` 时，向左拖 100px 会把指针送进
-   * 侧栏悬停区（收起态侧栏 0–64px）⇒ 悬停展开（推挤 140ms）把画布表面从 1201
-   * 挤到 1025，随后点击时它又在回弹路上（实测 1156.9）⇒ `centerViewportOn` 用的是
-   * 中间态的宽度，等测量时布局已经落定，视口框中心于是差 6.3px（120 → 126.3）。
-   * 这曾被记成「钳制规则与判据冲突」（第 48 批），**那个结论是错的** ——
-   * 视口框宽 115.8 时中心可达 [57.9, 142.1]，120 本来就在可达区内。
-   */
-  const surfaceBox = await page.locator('[data-canvas-surface]').boundingBox()
-  const panFrom = { x: surfaceBox.x + surfaceBox.width - 120, y: surfaceBox.y + surfaceBox.height - 80 }
+  // 放大后视口可能已贴住小地图右下边界。先居中，确保平移时有可见行程。
+  await host.click({ position: { x: box.width / 2, y: box.height / 2 } })
+  await sleep(300)
+  const beforePan = await viewRect()
+  const panFrom = await blankPoint(page, { dx: -100, dy: -70 })
   await page.mouse.move(panFrom.x, panFrom.y)
   await page.mouse.down()
   await page.mouse.move(panFrom.x - 100, panFrom.y - 70, { steps: 8 })
@@ -2487,8 +2477,8 @@ async function g56(browser) {
   rec(
     g,
     '平移画布后视口框跟着移动',
-    !!v1 && !!v2 && (Math.abs(v2.x - v1.x) > 1 || Math.abs(v2.y - v1.y) > 1),
-    v1 && v2 ? `(${Math.round(v1.x)},${Math.round(v1.y)}) → (${Math.round(v2.x)},${Math.round(v2.y)})` : 'null',
+    !!beforePan && !!v2 && (Math.abs(v2.x - beforePan.x) > 1 || Math.abs(v2.y - beforePan.y) > 1),
+    beforePan && v2 ? `(${Math.round(beforePan.x)},${Math.round(beforePan.y)}) → (${Math.round(v2.x)},${Math.round(v2.y)})` : 'null',
   )
   rec(
     g,

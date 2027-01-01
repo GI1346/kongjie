@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
-import { BASE, OUT, rec, sleep, genPanel, panelPrompt, configureGenPanel, pickParam, sharedRows, sharedRow, sharedPut, sharedBulkPut, gotoProjects, gotoSettings, projectTemplateLibraryHidden, ensureSidebarOpen, panelRunBtn, createProject, configureMockChannel, newCtx, newDarkCtx, meanLuma, tokenValue } from './support.mjs'
+import { BASE, OUT, rec, sleep, genPanel, panelPrompt, configureGenPanel, pickParam, sharedRows, sharedRow, sharedPut, sharedBulkPut, gotoProjects, gotoSettings, projectTemplateLibraryHidden, ensureSidebarOpen, panelRunBtn, createProject, configureMockChannel, newCtx, newDarkCtx, meanLuma, tokenValue, clickBlankCanvas } from './support.mjs'
 
 // ────────────────────────────────────────────────────────────
 // G61 暗色主题（§3.1 色彩）：三档轮转、真的变暗、刷新不回弹、画布 / 漫画剧都覆盖
@@ -2043,7 +2043,7 @@ async function g115(browser) {
       return 'other'
     })
   const titleSize = () =>
-    page.locator('[data-node-type="prompt"] [data-node-title]').first().evaluate((el) => getComputedStyle(el).fontSize)
+    page.locator('[data-flow-node-header] [data-node-title]').first().evaluate((el) => getComputedStyle(el).fontSize)
   const bodySize = () =>
     page.locator('[data-prompt-body]').first().evaluate((el) => getComputedStyle(el).fontSize)
 
@@ -2191,6 +2191,7 @@ async function g115(browser) {
   rec(g, '★ 切纯色：背景层不渲染（不是拿同色去盖）', (await bgShape()) === 'none')
 
   // 节点文字归入「字体与文字」：标题 14 → 18、正文 14 → 20
+  await page.locator('[data-global-settings-back]').click()
   await page.locator('[data-global-settings-tab="typography"]').click()
   await sleep(300)
   const typographyPanel = page.locator('[data-font-panel]')
@@ -2210,6 +2211,7 @@ async function g115(browser) {
   rec(g, '★★ 提示词正文字号跟着设置变（14 → 20）', (await bodySize()) === '20px', `${b0} → ${await bodySize()}`)
 
   // 本机主题偏好已拆到独立栏目，不再到「画布外观」里找控件
+  await page.locator('[data-global-settings-back]').click()
   await page.locator('[data-global-settings-tab="appearance"]').click()
   await sleep(300)
 
@@ -2265,32 +2267,39 @@ async function g115(browser) {
     `${accentBefore} → ${accentAfter} / 浅 ${JSON.stringify(lightContrast)} / 深 ${JSON.stringify(darkContrast)}`,
   )
 
-  await page.locator('[data-motion-toggle]').check()
+  const motionToggle = page.locator('[data-motion-toggle]')
+  const minimapToggle = page.locator('[data-minimap-toggle]')
+  const minimap = page.locator('[data-canvas-minimap]')
+  rec(
+    g,
+    '减少动效与显示小地图默认关闭，画布保留完整动效',
+    !(await motionToggle.isChecked()) && !(await minimapToggle.isChecked()) &&
+      (await minimap.count()) === 0 &&
+      (await page.evaluate(() => document.documentElement.dataset.motion)) === 'full',
+  )
+  await motionToggle.check()
   await sleep(300)
   const motionFlag = await page.evaluate(() => document.documentElement.dataset.motion)
   const motionDur = await rootToken('--dur-panel')
   rec(
     g,
     '★★ 减少动效：时长令牌归零（状态变化仍保留，不做全局冻结）',
-    motionFlag === 'reduced' && motionDur === '0ms',
+    motionFlag === 'reduced' && ['0ms', '0s'].includes(motionDur),
     `data-motion=${motionFlag} --dur-panel=${motionDur}`,
   )
 
-  const minimapBefore = await page.locator('[data-canvas-minimap]').count()
-  await page.locator('[data-minimap-toggle]').uncheck()
-  await sleep(300)
-  const minimapAfter = await page.locator('[data-canvas-minimap]').count()
+  await minimapToggle.check()
+  await minimap.waitFor({ state: 'visible' })
+  await minimapToggle.uncheck()
+  await minimap.waitFor({ state: 'detached' })
   rec(
     g,
     '★★ 显示小地图：关掉后小地图消失、画布本身还在',
-    minimapBefore === 1 && minimapAfter === 0 && (await page.locator('[data-canvas-surface]').count()) === 1,
-    `${minimapBefore} → ${minimapAfter}`,
+    (await page.locator('[data-canvas-surface]').count()) === 1,
   )
-  // 拨回来：后面的尺寸档断言与导出都按默认（显示小地图）走
-  await page.locator('[data-minimap-toggle]').check()
-  await sleep(250)
 
   // 外观已拆分，节点密度回到「画布外观」设置
+  await page.locator('[data-global-settings-back]').click()
   await page.locator('[data-global-settings-tab="canvasLook"]').click()
   await sleep(250)
 
@@ -2298,10 +2307,11 @@ async function g115(browser) {
   await page.locator('[data-node-density="roomy"]').click()
   await sleep(250)
   /* 先关浮层再建节点：浮层盖在画布上，点工具栏会被那层 scrim 拦下（实测拦截整次点击） */
-  await page.keyboard.press('Escape')
+  await page.locator('[data-global-settings-close]').click()
   await sleep(350)
   const widthOf = (loc) => loc.evaluate((el) => el.getBoundingClientRect().width)
   const beforeW = await widthOf(page.locator('[data-node-type="prompt"]').first())
+  await clickBlankCanvas(page)
   await page.locator('[data-toolbar-add]').click()
   await page.locator('[data-toolbar-menu-item="prompt"]').click()
   await sleep(450)
@@ -2327,7 +2337,7 @@ async function g115(browser) {
   await page.locator('[data-color-picker-target="node"] [data-color-hex-input]').fill('FFF4E6')
   await page.locator('[data-color-picker-target="node"] [data-color-confirm]').click()
   await sleep(300)
-  await page.keyboard.press('Escape')
+  await page.locator('[data-global-settings-close]').click()
   await sleep(250)
 
   // 刷新：偏好落在项目行里，回来还在
@@ -2370,6 +2380,7 @@ async function g115(browser) {
     dot: await surface.getAttribute('data-canvas-custom-dot-hex'),
     node: await surface.getAttribute('data-canvas-node-hex'),
   }
+  await page.locator('[data-global-settings-back]').click()
   await page.locator('[data-global-settings-tab="canvasLook"]').click()
   await page.locator('[data-canvas-custom-color]').click()
   await page.locator('[data-color-picker-target="canvas"] [data-color-hex-input]').fill('234567')
@@ -2381,6 +2392,7 @@ async function g115(browser) {
   await page.locator('[data-color-picker-target="node"] [data-color-hex-input]').fill('456789')
   await page.locator('[data-color-picker-target="node"] [data-color-confirm]').click()
   await page.screenshot({ path: `${OUT}/115-canvas-look-panel-dark.png` })
+  await page.locator('[data-global-settings-back]').click()
   await page.locator('[data-global-settings-tab="appearance"]').click()
   await page.locator('[data-theme-choice="light"]').click()
   await sleep(250)
@@ -2412,9 +2424,10 @@ async function g115(browser) {
   )
   await page.locator('[data-theme-choice="light"]').click()
   await sleep(200)
-    await page.locator('[data-global-settings-tab="canvasLook"]').click()
-    await page.screenshot({ path: `${OUT}/115-canvas-look-panel-light.png` })
-  await page.keyboard.press('Escape')
+  await page.locator('[data-global-settings-back]').click()
+  await page.locator('[data-global-settings-tab="canvasLook"]').click()
+  await page.screenshot({ path: `${OUT}/115-canvas-look-panel-light.png` })
+  await page.locator('[data-global-settings-close]').click()
   await sleep(250)
 
   // 导出项目：偏好随 .flow.json 走（C5 的"导出再导入跟着走"）
