@@ -32,10 +32,11 @@ export function MentionThumbProbe({
 }
 
 export function Thumb({
-  thumb, index, imageIndex, dragging, onDragStart, onDrop, onToggle, onRemove, onFocus,
+  thumb, index, imageIndex, dragging, onDragStart, onDrop, onToggle, onRemove, onFocus, onPreview,
 }: {
   thumb: PanelThumb; index: number; imageIndex?: number; dragging: boolean
   onDragStart: () => void; onDrop: () => void; onToggle: () => void; onRemove: () => void; onFocus: () => void
+  onPreview: (host: HTMLElement, assetHash: string) => void
 }) {
   const url = useAsset(thumb.assetHash)
   const promptTitle = thumb.text?.trim() ? thumb.text : '空提示词'
@@ -55,7 +56,8 @@ export function Thumb({
       onDrop={onDrop}
       onDoubleClick={(e) => {
         e.stopPropagation()
-        onFocus()
+        if (thumb.kind === 'prompt') onFocus()
+        else if (thumb.assetHash) onPreview(e.currentTarget, thumb.assetHash)
       }}
       data-panel-thumb={thumb.id}
     >
@@ -66,10 +68,6 @@ export function Thumb({
           data-panel-prompt-thumb={thumb.id}
           title={promptTitle}
           aria-label={`打开上游提示词：${promptTitle}`}
-          onDoubleClick={(e) => {
-            e.stopPropagation()
-            onFocus()
-          }}
         >
           <span className={promptThumbStyles.label}>TXT</span>
           <span className={promptThumbStyles.rule} aria-hidden="true" />

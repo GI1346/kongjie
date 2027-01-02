@@ -17,6 +17,7 @@ interface CreationAssetsViewProps {
   onToggleThumb: (owner: PanelModel['thumbs'][number]['owner'], id: string) => void
   onRemoveThumb: (owner: PanelModel['thumbs'][number]['owner'], id: string) => void
   onFocusThumb: (id: string) => void
+  onPreviewThumb: (host: HTMLElement, assetHash: string) => void
   onBeginUpstreamPick: () => void
   onModeChange: (mode: 'image' | 'video') => void
 }
@@ -35,6 +36,7 @@ export function CreationAssetsView({
   onToggleThumb,
   onRemoveThumb,
   onFocusThumb,
+  onPreviewThumb,
   onBeginUpstreamPick,
   onModeChange,
 }: CreationAssetsViewProps) {
@@ -67,6 +69,7 @@ export function CreationAssetsView({
                       onToggle={() => onToggleThumb(thumb.owner, thumb.id)}
                       onRemove={() => onRemoveThumb(thumb.owner, thumb.id)}
                       onFocus={() => onFocusThumb(thumb.id)}
+                      onPreview={onPreviewThumb}
                     />
                   )
                 })

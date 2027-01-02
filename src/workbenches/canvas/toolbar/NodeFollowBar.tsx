@@ -130,7 +130,7 @@ export function NodeFollowBar({ onClose, onOpenSettings, onDownload, onDownloadM
   useEffect(() => {
     if (selection.length === 0) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || store.getRenamingId() !== null) return
+      if (e.key !== 'Escape' || store.getRenamingId() !== null || store.getLightbox()) return
       /**
        * 已经被别的层消费掉的 Esc，这里不再抢。
        *

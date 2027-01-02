@@ -20,7 +20,8 @@ describe('CreationPanel 素材局部视图', () => {
     for (const component of Object.values(views)) expect(component).toBeTypeOf('function')
   })
 
-  it('上游图片缩略图与提示词胶囊均单击不跳转、双击触发 onFocus，且保留拖拽排序', () => {
+  it('单击不跳转，双击图片按素材哈希预览，双击 TXT 定位，保留拖拽排序', () => {
+    const onPreview = vi.fn()
     const onFocusImage = vi.fn()
     const onDragStart = vi.fn()
     const onDrop = vi.fn()
@@ -48,6 +49,7 @@ describe('CreationPanel 素材局部视图', () => {
             onToggle: vi.fn(),
             onRemove: vi.fn(),
             onFocus: onFocusImage,
+            onPreview,
           }),
         ),
       )
@@ -65,10 +67,13 @@ describe('CreationPanel 素材局部视图', () => {
     expect(onDrop).toHaveBeenCalledTimes(1)
     expect(onFocusImage).not.toHaveBeenCalled()
 
+    expect(onPreview).not.toHaveBeenCalled()
+    const host = {}
     act(() => {
-      thumbDiv.props.onDoubleClick({ stopPropagation: vi.fn() })
+      thumbDiv.props.onDoubleClick({ stopPropagation: vi.fn(), currentTarget: host })
     })
-    expect(onFocusImage).toHaveBeenCalledTimes(1)
+    expect(onPreview).toHaveBeenCalledWith(host, 'h1')
+    expect(onFocusImage).not.toHaveBeenCalled()
 
     const onFocusPrompt = vi.fn()
     let promptTree!: TestRenderer.ReactTestRenderer
@@ -93,6 +98,7 @@ describe('CreationPanel 素材局部视图', () => {
             onToggle: vi.fn(),
             onRemove: vi.fn(),
             onFocus: onFocusPrompt,
+            onPreview,
           }),
         ),
       )
@@ -104,8 +110,9 @@ describe('CreationPanel 素材局部视图', () => {
     expect(promptBtn.props.onClick).toBeUndefined()
     expect(promptBtn.props.title).toBe('赛博朋克风格')
     act(() => {
-      promptBtn.props.onDoubleClick({ stopPropagation: vi.fn() })
+      promptBtn.parent!.props.onDoubleClick({ stopPropagation: vi.fn() })
     })
     expect(onFocusPrompt).toHaveBeenCalledTimes(1)
+    expect(onPreview).toHaveBeenCalledTimes(1)
   })
 })

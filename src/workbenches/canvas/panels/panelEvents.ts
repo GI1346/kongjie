@@ -12,6 +12,7 @@ import { isRecipeEdit } from '../../../domain/project/generationPreset'
 import { defaultPresetOptions, emotionById, presetById } from '../../../domain/canvas/layout/presets'
 import { resolveFaceBox } from '../../../features/canvas/emotionEdit'
 import { lightboxSourceRectForNode } from '../../../features/canvas/lightboxSourceRect'
+import { openThumbnailLightbox } from '../../../features/canvas/lightboxOpen'
 import { faceDepsOf, detectFaceInBackground } from './panelFaceDetection'
 import { toggleThumb, toggleGroupPrompt, reorderThumbs } from './panelReferences'
 
@@ -248,6 +249,9 @@ export function handlePanelEvent(
     }
     case 'togglePrompt':
       toggleGroupPrompt(node, store)
+      break
+    case 'previewThumb':
+      openThumbnailLightbox(store, event.host, event.assetHash)
       break
     case 'focusNode':
       focusAndSelectCanvasNode(store, event.id)
