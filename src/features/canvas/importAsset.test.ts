@@ -1,3 +1,4 @@
+import { createChannelStore } from '../../state/channel/channelStore'
 import { importRecipes } from '../../state/channel/channelStore/recipeCache'
 import { describe, it, expect, beforeEach } from 'vitest'
 import { createCanvasStore } from '../../state/workbenches/canvas/store'
@@ -127,4 +128,27 @@ it('导入只带对应类型的配方参数，不复制旧图或提示词', () =
   const data = store.getSnapshot().nodes[0]!.data
   expect(data).toMatchObject({ model: 'm', channelId: 'c', resolution: '2K', ratio: '2:3', assetHash: 'new', outputMode: 'standard' })
   expect(data).not.toMatchObject({ prompt: 'old' })
+})
+
+it('手选后立即拖入，切换视频和重开后图片仍继承同一配置', async () => {
+  const channels = createChannelStore(platform)
+  await channels.load()
+  const ch = await channels.create({ name: 'Test', protocol: 'mock', baseUrl: '' })
+  await channels.setEnabled(ch.id,true)
+  await channels.setModels(ch.id,[
+    {id:'img',category:'image',inputTypes:['text']},
+    {id:'vid',category:'video',inputTypes:['text']},
+  ])
+  const params = {mode:'image',ratio:'2:3',resolution:'2K',count:2,quality:'high',background:'opaque'}
+  const save = channels.rememberRecipe(ch.id,'img',params)
+  const verify = () => {
+    const store=storeOf()
+    createAssetNode({platform,store,projectId:'p-import'},{hash:'photo',mime:'image/jpeg'})
+    expect(store.getSnapshot().nodes[0]?.data).toMatchObject({...params,channelId:ch.id,model:'img',assetHash:'photo'})
+  }
+  verify()
+  await save
+  await channels.rememberRecipe(ch.id,'vid',{mode:'video',resolution:'720p'})
+  await createChannelStore(platform).load()
+  verify()
 })

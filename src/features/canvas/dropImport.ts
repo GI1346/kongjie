@@ -2,7 +2,7 @@ import { assetNodeSize } from '../../domain/canvas/layout/assetNodeSize'
 import { isUnspecifiedMime, resolveMediaMime } from '../../domain/shared/mimeSniff'
 import type { Point } from '../../domain/canvas/geometry/rect'
 import {
-  createAssetNode,
+  snapshotImportDefaults, createAssetNode,
   importAssetFile,
   isImportableMedia,
   type ImportDeps,
@@ -114,6 +114,7 @@ export async function importDroppedFiles(
   files: readonly File[],
   at: Point,
 ): Promise<DropImportResult> {
+  deps = snapshotImportDefaults(deps)
   const assets: ImportedAsset[] = []
   let rejected = 0
   for (const file of files) {

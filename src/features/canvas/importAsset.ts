@@ -26,7 +26,17 @@ export interface ImportedAsset {
   height?: number
 }
 
+export function snapshotImportDefaults(deps: ImportDeps): ImportDeps {
+  const current = importRecipes.get(deps.platform.storage)
+  if (!current) return deps
+  return { ...deps, defaults: {
+    image: newGeneratingNodeData('generation', current('image')),
+    video: newGeneratingNodeData('generation', current('video')),
+  } }
+}
+
 export interface ImportDeps {
+  defaults?: Record<'image'|'video', Record<string, unknown>>
   platform: PlatformKit
   store: CanvasStore
   projectId: string
@@ -134,7 +144,7 @@ export function createAssetNode(
   const id = createId('node')
   const data = {
     ...generationSpec.createDefaultData(),
-    ...newGeneratingNodeData('generation', importRecipes.get(deps.platform.storage)?.(mode) ?? null),
+    ...(deps.defaults?.[mode] ?? newGeneratingNodeData('generation', importRecipes.get(deps.platform.storage)?.(mode) ?? null)),
     mode,
     assetHash: asset.hash,
     assetOrigin: 'upload',

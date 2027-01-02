@@ -726,6 +726,7 @@ export function createChannelStore(
   const routableChannels = (): Channel[] =>
     store.getState().channels.filter((channel) => channelIsRoutable(channel, catalog()))
   const recipes = createRecipeCache({
+    storage: platform.storage,
     presets,
     setState: (partial) => store.setState(partial),
     recipeMemory: () => store.getState().recipeMemory,

@@ -1,8 +1,10 @@
+import type { StoragePort } from '../../../platform/ports'
 import type { PresetStore } from '../../project/presetStore'
-import { NO_RECIPE, rememberRecipe, resolveForNode } from '../../../domain/project/generationPreset'
+import { NO_RECIPE, recipeFromRow, rememberRecipe, resolveForNode } from '../../../domain/project/generationPreset'
 import type { Channel } from '../../../domain/project/channel'
 
 export interface RecipeCachePorts {
+  storage?: StoragePort
   presets: Pick<PresetStore, 'loadAll' | 'save' | 'saveRecipeMemory'>
   setState: (partial: { recipeMemory: boolean }) => void
   recipeMemory: () => boolean
@@ -11,21 +13,13 @@ export interface RecipeCachePorts {
 }
 
 // 各平台独立，批量导入的同步事务内不发起存储读取。
-export const importRecipes = new WeakMap<object, (category: string) => ReturnType<typeof resolveForNode>>()
+export const importRecipes = new WeakMap<StoragePort, (category: string) => ReturnType<typeof resolveForNode>>()
 
 export interface RecipeCache {
   current(category: string): ReturnType<typeof resolveForNode>
   ensure(): Promise<void>
-  writeDefault(
-    channelId: string,
-    model: string,
-    params: Record<string, unknown>,
-  ): Promise<void>
-  remember(
-    channelId: string,
-    model: string,
-    params: Record<string, unknown>,
-  ): Promise<void>
+  writeDefault: WriteRecipe
+  remember: WriteRecipe
   setMemory(enabled: boolean): Promise<void>
   defaultForNewNode(
     node: { channelId?: string; model?: string },
@@ -33,12 +27,13 @@ export interface RecipeCache {
   ): Promise<ReturnType<typeof resolveForNode>>
 }
 
-/**
- * Recipe cache is a derived projection of persisted preset rows. The store owns
- * state; this helper only keeps a monotonic savedAt and a local read cache.
- */
+type WriteRecipe = (channelId: string, model: string, params: Record<string, unknown>) => Promise<void>
 export function createRecipeCache(ports: RecipeCachePorts): RecipeCache {
   const cache = new Map<string, typeof NO_RECIPE>()
+  // 同一渠道切到视频后，仍能找到用户最后手选的图片参数。
+  const byMode = new Map<string, typeof NO_RECIPE>()
+  const rowId = (mode: string) => 'canvasImport:' + mode
+  let writes = Promise.resolve()
   let loaded = false
   let loading: Promise<void> | null = null
   let lastRecipeAt = 0
@@ -58,6 +53,12 @@ export function createRecipeCache(ports: RecipeCachePorts): RecipeCache {
         cache.set(channelId, recipe)
         if (recipe.savedAt > lastRecipeAt) lastRecipeAt = recipe.savedAt
       }
+      await Promise.all(['image','video'].map(async mode => {
+        const rows = await ports.storage?.query('presets', { id:rowId(mode) }).catch(()=>[])
+        const recipe = recipeFromRow(rows?.[0])
+        if (recipe.channelId) byMode.set(mode,recipe)
+        lastRecipeAt = Math.max(lastRecipeAt,recipe.savedAt)
+      }))
       loaded = true
     })().finally(() => {
       loading = null
@@ -65,11 +66,7 @@ export function createRecipeCache(ports: RecipeCachePorts): RecipeCache {
     return loading
   }
 
-  const writeDefault = async (
-    channelId: string,
-    model: string,
-    params: Record<string, unknown>,
-  ): Promise<void> => {
+  const writeDefault: WriteRecipe = async (channelId, model, params) => {
     try {
       if (!loaded) await ensure()
     } catch {
@@ -85,12 +82,28 @@ export function createRecipeCache(ports: RecipeCachePorts): RecipeCache {
     ensure,
     current(category) {
       if (!loaded || !ports.recipeMemory()) return null
-      return resolveForNode({}, ports.routableChannels(), id => cache.get(id) ?? NO_RECIPE, category)
+      const latest = byMode.get(category)
+      const resolved = resolveForNode({}, ports.routableChannels(), id => {
+        const recipe = cache.get(id)
+        if (latest?.channelId === id && (!recipe || recipe.savedAt <= latest.savedAt || recipe.params.mode !== category)) return latest
+        if (recipe?.params.mode && recipe.params.mode !== category) return NO_RECIPE
+        return recipe ?? NO_RECIPE
+      }, category)
+      return resolved?.substituted ? {...resolved,params:{}} : resolved
     },
     writeDefault,
     async remember(channelId, model, params) {
       if (!ports.recipeMemory()) return
-      await writeDefault(channelId, model, params)
+      if (!loaded) await ensure()
+      const saving = writeDefault(channelId, model, params)
+      const mode = params.mode
+      const recipe = cache.get(channelId)
+      if (recipe && recipe.model === model && (mode === 'image' || mode === 'video')) {
+        byMode.set(mode,recipe)
+        const row = { ...recipe, id:rowId(mode) }
+        writes = writes.then(async () => { await ports.storage?.put('presets', row) }).catch(()=>undefined)
+      }
+      await Promise.all([saving,writes])
     },
     async setMemory(enabled) {
       ports.setState({ recipeMemory: enabled })
@@ -98,12 +111,7 @@ export function createRecipeCache(ports: RecipeCachePorts): RecipeCache {
     },
     async defaultForNewNode(node, category) {
       await ensure()
-      return resolveForNode(
-        node,
-        ports.routableChannels(),
-        (channelId) => cache.get(channelId) ?? NO_RECIPE,
-        category,
-      )
+      return resolveForNode(node, ports.routableChannels(), id => cache.get(id) ?? NO_RECIPE, category)
     },
   }
 }

@@ -113,3 +113,15 @@ describe('channelStore/recipeCache', () => {
     })
   })
 })
+
+it('同步读取最近图片参数，切视频不覆盖，关闭记忆后不继承', async () => {
+  const h = harness()
+  await h.cache.ensure()
+  const saving = h.cache.remember('ch-a','a-img',{mode:'image',resolution:'2K',count:2})
+  expect(h.cache.current('image')?.params).toMatchObject({resolution:'2K',count:2})
+  await saving
+  await h.cache.remember('ch-a','video-model',{mode:'video',resolution:'720p'})
+  expect(h.cache.current('image')?.params).toMatchObject({resolution:'2K',count:2})
+  await h.cache.setMemory(false)
+  expect(h.cache.current('image')).toBeNull()
+})
