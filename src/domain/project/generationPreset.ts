@@ -25,6 +25,7 @@ export const RECIPE_TRACKED_KEYS = [
   'ratio',
   'resolution',
   'quality',
+  'outputMode',
   /** 图片「背景」（2026-10-15 起两档）：`auto`（默认）/ `transparent`（透明底） */
   'background',
   'count',

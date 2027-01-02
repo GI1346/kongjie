@@ -10,7 +10,11 @@ export interface RecipeCachePorts {
   now: () => number
 }
 
+// 各平台独立，批量导入的同步事务内不发起存储读取。
+export const importRecipes = new WeakMap<object, (category: string) => ReturnType<typeof resolveForNode>>()
+
 export interface RecipeCache {
+  current(category: string): ReturnType<typeof resolveForNode>
   ensure(): Promise<void>
   writeDefault(
     channelId: string,
@@ -67,7 +71,7 @@ export function createRecipeCache(ports: RecipeCachePorts): RecipeCache {
     params: Record<string, unknown>,
   ): Promise<void> => {
     try {
-      await ensure()
+      if (!loaded) await ensure()
     } catch {
       // A failed preset read must not prevent saving the user's explicit choice.
     }
@@ -79,6 +83,10 @@ export function createRecipeCache(ports: RecipeCachePorts): RecipeCache {
 
   return {
     ensure,
+    current(category) {
+      if (!loaded || !ports.recipeMemory()) return null
+      return resolveForNode({}, ports.routableChannels(), id => cache.get(id) ?? NO_RECIPE, category)
+    },
     writeDefault,
     async remember(channelId, model, params) {
       if (!ports.recipeMemory()) return

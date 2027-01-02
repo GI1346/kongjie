@@ -193,7 +193,7 @@ import {
   legacyRouteStrategyFor,
 } from './channelStore/modelProjections'
 import { createManualRecipes } from './channelStore/manualRecipes'
-import { createRecipeCache } from './channelStore/recipeCache'
+import { createRecipeCache, importRecipes } from './channelStore/recipeCache'
 
 const createVanillaStore = createVanilla as unknown as StoreFactory
 
@@ -251,7 +251,7 @@ export function createChannelStore(
       seedBuiltins ? repo.seedBuiltins() : repo.list(),
       platform.storage.query('customProtocols', {}),
       presets.loadChannelBootstrap(),
-      routingPolicies.load(),
+      routingPolicies.load(), recipes.ensure().catch(() => undefined),
       ])
     const routingPolicy = loadedRoutingPolicy(
       storedRoutingPolicy,
@@ -732,6 +732,7 @@ export function createChannelStore(
     routableChannels,
     now: () => Date.now(),
   })
+  importRecipes.set(platform.storage, recipes.current)
   const setDefaultRecipe: ChannelStoreActions['setDefaultRecipe'] = recipes.writeDefault
   const rememberRecipeOfChannel: ChannelStoreActions['rememberRecipe'] = recipes.remember
   const setRecipeMemory: ChannelStoreActions['setRecipeMemory'] = recipes.setMemory

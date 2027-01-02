@@ -1,3 +1,5 @@
+import { importRecipes } from '../../state/channel/channelStore/recipeCache'
+import { newGeneratingNodeData } from '../../domain/canvas/nodeSpecs/newNodePreset'
 import { generationSpec } from '../../domain/canvas/nodeSpecs/generation'
 import { assetNodeSize } from '../../domain/canvas/layout/assetNodeSize'
 import { resolveMediaMime } from '../../domain/shared/mimeSniff'
@@ -132,6 +134,7 @@ export function createAssetNode(
   const id = createId('node')
   const data = {
     ...generationSpec.createDefaultData(),
+    ...newGeneratingNodeData('generation', importRecipes.get(deps.platform.storage)?.(mode) ?? null),
     mode,
     assetHash: asset.hash,
     assetOrigin: 'upload',

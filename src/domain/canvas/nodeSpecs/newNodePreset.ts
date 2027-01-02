@@ -28,6 +28,7 @@ export const GENERATION_PARAM_KEYS = [
   'ratio',
   'resolution',
   'quality',
+  'outputMode',
   'background',
   'count',
   'size',

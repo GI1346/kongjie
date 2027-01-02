@@ -1,3 +1,4 @@
+import { importRecipes } from '../../state/channel/channelStore/recipeCache'
 import { describe, it, expect, beforeEach } from 'vitest'
 import { createCanvasStore } from '../../state/workbenches/canvas/store'
 import { createMemoryPlatform } from '../../platform/memory'
@@ -114,4 +115,16 @@ describe('importAssetFile', () => {
     expect(asset).toBeNull()
     expect(store.getSnapshot().nodes).toHaveLength(0)
   })
+})
+
+it('导入只带对应类型的配方参数，不复制旧图或提示词', () => {
+  const store = storeOf()
+  importRecipes.set(platform.storage, mode => mode === 'image' ? {
+    channelId: 'c', model: 'm', substituted: false,
+    params: { resolution: '2K', ratio: '2:3', prompt: 'old', assetHash: 'old', outputMode: 'standard' },
+  } : null)
+  createAssetNode({ store, platform, projectId: 'p-import' }, { hash: 'new', mime: 'image/jpeg' })
+  const data = store.getSnapshot().nodes[0]!.data
+  expect(data).toMatchObject({ model: 'm', channelId: 'c', resolution: '2K', ratio: '2:3', assetHash: 'new', outputMode: 'standard' })
+  expect(data).not.toMatchObject({ prompt: 'old' })
 })
