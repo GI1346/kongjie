@@ -5,7 +5,7 @@ import { applyOutputModePrompt, imageParamsFor, resolveSupportedOutputMode } fro
 import { mjFlags } from '../../../domain/canvas/layout/mjParams'
 import { customImageSize, normalizeCustomRatio, declaredRatio, ratioOfPixels, pixelResolutionTier, parseCustomSize } from '../../../domain/canvas/layout/customSize'
 import { bytesToBase64 } from '../base64'
-import { prepareModelImageInput } from '../chatImageInput'
+import { prepareOriginalImageInput, prepareModelImageInput } from '../chatImageInput'
 import {
   authHeader,
   fileExtensionOf,
@@ -64,12 +64,12 @@ export async function readImageFiles(
   const files: ImageFile[] = []
   for (const item of wanted) {
     const payload = await readReferenceImage(core.deps.assets, item, files.length + 1)
-    if (spec?.maxReferenceImageBytes && payload.bytes.byteLength > spec.maxReferenceImageBytes) {
+    const prepared = options?.preserveOriginal
+      ? await prepareOriginalImageInput({ bytes: payload.bytes, mime: payload.mime || item.mime || 'image/png' })
+      : await prepareModelImageInput({ bytes: payload.bytes, mime: payload.mime })
+    if (spec?.maxReferenceImageBytes && Math.max(payload.bytes.byteLength, prepared.bytes.byteLength) > spec.maxReferenceImageBytes) {
       throw new ChannelError({ kind: 'validation', field: '参考图', reason: `单张参考图不能超过 ${Math.round(spec.maxReferenceImageBytes / (1024 * 1024))}MB` })
     }
-    const prepared = options?.preserveOriginal
-      ? { bytes: payload.bytes, mime: payload.mime || item.mime || 'image/png' }
-      : await prepareModelImageInput({ bytes: payload.bytes, mime: payload.mime })
     files.push({
       blob: new Blob([new Uint8Array(prepared.bytes) as BlobPart], { type: prepared.mime }),
       name: `${item.assetHash.slice(0, 12)}.${fileExtensionOf(prepared.mime)}`,

@@ -1,3 +1,4 @@
+import { jpegOrientation } from './imageSize'
 import { describe, it, expect } from 'vitest'
 import { imageSizeFromHeader } from './imageSize'
 
@@ -61,6 +62,7 @@ function photo(orientation: number, le: boolean) {
 describe('JPEG 主图方向与浏览器显示尺寸一致', () => {
   it.each([true, false])('TIFF 小端=%s，只有方向 5 到 8 交换宽高', (le) => {
     for (const tag of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]) {
+      expect(jpegOrientation(photo(tag, le))).toBe(tag >= 1 && tag <= 8 ? tag : 1)
       expect(imageSizeFromHeader(photo(tag, le))).toEqual(tag >= 5 && tag <= 8
         ? { width: 4672, height: 7008 } : { width: 7008, height: 4672 })
     }

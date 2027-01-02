@@ -65,7 +65,13 @@ function exifOrientation(app1: Uint8Array): number | null {
   return null
 }
 
-function readJpeg(b: Uint8Array): ImageSize | null {
+export function jpegOrientation(bytes: Uint8Array): number {
+  let tag = 1
+  readJpeg(bytes, value => { tag = value })
+  return tag
+}
+
+function readJpeg(b: Uint8Array, onOrientation?: (value: number) => void): ImageSize | null {
   if (b.length < 4 || b[0] !== 0xff || b[1] !== 0xd8) return null
   let orientation: number | null = null
   let at = 2
@@ -91,6 +97,7 @@ function readJpeg(b: Uint8Array): ImageSize | null {
       const height = u16be(b, at + 5)
       const width = u16be(b, at + 7)
       // 浏览器解码已按 EXIF 转正。5–8 交换坐标轴，缩略图目标也要用显示宽高。
+      if (orientation) onOrientation?.(orientation)
       return orientation !== null && orientation >= 5 ? valid(height, width) : valid(width, height)
     }
     at += 2 + len

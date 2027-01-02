@@ -1,4 +1,5 @@
-import { imageSizeFromHeader, type ImageSize } from '../../domain/shared/imageSize'
+import { ChannelError } from './types'
+import { jpegOrientation, imageSizeFromHeader, type ImageSize } from '../../domain/shared/imageSize'
 
 /**
  * 模型请求里的图片输入上限（对话、生图参考图、视频参考图共用）。
@@ -38,17 +39,32 @@ export function chatImageTargetSize(size: ImageSize): ImageSize {
   }
 }
 
-/**
- * 读到一张图 → 给对话模型一份更小、更轻的可读副本。
- *
- * 环境不支持重编码或解码失败时**原样返回**：这是输入优化，不是业务校验；
- * 不能因为浏览器少了 OffscreenCanvas 就让一条本来能跑的对话失败。
- */
+/** 原尺寸上传也要把相机方向烘进像素，防止网关忽略 EXIF。 */
+export async function prepareOriginalImageInput(input: ChatImageInput): Promise<ChatImageInput> {
+  if (jpegOrientation(input.bytes) === 1) return input
+  try {
+    const bitmap = await createImageBitmap(new Blob([input.bytes.slice().buffer], { type: 'image/jpeg' }), { imageOrientation: 'from-image' })
+    try {
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
+      const ctx = canvas.getContext('2d')
+      if (!ctx) throw new Error('canvas')
+      ctx.drawImage(bitmap, 0, 0)
+      const blob = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.97 })
+      if (!blob.size || blob.type !== 'image/jpeg') throw new Error('jpeg')
+      return { bytes: new Uint8Array(await blob.arrayBuffer()), mime: blob.type }
+    } finally {
+      bitmap.close()
+    }
+  } catch {
+    throw new ChannelError({ kind: 'validation', field: '参考图', reason: '无法校正照片方向，请转为 PNG 后重新上传' })
+  }
+}
+
 export async function prepareModelImageInput(input: ChatImageInput): Promise<ChatImageInput> {
-  const size = imageSizeFromHeader(input.bytes.subarray(0, 65536))
-  if (!chatImageNeedsPrepare(input.bytes.byteLength, size)) return input
+  const size = imageSizeFromHeader(input.bytes)
+  if (!chatImageNeedsPrepare(input.bytes.byteLength, size)) return prepareOriginalImageInput(input)
   if (typeof createImageBitmap !== 'function' || typeof OffscreenCanvas === 'undefined') {
-    return input
+    return prepareOriginalImageInput(input)
   }
 
   try {
@@ -58,7 +74,7 @@ export async function prepareModelImageInput(input: ChatImageInput): Promise<Cha
     const target = size ? chatImageTargetSize(size) : null
     const bitmap = await createImageBitmap(
       source,
-      target
+      target && jpegOrientation(input.bytes) === 1
         ? {
             resizeWidth: target.width,
             resizeHeight: target.height,
@@ -71,7 +87,7 @@ export async function prepareModelImageInput(input: ChatImageInput): Promise<Cha
       const height = target?.height ?? bitmap.height
       const canvas = new OffscreenCanvas(width, height)
       const ctx = canvas.getContext('2d')
-      if (!ctx) return input
+      if (!ctx) return prepareOriginalImageInput(input)
       ctx.drawImage(bitmap, 0, 0, width, height)
       for (const quality of [0.88, 0.76, 0.64, 0.52]) {
         const encoded = await canvas.convertToBlob({
@@ -81,7 +97,7 @@ export async function prepareModelImageInput(input: ChatImageInput): Promise<Cha
         if (encoded.size <= MODEL_IMAGE_MAX_BYTES || quality === 0.52) {
           return {
             bytes: new Uint8Array(await encoded.arrayBuffer()),
-            mime: MODEL_IMAGE_MIME,
+            mime: encoded.type,
           }
         }
       }
@@ -89,9 +105,9 @@ export async function prepareModelImageInput(input: ChatImageInput): Promise<Cha
       bitmap.close()
     }
   } catch {
-    return input
+    return prepareOriginalImageInput(input)
   }
-  return input
+  return prepareOriginalImageInput(input)
 }
 
 /** 兼容既有对话调用点：对话与生成现在共用同一个实现。 */
