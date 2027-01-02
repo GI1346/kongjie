@@ -310,7 +310,7 @@ export interface CanvasStore extends AppStore<GraphSnapshot, Command> {
    */
   openLightbox: (
     assetHash: string,
-    opts?: { compareWith?: string; compareKind?: 'result' | 'pair'; sourceNodeId?: string; sourceRect?: LightboxSourceRectSnapshot },
+    opts?: { toneFor?: string; compareWith?: string; compareKind?: 'result' | 'pair'; sourceNodeId?: string; sourceRect?: LightboxSourceRectSnapshot },
   ) => void
   /** 打开多选灯箱；只收集有素材的图片 / 视频节点。 */
   openLightboxGallery: (nodeIds: readonly string[], opts?: { sourceRect?: LightboxSourceRectSnapshot }) => void
@@ -792,6 +792,7 @@ export function createCanvasStore(opts: CanvasStoreOptions): CanvasStore {
           assetHash,
           ...(opts?.sourceNodeId ? { sourceNodeId: opts.sourceNodeId } : {}),
           ...(opts?.sourceRect ? { sourceRect: opts.sourceRect } : {}),
+          ...(opts?.toneFor ? { toneFor: opts.toneFor } : {}),
           ...(opts?.compareWith ? { compareWith: opts.compareWith } : {}),
           ...(opts?.compareKind ? { compareKind: opts.compareKind } : {}),
         },

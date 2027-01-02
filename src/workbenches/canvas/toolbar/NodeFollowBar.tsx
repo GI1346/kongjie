@@ -479,6 +479,10 @@ function NodeActions({
       {hasAsset && (
         <FollowButton action="rotate" icon={<IconRotate />} label="旋转" onClick={onRotate} />
       )}
+      {hasImageAsset && assetHash && (
+        <FollowButton action="color" icon={<IconPalette />} label="调色"
+          onClick={()=>openNodeLightbox(store,node.id,assetHash,{toneFor:node.id})} />
+      )}
       {hasAsset && (
         <FollowButton
           action="preview"

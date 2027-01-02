@@ -23,6 +23,7 @@ export interface CanvasLightboxState {
   faceFor?: string
   compareWith?: string
   compareKind?: 'result' | 'pair'
+  toneFor?: string
   rotateFor?: string
   annotateFor?: string
 }

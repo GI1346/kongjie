@@ -1,3 +1,4 @@
+import { ToneEditor } from '../tone/ToneEditor'
 import { RotationFrame, RotationTools } from './RotationTools'
 import { rotationSize, type RotationCrop } from '../rotate/bakeRotate'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
@@ -34,6 +35,7 @@ import {
 import { saveAnnotatedAsset } from '../annotate/bakeAnnotate'
 import { saveRotatedAsset } from '../rotate/bakeRotate'
 import {
+  IconPalette,
   IconCheck,
   IconChevronLeft,
   IconChevronRight,
@@ -116,6 +118,8 @@ export function LightboxLayer() {
   const assetHash = lightbox?.assetHash
   const sourceNodeId = lightbox?.sourceNodeId
   const { gallery, galleryIndex, galleryItem, hasGalleryNavigation } = galleryViewOf(lightbox)
+  const [toneNode,setToneNode]=useState<string>()
+  const toneId=lightbox?.toneFor ?? toneNode
   const [mode, setMode] = useState<LightboxEditorMode>('view')
   const { url, pixelUrl, mime, primary: primarySource } = useLightboxSources(assetHash, mode !== 'view' && mode !== 'compare', lightbox?.sourceRect)
   const isVideo = (mime ?? '').startsWith('video/')
@@ -284,7 +288,7 @@ export function LightboxLayer() {
   useEffect(() => commands.initializeMode({ assetHash, faceFor, cropFor, cropPlain, rotateFor: lightbox?.rotateFor, annotateFor: lightbox?.annotateFor, compareWith: lightbox?.compareWith }), [assetHash, commands, cropFor, cropPlain, faceFor, lightbox?.annotateFor, lightbox?.compareWith, lightbox?.rotateFor])
   useEffect(() => commands.resetRotationEditor(lightbox?.rotateFor), [commands, lightbox?.rotateFor])
   useEffect(() => commands.resetAnnotation(assetHash), [assetHash, commands, lightbox?.annotateFor])
-  useEffect(() => commands.watchKeyboard({ assetHash, mode, hasGalleryNavigation }), [assetHash, commands, hasGalleryNavigation, mode])
+  useEffect(() => toneId ? undefined : commands.watchKeyboard({ assetHash, mode, hasGalleryNavigation }), [assetHash, commands, hasGalleryNavigation, mode, toneId])
   useEffect(() => commands.resetCropSelection(), [assetHash, commands, cropFor, faceFor])
   useEffect(() => () => commands.dispose(), [commands])
   /** 事件时刻的舞台矩形：不读 state，避免缩放 / 平移后拿到过期值 */
@@ -359,6 +363,7 @@ export function LightboxLayer() {
   const onPointerDown = (e: ReactPointerEvent) => viewportGestures.pointerDown(e, { viewport: vp, cropping })
 
   useEffect(()=>{setFrame(undefined)},[assetHash,rotating])
+  useEffect(()=>{if(!lightbox)setToneNode(undefined)},[lightbox])
   if (!lightbox) return null
 
   const placed = !gallerySwitching && layoutNatural !== null && vp !== null
@@ -408,6 +413,7 @@ export function LightboxLayer() {
           : '素材灯箱'
       }
     >
+      {toneId && assetHash && <ToneEditor key={assetHash} hash={assetHash} nodeId={toneId} close={()=>lightbox.toneFor?store.closeLightbox():setToneNode(undefined)}/>}
       <div
         ref={stageRef}
         className={styles.stage}
@@ -957,6 +963,8 @@ export function LightboxLayer() {
               </span>
             </button>
           ))}
+          {!isVideo && ownerNodeId && <button className={styles.modeBtn} data-lightbox-tone
+            onClick={()=>setToneNode(galleryItem?.nodeId ?? sourceNodeId ?? ownerNodeId)}><IconPalette/>调色</button>}
         </div>
         <div className={styles.bottomRight}>
           <button

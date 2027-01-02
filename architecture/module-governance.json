@@ -8721,6 +8721,63 @@
       "budget": 450
     },
     {
+      "module": "src/workbenches/canvas/tone/ToneEditor.tsx",
+      "owner": "canvas-image-editor",
+      "responsibility": "大图调色、曲线和分块导出",
+      "owns": [
+        "大图调色、曲线和分块导出"
+      ],
+      "doesNotOwn": [
+        "渠道请求",
+        "素材仓储实现"
+      ],
+      "publicApi": [
+        "ToneEditor"
+      ],
+      "test": [
+        "src/workbenches/canvas/tone/tone.test.ts"
+      ],
+      "budget": 450
+    },
+    {
+      "module": "src/workbenches/canvas/tone/tone.ts",
+      "owner": "canvas-image-editor",
+      "responsibility": "HSL 分区、直方图与曲线映射",
+      "owns": [
+        "HSL 分区、直方图与曲线映射"
+      ],
+      "doesNotOwn": [
+        "渠道请求",
+        "素材仓储实现"
+      ],
+      "publicApi": [
+        "processor"
+      ],
+      "test": [
+        "src/workbenches/canvas/tone/tone.test.ts"
+      ],
+      "budget": 450
+    },
+    {
+      "module": "src/workbenches/canvas/tone/ToneEditor.module.css",
+      "owner": "canvas-image-editor",
+      "responsibility": "灯箱调色参数栏与原图实时预览布局",
+      "owns": [
+        "灯箱调色参数栏与原图实时预览布局"
+      ],
+      "doesNotOwn": [
+        "渠道请求",
+        "素材仓储实现"
+      ],
+      "publicApi": [
+        "CSS_MODULE:灯箱调色参数栏与原图实时预览布局"
+      ],
+      "test": [
+        "src/workbenches/canvas/tone/tone.test.ts"
+      ],
+      "budget": 600
+    },
+    {
       "module": "src/features/canvas/correctJpegNodes.ts",
       "owner": "canvas-lightbox-source",
       "responsibility": "用灯箱解码的 JPEG 原图尺寸校准旧画布中同一素材的节点。",
