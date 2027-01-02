@@ -1,3 +1,5 @@
+import { RotationFrame, RotationTools } from './RotationTools'
+import { rotationSize, type RotationCrop } from '../rotate/bakeRotate'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type {
   PointerEvent as ReactPointerEvent,
@@ -37,8 +39,6 @@ import {
   IconChevronRight,
   IconClose,
   IconDelete,
-  IconMirrorH,
-  IconMirrorV,
   IconRedo,
   IconUndo,
 } from '../toolbar/icons'
@@ -150,7 +150,8 @@ export function LightboxLayer() {
   const [compareView, setCompareView] = useState<CompareView>('first')
   const [splitRatio, setSplitRatio] = useState(0.5)
   const [angle, setAngle] = useState(0)
-  const [rotateStep, setRotateStep] = useState(90)
+  const [frame,setFrame]=useState<RotationCrop>()
+  const cutRef=useRef<RotationCrop | undefined>(undefined)
   const [mirrorH, setMirrorH] = useState(false)
   const [mirrorV, setMirrorV] = useState(false)
   const [rotating2, setRotating2] = useState(false)
@@ -179,7 +180,7 @@ export function LightboxLayer() {
     annotateNodeId, cropping, plainCrop, rotating, annotating, availableModes,
   } = editorProjection
   const { view, splitActive, showSecondOnly, compareViews, compareLeftHash, compareRightHash,
-    primaryUrl, primaryIsVideo, compareClipPath, box, normalizedAngle, mediaStyle, cropBox, paddingBox, canConfirm,
+    primaryUrl, primaryIsVideo, compareClipPath, box, mediaStyle, cropBox, paddingBox, canConfirm,
   } = mediaProjection
 
   /* 打开 / 关闭的 FLIP 时序见 `useLightboxFlip`（这里是 1040 行预算，逻辑已抽出） */
@@ -273,7 +274,7 @@ export function LightboxLayer() {
     setMode, setAngle, setMirrorH, setMirrorV, resetAnnotation: annActions.resetAnnotation, setCropRect, setCropRatio,
     prepareRotation: (nodeId) => {
       const graph = store.getSnapshot(), node = graph.nodes.find((candidate) => candidate.id === nodeId)
-      return node ? (input) => saveRotatedAsset({ store, graph, node, ...input }) : null
+      return node ? (input) => saveRotatedAsset({ store, graph, node, crop:cutRef.current, ...input }) : null
     },
     setRotationBusy: setRotating2,
     saveAnnotation: (nodeId, url) => annActions.saveAnnotation(nodeId, url),
@@ -357,13 +358,20 @@ export function LightboxLayer() {
   const onWheel = (e: ReactWheelEvent) => viewportGestures.wheel(e, vp)
   const onPointerDown = (e: ReactPointerEvent) => viewportGestures.pointerDown(e, { viewport: vp, cropping })
 
+  useEffect(()=>{setFrame(undefined)},[assetHash,rotating])
   if (!lightbox) return null
 
   const placed = !gallerySwitching && layoutNatural !== null && vp !== null
   const settleNaturalSize = (w: number, h: number) => viewportGestures.settleMediaSize(w, h, vp)
   const mediaKey = hasGalleryNavigation ? `${galleryIndex}:${assetHash ?? ''}` : (assetHash ?? '')
 
-  const saveRotation = () => commands.saveRotation({ nodeId: rotateNodeId, url: pixelUrl ?? primaryUrl ?? undefined, busy: rotating2, angle, mirrorH, mirrorV })
+  const full=rotating && layoutNatural ? rotationSize(layoutNatural.w,layoutNatural.h,angle):undefined
+  const bounds=full && box && vp ? {width:full.width*vp.zoom,height:full.height*vp.zoom,left:box.left+(box.width-full.width*vp.zoom)/2,top:box.top+(box.height-full.height*vp.zoom)/2}:undefined
+  const cut=frame && bounds && vp ? {left:Math.round((frame.left-bounds.left)/vp.zoom),top:Math.round((frame.top-bounds.top)/vp.zoom),width:Math.max(1,Math.round(frame.width/vp.zoom)),height:Math.max(1,Math.round(frame.height/vp.zoom))}:undefined
+  const saveRotation = () => {
+    cutRef.current=cut
+    return commands.saveRotation({ nodeId: rotateNodeId, url: pixelUrl ?? primaryUrl ?? undefined, busy: rotating2, angle, mirrorH, mirrorV })
+  }
   const saveAnnotation = () => commands.saveAnnotation(annotateNodeId, pixelUrl ?? undefined)
   const download = () => commands.download(assetHash, ownerNode?.title)
 
@@ -412,6 +420,7 @@ export function LightboxLayer() {
         }}
       >
         <div ref={galleryFxRef} className={styles.galleryFx} data-lightbox-gallery-fx />
+        {bounds && <><div style={bounds} className={styles.turnBoard}/><RotationFrame {...{bounds,frame,setFrame,angle,setAngle}}/></>}
         {primaryUrl &&
           (primaryIsVideo ? (
             <video
@@ -681,92 +690,7 @@ export function LightboxLayer() {
           * 与前后的「提取选区」条、对比三档同一口径 —— 这就是用户要的「统一设计」。
           */}
         {rotating ? (
-          <div className={styles.cropBar} data-rotate-toolbar>
-            <button
-              type="button"
-              className={styles.editorClose}
-              data-rotate-close
-              title="返回查看"
-              aria-label="返回查看"
-              onClick={() => setMode('view')}
-            >
-              <IconClose size={16} />
-              <span>旋转与镜像</span>
-            </button>
-            <span className={styles.barDivider} />
-            <button
-              type="button"
-              className={styles.editorTool}
-              data-rotate-left
-              title={`逆时针转 ${rotateStep}°`}
-              aria-label="逆时针转"
-              onClick={() => setAngle((a) => a - rotateStep)}
-            >
-              <IconUndo size={16} />
-            </button>
-            <span className={styles.editorAngle} data-rotate-angle>
-              {normalizedAngle}°
-            </span>
-            <button
-              type="button"
-              className={styles.editorTool}
-              data-rotate-right
-              title={`顺时针转 ${rotateStep}°`}
-              aria-label="顺时针转"
-              onClick={() => setAngle((a) => a + rotateStep)}
-            >
-              <IconRedo size={16} />
-            </button>
-            <label className={styles.editorStepWrap}>
-              <span className={styles.ratioLabel}>步长</span>
-              <input
-                className={styles.editorStep}
-                data-rotate-step
-                type="number"
-                min={1}
-                max={180}
-                step={1}
-                value={rotateStep}
-                onChange={(e) => {
-                  const n = Number(e.target.value)
-                  if (Number.isFinite(n) && n >= 1 && n <= 180) setRotateStep(Math.round(n))
-                }}
-              />
-              <span className={styles.ratioLabel}>°</span>
-            </label>
-            <span className={styles.barDivider} />
-            <button
-              type="button"
-              className={mirrorH ? styles.editorToolOn : styles.editorTool}
-              data-rotate-mirror-h
-              aria-pressed={mirrorH}
-              title="左右镜像"
-              onClick={() => setMirrorH((v) => !v)}
-            >
-              <IconMirrorH size={16} />
-            </button>
-            <button
-              type="button"
-              className={mirrorV ? styles.editorToolOn : styles.editorTool}
-              data-rotate-mirror-v
-              aria-pressed={mirrorV}
-              title="上下镜像"
-              onClick={() => setMirrorV((v) => !v)}
-            >
-              <IconMirrorV size={16} />
-            </button>
-            <span className={styles.barDivider} />
-            <button
-              type="button"
-              className={styles.editorSave}
-              data-rotate-save
-              disabled={rotating2}
-              onClick={() => void saveRotation()}
-            >
-              <IconCheck size={16} />
-              <span>{rotating2 ? '保存中…' : '保存'}</span>
-            </button>
-          </div>
+          <RotationTools {...{angle,setAngle,mirrorH,mirrorV,setMirrorH,setMirrorV,setMode,rotating2,saveRotation,frame,setFrame,initialFrame:box,size:cut??full}} />
         ) : annotating ? (
           /**
            * **标注模式**（2026-10-16 从独立的全屏标注层搬进灯箱）。

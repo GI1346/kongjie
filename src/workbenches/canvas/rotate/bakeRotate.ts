@@ -20,6 +20,7 @@ export interface RotateSaveInput {
   node: NodeSnapshot
   /** 原图的 url（`useAssetMeta` 给的那份） */
   url: string
+  crop?: RotationCrop
   angle: number
   mirrorH: boolean
   mirrorV: boolean
@@ -77,6 +78,7 @@ export function rotatedResultCommands(
       id: newId,
       patch: {
         assetHash: newHash,
+        assetMime: 'image/png',
         naturalSize: { width, height },
         thumbOrder: [newHash],
       },
@@ -95,8 +97,18 @@ export function rotatedResultCommands(
   ]
 }
 
+export type RotationCrop = { left: number; top: number; width: number; height: number }
+export function rotationSize(width: number, height: number, angle: number) {
+  const rad = angle * Math.PI / 180
+  const c = Math.abs(Math.cos(rad)), s = Math.abs(Math.sin(rad))
+  return {
+    width: Math.ceil(width * c + height * s - 1e-8),
+    height: Math.ceil(width * s + height * c - 1e-8),
+  }
+}
+
 export async function saveRotatedAsset(input: RotateSaveInput): Promise<void> {
-  const { store, graph, node, url, angle, mirrorH, mirrorV } = input
+  const { store, node, url, angle, mirrorH, mirrorV } = input
 
   const img = await new Promise<HTMLImageElement>((resolve, reject) => {
     const el = new Image()
@@ -106,26 +118,31 @@ export async function saveRotatedAsset(input: RotateSaveInput): Promise<void> {
   })
 
   const rad = (angle * Math.PI) / 180
-  const cos = Math.abs(Math.cos(rad))
-  const sin = Math.abs(Math.sin(rad))
-  const w = Math.max(1, Math.round(img.naturalWidth * cos + img.naturalHeight * sin))
-  const h = Math.max(1, Math.round(img.naturalWidth * sin + img.naturalHeight * cos))
+  const full = rotationSize(img.naturalWidth, img.naturalHeight, angle)
+  const { left, top, width: w, height: h } = input.crop ?? { left: 0, top: 0, ...full }
   const canvas = document.createElement('canvas')
   canvas.width = w
   canvas.height = h
   const g2 = canvas.getContext('2d')
-  if (!g2) return
-  g2.translate(w / 2, h / 2)
+  if (!g2) throw new Error('无法创建画布')
+  g2.translate(full.width / 2 - left, full.height / 2 - top)
   g2.rotate(rad)
   g2.scale(mirrorH ? -1 : 1, mirrorV ? -1 : 1)
   g2.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2)
 
+  await saveEditedImage(store,node,canvas,'旋转')
+}
+
+export async function saveEditedImage(store: CanvasStore, node: NodeSnapshot, canvas: HTMLCanvasElement, action: string) {
+  const {width:w,height:h}=canvas
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
-  if (!blob) return
+  if (!blob) throw new Error('无法保存图片')
   const bytes = new Uint8Array(await blob.arrayBuffer())
   const newHash = await fingerprintBytes(bytes)
 
   /** 字节与哈希都算完了才开事务（plan 之间不得 await） */
+  const graph = store.getSnapshot()
+  if (!graph.nodes.some(n=>n.id===node.id)) throw new Error('原节点已删除')
   const newId = createId('node')
   const commands = rotatedResultCommands({
     graph,
@@ -137,10 +154,9 @@ export async function saveRotatedAsset(input: RotateSaveInput): Promise<void> {
     height: h,
     createdAt: Date.now(),
   })
-  store.beginPlan(`rotate-save:${node.id}`, '保存旋转结果')
-  for (const command of commands) store.dispatch(command)
-  store.endPlan()
+  const tx = {mode:'multi-step' as const, label:'保存'+action+'结果', planId:newId}
+  for (const command of commands) store.dispatch(command,tx)
   store.setSelection([newId])
   await store.flush()
-  store.showUndoBar('已保存旋转结果')
+  store.showUndoBar('已保存'+action+'结果')
 }

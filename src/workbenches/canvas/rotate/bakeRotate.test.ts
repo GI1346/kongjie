@@ -1,3 +1,4 @@
+import { rotationSize } from './bakeRotate'
 import { describe, expect, it } from 'vitest'
 import type { GraphSnapshot } from '../../../domain/canvas/model/graph'
 import type { NodeSnapshot } from '../../../domain/canvas/model/node'
@@ -79,5 +80,13 @@ describe('rotatedResultCommands', () => {
       (command.kind === 'node.updateData' || command.kind === 'node.resize') &&
       command.id === 'source',
     )).toBe(false)
+  })
+})
+
+describe('rotationSize', () => {
+  it('正交角不多出一行，任意角向上取整保留边角', () => {
+    expect(rotationSize(7008,4672,270)).toEqual({width:4672,height:7008})
+    expect(rotationSize(100,100,-45)).toEqual({width:142,height:142})
+    expect(rotationSize(100,100,360)).toEqual({width:100,height:100})
   })
 })

@@ -8702,6 +8702,25 @@
       "budget": 100
     },
     {
+      "module": "src/workbenches/canvas/lightbox/RotationTools.tsx",
+      "owner": "canvas-image-editor",
+      "responsibility": "旋转工具条、角度拖动与裁剪框",
+      "owns": [
+        "旋转工具条、角度拖动与裁剪框"
+      ],
+      "doesNotOwn": [
+        "渠道请求",
+        "素材仓储实现"
+      ],
+      "publicApi": [
+        "RotationTools"
+      ],
+      "test": [
+        "src/workbenches/canvas/rotate/bakeRotate.test.ts"
+      ],
+      "budget": 450
+    },
+    {
       "module": "src/features/canvas/correctJpegNodes.ts",
       "owner": "canvas-lightbox-source",
       "responsibility": "用灯箱解码的 JPEG 原图尺寸校准旧画布中同一素材的节点。",

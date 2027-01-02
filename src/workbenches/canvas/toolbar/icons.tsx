@@ -474,12 +474,12 @@ export function IconAnnotate({ size = 16, ...props }: IconProps) {
 
 /** 左右镜像：一条竖虚线 + 两侧的三角（用户 2026-10-05 第 10 条的「左右镜像」） */
 export function IconMirrorH({ size = 16, ...props }: IconProps) {
-  return <Icon icon={FlipHorizontal2} px={size} {...props} />
+  return <Icon icon={FlipVertical2} px={size} {...props} />
 }
 
 /** 上下镜像：一条横虚线 + 上下两个三角 */
 export function IconMirrorV({ size = 16, ...props }: IconProps) {
-  return <Icon icon={FlipVertical2} px={size} {...props} />
+  return <Icon icon={FlipHorizontal2} px={size} {...props} />
 }
 
 /** 矩形（标注工具里那枚「画框」） */
