@@ -36,8 +36,13 @@ export function galleryViewOf(lightbox: LightboxStateLike | null) {
 export function ownerNodeOf(
   nodes: readonly { id: string; title?: string; data?: unknown }[],
   assetHash: string | undefined,
+  sourceId?: string,
 ): { id: string; title?: string; data?: unknown } | undefined {
   if (!assetHash) return undefined
+  if (sourceId) {
+    const source = nodes.find(node => node.id === sourceId)
+    if ((source?.data as { assetHash?: string } | undefined)?.assetHash === assetHash) return source
+  }
   return nodes.find((node) => {
     const data = node.data as { assetHash?: unknown } | undefined
     return data?.assetHash === assetHash

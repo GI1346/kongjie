@@ -103,3 +103,20 @@ describe('lightboxEditorProjectionOf', () => {
     expect(fromRect.naturalHint).toBeNull()
   })
 })
+
+describe('同素材副本编辑落点', () => {
+  const copied = [...nodes, { ...nodes[0]!, id: 'copy' }]
+  const input = { nodes: copied, assetHash: 'asset-a', isVideo: false, compareAvailable: false }
+  it.each(['crop','extract','rotate','annotate'] as const)('%s 使用双击的副本', mode => {
+    expect(lightboxEditorProjectionOf({...input,mode,lightbox:{sourceNodeId:'copy'}}))
+      .toMatchObject({ownerNodeId:'copy',cropNodeId:'copy',rotateNodeId:'copy',annotateNodeId:'copy'})
+  })
+  it('画廊以当前项为准，缺失来源或素材已替换时按素材回退', () => {
+    const gallery = copied.map(n=>({nodeId:n.id,title:n.title,assetHash:n.data.assetHash}))
+    const view = {...input,mode:'view' as const}
+    expect(lightboxEditorProjectionOf({...view,lightbox:{sourceNodeId:'owner',gallery,galleryIndex:2}}).ownerNodeId).toBe('copy')
+    for (const sourceNodeId of ['gone','other',undefined]) {
+      expect(lightboxEditorProjectionOf({...view,lightbox:{sourceNodeId}}).ownerNodeId).toBe('owner')
+    }
+  })
+})

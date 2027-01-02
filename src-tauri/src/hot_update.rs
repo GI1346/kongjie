@@ -258,6 +258,12 @@ fn bootstrap_hot_bundle_inner(
         prune_bundles(root, None);
         return None;
     }
+    // 同版本重打包时保留磁盘上的热更，避免旧资源覆盖内置前端。
+    if let Some(floor) = embedded_hot_floor(shell_version) {
+        if parse_version(&record.bundle_version).is_some_and(|v| v <= floor) {
+            return None;
+        }
+    }
     if !record.confirmed && record.boot_attempts >= MAX_UNCONFIRMED_BOOTS {
         eprintln!(
             "[hot-update] 热更包 {} 连续 {} 次未确认健康启动，自动回退内置前端",
@@ -761,6 +767,15 @@ fn parse_version(raw: &str) -> Option<ParsedVersion> {
     })
 }
 
+fn embedded_hot_floor(shell_version: &str) -> Option<ParsedVersion> {
+    let version = option_env!("KONGJIE_EMBEDDED_HOT")?;
+    let (base, _) = version.split_once("+hot.")?;
+    if base != shell_version {
+        return None;
+    }
+    parse_version(version)
+}
+
 pub(crate) fn is_manifest_applicable(
     manifest: &HotManifest,
     shell_version: &str,
@@ -782,7 +797,7 @@ pub(crate) fn is_manifest_applicable(
     let current = active_hot_version
         .and_then(parse_version)
         .unwrap_or(shell);
-    target > current
+    target > current.max(embedded_hot_floor(shell_version).unwrap_or(shell))
 }
 
 #[cfg(test)]
@@ -804,6 +819,15 @@ mod tests {
             signature: "00".into(),
             size: Some(123),
         }
+    }
+
+    #[test]
+    fn same_shell_respects_embedded_hot_floor() {
+        let Some(version) = option_env!("KONGJIE_EMBEDDED_HOT") else { return };
+        let shell = version.split_once("+hot.").unwrap().0;
+        assert!(!is_manifest_applicable(&sample_manifest(version, shell), shell, None));
+        let next = format!("{}+hot.{}", shell, parse_version(version).unwrap().hot + 1);
+        assert!(is_manifest_applicable(&sample_manifest(&next, shell), shell, None));
     }
 
     #[test]
